@@ -1,4 +1,4 @@
-import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
+import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
 import verifyDeviceHandler, { resetDevice } from '../../lib/verify-device-api.js';
@@ -66,6 +66,7 @@ export default async function handler(request, response) {
     if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
     const [order] = await result.json();
     if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+    if (sendAdministrativeOrderBlock(response, order)) return;
     if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
     const { order_number, product_name, service_type } = order;
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order: { order_number, product_name, service_type } });
@@ -85,6 +86,7 @@ export default async function handler(request, response) {
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+  if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok ? { physicalHash: order.locked_device_fingerprint_hash } : null, deviceVerified = Boolean(verifiedSession);
 

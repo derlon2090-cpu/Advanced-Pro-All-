@@ -56,6 +56,7 @@
     { "source": "/api/admin/compensations/:id", "destination": "/api/admin/operations?_route=compensations&id=:id" },
     { "source": "/api/admin/products/sync-salla", "destination": "/api/admin/operations?_route=sync-salla" },
     { "source": "/api/admin/dispute-report", "destination": "/api/admin/operations?_route=dispute-report" },
+    { "source": "/api/admin/orders/:orderNumber/action", "destination": "/api/admin/operations?_route=order-action&orderNumber=:orderNumber" },
     { "source": "/api/admin/orders/:id/reset-device", "destination": "/api/admin/operations?_route=reset-device&orderId=:id" },
     { "source": "/api/admin/notifications", "destination": "/api/admin/operations?_route=notifications" },
     { "source": "/api/admin/notifications/read", "destination": "/api/admin/operations?_route=notifications" },

@@ -68,7 +68,7 @@
   <div id="guideModal" class="guide-modal hidden"><div class="guide-dialog"><button id="closeGuide" aria-label="إغلاق">×</button><h3>طريقة الدخول السريعة</h3><ol><li>انسخ البريد وكلمة المرور وسجّل الدخول إلى ChatGPT.</li><li>عند طلب رمز التحقق ارجع لهذه الصفحة.</li><li>انسخ كود 2FA الحي قبل انتهاء العداد.</li></ol></div></div>
   <footer id="footer" class="footer hidden">تواجه مشكلة؟ <a id="supportLink" href="#">افتح طلب تعويض أو مساعدة</a></footer>
   <script type="module">
-    import { mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
+    import { isAdministrativeOrderBlock, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
     import { formatCredentials, openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
@@ -131,9 +131,10 @@
         await saveVerifiedResume({ order: portalData.order, token });
         stopExpiryWatch();
         stopExpiryWatch = watchSubscriptionExpiry(portalData.order, showExpired);
+        expiredView = false;
         renderDashboard();
         stopCredentialWatch();
-        if (rawPassword && portalData.order.account_mode === 'shared') {
+        if (rawPassword) {
           stopCredentialWatch = watchPortalCredentials(token, { onExpired: showExpired, onCredentials: updateCredentials });
         }
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,portalData.order);
@@ -169,7 +170,8 @@
     $('quickGuide').onclick=()=>$('guideModal').classList.remove('hidden');$('closeGuide').onclick=()=>$('guideModal').classList.add('hidden');$('guideModal').onclick=e=>{if(e.target===$('guideModal'))$('guideModal').classList.add('hidden')};document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{await json('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة ChatGPT'})});button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
     let stopExpiryWatch = () => {}, stopCredentialWatch = () => {}, expiredView = false;
     function showExpired(data) {
-      if (data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
+      const blocked = isAdministrativeOrderBlock(data);
+      if (!blocked && data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
       expiredView = true;
       stopExpiryWatch();
       stopCredentialWatch();
@@ -179,6 +181,7 @@
       $('footer').classList.add('hidden'); $('guideModal').classList.add('hidden');
       $('emailValue').textContent = ''; $('passwordValue').textContent = '';
       show('lookup');
+      if (blocked) { message('lookupMessage', data.message); return true; }
       return mountRenewalCard($('lookup'), data);
     }
     $('copyCredentials').onclick = event => {

@@ -1,5 +1,5 @@
 import { allowVerification } from '../../lib/verification-burst.js';
-import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
+import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { generateTotp } from '../../lib/totp.js';
@@ -48,6 +48,7 @@ async function handleAccess(request, response) {
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
+  if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
@@ -63,7 +64,7 @@ async function handleTotp(request, response) {
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const params = new URLSearchParams({
-    select: 'id,service_type,security_strikes,acknowledged_at,account_assignments(email_account_id,email_accounts(account_mode,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,service_type,security_strikes,acknowledged_at,account_assignments(email_account_id,released_at,email_accounts(account_mode,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -71,6 +72,7 @@ async function handleTotp(request, response) {
   if (!result.ok) return response.status(502).json({ message: 'تعذر توليد رمز 2FA حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على اشتراك ChatGPT.' });
+  if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
   if (request.body?.officialAppConfirmed !== true) {
@@ -81,7 +83,7 @@ async function handleTotp(request, response) {
   const binding = inspectBinding(request, order);
   if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'chatgpt', code:binding.code || null, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null }, fallback:()=>bindingError(response, order, binding.code) });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });
-  const assignment = order.account_assignments?.[0];
+  const assignment = order.account_assignments?.find(item => !item.released_at);
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
   const accountId = assignment?.email_account_id;
   if (accountId) {

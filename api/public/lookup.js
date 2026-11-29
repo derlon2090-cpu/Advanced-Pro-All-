@@ -1,4 +1,4 @@
-import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
+import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac } from 'node:crypto';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info-handlers.js';
@@ -79,6 +79,7 @@ export default async function handler(request, response) {
     return unavailable();
   }
   if (state.failed_attempts) await resetFailures(hash).catch(() => null);
+  if (sendAdministrativeOrderBlock(response, found)) return;
   if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
   if (!found.tracking_token) {
     return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });

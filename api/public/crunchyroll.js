@@ -1,6 +1,6 @@
 import { seatCategories } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
-import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
+import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { decryptPassword, decryptSensitivePayload } from '../../lib/account-credentials.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
@@ -51,6 +51,7 @@ async function verifiedSeatOrder(request, response, token, endpoint) {
   if (!token) { response.status(400).json({ message: 'رابط الطلب غير صالح.' }); return; }
   const order = await findOrderByToken(token);
   if (!order) { response.status(404).json({ message: 'لم يتم العثور على اشتراك كرانشي رول.' }); return; }
+  if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) { await sendSubscriptionExpired(response, order, db); return; }
   if (!isCrunchyrollOrder(order)) {
     response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) }); return;
@@ -153,6 +154,7 @@ async function handleAccess(request, response) {
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
+  if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });

@@ -106,7 +106,7 @@
   </main>
   <div id="guideModal" class="guide-modal" hidden><div class="guide-dialog"><button id="closeGuide" aria-label="إغلاق">×</button><h3>طريقة الدخول السريعة</h3><ol><li>اضغط «تم تسجيل خروجي» وانسخ البريد وكلمة المرور.</li><li>سجّل الدخول من تطبيق Crunchyroll الرسمي على جهاز المشاهدة الذي اخترته.</li><li>ارجع هنا واضغط «اعتماد جهازي» عند ظهور الرسالة.</li></ol></div></div>
   <script type="module">
-    import { expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
+    import { isAdministrativeOrderBlock, expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
     import { formatCredentials, openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
@@ -181,6 +181,7 @@
         if (!payload.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
         if (!isCrunchyrollOrder(payload.order)) { location.replace('https://advpro.app'); return; }
         await saveVerifiedResume({ order: payload.order, token });
+        expiredView = false;
         renderDashboard(payload);
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);
       } catch (error) {
@@ -326,7 +327,7 @@
       $('refreshButton').disabled=false;
       refreshMessages();
       stopCredentialWatch();
-      if (plainPassword&&orderData.order.account_mode==='shared') stopCredentialWatch=watchPortalCredentials(token,{reauth:true,onExpired:showExpired,onCredentials:updateCredentials});
+      if (plainPassword) stopCredentialWatch=watchPortalCredentials(token,{reauth:true,onExpired:showExpired,onCredentials:updateCredentials});
     }
     $('seatForm')?.addEventListener('submit', async event=>{
       event.preventDefault();
@@ -378,7 +379,8 @@
     document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
     let stopExpiryWatch = () => {}, stopCredentialWatch = () => {}, expiredView = false;
     function showExpired(data) {
-      if (data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
+      const blocked = isAdministrativeOrderBlock(data);
+      if (!blocked && data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
       expiredView = true;
       stopExpiryWatch();
       stopCredentialWatch();
@@ -389,6 +391,7 @@
       $('guideModal').hidden = true;
       $('accountEmail').textContent = ''; $('accountPassword').textContent = '';
       show('entry');
+      if (blocked) { $('accessMessage').textContent = data.message; return true; }
       return mountRenewalCard($('entry'), data);
     }
     $('copyCredentials').onclick = event => {

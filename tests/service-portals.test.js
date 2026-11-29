@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { isAdministrativeOrderBlock } from '../lib/subscription-renewal-client.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
@@ -120,7 +121,7 @@ test('service and warranty forms wait for submission and verify only after a mat
     };
     let status = 404;
     runInNewContext(script, {
-      cleanOrder: normalizeOrderNumber, URLSearchParams, TypeError,
+      cleanOrder: normalizeOrderNumber, isAdministrativeOrderBlock, URLSearchParams, TypeError,
       document: { getElementById: element, querySelector: element, querySelectorAll: () => [] },
       location: { hostname: host, pathname: '/', search: '?order=123456' },
       localStorage: { getItem: () => 'browser-anchor' },

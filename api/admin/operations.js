@@ -1,6 +1,7 @@
 import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation.js';
 import { dossierTimeline, loadDossierHistory } from '../../lib/customer-evidence-timeline.js';
 import { handleCustomerDossiers } from '../../lib/customer-dossier-api.js';
+import { handleAdminOrderAction } from '../../lib/admin-order-actions.js';
 import { authenticatedAdmin } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
@@ -69,7 +70,7 @@ async function commandSearch(rawQuery) {
     .replace(/[^\p{L}\p{M}\p{N}@._+\- ]/gu, '');
   if (query.length < 2 && !/^\d$/.test(query)) return { orders: [], accounts: [] };
   const term = encodeURIComponent(query.replaceAll('_', '\\_'));
-  const columns = 'id,order_number,product_name,service_type,customer_phone,customer_email,status,starts_at,expires_at,has_warranty,warranty_expires_at,tracking_token,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,security_strikes,account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status))';
+  const columns = 'id,order_number,product_name,service_type,store_id,requested_account_mode,payment_status,customer_device_resets_used,customer_phone,customer_email,status,starts_at,expires_at,has_warranty,warranty_expires_at,tracking_token,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,security_strikes,account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status))';
   const [numbers, names, accounts] = await Promise.all([
     readRows(`orders?select=${columns},customers(name)&order_number=ilike.*${term}*&order=created_at.desc&limit=12`),
     readRows(`orders?select=${columns},customers!inner(name)&customers.name=ilike.*${term}*&order=created_at.desc&limit=12`),
@@ -157,6 +158,7 @@ export default async function handler(request, response) {
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   const route = request.query?._route;
+  if (route === 'order-action') return handleAdminOrderAction(request, response, db);
   if (route === 'security-kpi-events' && request.method === 'GET') {
     const queries = {
       denied: 'device_access_events?select=order_id,device_name,decision,occurred_at&decision=like.blocked_*&order=occurred_at.desc&limit=100',
@@ -286,8 +288,8 @@ export default async function handler(request, response) {
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
-      db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,customers(name),account_assignments(email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
+      db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
+      db('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
@@ -381,14 +383,23 @@ export default async function handler(request, response) {
         customerEmail: String(manualOrder?.customer_email || '').trim().toLowerCase().slice(0, 254),
         productName: String(manualOrder?.product_name || '').trim().slice(0, 180),
         serviceType: String(manualOrder?.service_type || ''),
-        accountMode: manualOrder?.account_mode === 'private' ? 'private' : 'shared',
-        durationDays: Math.min(Math.max(Number(manualOrder?.duration_days) || 30, 1), 3660),
+        accountMode: manualOrder?.account_mode || 'shared',
+        status: manualOrder?.status || 'active',
+        note: String(manualOrder?.admin_note || '').trim().slice(0, 1000),
+        durationDays: Number(manualOrder?.duration_days ?? 30),
         hasWarranty: manualOrder?.has_warranty !== false,
         warrantyDays: Math.min(Math.max(Number(manualOrder?.warranty_days) || 30, 1), 3660),
       };
       if (!clean.orderNumber || !clean.productName || !['crunchyroll', 'chatgpt', 'general_subscription'].includes(clean.serviceType)) {
         return response.status(400).json({ message: 'أكمل رقم الطلب والمنتج والخدمة.' });
       }
+      if (!['shared', 'private', 'unassigned'].includes(clean.accountMode) || !['active', 'suspended'].includes(clean.status)
+        || !Number.isInteger(clean.durationDays) || clean.durationDays < 1 || clean.durationDays > 3660) {
+        return response.status(400).json({ message: 'راجع الحالة ونوع الحساب ومدة الاشتراك.' });
+      }
+      const start = manualOrder?.starts_at ? new Date(manualOrder.starts_at) : new Date();
+      const expires = new Date(start.getTime() + clean.durationDays * 86400000);
+      if (!Number.isFinite(expires.getTime()) || expires <= new Date()) return response.status(400).json({ message: 'يجب أن ينتهي الطلب في تاريخ مستقبلي.' });
       if (clean.customerEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean.customerEmail)) return response.status(400).json({ message: 'البريد الإلكتروني غير صالح.' });
       const storesResult = await db('stores?select=id&order=created_at.asc&limit=1');
       if (!storesResult.ok) return response.status(502).json({ message: 'تعذر تحديد المتجر.' });
@@ -414,26 +425,41 @@ export default async function handler(request, response) {
       });
       if (!customerResult.ok) return response.status(502).json({ message: 'تعذر حفظ بيانات العميل.' });
       const [customer] = await customerResult.json();
-      const start = manualOrder?.starts_at && !Number.isNaN(Date.parse(manualOrder.starts_at)) ? new Date(manualOrder.starts_at) : new Date();
-      const expires = new Date(start.getTime() + clean.durationDays * 86400000);
       const warrantyExpires = clean.hasWarranty ? new Date(start.getTime() + clean.warrantyDays * 86400000) : null;
       const trackingToken = randomBytes(24).toString('hex');
       const accessTokenHash = createHash('sha256').update(randomBytes(32)).digest('hex');
       const acknowledgment = clean.hasWarranty
         ? 'يشمل الضمان التوقف المفاجئ طوال المدة المحددة.\nيُلغى الضمان عند تغيير البريد أو كلمة المرور أو مشاركة الحساب.\nيتم التعويض بعد التحقق من الالتزام بشروط الاستخدام.'
         : 'يُسلّم المنتج بحالة سليمة وقت الشراء.\nهذا المنتج تسليم لمرة واحدة ولا يشمله التعويض بعد التسليم.\nيتحمل العميل مسؤولية حفظ بيانات المنتج بعد استلامه.';
-      const orderResult = await db('orders', {
+      const orderResult = await db('rpc/admin_create_manual_order', {
         method: 'POST',
-        headers: { Prefer: 'return=representation' },
-        body: JSON.stringify({ store_id: store.id, customer_id: customer.id, salla_order_id: `manual:${clean.orderNumber}`, order_number: clean.orderNumber, product_name: clean.productName, service_type: clean.serviceType, requested_account_mode: clean.accountMode, customer_phone: clean.customerPhone || null, customer_email: clean.customerEmail || null, payment_status: 'paid', status: 'received', access_token_hash: accessTokenHash, access_token_expires_at: new Date(Date.now() + 30 * 86400000).toISOString(), tracking_token: trackingToken, duration_days: clean.durationDays, starts_at: start.toISOString(), expires_at: expires.toISOString(), has_warranty: clean.hasWarranty, warranty_days: clean.hasWarranty ? clean.warrantyDays : 0, warranty_expires_at: warrantyExpires?.toISOString() || null, acknowledgment_text: acknowledgment }),
+        body: JSON.stringify({
+          p_assign: clean.accountMode !== 'unassigned',
+          p_note: clean.note,
+          p_fields: {
+            store_id: store.id, customer_id: customer.id, salla_order_id: 'manual:' + clean.orderNumber,
+            order_number: clean.orderNumber, product_name: clean.productName, service_type: clean.serviceType,
+            requested_account_mode: clean.accountMode === 'private' ? 'private' : 'shared',
+            customer_phone: clean.customerPhone || null, customer_email: clean.customerEmail || null, status: clean.status,
+            access_token_hash: accessTokenHash, access_token_expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+            tracking_token: trackingToken, duration_days: clean.durationDays, starts_at: start.toISOString(),
+            expires_at: expires.toISOString(), has_warranty: clean.hasWarranty, warranty_days: clean.hasWarranty ? clean.warrantyDays : 0,
+            warranty_expires_at: warrantyExpires?.toISOString() || null, acknowledgment_text: acknowledgment,
+          },
+        }),
       });
       if (!orderResult.ok) return response.status(502).json({ message: 'تعذر إنشاء الطلب اليدوي.' });
-      const [created] = await orderResult.json();
-      const assignment = await db('rpc/assign_order_to_available_account', { method: 'POST', body: JSON.stringify({ p_order_id: created.id }) });
-      const assignmentData = assignment.ok ? (await assignment.json())[0] : null;
-      const finalToken=assignmentData?.tracking_token||trackingToken,deliveryUrl=servicePortalUrl(clean.serviceType,finalToken),modeLabel=clean.accountMode==='private'?'خاص':'مشترك';
-      const deliveryMessage=`مرحبًا ${clean.customerName || 'عميلنا العزيز'} 👋\nتم تجهيز اشتراكك بنجاح.\nرقم الطلب: #${clean.orderNumber}\nالباقة: ${clean.productName} (${modeLabel})\nرابط الاستلام الآمن: ${deliveryUrl}`;
-      return response.status(201).json({ ok:true,orderId:created.id,orderNumber:clean.orderNumber,accountMode:clean.accountMode,trackingToken:finalToken,assigned:Boolean(assignmentData?.assigned),deliveryUrl,deliveryMessage });
+      const created = await orderResult.json();
+      if (created.code === 'DUPLICATE_ORDER') return response.status(409).json({ message: 'رقم الطلب موجود مسبقًا.' });
+      if (created.code !== 'OK') return response.status(400).json({ message: 'راجع تاريخ انتهاء الاشتراك.' });
+      const deliveryUrl = servicePortalUrl(clean.serviceType, trackingToken);
+      const modeLabel = { private: 'خاص', shared: 'مشترك', unassigned: 'بدون تسكين' }[clean.accountMode];
+      const opening = clean.status === 'suspended' ? 'تم تسجيل طلبك وهو موقوف مؤقتًا للمراجعة.'
+        : created.assigned ? 'تم تجهيز اشتراكك بنجاح.' : 'تم تسجيل طلبك.';
+      const deliveryMessage = [opening, 'رقم الطلب: #' + clean.orderNumber,
+        'الباقة: ' + clean.productName + ' (' + modeLabel + ')', 'رابط الطلب: ' + deliveryUrl].join('\n');
+      return response.status(201).json({ ok: true, orderId: created.id, orderNumber: clean.orderNumber,
+        accountMode: clean.accountMode, status: clean.status, trackingToken, assigned: created.assigned, deliveryUrl, deliveryMessage });
     } else if (action === 'send_renewal_reminder') {
       if (!/^[0-9a-f-]{36}$/i.test(String(orderId || ''))) return response.status(400).json({ message: 'معرّف الطلب غير صالح.' });
       const orderResult = await db(`orders?select=id,order_number,product_name,customer_email,reminder_email,expires_at,tracking_token,renewal_url,renewal_discount_code,customers(name)&id=eq.${encodeURIComponent(orderId)}&limit=1`);

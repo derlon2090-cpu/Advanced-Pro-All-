@@ -1,4 +1,4 @@
-import { isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
+import { isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { reputationForOrder } from '../../lib/customer-reputation.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
@@ -42,6 +42,7 @@ export default async function handler(request, response) {
   if (!orderResult.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب.' });
   const [order] = await orderResult.json();
   if (!order) return response.status(404).json({ message: 'الطلب غير موجود.' });
+  if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const binding = detailsBinding(request, response, order), deviceAllowed = binding.legacy ? verifiedDevice(request, order.id) : binding.ok;
   if (binding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
