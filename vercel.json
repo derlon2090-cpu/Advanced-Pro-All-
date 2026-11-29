@@ -50,6 +50,8 @@
     { "source": "/api/admin/products/sync-salla", "destination": "/api/admin/operations?_route=sync-salla" },
     { "source": "/api/admin/dispute-report", "destination": "/api/admin/operations?_route=dispute-report" },
     { "source": "/api/admin/orders/:id/reset-device", "destination": "/api/admin/operations?_route=reset-device&orderId=:id" },
+    { "source": "/api/admin/notifications", "destination": "/api/admin/operations?_route=notifications" },
+    { "source": "/api/admin/notifications/read", "destination": "/api/admin/operations?_route=notifications" },
     { "source": "/api/admin", "destination": "/api/admin/session?_route=not-found" },
     { "source": "/api/admin/:path((?!(?:login|logout|session|operations)$).*)", "destination": "/api/admin/session?_route=not-found" },
     { "source": "/api/cron/renewal-reminders", "destination": "/api/cron?job=renewal-reminders" },

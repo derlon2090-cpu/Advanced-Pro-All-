@@ -19,10 +19,18 @@ test('customer and admin surfaces expose security history, private password and 
   const [security,passwordApi,admin,operations]=await Promise.all([read('lib/customer-security-log.js'),read('lib/private-password-api.js'),read('ui/admin-dashboard.html'),read('api/admin/operations.js')]);
   assert.match(security,/سجل أمان اشتراكي/);assert.match(security,/update-private-password/);
   assert.match(security,/password:form\.password\.value,confirmation:form\.confirmation\.value/);
-  assert.match(passwordApi,/newPassword \|\| request\.body\?\.password/);assert.match(passwordApi,/account_mode !== 'private'/);
+  assert.match(passwordApi,/newPassword \|\| request\.body\?\.password/);assert.match(passwordApi,/account_mode !== 'private'/);assert.match(passwordApi,/credential_scope !== 'crunchyroll_native'/);
   assert.match(admin,/الصيانة المستقلة لكل بوابة/);assert.match(admin,/نسخ رسالة التسليم الجاهزة للواتساب/);
   assert.match(admin,/enhanceExistingAccountModes/);
   assert.match(operations,/deliveryMessage/);assert.match(operations,/save_operational_settings/);assert.match(operations,/save_account_mode/);
+});
+
+test('admin command center is internal, categorized and polled every 15 seconds', async () => {
+  const [migration,operations,admin,cron]=await Promise.all([read('supabase/migrations/036_admin_notification_command_center.sql'),read('api/admin/operations.js'),read('ui/admin-dashboard.html'),read('lib/cron-handlers.js')]);
+  assert.match(migration,/category in \('security','warranty','inventory','system'\)/);assert.match(migration,/notify_when_shared_account_full/);
+  assert.match(operations,/_route === 'notifications'/);assert.match(operations,/unread_count/);
+  assert.match(admin,/refreshNotificationCenter/);assert.match(admin,/15000/);assert.match(admin,/تحديد الكل كمقروء/);assert.match(admin,/notificationTarget/);
+  assert.doesNotMatch(cron,/api\.telegram\.org|sendTelegramNotification/);
 });
 
 test('general settings cannot silently overwrite granular maintenance configuration', async () => {

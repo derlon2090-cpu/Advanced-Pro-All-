@@ -42,7 +42,7 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
   assert.match(cron, /inventoryHealth/);
   assert.match(cron, /operational_status:quarantine\?'quarantined':'available'/);
   assert.match(cron, /admin_notifications/);
-  assert.match(cron, /sendTelegramNotification/);
+  assert.doesNotMatch(cron, /Telegram|telegram/);
   const vercel = JSON.parse(config);
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
 });

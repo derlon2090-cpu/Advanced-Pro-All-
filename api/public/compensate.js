@@ -121,6 +121,7 @@ export default async function handler(request, response) {
   }) });
   if (!createdResult.ok) return response.status(502).json({ message: 'تعذر تسجيل طلب التعويض.' });
   const [created] = await createdResult.json();
+  await db('admin_notifications',{method:'POST',body:JSON.stringify({dedupe_key:`compensation:${created.id}`,category:'warranty',severity:'warning',title:'طلب تعويض جديد',message:`الطلب #${order.order_number} — ${reason}`,source:'compensation-request',entity_type:'compensation_request',entity_id:created.id,action_tab:'compensations',action_ref_id:created.id})}).catch(()=>null);
   if (!autoEligible) return response.status(202).json({ ok: true, status: 'manual_review', referenceId: created.id, duplicateEvidence, message: duplicateEvidence ? 'تم استلام طلبك وتحويله للمراجعة اليدوية من فريق الجودة، وسيصلك إشعار فور الاعتماد. تم رصد استخدام سابق لبصمة الصورة.' : 'تم استلام طلبك وتحويله للمراجعة اليدوية من فريق الجودة، وسيصلك إشعار فور الاعتماد.', reputation });
   const replacement = await db('rpc/auto_replace_order_account', { method: 'POST', body: JSON.stringify({ p_request_id: created.id }) });
   if (!replacement.ok) return response.status(202).json({ ok: true, status: 'manual_review', referenceId: created.id, message: 'تم تسجيل الطلب، وتعذر إكمال الاستبدال الآلي. حُوّل الطلب للمراجعة اليدوية.', reputation });
