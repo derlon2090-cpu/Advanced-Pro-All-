@@ -134,18 +134,19 @@
   }
 </style>
 <script>
-  document.addEventListener('DOMContentLoaded', async () => {
+  (() => {
     if (location.pathname !== '/') return;
-    if (await window.apMaintenanceGate?.()) return;
-    if (!document.getElementById('portal')) return;
-    document.body.classList.add('split-home-ready');
     const form = document.getElementById('singleOrderLookup');
     if (!form) return;
+    document.body.classList.add('split-home-ready');
     const orderInput = document.getElementById('singleOrderNumber');
     const incomingRef=new URLSearchParams(location.search).get('ref');if(/^[A-Z0-9]{8,32}$/i.test(incomingRef||''))localStorage.setItem('advpro_referral',incomingRef.toUpperCase());
     const message = document.getElementById('singleLookupMessage');
-    const { normalizeOrderNumber } = await import('/lib/order-number.js');
-    const { setOrderProgress, openOrderDetails } = await import('/lib/order-progress.js');
+    let normalizeOrderNumber, orderProgress;
+    const orderNumberModule = import('/lib/order-number.js').then(module => {
+      normalizeOrderNumber = module.normalizeOrderNumber;
+      return normalizeOrderNumber;
+    }).catch(() => null);
     const button = form.querySelector('.single-action');
     const pasteButton = document.getElementById('pasteOrderNumber');
     const clearButton = document.getElementById('clearOrderNumber');
@@ -160,7 +161,7 @@
     };
     orderInput.addEventListener('input', () => {
       if (button.disabled) return;
-      const orderNumber = normalizeOrderNumber(orderInput.value);
+      const orderNumber = normalizeOrderNumber?.(orderInput.value);
       if (orderNumber && orderInput.value !== orderNumber) orderInput.value = orderNumber;
       orderInput.removeAttribute('aria-invalid');
       showMessage();
@@ -174,7 +175,10 @@
     pasteButton.addEventListener('click', async () => {
       try {
         if (!navigator.clipboard?.readText || !window.isSecureContext) throw new Error('clipboard-unavailable');
-        const orderNumber = normalizeOrderNumber(await navigator.clipboard.readText());
+        const copied = await navigator.clipboard.readText();
+        const normalize = await orderNumberModule;
+        if (!normalize) throw new Error('normalization-unavailable');
+        const orderNumber = normalize(copied);
         if (button.disabled) return;
         orderInput.value = orderNumber;
         updateTools();
@@ -191,20 +195,21 @@
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (button.disabled) return;
-      const orderNumber = normalizeOrderNumber(orderInput.value);
-      orderInput.value = orderNumber;
-      updateTools();
-      if (!orderNumber) {
-        orderInput.setAttribute('aria-invalid', 'true');
-        showMessage('أدخل رقم الطلب بالأرقام فقط.');
-        orderInput.focus();
-        return;
-      }
-      orderInput.removeAttribute('aria-invalid');
       setSubmitting(true);
-      showMessage('جارٍ مطابقة رقم الطلب…', true);
       let navigating = false;
       try {
+        const normalize = normalizeOrderNumber || await orderNumberModule;
+        if (!normalize) throw new Error('تعذر تجهيز الاستعلام. حدّث الصفحة وحاول مجددًا.');
+        const orderNumber = normalize(orderInput.value);
+        orderInput.value = orderNumber;
+        updateTools();
+        if (!orderNumber) {
+          orderInput.setAttribute('aria-invalid', 'true');
+          showMessage('أدخل رقم الطلب بالأرقام فقط.');
+          return;
+        }
+        orderInput.removeAttribute('aria-invalid');
+        showMessage('جارٍ مطابقة رقم الطلب…', true);
         const result = await fetch('/api/public/lookup', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -212,6 +217,8 @@
         });
         const data = await result.json().catch(() => ({}));
         if (result.ok && data.redirectTo) {
+          orderProgress = await import('/lib/order-progress.js');
+          const { openOrderDetails } = orderProgress;
           localStorage.removeItem('advpro_referral');
           showMessage();
           navigating = await openOrderDetails({
@@ -226,7 +233,7 @@
         showMessage(error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
       } finally {
         if (!navigating) {
-          setOrderProgress();
+          orderProgress?.setOrderProgress();
           setSubmitting(false);
           orderInput.focus();
         }
@@ -234,10 +241,11 @@
     });
     window.addEventListener('pageshow', event => {
       if (!event.persisted) return;
-      setOrderProgress();
+      orderProgress?.setOrderProgress();
       setSubmitting(false);
       showMessage();
     });
-    button.disabled = false;
-  });
+    setSubmitting(false);
+    void window.apMaintenanceGate?.();
+  })();
 </script>

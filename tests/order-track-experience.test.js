@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import { normalizeOrderNumber } from '../lib/order-number.js';
 
 test('order tracking uses the split brand layout and explicit lifecycle labels', async () => {
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
@@ -58,6 +60,67 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(shell, /id="clearOrderNumber"/);
   assert.doesNotMatch(shell, /النظام يعمل بكفاءة/);
   assert.match(shell, /عرض بيانات الاشتراك ←/);
+});
+
+test('home accepts the first submit while settings and browser modules are still loading', async () => {
+  const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
+  const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const button = { disabled: true };
+  const events = new Map();
+  const orderInput = {
+    value: '',
+    addEventListener: (name, handler) => events.set(name, handler),
+    setAttribute() {},
+    removeAttribute() {},
+    focus() {},
+  };
+  const message = { toggleAttribute() {} };
+  const elements = {
+    singleOrderLookup: {
+      querySelector: () => button,
+      addEventListener: (name, handler) => events.set(name, handler),
+    },
+    singleOrderNumber: orderInput,
+    singleLookupMessage: message,
+    pasteOrderNumber: { addEventListener() {} },
+    clearOrderNumber: { addEventListener() {} },
+  };
+  let finishLoading;
+  const pendingModule = new Promise(resolve => { finishLoading = resolve; });
+  const requests = [];
+  runInNewContext(script.replaceAll('import(', 'loadModule('), {
+    document: {
+      getElementById: id => elements[id],
+      body: { classList: { add() {} } },
+    },
+    location: { pathname: '/', search: '' },
+    window: {
+      addEventListener() {},
+      apMaintenanceGate: () => new Promise(() => {}),
+    },
+    localStorage: { getItem: () => null },
+    URLSearchParams,
+    loadModule(path) {
+      assert.equal(path, '/lib/order-number.js');
+      return pendingModule;
+    },
+    async fetch(url, options) {
+      requests.push([url, JSON.parse(options.body)]);
+      return { ok: false, status: 404, json: async () => ({ message: 'رقم الطلب غير مسجل' }) };
+    },
+  });
+
+  assert.equal(button.disabled, false);
+  orderInput.value = '١٢٣٤٥٦';
+  events.get('input')();
+  assert.deepEqual(requests, []);
+  const submission = events.get('submit')({ preventDefault() {} });
+  assert.equal(button.disabled, true);
+  finishLoading({ normalizeOrderNumber });
+  await submission;
+  assert.deepEqual(requests, [['/api/public/lookup', { orderNumber: '123456', referralCode: null }]]);
+  assert.equal(message.textContent, 'رقم الطلب غير مسجل');
+  assert.equal(button.disabled, false);
 });
 
 test('tracking page links to the dedicated compensation portal without legacy support UI', async () => {
