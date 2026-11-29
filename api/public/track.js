@@ -85,15 +85,31 @@ export default async function handler(request, response) {
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
-  const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
-  let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
-  if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
-  const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok ? { physicalHash: order.locked_device_fingerprint_hash } : null, deviceVerified = Boolean(verifiedSession);
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified) return response.status(403).json({ message: 'يجب التحقق من الجهاز قبل توثيق الإقرار.' });
 
+  const assignedAccountRaw=order.account_assignments?.[0]?.email_accounts;
+  const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
+  const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
+  let reauthActive = !isCrunchyrollOrder(order);
+  if (isCrunchyrollOrder(order) && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {
+    const active = await database(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
+    reauthActive = active.ok && (await active.json()).length > 0;
+  }
+  const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
+  const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive);
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
+  const credentials = () => canRevealCredentials() ? { account_email: assignedAccount?.mailbox_alias || null, account_password: decryptPassword(assignedAccount?.encrypted_connection?.password) } : { account_email: null, account_password: null };
+  if (request.method === 'GET' && request.query?.view === 'credentials') {
+    if (!deviceVerified) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'DEVICE_MISMATCH' });
+    return response.status(200).setHeader('Cache-Control', 'private, no-store').json(credentials());
+  }
+  const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
+  let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
+  if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
+  const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
   if (request.method === 'POST' && request.query?._route === 'review') {
     if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب توثيق استلام الطلب قبل إرسال التقييم.' });
     const rating = Number(request.body?.rating);
@@ -152,19 +168,7 @@ export default async function handler(request, response) {
     order.acknowledged_at = updated?.acknowledged_at || acknowledgedAt;
   }
 
-  const assignedAccountRaw=order.account_assignments?.[0]?.email_accounts;
-  const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
-  const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
-  let reauthActive = !isCrunchyrollOrder(order);
-  if (isCrunchyrollOrder(order) && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {
-    const active = await database(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
-    reauthActive = active.ok && (await active.json()).length > 0;
-  }
-  const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const credentialAccess = Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive);
-  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
-  const accountEmail = credentialAccess ? assignedAccount?.mailbox_alias || null : null;
-  const accountPassword = credentialAccess ? decryptPassword(assignedAccount?.encrypted_connection?.password) : null;
+  const { account_email: accountEmail, account_password: accountPassword } = credentials();
   const [reviewResponse, referralResponse] = await Promise.all([
     order.acknowledged_at && deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
     deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
@@ -173,6 +177,7 @@ export default async function handler(request, response) {
   const referralCount = referralResponse?.ok ? (await referralResponse.json()).length : 0;
   const deviceTransferRemaining = order.customer_device_resets_used === 0 ? 1 : 0;
   if (accountEmail) await database('portal_activity_events', { method: 'POST', body: JSON.stringify({ order_id: order.id, activity_type: 'account_details_viewed', physical_core_hash: verifiedSession.physicalHash }) });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const trustedDevice = deviceVerified ? {
     name: String(order.locked_device_name || 'جهازك الحالي').replace(/[<>\r\n]/g, '').slice(0, 100),
     fingerprintId: `#${String(verifiedSession.physicalHash || order.locked_device_fingerprint_hash || '').slice(0, 4).toUpperCase()}…`,

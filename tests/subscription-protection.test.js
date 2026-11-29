@@ -1,3 +1,4 @@
+import { encryptPassword } from '../lib/account-credentials.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -26,7 +27,7 @@ function responseStub() {
 }
 
 function configure(context) {
-  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'test-only' })) {
+  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'test-only', ENCRYPTION_KEY: 'test-encryption' })) {
     const previous = process.env[key];
     process.env[key] = value;
     context.after(() => previous === undefined ? delete process.env[key] : (process.env[key] = previous));
@@ -130,7 +131,7 @@ test('expired responses use an allowlist across order, service, verification and
     [lookup, 'POST', {}], [chatgpt, 'POST', { _route: 'access' }],
     [crunchyroll, 'POST', { _route: 'access' }], [chatgpt, 'POST', { _route: 'code' }],
     [crunchyroll, 'GET', { _route: 'messages' }], [track, 'GET', {}],
-    [track, 'GET', { view: 'verification' }], [compensate, 'GET', {}],
+    [track, 'GET', { view: 'verification' }], [track, 'GET', { view: 'credentials' }], [compensate, 'GET', {}],
   ];
   for (const [handler, method, query] of cases) {
     const response = responseStub();
@@ -159,6 +160,35 @@ test('reclaiming an expired shared seat alerts once and counts only valid subscr
   assert.equal((await pg.query('select * from reclaim_expired_account_slots()')).rows.length, 0);
   const alerts = await pg.query('select category,severity,entity_id from admin_notifications');
   assert.deepEqual(alerts.rows, [{ category: 'inventory', severity: 'warning', entity_id: sharedAccount }]);
+});
+
+test('credential refresh only exposes the current password to the verified device', async context => {
+  configure(context);
+  const { rawToken, tokenHash } = createBinding();
+  const account = { mailbox_alias: 'shared@example.test', encrypted_connection: {} };
+  context.mock.method(globalThis, 'fetch', async input => {
+    const { pathname } = new URL(input);
+    if (pathname.endsWith('/system_settings')) return Response.json([]);
+    if (pathname.endsWith('/orders')) return Response.json([{
+      id: order, order_number: '12345', product_name: 'ChatGPT Plus', service_type: 'chatgpt',
+      status: 'delivered', acknowledged_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z',
+      device_bind_token_hash: tokenHash, account_assignments: [{ email_accounts: account }],
+    }]);
+    assert.fail('Unexpected request during credential refresh ' + pathname);
+  });
+  async function refresh(headers) {
+    const response = responseStub();
+    await track({ method: 'GET', headers: { host: 'gpt.advpro.app', ...headers }, query: { token, view: 'credentials' } }, response);
+    return response;
+  }
+  const verified = { cookie: bindingCookieName(order) + '=' + rawToken, 'x-device-bind-anchor': rawToken };
+  account.encrypted_connection.password = encryptPassword('first-password');
+  assert.equal((await refresh(verified)).body.account_password, 'first-password');
+  account.encrypted_connection.password = encryptPassword('rotated-password');
+  assert.equal((await refresh(verified)).body.account_password, 'rotated-password');
+  const denied = await refresh({});
+  assert.equal(denied.statusCode, 403);
+  assert.deepEqual(denied.body, { code: 'DEVICE_MISMATCH' });
 });
 
 test('migration guard catches destructive SQL across whitespace and comments', () => {
