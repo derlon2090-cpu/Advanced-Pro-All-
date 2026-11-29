@@ -6,6 +6,7 @@ import { sendReminderConfirmation } from '../../lib/renewal-email.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
+import { seatStatus } from '../../lib/crunchyroll-seat.js';
 import { detailsBinding } from '../../lib/device-binding.js';
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
 
@@ -73,7 +74,7 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,').replace('customers(name)', 'customers(name,email)');
+  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,email_accounts(');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
@@ -90,16 +91,19 @@ export default async function handler(request, response) {
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified) return response.status(403).json({ message: 'يجب التحقق من الجهاز قبل توثيق الإقرار.' });
 
-  const assignedAccountRaw=order.account_assignments?.[0]?.email_accounts;
+  const assignment = order.account_assignments?.find(item => !item.released_at);
+  const assignedAccountRaw=assignment?.email_accounts;
   const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
   const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
-  let reauthActive = !isCrunchyrollOrder(order);
-  if (isCrunchyrollOrder(order) && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {
-    const active = await database(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
+  const streaming = isCrunchyrollOrder(order);
+  let reauthActive = !streaming;
+  if (streaming && order.bound_stream_device_type && assignment?.email_account_id && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {
+    const active = await database(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&email_account_id=eq.${encodeURIComponent(assignment.email_account_id)}&service_type=eq.crunchyroll&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
     reauthActive = active.ok && (await active.json()).length > 0;
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive);
+  const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive &&
+    (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const credentials = () => canRevealCredentials() ? { account_email: assignedAccount?.mailbox_alias || null, account_password: decryptPassword(assignedAccount?.encrypted_connection?.password) } : { account_email: null, account_password: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
@@ -185,6 +189,14 @@ export default async function handler(request, response) {
     limit: 1,
     deviceReset: resetStatusForOrder(order),
   } : null;
+  if (streaming && deviceVerified) {
+    order.streaming_seat = seatStatus(order);
+    order.streaming_seat.available = Boolean(assignedAccount && order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status));
+  }
+  delete order.bound_stream_device_type;
+  delete order.bound_stream_device_name;
+  delete order.bound_stream_device_fingerprint;
+  delete order.customer_screen_swaps_used;
   delete order.id;
   delete order.account_assignments;
   delete order.customers;

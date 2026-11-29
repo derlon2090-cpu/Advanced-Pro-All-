@@ -1,15 +1,15 @@
+import { seatCategories } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
-import { decryptSensitivePayload } from '../../lib/account-credentials.js';
+import { decryptPassword, decryptSensitivePayload } from '../../lib/account-credentials.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
 import { inspectBinding } from '../../lib/device-binding.js';
-import { browserLoginBlockedResponse, classifyOfficialAppClient } from '../../lib/official-app-policy.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
-import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
+import { activeCooldown, registerSecurityStrike, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
+import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -26,16 +26,6 @@ const db = (path, options = {}) => {
 };
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : null;
 const secret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-const deviceSession = (request, orderId) => {
-  const cookie = String(request.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('ap_device='));
-  if (!cookie || !secret()) return null;
-  const parts = decodeURIComponent(cookie.slice('ap_device='.length)).split('.');
-  if (parts.length !== 4) return null;
-  const [sessionOrderId, physicalHash, expires, supplied] = parts;
-  if (sessionOrderId !== orderId || !/^[a-f0-9]{64}$/.test(physicalHash) || Number(expires) <= Math.floor(Date.now() / 1000)) return null;
-  const expected = createHmac('sha256', secret()).update(`${sessionOrderId}.${physicalHash}.${expires}`).digest('hex');
-  return supplied.length === expected.length && timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)) ? { physicalHash } : null;
-};
 const cleanText = (value, max = 800) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const safeApprovalUrl = value => {
   try {
@@ -46,7 +36,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,service_type,payment_status,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(account_mode)),' + expiryFields,
+    select: 'id,service_type,payment_status,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -54,36 +44,96 @@ async function findOrderByToken(token) {
   return result.ok ? (await result.json())[0] || null : null;
 }
 
-async function handleStartReauth(request, response) {
-  if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الحساب، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
-  const token = cleanToken(request.body?.token);
-  if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
+const activeAssignment = order => order.account_assignments?.find(item => !item.released_at);
+const accountFor = assignment => Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
+
+async function verifiedSeatOrder(request, response, token, endpoint) {
+  if (!token) { response.status(400).json({ message: 'رابط الطلب غير صالح.' }); return; }
   const order = await findOrderByToken(token);
-  if (!order || !isCrunchyrollOrder(order)) return response.status(404).json({ message: 'لم يتم العثور على اشتراك كرانشي رول.' });
-  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
-  if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
-  if (activeCooldown(order)) return sendCooldown(response, order);
-  const binding = inspectBinding(request, order);
-  if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'crunchyroll', endpoint:'start-reauth' }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' }) });
-  const assignment = order.account_assignments?.[0], accountId = assignment?.email_account_id;
-  const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
-  const isPrivate = account?.account_mode === 'private';
-  if (!accountId) return response.status(409).json({ message: 'الحساب ما زال قيد التجهيز.' });
-  if (!isPrivate) {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const attempts = await db(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&started_at=gte.${encodeURIComponent(since)}`);
-    if (!attempts.ok) return response.status(502).json({ message: 'تعذر فتح نافذة إعادة الدخول.' });
-    if ((await attempts.json()).length >= 3) return response.status(429).json({ code: 'REAUTH_LIMIT', message: 'تم بلوغ الحد اليومي لإعادة الدخول. تواصل مع الدعم إذا استمرت المشكلة.' });
-    const mutexSince = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-    const mutex = await db(`service_reauth_sessions?select=id&email_account_id=eq.${encodeURIComponent(accountId)}&order_id=neq.${encodeURIComponent(order.id)}&started_at=gte.${encodeURIComponent(mutexSince)}&closed_at=is.null&limit=1`);
-    if (!mutex.ok) return response.status(502).json({ message: 'تعذر التحقق من نافذة الموافقة.' });
-    if ((await mutex.json()).length) return response.status(409).setHeader('Retry-After', '30').json({ code: 'REAUTH_BUSY', message: 'يوجد طلب موافقة جارٍ حاليًا على هذا الحساب، انتظر 30 ثانية ثم اضغط مجددًا.' });
+  if (!order) { response.status(404).json({ message: 'لم يتم العثور على اشتراك كرانشي رول.' }); return; }
+  if (isSubscriptionExpired(order)) { await sendSubscriptionExpired(response, order, db); return; }
+  if (!isCrunchyrollOrder(order)) {
+    response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) }); return;
   }
-  const startedAt = new Date(), expiresAt = new Date(startedAt.getTime() + 10 * 60 * 1000);
-  const created = await db('service_reauth_sessions', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ order_id: order.id, email_account_id: accountId, service_type: 'crunchyroll', started_at: startedAt.toISOString(), expires_at: expiresAt.toISOString() }) });
-  if (!created.ok) return response.status(502).json({ message: 'تعذر بدء محاولة إعادة الدخول.' });
-  return response.status(201).setHeader('Cache-Control', 'private, no-store').json({ ok: true, accountMode: isPrivate ? 'private' : 'shared', unlimitedReauth: isPrivate, startedAt: startedAt.toISOString(), expiresAt: expiresAt.toISOString(), watermark: `#${order.order_number} • ${String(order.locked_device_fingerprint_hash || '').slice(0, 6).toUpperCase()}` });
+  if (!order.acknowledged_at || order.payment_status !== 'paid' || ['failed','suspended_security'].includes(order.status)) {
+    response.status(403).json({ message: 'يلزم طلب سارٍ ومدفوع وإقرار الضمان.' }); return;
+  }
+  if (activeCooldown(order)) { sendCooldown(response, order); return; }
+  const binding = inspectBinding(request, order);
+  if (!binding.ok) {
+    await strikeAndRespond({ db, response, order, reason: 'DEVICE_MISMATCH', metadata: { portal: 'crunchyroll', endpoint },
+      fallback: () => response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.' }) });
+    return;
+  }
+  if (!activeAssignment(order)?.email_account_id) {
+    response.status(409).json({ code: 'ORDER_PREPARING', message: 'الحساب ما زال قيد التجهيز.' }); return;
+  }
+  return order;
+}
+
+async function applySeat(order, action, fields = {}) {
+  const data = await db('rpc/crunchyroll_seat', { method: 'POST', body: JSON.stringify({
+    p_action: action, p_order_id: order.id, p_account_id: activeAssignment(order).email_account_id,
+    p_token: order.tracking_token, p_binding_hash: order.device_bind_token_hash, ...fields,
+  }) });
+  return data.ok ? data.json() : { code: 'SEAT_TEMPORARY_ERROR' };
+}
+
+const seatErrors = {
+  SEAT_UNAVAILABLE: [403, 'المقعد غير متاح حاليًا لهذا الطلب.'],
+  SEAT_SELECTION_REQUIRED: [409, 'حدّد جهاز المشاهدة لمقعدك أولًا.'],
+  SEAT_ALREADY_SELECTED: [409, 'تم تأكيد جهاز المشاهدة مسبقًا. حدّث الصفحة لعرضه.'],
+  ORDER_PREPARING: [409, 'الحساب ما زال قيد التجهيز.'],
+  REAUTH_REQUIRED: [409, 'اضغط «تم تسجيل خروجي» لفتح نافذة الموافقة الحية.'],
+  REAUTH_BUSY: [409, 'توجد نافذة موافقة مفتوحة لمقعد آخر على الحساب. حاول مجددًا بعد قليل.'],
+  REAUTH_LIMIT: [429, 'تم بلوغ الحد اليومي لإعادة الدخول.'],
+  MAIL_CHANGED: [409, 'وصلت رسالة أحدث. حدّث المحاولة.'],
+  SCREEN_UNVERIFIED: [403, 'تعذّر التحقق من شاشة المشاهدة من الرسالة. أعد المحاولة من التطبيق الرسمي.'],
+  SCREEN_SWAP_USED: [409, 'تم استهلاك فرصة نقل المقعد لهذا الطلب.'],
+  SCREEN_SWAP_UNAVAILABLE: [409, 'تعذّر نقل المقعد إلى هذه الشاشة. ابدأ محاولة جديدة.'],
+  SCREEN_OWNER_PROOF_INVALID: [403, 'البريد أو آخر أربعة أرقام لا تطابق بيانات الطلب.'],
+  SCREEN_SWAP_RATE_LIMIT: [429, 'تم بلوغ حد التحقق من ملكية الطلب. حاول لاحقًا.'],
+};
+
+function sendSeatError(response, result) {
+  const [status, message] = seatErrors[result.code] || [502, 'تعذّر التحقق من مقعد المشاهدة حاليًا.'];
+  return response.status(status).json({ ...result, message });
+}
+
+async function handleStartReauth(request, response, selecting) {
+  if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  const allowedStart = selecting ? allowed(request, 8) : allowed(request, 1, 8000);
+  if (!allowedStart) {
+    return response.status(429).setHeader('Retry-After', selecting ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
+  }
+  const body = request.body || {};
+  const order = await verifiedSeatOrder(request, response, cleanToken(body.token), selecting ? 'select-device' : 'start-reauth');
+  if (!order) return;
+  if (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
+      !Object.hasOwn(seatCategories, body.device_category) || body.accepted !== true)) {
+    return response.status(400).json({ message: 'اختر جهاز المشاهدة ووافق على الإقرار لهذا الطلب.' });
+  }
+  const result = await applySeat(order, selecting ? 'select' : 'start', selecting ? {
+    p_category: body.device_category, p_name: cleanText(body.device_label, 100),
+  } : {});
+  if (selecting && ['REAUTH_BUSY','REAUTH_LIMIT'].includes(result.code)) {
+    return response.status(200).json({ ok: true, seat: result.seat, reauth: result.code, message: seatErrors[result.code][1] });
+  }
+  if (result.code !== 'OK') return sendSeatError(response, result);
+  const isPrivate = accountFor(activeAssignment(order))?.account_mode === 'private';
+  const payload = { ok: true, ...result, accountMode: isPrivate ? 'private' : 'shared', unlimitedReauth: isPrivate,
+    watermark: '#' + order.order_number + ' • ' + String(order.locked_device_fingerprint_hash || '').slice(0, 6).toUpperCase() };
+  if (selecting) {
+    const params = new URLSearchParams({ select: 'email_accounts!inner(mailbox_alias,encrypted_connection)',
+      order_id: 'eq.' + order.id, email_account_id: 'eq.' + activeAssignment(order).email_account_id, released_at: 'is.null',
+      'email_accounts.is_active': 'eq.true', 'email_accounts.archived_at': 'is.null', limit: '1' });
+    const credentials = await db('account_assignments?' + params);
+    const [assignment] = credentials.ok ? await credentials.json() : [];
+    const account = accountFor(assignment);
+    payload.account_email = account?.mailbox_alias || null;
+    payload.account_password = decryptPassword(account?.encrypted_connection?.password);
+  }
+  return response.status(selecting ? 200 : 201).json(payload);
 }
 
 async function handleAccess(request, response) {
@@ -112,66 +162,82 @@ async function handleAccess(request, response) {
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
 }
 
-async function handleMessages(request, response) {
-  if (request.method !== 'GET') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الرسائل، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
-  const token = cleanToken(request.query?.token);
-  if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
-  const order = await findOrderByToken(token);
-  if (!order) return response.status(404).json({ message: 'لم يتم العثور على اشتراك كرانشي رول.' });
-  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
-  if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
-  if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
-  if (activeCooldown(order)) return sendCooldown(response, order);
-  const binding = inspectBinding(request, order);
-  if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'crunchyroll', endpoint:'messages' }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.' }) });
-  const assignment = order.account_assignments?.[0], accountId = assignment?.email_account_id;
-  if (!accountId) return response.status(200).json({ messages: [], featured: null });
-  const sessions = await db(`service_reauth_sessions?select=started_at,expires_at&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
-  const [session] = sessions.ok ? await sessions.json() : [];
-  if (!session) return response.status(409).json({ code: 'REAUTH_REQUIRED', message: 'اضغط «تم تسجيل خروجي» لفتح نافذة الموافقة الحية.' });
-  const query = new URLSearchParams({ select: 'id,received_at,encrypted_payload', email_account_id: `eq.${accountId}`, received_at: `gte.${session.started_at}`, expires_at: `gt.${new Date().toISOString()}`, order: 'received_at.desc', limit: '5' });
-  const result = await db(`crunchyroll_mailbox_messages?${query}`);
-  if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل الرسائل.' });
-  const messages = (await result.json()).map(row => {
-    const payload = decryptSensitivePayload(row.encrypted_payload) || {};
-    const client = classifyOfficialAppClient(payload);
-    const browserBlocked = payload.browserBlocked === true || client.browserBlocked;
-    return {
-      id: row.id,
-      receivedAt: row.received_at,
-      subject: cleanText(payload.subject, 180) || 'رسالة من Crunchyroll',
-      snippet: cleanText(payload.snippet, 500),
-      code: browserBlocked ? null : (/^\d{4,8}$/.test(String(payload.code || '')) ? String(payload.code) : null),
-      approvalUrl: browserBlocked ? null : safeApprovalUrl(payload.approvalUrl),
-      deviceLabel: cleanText(payload.deviceLabel, 100) || null,
-      device: cleanText(payload.device, 40) || null,
-      browser: cleanText(payload.browser, 40) || null,
-      clientAgent: cleanText(payload.clientAgent || client.clientAgent, 80) || null,
-      clientType: browserBlocked ? 'browser' : cleanText(payload.clientType || client.type, 30),
-      browserBlocked,
-    };
-  });
-  const blockedMessage = messages.find(item => item.browserBlocked);
-  if (blockedMessage) {
-    await db('audit_logs', { method: 'POST', body: JSON.stringify({ actor_type: 'system', action: 'crunchyroll_browser_approval_blocked', entity_type: 'order', entity_id: order.id, metadata: { client_agent: blockedMessage.clientAgent } }) }).catch(() => null);
-    return strikeAndRespond({ db, response, order, reason:'BROWSER_LOGIN_BLOCKED', metadata:{ portal:'crunchyroll', client_agent:blockedMessage.clientAgent }, fallback:()=>response.status(403).setHeader('Cache-Control', 'private, no-store').json({ ...browserLoginBlockedResponse, clientAgent: blockedMessage.clientAgent, messages: messages.map(({ approvalUrl, code, ...item }) => item), featured: null }) });
+async function latestScreenMessage(order) {
+  const accountId = activeAssignment(order).email_account_id, now = new Date().toISOString();
+  const sessionParams = new URLSearchParams({ select: 'started_at', order_id: 'eq.' + order.id, email_account_id: 'eq.' + accountId,
+    service_type: 'eq.crunchyroll', expires_at: 'gt.' + now, closed_at: 'is.null', order: 'started_at.desc', limit: '1' });
+  const sessions = await db('service_reauth_sessions?' + sessionParams);
+  if (!sessions.ok) return { code: 'SEAT_TEMPORARY_ERROR' };
+  const [session] = await sessions.json();
+  if (!session) return { code: 'REAUTH_REQUIRED' };
+  const query = new URLSearchParams({ select: 'id,received_at,encrypted_payload', email_account_id: 'eq.' + accountId,
+    received_at: 'gte.' + session.started_at, expires_at: 'gt.' + now, order: 'received_at.desc,id.desc', limit: '1' });
+  const result = await db('crunchyroll_mailbox_messages?' + query);
+  if (!result.ok) return { code: 'SEAT_TEMPORARY_ERROR' };
+  const [row] = await result.json();
+  if (!row) return {};
+  const payload = decryptSensitivePayload(row.encrypted_payload);
+  return payload?.screen?.login ? { row, payload } : { code: 'SCREEN_UNVERIFIED' };
+}
+
+async function handleMessages(request, response, swapping = false) {
+  if (request.method !== (swapping ? 'POST' : 'GET')) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  const allowedRefresh = swapping ? allowed(request, 8) : allowed(request, 1, 8000);
+  if (!allowedRefresh) {
+    return response.status(429).setHeader('Retry-After', swapping ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
   }
-  const featuredMessage = messages.find(item => item.code || item.approvalUrl);
-  const account = Array.isArray(assignment.email_accounts) ? assignment.email_accounts[0] : assignment.email_accounts;
-  if (!await allowVerification({ db, response, order, account, deliveryId: featuredMessage?.id ?? null, countRepeat: Boolean(featuredMessage && request.query?.extract === '1') })) return;
+  const body = request.body || {};
+  const order = await verifiedSeatOrder(request, response, cleanToken(swapping ? body.token : request.query?.token), swapping ? 'swap-screen' : 'messages');
+  if (!order) return;
+  if (!order.bound_stream_device_type) return sendSeatError(response, { code: 'SEAT_SELECTION_REQUIRED' });
+  const { code, row, payload } = await latestScreenMessage(order);
+  if (code) return sendSeatError(response, { code });
+  if (!row) return swapping ? sendSeatError(response, { code: 'SCREEN_SWAP_UNAVAILABLE' }) : response.status(200).json({ messages: [], featured: null });
+  const screen = payload.screen;
+  const fields = { p_message_id: row.id, p_name: screen.name || screen.clientAgent,
+    p_category: screen.category, p_fingerprint: screen.fingerprint, p_browser: screen.browserBlocked };
+  if (swapping) {
+    const proof = String(body.owner_proof || '').trim().slice(0, 254);
+    if (body.attempt_id !== row.id) return sendSeatError(response, { code: 'MAIL_CHANGED' });
+    if (!proof) return sendSeatError(response, { code: 'SCREEN_OWNER_PROOF_INVALID' });
+    const result = await applySeat(order, 'swap', { ...fields,
+      p_owner_proof: /^[٠-٩۰-۹0-9]{4}$/.test(proof) ? normalizeOrderNumber(proof) : proof });
+    return result.code === 'OK' ? response.status(200).json({ ok: true }) : sendSeatError(response, result);
+  }
+  const checked = await applySeat(order, 'check', fields);
+  if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(checked.code)) {
+    const { recorded_violation: recorded, ...details } = checked;
+    if (screen.browserBlocked && recorded) {
+      await registerSecurityStrike(db, order, 'BROWSER_LOGIN_BLOCKED', { portal: 'crunchyroll', client_agent: screen.clientAgent }).catch(() => null);
+    }
+    const message = screen.browserBlocked ? browserLoginBlockedResponse.message
+      : 'تم حجب الموافقة. مقعدك مخصص لـ (' + checked.approved_screen + ') حسب اختيارك.';
+    return response.status(403).json({ ...details, message });
+  }
+  if (checked.code !== 'OK') return sendSeatError(response, checked);
+  const browserBlocked = screen.browserBlocked || !screen.approval;
+  const approvalUrl = browserBlocked ? null : safeApprovalUrl(payload.approvalUrl);
+  const verificationCode = !browserBlocked && /^\d{4,8}$/.test(payload.code || '') ? payload.code : null;
+  const featured = approvalUrl || verificationCode ? { approvalUrl, code: verificationCode, receivedAt: row.received_at } : null;
+  if (!await allowVerification({ db, response, order, account: accountFor(activeAssignment(order)), deliveryId: featured ? row.id : null,
+    countRepeat: Boolean(featured && request.query?.extract === '1') })) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
-  const featured = featuredMessage ? { code: featuredMessage.code, approvalUrl: featuredMessage.approvalUrl, receivedAt: featuredMessage.receivedAt } : null;
-  return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ messages, featured, serverTime: new Date().toISOString() });
+  return response.status(200).json({ messages: [{ id: row.id, receivedAt: row.received_at,
+    subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: checked.seat });
 }
 
 export default async function handler(request, response) {
   if (await blockForMaintenance(request, response)) return;
-  const host=String(request.headers.host||'').split(':')[0].toLowerCase();
-  if(host.endsWith('.advpro.app')&&host!=='anime.advpro.app')return response.status(403).json({code:'PORTAL_HOST_MISMATCH',message:'هذا المسار مخصص لبوابة الأنمي فقط.'});
+  const host = String(request.headers.host || '').split(':')[0].toLowerCase();
+  if (host.endsWith('.advpro.app') && host !== 'anime.advpro.app') {
+    return response.status(403).json({ code:'PORTAL_HOST_MISMATCH', message:'هذا المسار مخصص لبوابة الأنمي فقط.' });
+  }
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
+  response.setHeader('Cache-Control', 'private, no-store');
+  if (request.query?._route === 'select-device') return handleStartReauth(request, response, true);
+  if (request.query?._route === 'swap-screen') return handleMessages(request, response, true);
   if (request.query?._route === 'messages') return handleMessages(request, response);
-  if (request.query?._route === 'start-reauth') return handleStartReauth(request, response);
+  if (request.query?._route === 'start-reauth') return handleStartReauth(request, response, false);
   return handleAccess(request, response);
 }

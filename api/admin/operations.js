@@ -1,4 +1,5 @@
 import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation.js';
+import { handleCustomerDossiers } from '../../lib/customer-dossier-api.js';
 import { authenticatedAdmin } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
@@ -12,7 +13,6 @@ import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
-import { handleCustomerDossiers } from '../../lib/customer-dossier-api.js';
 
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -125,7 +125,7 @@ export default async function handler(request, response) {
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,registered_city_name,registered_country_code,free_resets_remaining,customers(name),account_assignments(email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,encrypted_connection,totp_secret,account_assignments(assigned_at,orders(order_number,expires_at,status,locked_device_name))&order=created_at.desc&limit=200'),
+      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,expires_at,status,locked_device_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200'),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),

@@ -19,7 +19,7 @@ export default {
         forwardedTo: [message.headers.get("x-forwarded-to"), message.headers.get("delivered-to")].filter(Boolean),
         from: message.from,
         subject: message.headers.get("subject") || "",
-        textBody: raw.slice(0, 4000),
+        textBody: raw.slice(0, 40000),
       }),
     });
     if (!response.ok) throw new Error(`Inbound webhook rejected: ${response.status}`);
