@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { maintenancePage } from '../lib/maintenance-mode.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -19,4 +20,15 @@ test('customer and admin surfaces expose security history, private password and 
   assert.match(security,/سجل أمان اشتراكي/);assert.match(security,/update-private-password/);
   assert.match(admin,/الصيانة المستقلة لكل بوابة/);assert.match(admin,/نسخ رسالة التسليم الجاهزة للواتساب/);
   assert.match(operations,/deliveryMessage/);assert.match(operations,/save_operational_settings/);
+});
+
+test('maintenance screen carries a distinct service identity while preserving the shared glass shell', () => {
+  const portals={home:{enabled:false},anime:{enabled:true},gpt:{enabled:false},warranty:{enabled:false}};
+  const anime=maintenancePage({portal:'anime',message:'رسالة الإدارة',portals});
+  const gpt=maintenancePage({portal:'gpt',message:'رسالة الإدارة',portals});
+  const warranty=maintenancePage({portal:'warranty',message:'رسالة الإدارة',portals});
+  assert.match(anime,/#F47521/);assert.match(anime,/تحديث خوادم الأنمي/);assert.match(anime,/مزامنة البث/);
+  assert.match(gpt,/#10A37F/);assert.match(gpt,/رموز التحقق الفورية 2FA/);
+  assert.match(warranty,/#F59E0B/);assert.match(warranty,/فترة ضمانك محفوظة/);
+  for(const html of [anime,gpt,warranty]){assert.match(html,/#050A18/);assert.match(html,/width:min\(480px,100%\)/);assert.match(html,/رسالة الإدارة/);assert.match(html,/30000/)}
 });
