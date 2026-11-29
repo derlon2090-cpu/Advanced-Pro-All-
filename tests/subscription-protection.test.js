@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import chatgpt from '../api/public/chatgpt.js';
+import crunchyroll from '../api/public/crunchyroll.js';
+import lookup from '../api/public/lookup.js';
+import track from '../api/public/track.js';
+import compensate from '../api/public/compensate.js';
+import { bindingCookieName, createBinding } from '../lib/device-binding.js';
+import { destructiveMigrationLines } from '../scripts/migration-guard.mjs';
+
+const migration = filename => readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8');
+const order = '11111111-1111-4111-8111-111111111111';
+const expiredSeat = '22222222-2222-4222-8222-222222222222';
+const sharedAccount = '33333333-3333-4333-8333-333333333333';
+const token = 'tracking_token_test_123456789';
+
+function responseStub() {
+  return {
+    headers: new Map(),
+    status(code) { this.statusCode = code; return this; },
+    setHeader(name, value) { this.headers.set(name, value); return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+function configure(context) {
+  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'test-only' })) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    context.after(() => previous === undefined ? delete process.env[key] : (process.env[key] = previous));
+  }
+}
+
+async function database(context) {
+  const pg = new PGlite();
+  context.after(() => pg.close());
+  await pg.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create type public.order_status as enum ('delivered','expired','suspended_security');
+    create table public.orders(id uuid primary key, order_number text not null, status public.order_status not null,
+      expires_at timestamptz, updated_at timestamptz);
+    create table public.email_accounts(id uuid primary key, mailbox_alias text, account_mode text);
+    create table public.account_assignments(id uuid primary key default gen_random_uuid(), email_account_id uuid,
+      order_id uuid, released_at timestamptz);
+    create table public.compensation_requests(id uuid default gen_random_uuid(), order_id uuid,
+      status text, device_mismatch_blocked boolean);
+  `);
+  await pg.exec(await migration('031_admin_notification_bell.sql'));
+  await pg.exec(await migration('20261129000100_subscription_protection.sql'));
+  await pg.query("insert into orders values ($1, '12345', 'delivered', now()+interval '30 days', now())", [order]);
+  return pg;
+}
+
+test('shared ChatGPT verification blocks the third attempt and alerts once, private verification bypasses the burst window', async context => {
+  configure(context);
+  const pg = await database(context);
+  const { rawToken, tokenHash } = createBinding();
+  let accountMode = 'shared';
+  let burstCalls = 0;
+  context.mock.method(globalThis, 'fetch', async (input, options) => {
+    const { pathname } = new URL(input);
+    if (pathname.endsWith('/system_settings') || pathname.endsWith('/audit_logs')) return Response.json([]);
+    if (pathname.endsWith('/orders')) return Response.json([{
+      id: order, order_number: '12345', service_type: 'chatgpt', product_name: 'ChatGPT Plus',
+      status: 'delivered', expires_at: '2099-01-01T00:00:00Z', acknowledged_at: new Date().toISOString(),
+      device_bind_token_hash: tokenHash,
+      account_assignments: [{ email_account_id: sharedAccount, email_accounts: { account_mode: accountMode, totp_secret: 'JBSWY3DPEHPK3PXP' } }],
+    }]);
+    if (pathname.endsWith('/check_order_verification_burst')) {
+      burstCalls++;
+      const body = JSON.parse(options.body);
+      const { rows } = await pg.query('select public.check_order_verification_burst($1,$2,$3) as retry', [
+        body.p_order_id, body.p_delivery_id, body.p_count_repeat,
+      ]);
+      return Response.json(rows[0].retry);
+    }
+    assert.fail('Unexpected database request ' + pathname);
+  });
+  async function issue() {
+    const response = responseStub();
+    await chatgpt({
+      method: 'POST', query: { _route: 'code', token }, body: { officialAppConfirmed: true },
+      headers: { host: 'gpt.advpro.app', cookie: bindingCookieName(order) + '=' + rawToken, 'x-device-bind-anchor': rawToken },
+    }, response);
+    return response;
+  }
+  assert.equal((await issue()).statusCode, 200);
+  assert.equal((await issue()).statusCode, 200);
+  const denied = await issue();
+  assert.equal(denied.statusCode, 429);
+  assert.equal(denied.body.code, 'RATE_BURST_COOLDOWN');
+  assert.equal(denied.headers.get('Retry-After'), '1800');
+  assert.equal((await issue()).statusCode, 429);
+  const alerts = await pg.query('select category, message from admin_notifications');
+  assert.equal(alerts.rows.length, 1);
+  assert.equal(alerts.rows[0].category, 'security');
+  assert.match(alerts.rows[0].message, /#12345/);
+
+  accountMode = 'private';
+  for (let i = 0; i < 3; i++) assert.match((await issue()).body.code, /^\d{6}$/);
+  assert.equal(burstCalls, 4);
+
+  await pg.exec("update order_verification_bursts set cooldown_until=now()-interval '1 second', last_delivery_id=null");
+  const checkDelivery = async id => (await pg.query('select check_order_verification_burst($1,$2,false) as retry', [order, id])).rows[0].retry;
+  assert.equal(await checkDelivery('message-a'), 0);
+  assert.equal(await checkDelivery('message-a'), 0);
+  assert.equal(await checkDelivery('message-b'), 0);
+  assert.equal(await checkDelivery('message-c'), 1800);
+});
+
+test('expired responses use an allowlist across order, service, verification and warranty endpoints', async context => {
+  configure(context);
+  const expired = {
+    id: order, order_number: '12345', product_name: 'ChatGPT Plus', status: 'delivered',
+    starts_at: '2020-01-01T00:00:00Z', expires_at: '2020-01-31T00:00:00Z',
+    renewal_url: 'https://store.example/renew', tracking_token: token, referral_code: 'REF001',
+    account_email: 'sensitive@example.com', account_password: 'secret-password',
+    two_factor_code: '985432', approval_link: 'https://example.com/private',
+  };
+  context.mock.method(globalThis, 'fetch', async input => {
+    const { pathname } = new URL(input);
+    if (pathname.endsWith('/orders')) return Response.json([expired]);
+    if (pathname.endsWith('/referral_rewards')) return Response.json([{ id: 1 }]);
+    if (/\/(system_settings|public_lookup_limits|check_order_enumeration_limit)$/.test(pathname)) return Response.json([]);
+    assert.fail('An expired order reached ' + pathname);
+  });
+  const cases = [
+    [lookup, 'POST', {}], [chatgpt, 'POST', { _route: 'access' }],
+    [crunchyroll, 'POST', { _route: 'access' }], [chatgpt, 'POST', { _route: 'code' }],
+    [crunchyroll, 'GET', { _route: 'messages' }], [track, 'GET', {}],
+    [track, 'GET', { view: 'verification' }], [compensate, 'GET', {}],
+  ];
+  for (const [handler, method, query] of cases) {
+    const response = responseStub();
+    await handler({ method, headers: { host: 'advpro.app' }, query: { token, ...query }, body: { orderNumber: '12345' } }, response);
+    assert.equal(response.statusCode, 410);
+    assert.deepEqual(response.body, {
+      code: 'SUBSCRIPTION_EXPIRED', order_number: '12345', product_title: 'ChatGPT Plus',
+      activated_at: expired.starts_at, expires_at: expired.expires_at, renewal_url: expired.renewal_url, referral_code: 'REF001',
+    });
+  }
+  expired.status = 'expired';
+  expired.expires_at = '2099-01-31T00:00:00Z';
+  const response = responseStub();
+  await track({ method: 'GET', headers: { host: 'advpro.app' }, query: { token } }, response);
+  assert.equal(response.body.code, 'SUBSCRIPTION_EXPIRED');
+});
+
+test('reclaiming an expired shared seat alerts once and counts only valid subscribers', async context => {
+  const pg = await database(context);
+  await pg.query("insert into email_accounts values ($1, 'shared@example.com', 'shared')", [sharedAccount]);
+  await pg.query("insert into orders values ($1, '12346', 'delivered', now()-interval '1 day', now())", [expiredSeat]);
+  await pg.query('insert into account_assignments (email_account_id, order_id) values ($1,$2),($1,$3)', [sharedAccount, order, expiredSeat]);
+  const { rows } = await pg.query('select * from reclaim_expired_account_slots()');
+  assert.equal(rows[0].active_slots, 1);
+  assert.equal(rows[0].released_slots, 1);
+  assert.equal((await pg.query('select * from reclaim_expired_account_slots()')).rows.length, 0);
+  const alerts = await pg.query('select category,severity,entity_id from admin_notifications');
+  assert.deepEqual(alerts.rows, [{ category: 'inventory', severity: 'warning', entity_id: sharedAccount }]);
+});
+
+test('migration guard catches destructive SQL across whitespace and comments', () => {
+  assert.deepEqual(destructiveMigrationLines("-- drop table x\nselect 'drop table y';\nDROP /* comment */ TABLE IF EXISTS y;\nalter table x\n  drop\n  column secret;"), [3, 5]);
+});

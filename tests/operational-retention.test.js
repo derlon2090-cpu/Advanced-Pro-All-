@@ -25,11 +25,11 @@ test('customer and admin surfaces expose security history, private password and 
   assert.match(operations,/deliveryMessage/);assert.match(operations,/save_operational_settings/);assert.match(operations,/save_account_mode/);
 });
 
-test('admin command center is internal, categorized and polled every 15 seconds', async () => {
+test('admin command center is internal, categorized and polled every five seconds', async () => {
   const [migration,operations,admin,cron]=await Promise.all([read('supabase/migrations/036_admin_notification_command_center.sql'),read('api/admin/operations.js'),read('ui/admin-dashboard.html'),read('lib/cron-handlers.js')]);
   assert.match(migration,/category in \('security','warranty','inventory','system'\)/);assert.match(migration,/notify_when_shared_account_full/);
   assert.match(operations,/_route === 'notifications'/);assert.match(operations,/unread_count/);
-  assert.match(admin,/refreshNotificationCenter/);assert.match(admin,/15000/);assert.match(admin,/تحديد الكل كمقروء/);assert.match(admin,/notificationTarget/);
+  assert.match(admin,/refreshNotificationCenter/);assert.match(admin,/setTimeout\(refreshNotificationCenter,5000\)/);assert.match(admin,/تحديد الكل كمقروء/);assert.match(admin,/notificationTarget/);
   assert.doesNotMatch(cron,/api\.telegram\.org|sendTelegramNotification/);
 });
 

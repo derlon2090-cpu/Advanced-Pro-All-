@@ -1,3 +1,5 @@
+import { allowVerification } from '../../lib/verification-burst.js';
+import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { decryptSensitivePayload } from '../../lib/account-credentials.js';
@@ -44,7 +46,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,order_number,product_name,service_type,payment_status,status,expires_at,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(account_mode))',
+    select: 'id,service_type,payment_status,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(account_mode)),' + expiryFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -59,11 +61,11 @@ async function handleStartReauth(request, response) {
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const order = await findOrderByToken(token);
   if (!order || !isCrunchyrollOrder(order)) return response.status(404).json({ message: 'لم يتم العثور على اشتراك كرانشي رول.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   if (activeCooldown(order)) return sendCooldown(response, order);
   const binding = inspectBinding(request, order);
   if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'crunchyroll', endpoint:'start-reauth' }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' }) });
-  if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية الاشتراك.' });
   const assignment = order.account_assignments?.[0], accountId = assignment?.email_account_id;
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
   const isPrivate = account?.account_mode === 'private';
@@ -92,7 +94,7 @@ async function handleAccess(request, response) {
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({
-    select: 'tracking_token,product_name,service_type,payment_status,status,expires_at',
+    select: 'id,tracking_token,service_type,payment_status,' + expiryFields,
     or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,
     order: 'tracking_token.desc.nullslast,id.asc',
     limit: '1',
@@ -101,11 +103,11 @@ async function handleAccess(request, response) {
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية هذا الاشتراك.' });
   const portal = process.env.CR_PORTAL_URL || process.env.CRUNCHYROLL_PORTAL_URL || process.env.PUBLIC_CRUNCHYROLL_PORTAL_URL || 'https://anime.advpro.app';
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
 }
@@ -117,12 +119,12 @@ async function handleMessages(request, response) {
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const order = await findOrderByToken(token);
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على اشتراك كرانشي رول.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
   if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   if (activeCooldown(order)) return sendCooldown(response, order);
   const binding = inspectBinding(request, order);
   if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'crunchyroll', endpoint:'messages' }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.' }) });
-  if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية الاشتراك.' });
   const assignment = order.account_assignments?.[0], accountId = assignment?.email_account_id;
   if (!accountId) return response.status(200).json({ messages: [], featured: null });
   const sessions = await db(`service_reauth_sessions?select=started_at,expires_at&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
@@ -156,6 +158,9 @@ async function handleMessages(request, response) {
     return strikeAndRespond({ db, response, order, reason:'BROWSER_LOGIN_BLOCKED', metadata:{ portal:'crunchyroll', client_agent:blockedMessage.clientAgent }, fallback:()=>response.status(403).setHeader('Cache-Control', 'private, no-store').json({ ...browserLoginBlockedResponse, clientAgent: blockedMessage.clientAgent, messages: messages.map(({ approvalUrl, code, ...item }) => item), featured: null }) });
   }
   const featuredMessage = messages.find(item => item.code || item.approvalUrl);
+  const account = Array.isArray(assignment.email_accounts) ? assignment.email_accounts[0] : assignment.email_accounts;
+  if (!await allowVerification({ db, response, order, account, deliveryId: featuredMessage?.id ?? null, countRepeat: Boolean(featuredMessage && request.query?.extract === '1') })) return;
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const featured = featuredMessage ? { code: featuredMessage.code, approvalUrl: featuredMessage.approvalUrl, receivedAt: featuredMessage.receivedAt } : null;
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ messages, featured, serverTime: new Date().toISOString() });
 }

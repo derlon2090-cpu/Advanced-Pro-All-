@@ -1,3 +1,4 @@
+import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
 import verifyDeviceHandler, { resetDevice, resetStatusForOrder } from '../../lib/verify-device-api.js';
@@ -59,12 +60,14 @@ export default async function handler(request, response) {
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
 
   if (request.method === 'GET' && request.query?.view === 'verification') {
-    const query = new URLSearchParams({ select: 'order_number,product_name,service_type', tracking_token: 'eq.' + token, limit: '1' });
+    const query = new URLSearchParams({ select: 'id,service_type,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
     const result = await database('orders?' + query);
     if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
     const [order] = await result.json();
     if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
-    return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order });
+    if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
+    const { order_number, product_name, service_type } = order;
+    return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order: { order_number, product_name, service_type } });
   }
 
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
@@ -81,6 +84,7 @@ export default async function handler(request, response) {
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
   let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
   if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
@@ -158,6 +162,7 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const credentialAccess = Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive);
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const accountEmail = credentialAccess ? assignedAccount?.mailbox_alias || null : null;
   const accountPassword = credentialAccess ? decryptPassword(assignedAccount?.encrypted_connection?.password) : null;
   const [reviewResponse, referralResponse] = await Promise.all([

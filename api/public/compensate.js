@@ -1,3 +1,4 @@
+import { isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { reputationForOrder } from '../../lib/customer-reputation.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
@@ -37,10 +38,11 @@ export default async function handler(request, response) {
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token || !(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
-  const orderResult = await db(`orders?select=id,store_id,order_number,product_name,service_type,payment_status,customer_phone,customer_email,reminder_email,security_strikes,has_warranty,expires_at,warranty_expires_at,renewal_url,status,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,customers(name)&tracking_token=eq.${encodeURIComponent(token)}&limit=1`);
+  const orderResult = await db(`orders?select=id,store_id,order_number,product_name,service_type,payment_status,customer_phone,customer_email,reminder_email,security_strikes,has_warranty,expires_at,starts_at,warranty_expires_at,renewal_url,referral_code,status,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,customers(name)&tracking_token=eq.${encodeURIComponent(token)}&limit=1`);
   if (!orderResult.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب.' });
   const [order] = await orderResult.json();
   if (!order) return response.status(404).json({ message: 'الطلب غير موجود.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const binding = detailsBinding(request, response, order), deviceAllowed = binding.legacy ? verifiedDevice(request, order.id) : binding.ok;
   if (binding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (!deviceAllowed) {
@@ -121,7 +123,6 @@ export default async function handler(request, response) {
   }) });
   if (!createdResult.ok) return response.status(502).json({ message: 'تعذر تسجيل طلب التعويض.' });
   const [created] = await createdResult.json();
-  await db('admin_notifications',{method:'POST',body:JSON.stringify({dedupe_key:`compensation:${created.id}`,category:'warranty',severity:'warning',title:'طلب تعويض جديد',message:`الطلب #${order.order_number} — ${reason}`,source:'compensation-request',entity_type:'compensation_request',entity_id:created.id,action_tab:'compensations',action_ref_id:created.id})}).catch(()=>null);
   if (!autoEligible) return response.status(202).json({ ok: true, status: 'manual_review', referenceId: created.id, duplicateEvidence, message: duplicateEvidence ? 'تم استلام طلبك وتحويله للمراجعة اليدوية من فريق الجودة، وسيصلك إشعار فور الاعتماد. تم رصد استخدام سابق لبصمة الصورة.' : 'تم استلام طلبك وتحويله للمراجعة اليدوية من فريق الجودة، وسيصلك إشعار فور الاعتماد.', reputation });
   const replacement = await db('rpc/auto_replace_order_account', { method: 'POST', body: JSON.stringify({ p_request_id: created.id }) });
   if (!replacement.ok) return response.status(202).json({ ok: true, status: 'manual_review', referenceId: created.id, message: 'تم تسجيل الطلب، وتعذر إكمال الاستبدال الآلي. حُوّل الطلب للمراجعة اليدوية.', reputation });
@@ -134,6 +135,7 @@ export default async function handler(request, response) {
     const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
     credentials = account ? { email: account.mailbox_alias || null, password: decryptPassword(account.encrypted_connection?.password || account.encrypted_connection) } : null;
   }
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const queued = !decision?.approved && decision?.reason === 'no_healthy_capacity';
   return response.status(decision?.approved ? 200 : 202).json({
     ok: true,

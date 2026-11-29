@@ -270,6 +270,13 @@
     if (!location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
     const { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
+    const { expiryError, mountRenewalCard, watchSubscriptionExpiry } = await import('/lib/subscription-renewal-client.js');
+    const showExpired = data => {
+      if (data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
+      portal.replaceChildren();
+      return mountRenewalCard(portal, data);
+    };
+    let stopExpiryWatch = () => {};
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { mountCustomerSecurityLog } = await import('/lib/customer-security-log.js');
     if (await window.apMaintenanceGate?.()) { setOrderProgress(); return; }
@@ -310,6 +317,8 @@
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
       if (!order.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
       saveVerifiedResume({ order, token });
+      stopExpiryWatch();
+      stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);
       const state = statusInfo(order), statusLabel=state.label, statusClass=state.cls;
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
       const started = order.starts_at ? new Date(order.starts_at).getTime() : Date.now();
@@ -442,7 +451,7 @@
     const loadOrder = async (trackingToken = token) => {
       const orderResponse = await fetch(orderEndpoint(trackingToken), { headers: await bindingHeaders(trackingToken, { accept: 'application/json' }) });
       const data = await orderResponse.json().catch(() => ({}));
-      if (!orderResponse.ok) throw new Error(data.message || 'تعذر تحميل الطلب.');
+      if (!orderResponse.ok) throw expiryError(data, 'تعذر تحميل الطلب.');
       return withDeliveryEstimate(data);
     };
     const enterVerified = payload => {
@@ -455,6 +464,7 @@
         enterVerified(payload);
         portal.firstElementChild?.classList.add('verification-reveal');
       } catch (error) {
+        if (showExpired(error.data)) return;
         portal.innerHTML = shell('<article class="digital-order device-card track-error"><div class="device-icon">!</div><h1>تعذر تحميل تفاصيل الاشتراك</h1><p>'+escapeHtml(error.message)+'</p><button id="retryOrderDetails" class="ack-button" type="button">إعادة تحميل معلومات الطلب</button></article>');
         const retry = document.getElementById('retryOrderDetails');
         retry.onclick = async () => { retry.disabled = true; await loadVerifiedOrder(); };
@@ -476,6 +486,7 @@
         await showOrder();
       }
     } catch (error) {
+      if (showExpired(error.data)) return setOrderProgress();
       portal.innerHTML = '<main class="order-portal"><div class="track-error"><strong>تعذر عرض الطلب</strong>'+escapeHtml(error.message)+'<br><br><a href="/">العودة إلى الاستعلام</a></div></main>';
       setOrderProgress();
     }

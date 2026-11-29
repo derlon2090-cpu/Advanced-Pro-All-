@@ -1,3 +1,4 @@
+import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation.js';
 import { authenticatedAdmin } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
@@ -35,9 +36,17 @@ export default async function handler(request, response) {
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   if (request.query?._route === 'notifications') {
+    if (request.method === 'GET' && request.query?.export === '1') {
+      const before = String(request.query?.before || '');
+      if (before && !/^\d{1,19}$/.test(before)) return response.status(400).json({ message: 'صفحة سجل غير صالحة.' });
+      const result = await db('admin_notifications?select=id,category,severity,title,message,source,entity_type,entity_id,read_at,created_at&order=id.desc&limit=200' + (before ? '&id=lt.' + before : ''));
+      if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل سجل التنبيهات.' });
+      const notifications = await result.json();
+      return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ notifications, next: notifications.length === 200 ? notifications.at(-1).id : null });
+    }
     if (request.method === 'GET') {
       const [items, unread] = await Promise.all([
-        db('admin_notifications?select=id,category,severity,title,message,source,action_tab,action_ref_id,is_read,read_at,created_at&order=created_at.desc&limit=30'),
+        db('admin_notifications?select=id,category,severity,title,message,source,action_tab,action_ref_id,is_read,read_at,created_at&order=id.desc&limit=100'),
         db('admin_notifications?select=id&is_read=eq.false&limit=1', { headers:{ Prefer:'count=exact' } }),
       ]);
       if (!items.ok || !unread.ok) return response.status(502).json({ message:'تعذر تحميل مركز التنبيهات.' });
@@ -377,6 +386,8 @@ export default async function handler(request, response) {
       if (!result.ok) return response.status(502).json({ message: 'تعذر حفظ مفتاح 2FA.' });
       if (!(await result.json()).length) return response.status(404).json({ message: 'حساب ChatGPT غير موجود.' });
       return response.status(200).json({ ok: true, configured: Boolean(normalized) });
+    } else if (['generate_shared_rotation_password', 'sync_shared_rotation_password'].includes(action)) {
+      return handleSharedPasswordRotation({ request, response, db, action });
     } else if (action === 'rotate_password_notify') {
       if(!emailAccountId||String(newPassword||'').length<6||String(newPassword).length>200)return response.status(400).json({message:'أدخل كلمة مرور جديدة من 6 أحرف على الأقل.'});
       let encrypted;try{encrypted=encryptPassword(String(newPassword))}catch(error){return response.status(503).json({message:error.message})}

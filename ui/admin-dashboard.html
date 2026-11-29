@@ -98,16 +98,35 @@ document.addEventListener('DOMContentLoaded',function(){
       if(!document.hidden){
         var result=await api('/api/admin/operations?_route=security-alerts',{cache:'no-store'});
         if(revision!==state.securityRefresh)return;
-        var others=(state.data.notifications||[]).filter(function(item){return item.source!=='admin_security'});
-        state.data.notifications=others.concat(result.notifications).sort(function(a,b){return Date.parse(b.created_at)-Date.parse(a.created_at)});
-        state.data.unreadNotifications=others.filter(function(item){return !item.read_at}).length+result.unread;
         updateSecurityBanner(result.unread);
       }
     }catch(error){stop=error.status===401||error.status===403}
-    finally{if(!stop&&revision===state.securityRefresh)state.securityTimer=setTimeout(refreshSecurityAlerts,document.hidden?5000:1000)}
+    finally{if(!stop&&revision===state.securityRefresh)state.securityTimer=setTimeout(refreshSecurityAlerts,document.hidden?10000:5000)}
   }
-  document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshSecurityAlerts()});
-  async function refreshNotificationCenter(){clearTimeout(state.notificationTimer);var bell=document.getElementById('apNotificationBell');if(!bell)return;try{var previous=Number(state.data.unreadNotifications||0),data=await api('/api/admin/notifications',{cache:'no-store'});state.data.notifications=data.notifications||[];state.data.unreadNotifications=Number(data.unread_count||0);var badge=document.getElementById('apNotificationCount');if(badge){badge.textContent=data.unread_count||'';badge.classList.toggle('critical',Boolean(data.critical_unread))}if(data.unread_count>previous){bell.classList.remove('shake');void bell.offsetWidth;bell.classList.add('shake')}}catch(e){if(e.status===401||e.status===403)return}state.notificationTimer=setTimeout(refreshNotificationCenter,15000)}
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){refreshSecurityAlerts();refreshNotificationCenter()}});
+  async function refreshNotificationCenter(){
+    clearTimeout(state.notificationTimer);
+    var bell=document.getElementById('apNotificationBell');
+    if(!bell)return;
+    var revision=state.notificationRefresh=(state.notificationRefresh||0)+1;
+    try{
+      if(document.hidden)return;
+      var previous=Number(state.data.unreadNotifications||0),data=await api('/api/admin/notifications',{cache:'no-store'});
+      if(revision!==state.notificationRefresh)return;
+      var rows=data.notifications||[],newest=Number(rows[0]?.id||0),oldestSeen=lastNotificationId;
+      if(oldestSeen!==null&&rows.some(function(item){return Number(item.id)>oldestSeen&&!item.read_at&&['critical','warning'].includes(item.severity)}))playAlert();
+      lastNotificationId=Math.max(oldestSeen||0,newest);
+      var changed=JSON.stringify(rows)!==JSON.stringify(state.data.notifications||[]);
+      state.data.notifications=rows;
+      state.data.unreadNotifications=Number(data.unread_count||0);
+      var badge=document.getElementById('apNotificationCount');
+      if(badge){badge.textContent=data.unread_count||'';badge.classList.toggle('critical',Boolean(data.critical_unread))}
+      if(data.unread_count>previous){bell.classList.remove('shake');void bell.offsetWidth;bell.classList.add('shake')}
+      var drawer=document.querySelector('#apModal.open [data-active-notification-filter]');
+      if(changed&&drawer)renderNotificationDrawer(drawer.dataset.activeNotificationFilter);
+    }catch(error){if(error.status===401||error.status===403){state.notificationRefresh++;return}}
+    finally{if(revision===state.notificationRefresh)state.notificationTimer=setTimeout(refreshNotificationCenter,5000)}
+  }
 
   async function renderBannedDevices(section,offset){
     section.innerHTML='<h3>الأجهزة المحظورة نهائيًا</h3><p class="ap-note">جارٍ تحميل قائمة الحظر…</p>';
@@ -187,7 +206,30 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   async function resolveCompensation(id,decision,b){var rejectionReason='';if(decision==='reject'){rejectionReason=prompt('اكتب سبب الرفض الذي سيظهر للعميل:')||'';if(rejectionReason.trim().length<3)return;if(!confirm('سيتم رفض الطلب وتسجيل مخالفة أمنية على الطلب. هل تريد المتابعة؟'))return}b.disabled=true;try{await api('/api/admin/compensations/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({decision:decision,rejectionReason:rejectionReason})});toast(decision==='approve'?'تم اعتماد التعويض وتسكين الحساب.':'تم رفض الطلب وتسجيل المخالفة.');await reloadData()}catch(e){toast(e.message,true);b.disabled=false}}
   function renderAccounts(){var p=document.getElementById('apPanel'),d=state.data,capacity=d.capacity||[],accounts=d.accounts||[];p.innerHTML='<div class="ap-section-head"><div><h2>الحسابات والمخزون</h2><p>السعة المتاحة والاستيراد الجماعي وسلامة الحسابات.</p></div><button id="apArchive" class="ap-btn">أرشفة المنتهي</button></div><div class="ap-cards">'+capacity.map(function(c){return '<div class="ap-mini"><span>'+esc(c.service_type)+'</span><strong>'+Number(c.available_slots||0)+' متاح</strong><span class="ap-sub">'+Number(c.occupied_slots||0)+' مستخدم من '+Number(c.total_slots||0)+'</span></div>'}).join('')+'</div><div class="ap-grid"><div class="ap-card"><h3>استيراد جماعي آمن</h3><div class="ap-form"><label class="ap-field wide">البريد — سطر لكل حساب<textarea id="apBulkEntries" class="ap-textarea" placeholder="account1@example.com\naccount2@example.com"></textarea></label><label class="ap-field">الخدمة<select id="apBulkService" class="ap-select"><option value="crunchyroll">Crunchyroll</option><option value="chatgpt">ChatGPT</option></select></label><label class="ap-field">سعة المقاعد<input id="apBulkSlots" class="ap-input" type="number" min="1" value="1"></label><button id="apBulkSend" class="ap-btn primary">استيراد الحسابات</button></div><p id="apBulkResult" class="ap-result"></p></div><div class="ap-card"><h3>ملخص السلامة</h3><p class="ap-note">الحساب السليم يظهر باللون الأخضر. التنبيهات تعني أن الحساب يحتاج مراجعة قبل التسكين.</p><div class="ap-cards"><div class="ap-mini"><span>نشط</span><strong>'+accounts.filter(function(a){return a.is_active&&!a.archived_at}).length+'</strong></div><div class="ap-mini"><span>تنبيه نزاهة</span><strong>'+accounts.filter(function(a){return a.integrity_status&&a.integrity_status!=='healthy'}).length+'</strong></div></div></div></div><div class="ap-scroll" style="margin-top:15px"><table class="ap-table"><thead><tr><th>البريد</th><th>الخدمة</th><th>السعة</th><th>نزاهة الحساب</th><th>آخر تدوير</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>'+((accounts.map(function(a){return '<tr><td>'+esc(a.mailbox_alias)+'</td><td>'+esc(a.service_type)+'</td><td>'+Number(a.max_slots||1)+'</td><td><span class="ap-badge '+(a.integrity_status==='healthy'||!a.integrity_status?'good':'bad')+'">'+esc(a.integrity_status||'healthy')+'</span></td><td>'+fmt(a.password_updated_at)+'</td><td>'+esc(a.archived_at?'مؤرشف':a.is_active?'نشط':'متوقف')+'</td><td><button class="ap-btn small primary" data-rotate="'+a.id+'">حفظ وتحديث المشتركين الصادقين</button></td></tr>'}).join(''))||'<tr><td colspan="7" class="ap-empty">لا توجد حسابات.</td></tr>')+'</tbody></table></div>';
-    var healthHead=p.querySelector('thead th:nth-child(4)');if(healthHead)healthHead.textContent='صحة الحساب الحيّة';p.querySelectorAll('tbody tr').forEach(function(row,index){var a=accounts[index],cell=row.children[3];if(!a||!cell)return;var cls=a.health_status==='excellent'?'good':a.health_status==='watch'?'orange':'bad';cell.innerHTML='<span class="ap-badge '+cls+'">'+esc(a.health_label||'غير محسوب')+'</span><span class="ap-health-meta">'+Number(a.reauth_attempts_24h||0)+' محاولات دخول / 24 ساعة</span>'});document.getElementById('apBulkSend').onclick=bulkImport;document.getElementById('apArchive').onclick=archiveExpired;p.querySelectorAll('[data-rotate]').forEach(function(b){b.onclick=function(){showRotation(b.dataset.rotate)}});
+    var healthHead=p.querySelector('thead th:nth-child(4)');if(healthHead)healthHead.textContent='صحة الحساب الحيّة';p.querySelectorAll('tbody tr').forEach(function(row,index){var a=accounts[index],cell=row.children[3];if(!a||!cell)return;var cls=a.health_status==='excellent'?'good':a.health_status==='watch'?'orange':'bad';cell.innerHTML='<span class="ap-badge '+cls+'">'+esc(a.health_label||'غير محسوب')+'</span><span class="ap-health-meta">'+Number(a.reauth_attempts_24h||0)+' محاولات دخول / 24 ساعة</span>'});document.getElementById('apBulkSend').onclick=bulkImport;document.getElementById('apArchive').onclick=archiveExpired;p.querySelectorAll('[data-rotate]').forEach(function(b){b.onclick=function(){showRotation(b.dataset.rotate)};var account=accounts.find(function(row){return row.id===b.dataset.rotate});if(!account||account.account_mode!=='shared'||!account.is_active||account.archived_at||['google_identity','service_account'].includes(account.credential_scope))return;var button=document.createElement('button');button.className='ap-btn small';button.type='button';button.dataset.sharedRotation=account.id;button.textContent='توليد كلمة مرور جديدة وتحديثها للعملاء السارين ↻';button.onclick=function(){generateSharedRotation(account.id,button)};b.after(button)});
+  }
+  async function generateSharedRotation(id,trigger){
+    setSaving(trigger,true,'جارِ التوليد…');
+    try{
+      var candidate=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'generate_shared_rotation_password',emailAccountId:id})});
+      openModal('تدوير كلمة مرور الحساب المشترك','<form id="apSharedRotation" class="ap-form"><p class="ap-note wide">غيّر كلمة المرور أولًا في إعدادات الحساب لدى مزوّد الخدمة باستخدام القيمة أدناه، ثم أنهِ الجلسات القديمة من إعدادات المزوّد عند توفر الخيار.</p><label class="ap-field wide">كلمة المرور الجديدة<input name="candidate" class="ap-input" readonly autocomplete="off" dir="ltr"></label><button type="button" id="apCopyRotation" class="ap-btn">نسخ كلمة المرور ⧉</button><label class="ap-field wide"><span><input name="confirmed" type="checkbox" required> غيّرت كلمة المرور لدى مزوّد الخدمة</span></label><button class="ap-btn primary" type="submit">تحديث البوابات وإشعار المشتركين</button><p class="ap-result wide" role="status"></p></form>');
+      var form=document.getElementById('apSharedRotation');
+      form.elements.candidate.value=candidate.password;
+      document.getElementById('apCopyRotation').onclick=async function(){try{await navigator.clipboard.writeText(candidate.password);toast('تم نسخ كلمة المرور ✓')}catch(error){toast('تعذر النسخ.',true)}};
+      form.onsubmit=async function(event){
+        event.preventDefault();
+        if(!form.elements.confirmed.checked)return;
+        var button=form.querySelector('[type="submit"]'),result=form.querySelector('[role="status"]');
+        setSaving(button,true,'جارِ المزامنة…');
+        try{
+          var saved=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'sync_shared_rotation_password',emailAccountId:id,newPassword:candidate.password,version:candidate.version,providerUpdated:true})});
+          result.textContent='تم تحديث البوابات وإرسال '+saved.notified+' إشعارًا.'+(saved.failed?' تعذر إرسال '+saved.failed+' إشعارًا.':'');
+          form.elements.candidate.value='';document.getElementById('apCopyRotation').disabled=true;
+          setSaving(button,true,'تم التحديث ✓');
+        }catch(error){result.textContent=error.message;setSaving(button,false,'تحديث البوابات وإشعار المشتركين',true)}
+      };
+    }catch(error){toast(error.message,true)}
+    finally{setSaving(trigger,false,'توليد كلمة مرور جديدة وتحديثها للعملاء السارين ↻')}
   }
   function showRotation(id){var a=(state.data.accounts||[]).find(function(x){return x.id===id});openModal('تدوير كلمة مرور '+esc(a&&a.mailbox_alias),'<form id="apRotationForm" class="ap-form"><label class="ap-field wide">كلمة المرور الجديدة<input name="password" class="ap-input" type="password" minlength="6" maxlength="200" required autocomplete="new-password"></label><p class="ap-note wide">ستُحفظ مشفرة، ويُرسل إشعار للمشتركين ذوي 0 مخالفات فقط. المتسبب يبقى مستبعدًا.</p><button class="ap-btn primary" type="submit">حفظ وتحديث المشتركين الصادقين</button><p id="apRotationResult" class="ap-result wide"></p></form>');document.getElementById('apRotationForm').onsubmit=function(e){rotateAndNotify(e,id)}}
   async function rotateAndNotify(e,id){e.preventDefault();var f=e.currentTarget,b=f.querySelector('button'),r=document.getElementById('apRotationResult');setSaving(b,true,'جارِ التشفير والإشعار…');try{var d=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'rotate_password_notify',emailAccountId:id,newPassword:f.password.value})});r.textContent='تم الحفظ وإشعار '+d.notified+' مشتركًا ملتزمًا، واستبعاد '+d.excluded+'.';setSaving(b,false,'تم التحديث ✓');setTimeout(function(){closeModal();reloadData()},900)}catch(x){r.textContent=x.message;setSaving(b,false,'حفظ وتحديث المشتركين الصادقين',true)}}
@@ -229,9 +271,42 @@ document.addEventListener('DOMContentLoaded',function(){
   new MutationObserver(function(){enhanceDeliverySettings();enhanceReferralSettings();enhanceReferralAdvancedSettings();enhanceChatgptAccounts();enhanceSystemHealth();enhancePortalOperations();enhanceManualOrder();enhanceAccountModes();enhanceExistingAccountModes();enhanceCredentialScope();enhanceDeliveryCopy()}).observe(document.body,{childList:true,subtree:true});
   function setSaving(button,busy,label,isError){if(!button)return;button.disabled=busy;button.classList.toggle('is-saving',busy);button.classList.toggle('save-error',Boolean(isError));button.textContent=label}
   function relativeTime(value){var seconds=Math.max(1,Math.floor((Date.now()-new Date(value))/1000));if(seconds<60)return 'منذ لحظات';var minutes=Math.floor(seconds/60);if(minutes<60)return 'منذ '+minutes+' دقيقة';var hours=Math.floor(minutes/60);if(hours<24)return 'منذ '+hours+' ساعة';return 'منذ '+Math.floor(hours/24)+' يوم'}
+  var audioKey='advpro_admin_alert_audio', audioContext=null, lastNotificationId=null;
+  function audioEnabled(){try{return localStorage.getItem(audioKey)==='on'}catch(error){return false}}
+  function prepareAlertAudio(){
+    var Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context||!audioEnabled())return;
+    try{audioContext=audioContext||new Context();if(audioContext.state==='suspended')audioContext.resume().catch(function(){})}catch(error){}
+  }
+  document.addEventListener('pointerdown',prepareAlertAudio,{once:true});
+  function playAlert(){
+    if(!audioEnabled()||!audioContext||audioContext.state!=='running')return;
+    var now=audioContext.currentTime,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+    oscillator.frequency.setValueAtTime(660,now);
+    oscillator.frequency.setValueAtTime(880,now+.09);
+    gain.gain.setValueAtTime(.0001,now);
+    gain.gain.exponentialRampToValueAtTime(.06,now+.025);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+.22);
+    oscillator.connect(gain).connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+.23);
+  }
+  async function exportNotifications(button){
+    setSaving(button,true,'جارِ تصدير السجل…');
+    try{
+      var records=[],cursor=null;
+      do{
+        var page=await api('/api/admin/notifications?export=1'+(cursor?'&before='+encodeURIComponent(cursor):''),{cache:'no-store'});
+        records.push.apply(records,page.notifications);
+        cursor=page.next;
+      }while(cursor);
+      var file=new Blob([JSON.stringify(records,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(file),link=document.createElement('a');
+      link.href=url;link.download='advpro-notifications-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);link.click();link.remove();
+      setTimeout(function(){URL.revokeObjectURL(url)},1000);
+    }catch(error){toast(error.message,true)}
+    finally{setSaving(button,false,'تصدير سجل التنبيهات والأمان')}
+  }
   async function readNotification(id,markAll){return api('/api/admin/notifications/read',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(markAll?{mark_all:true}:{id:id})})}
-  function notificationTarget(item){var map={tickets:'compensations',inventory:'accounts'},tab=map[item.action_tab]||item.action_tab||'overview',button=document.querySelector('[data-tab="'+tab+'"]');if(button)button.click();closeModal();setTimeout(function(){var target=item.action_ref_id&&document.querySelector('[data-order-id="'+item.action_ref_id+'"],[data-account-mode="'+item.action_ref_id+'"],[data-review-order="'+item.action_ref_id+'"]');target&&target.scrollIntoView({behavior:'smooth',block:'center'})},250)}
-  function renderNotificationDrawer(filter){var rows=(state.data.notifications||[]).filter(function(item){return filter==='all'||item.category===filter}),body=document.getElementById('apModalBody');if(!body)return;body.innerHTML='<div class="ap-notification-toolbar"><div class="ap-notification-filters">'+[['all','الكل'],['security','الأمان'],['warranty','التعويضات'],['inventory','المخزون']].map(function(x){return '<button class="ap-btn small '+(filter===x[0]?'primary':'')+'" data-notification-filter="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div><button class="ap-btn small" data-read-all>تحديد الكل كمقروء ✓</button></div><div class="ap-notification-list">'+(rows.map(function(item){return '<button class="ap-notification-item '+esc(item.severity||'info')+(item.is_read||item.read_at?'':' unread')+'" data-notification-id="'+item.id+'"><span class="ap-notification-dot"></span><span><strong>'+esc(item.title||'تنبيه إداري')+'</strong><small>'+esc(item.message||'')+'</small><time>'+relativeTime(item.created_at)+'</time></span></button>'}).join('')||'<p class="ap-empty">لا توجد تنبيهات في هذا التصنيف.</p>')+'</div>';body.querySelectorAll('[data-notification-filter]').forEach(function(b){b.onclick=function(){renderNotificationDrawer(b.dataset.notificationFilter)}});body.querySelector('[data-read-all]').onclick=async function(){await readNotification(null,true);await refreshNotificationCenter();renderNotificationDrawer(filter)};body.querySelectorAll('[data-notification-id]').forEach(function(b){b.onclick=async function(){var item=(state.data.notifications||[]).find(function(x){return String(x.id)===b.dataset.notificationId});if(!item)return;await readNotification(item.id,false).catch(function(){});item.is_read=true;notificationTarget(item)}})}
+  function notificationTarget(item){var map={tickets:'compensations',inventory:'accounts'},tab=map[item.action_tab]||item.action_tab||'overview',button=document.querySelector('[data-tab="'+tab+'"]');if(button)button.click();closeModal();setTimeout(function(){var rotation=Array.from(document.querySelectorAll('[data-shared-rotation]')).find(function(button){return button.dataset.sharedRotation===item.action_ref_id});if(rotation){rotation.closest('tr').scrollIntoView({block:'center'});rotation.focus({preventScroll:true});return}var target=item.action_ref_id&&document.querySelector('[data-order-id="'+item.action_ref_id+'"],[data-account-mode="'+item.action_ref_id+'"],[data-review-order="'+item.action_ref_id+'"]');target&&target.scrollIntoView({behavior:'smooth',block:'center'})},250)}
+  function renderNotificationDrawer(filter){var rows=(state.data.notifications||[]).filter(function(item){return filter==='all'||item.category===filter}),body=document.getElementById('apModalBody');if(!body)return;body.innerHTML='<div class="ap-notification-toolbar" data-active-notification-filter="'+esc(filter)+'"><div class="ap-notification-filters">'+[['all','الكل'],['security','الأمان'],['warranty','التعويضات'],['inventory','المخزون']].map(function(x){return '<button class="ap-btn small '+(filter===x[0]?'primary':'')+'" data-notification-filter="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div><button class="ap-btn small" data-read-all>تحديد الكل كمقروء ✓</button></div><div class="ap-row-actions"><label><input data-notification-sound type="checkbox"> صوت التنبيهات الحرجة 🔔</label><button type="button" data-export-notifications class="ap-btn small">تصدير سجل التنبيهات والأمان</button></div><div class="ap-notification-list">'+(rows.map(function(item){return '<button class="ap-notification-item '+esc(item.severity||'info')+(item.is_read||item.read_at?'':' unread')+'" data-notification-id="'+item.id+'"><span class="ap-notification-dot"></span><span><strong>'+esc(item.title||'تنبيه إداري')+'</strong><small>'+esc(item.message||'')+'</small><time>'+relativeTime(item.created_at)+'</time></span></button>'}).join('')||'<p class="ap-empty">لا توجد تنبيهات في هذا التصنيف.</p>')+'</div>';var toggle=body.querySelector('[data-notification-sound]');toggle.checked=audioEnabled();toggle.onchange=function(){try{localStorage.setItem(audioKey,toggle.checked?'on':'off')}catch(error){}prepareAlertAudio()};body.querySelector('[data-export-notifications]').onclick=function(e){exportNotifications(e.currentTarget)};body.querySelectorAll('[data-notification-filter]').forEach(function(b){b.onclick=function(){renderNotificationDrawer(b.dataset.notificationFilter)}});body.querySelector('[data-read-all]').onclick=async function(){await readNotification(null,true);await refreshNotificationCenter();renderNotificationDrawer(filter)};body.querySelectorAll('[data-notification-id]').forEach(function(b){b.onclick=async function(){var item=(state.data.notifications||[]).find(function(x){return String(x.id)===b.dataset.notificationId});if(!item)return;await readNotification(item.id,false).catch(function(){});item.is_read=true;notificationTarget(item)}})}
   function showNotifications(){openModal('🔔 مركز التنبيهات <span class="ap-notification-title-count">'+Number(state.data.unreadNotifications||0)+'</span>','');renderNotificationDrawer('all')}
   function openModal(title,html){document.getElementById('apModalTitle').innerHTML=title;document.getElementById('apModalBody').innerHTML=html;document.getElementById('apModal').classList.add('open')}
   function closeModal(){document.getElementById('apModal')&&document.getElementById('apModal').classList.remove('open')}

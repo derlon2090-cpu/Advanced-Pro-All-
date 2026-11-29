@@ -1,3 +1,4 @@
+import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac } from 'node:crypto';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info-handlers.js';
@@ -57,7 +58,7 @@ export default async function handler(request, response) {
     }
     if (!await enforceOrderEnumeration({ request, response, db: database, orderNumber: order })) return;
     const query = new URLSearchParams({
-      select: 'id,tracking_token,product_name,service_type',
+      select: 'id,tracking_token,service_type,' + expiryFields,
       or: `(order_number.eq.${order},order_number.eq.#${order})`,
       order: 'tracking_token.desc.nullslast,id.asc', limit: '1',
     });
@@ -77,6 +78,7 @@ export default async function handler(request, response) {
     return unavailable();
   }
   if (state.failed_attempts) await resetFailures(hash).catch(() => null);
+  if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
   if (!found.tracking_token) {
     return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }

@@ -58,7 +58,7 @@
       </div>
       <div id="dashboard" class="portal-grid hidden">
         <div class="app-only-banner"><span>!</span> مسموح بالدخول عبر تطبيق ChatGPT الرسمي فقط — يُمنع الدخول من المتصفح</div>
-        <article class="card credential-card"><div class="card-title-row"><h2 class="section-title">بيانات الدخول السريعة</h2><button id="quickGuide" class="icon-btn" type="button">طريقة الدخول السريعة ؟</button></div><p class="note">استخدمها على الموقع الرسمي لـ ChatGPT فقط.</p><div class="status-row"><span id="daysPill" class="pill good"></span><span id="warrantyPill" class="pill"></span><span id="devicePill" class="pill device-pill"></span></div><div id="pendingDelivery" class="pending-delivery hidden"><strong>طلبك قيد التجهيز</strong><small>الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.</small></div><div id="credentialFields"><div class="credential"><label>البريد الإلكتروني</label><div class="credential-line"><span id="emailValue" class="credential-value"></span><button class="icon-btn" data-copy="emailValue">نسخ</button></div></div><div class="credential"><label>كلمة المرور</label><div class="credential-line"><span id="passwordValue" class="credential-value" data-secret></span><button id="togglePassword" class="icon-btn">إظهار</button><button class="icon-btn" data-copy-secret="passwordValue">نسخ</button></div></div></div></article>
+        <article class="card credential-card"><div class="card-title-row"><h2 class="section-title">بيانات الدخول السريعة</h2><button id="quickGuide" class="icon-btn" type="button">طريقة الدخول السريعة ؟</button></div><p class="note">سجّل الدخول من تطبيق ChatGPT الرسمي على جهازك الموثّق.</p><div class="status-row"><span id="daysPill" class="pill good"></span><span id="warrantyPill" class="pill"></span><span id="devicePill" class="pill device-pill"></span></div><div id="pendingDelivery" class="pending-delivery hidden"><strong>طلبك قيد التجهيز</strong><small>الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.</small></div><div id="credentialFields"><div class="credential"><label>البريد الإلكتروني</label><div class="credential-line"><span id="emailValue" class="credential-value"></span><button class="icon-btn" data-copy="emailValue">نسخ</button></div></div><div class="credential"><label>كلمة المرور</label><div class="credential-line"><span id="passwordValue" class="credential-value" data-secret></span><button id="togglePassword" class="icon-btn">إظهار</button><button class="icon-btn" data-copy-secret="passwordValue">نسخ</button></div></div><div class="credential-quick-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"><button class="icon-btn" id="copyCredentials" type="button">نسخ البريد وكلمة المرور معًا ⧉</button><button class="icon-btn" id="openOfficialApp" type="button">افتح التطبيق الرسمي لتسجيل الدخول ↗</button></div></div></article>
         <article id="totpCard" class="card totp-card"><div class="totp-label">2FA LIVE AUTHENTICATOR</div><div id="totpCode" class="totp-code">••• •••</div><div class="totp-confirm"><button id="confirmOfficialApp" class="btn orange" type="button">أسجّل الدخول من تطبيق ChatGPT الرسمي — أظهر الكود</button><small>سيُحجب الكود تلقائيًا إذا رصد النظام محاولة دخول من متصفح ويب.</small></div><button id="copyTotp" class="btn orange hidden">نسخ كود 2FA</button><div class="count"><i id="countBar"></i></div><div id="secondsText" class="seconds">بانتظار تأكيد استخدام التطبيق الرسمي</div><div id="totpMessage" class="message"></div><div id="reviewPrompt" class="review-prompt hidden">تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك ★★★★★</button></div></article>
         <article class="card guide"><h2 class="section-title">إرشادات سريعة</h2><ul><li><strong>الالتزام بالجهاز الموثّق:</strong> هذا الاشتراك مربوط بجهازك الموثّق أعلاه فقط؛ تسجيل الدخول من جهاز آخر يعرّض الحساب للإيقاف ويلغي الضمان تلقائيًا.</li><li>لا تشارك الحساب أو رمز 2FA مع أي شخص.</li><li>لا تغيّر البريد أو كلمة المرور أو إعدادات الأمان.</li></ul></article>
       </div>
@@ -68,6 +68,8 @@
   <div id="guideModal" class="guide-modal hidden"><div class="guide-dialog"><button id="closeGuide" aria-label="إغلاق">×</button><h3>طريقة الدخول السريعة</h3><ol><li>انسخ البريد وكلمة المرور وسجّل الدخول إلى ChatGPT.</li><li>عند طلب رمز التحقق ارجع لهذه الصفحة.</li><li>انسخ كود 2FA الحي قبل انتهاء العداد.</li></ol></div></div>
   <footer id="footer" class="footer hidden">تواجه مشكلة؟ <a id="supportLink" href="#">افتح طلب تعويض أو مساعدة</a></footer>
   <script type="module">
+    import { mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
+    import { formatCredentials, openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
     import { isChatgptOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
@@ -90,12 +92,14 @@
       button.disabled = true;
       input.readOnly = true;
       message('lookupMessage','جارٍ مطابقة رقم الطلب…','pending');
+      $('lookup').querySelector?.('.subscription-renewal')?.remove();
       let navigating = false;
       try {
         const data = await json('/api/public/chatgpt/access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
         message('lookupMessage','');
         navigating = await openOrderDetails({ token: data.token, destination: data.redirectTo, onOtherOrder: resetOrder });
       } catch (error) {
+        if (showExpired(error.data)) return;
         let redirect = error.data?.redirectTo;
         if (redirect) redirect += (redirect.includes('?') ? '&' : '?') + 'order=' + encodeURIComponent(orderNumber);
         message('lookupMessage',error.message,error.data?.code==='ORDER_PREPARING'?'pending':'bad',redirect);
@@ -124,9 +128,12 @@
         if (!portalData.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
         if (!isChatgptOrder(portalData.order)) { location.replace('https://advpro.app'); return; }
         await saveVerifiedResume({ order: portalData.order, token });
+        stopExpiryWatch();
+        stopExpiryWatch = watchSubscriptionExpiry(portalData.order, showExpired);
         renderDashboard();
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,portalData.order);
       } catch (error) {
+        if (showExpired(error.data)) return;
         show('lookup');
         message('lookupMessage',error.message);
       } finally {
@@ -137,14 +144,33 @@
     function currentBrowser(){const ua=navigator.userAgent;if(/Edg\//.test(ua))return'Edge';if(/CriOS|Chrome\//.test(ua))return'Chrome';if(/FxiOS|Firefox\//.test(ua))return'Firefox';if(/Safari\//.test(ua))return'Safari';return'Mobile'}
     function deviceIcon(name){return /iphone|android|mobile/i.test(name)?'▯':/ipad|tablet/i.test(name)?'▭':'▣'}
     function renderDashboard(){const order=portalData.order;rawPassword=order.account_password||'';const ready=Boolean(order.account_email&&rawPassword);$('credentialFields').classList.toggle('hidden',!ready);$('pendingDelivery').classList.toggle('hidden',ready);if(ready){$('emailValue').textContent=order.account_email;$('passwordValue').textContent=rawPassword;maskPassword()}else if(order.security_cooldown_until){$('pendingDelivery').innerHTML='<strong>عرض البيانات معلّق مؤقتًا</strong><small>تم التجميد لمدة 12 ساعة بعد تكرار مخالفة شروط الدخول. يمكنك العودة لاحقًا أو التواصل مع الإدارة.</small>'}const device=order.trusted_device||{},base=String(device.name||'جهازك الحالي'),name=base.includes('•')?base:`${base} • ${currentBrowser()}`;$('devicePill').innerHTML=`${deviceIcon(name)} الجهاز الموثّق<br>${name}<small>ID: ${device.fingerprintId||'—'}</small><em>1 / 1 موثّق ✓</em>`;$('daysPill').textContent=`${daysLeft(order.expires_at)} يوم متبقٍ`;$('warrantyPill').textContent=order.has_warranty?'الضمان سارٍ':'دون ضمان';$('supportLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);$('footer').classList.remove('hidden');mountDeviceTransfer($('devicePill'),token,device.deviceReset);show('dashboard')}
-    async function loadTotp(){if(!officialAppConfirmed)return;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),data=await json('/api/public/chatgpt/totp?token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({officialAppConfirmed:true})});$('totpMessage').className='message';if(!data.required){$('totpCode').textContent='دخول مباشر';$('copyTotp').classList.add('hidden');$('secondsText').textContent='هذا الحساب لا يتطلب رمز تحقق ثنائي';$('countBar').style.width='0';return}$('copyTotp').classList.remove('hidden');$('totpCode').textContent=data.code.slice(0,3)+' '+data.code.slice(3);$('totpCode').dataset.code=data.code;seconds=data.seconds_remaining;startCountdown(data.period)}catch(error){clearInterval(countdown);$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');message('totpMessage',error.message);$('secondsText').textContent=error.data?.code==='BROWSER_LOGIN_BLOCKED'?'تم إيقاف كشف الرمز':'تعذر تحديث الرمز'} }
-    function startCountdown(period){clearInterval(countdown);const draw=()=>{$('secondsText').textContent=`صالح لمدة ${seconds} ثانية`;$('countBar').style.width=(seconds/period*100)+'%';if(seconds<=0){clearInterval(countdown);loadTotp()}else seconds--};draw();countdown=setInterval(draw,1000)}
+    async function loadTotp(){if(!officialAppConfirmed||expiredView)return;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),data=await json('/api/public/chatgpt/totp?token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({officialAppConfirmed:true})});if(expiredView)return;$('totpMessage').className='message';if(!data.required){$('totpCode').textContent='دخول مباشر';$('copyTotp').classList.add('hidden');$('secondsText').textContent='هذا الحساب لا يتطلب رمز تحقق ثنائي';$('countBar').style.width='0';return}$('copyTotp').classList.remove('hidden');$('totpCode').textContent=data.code.slice(0,3)+' '+data.code.slice(3);$('totpCode').dataset.code=data.code;seconds=data.seconds_remaining;startCountdown(data.period)}catch(error){if(showExpired(error.data)||expiredView)return;clearInterval(countdown);delete $('totpCode').dataset.code;$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');message('totpMessage',error.message);$('secondsText').textContent=error.data?.code==='BROWSER_LOGIN_BLOCKED'?'تم إيقاف كشف الرمز':'تعذر تحديث الرمز'} }
+    function startCountdown(period){clearInterval(countdown);const draw=()=>{$('secondsText').textContent=`صالح لمدة ${seconds} ثانية`;$('countBar').style.width=(seconds/period*100)+'%';if(seconds<=0){clearInterval(countdown);delete $('totpCode').dataset.code;if(portalData?.order?.account_mode==='private')loadTotp();else{$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');$('secondsText').textContent='اطلب رمزًا جديدًا عند الحاجة'}}else seconds--};draw();countdown=setInterval(draw,1000)}
     async function copyValue(value,button){try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const label=button.textContent;button.textContent='تم النسخ ✓';button.classList.add('copy-success');setTimeout(()=>{button.textContent=label;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}}
     const maskPassword=()=>{passwordVisible=false;clearTimeout(passwordMaskTimer);$('togglePassword').textContent='إظهار';$('passwordValue').textContent='•'.repeat(Math.min(Math.max(rawPassword.length,8),16))};
     $('lookupForm').addEventListener('submit',openOrder);$('pasteButton').onclick=async()=>{try{$('orderNumber').value=cleanOrder(await navigator.clipboard.readText());$('orderNumber').focus()}catch{message('lookupMessage','اسمح بالوصول للحافظة أو الصق الرقم يدويًا.')}};$('togglePassword').onclick=()=>{if(!passwordVisible){passwordVisible=true;$('togglePassword').textContent='إخفاء';$('passwordValue').textContent=rawPassword;clearTimeout(passwordMaskTimer);passwordMaskTimer=setTimeout(maskPassword,60000)}else maskPassword()};document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>copyValue($(button.dataset.copy).textContent,button));document.querySelectorAll('[data-copy-secret]').forEach(button=>button.onclick=()=>copyValue(rawPassword,button));$('confirmOfficialApp').onclick=()=>{officialAppConfirmed=true;$('totpCard').classList.add('confirmed');$('secondsText').textContent='جارِ التحقق من بيئة الدخول…';loadTotp()};$('copyTotp').onclick=()=>{copyValue($('totpCode').dataset.code||'',$('copyTotp'));$('reviewPrompt').classList.remove('hidden')};
     $('quickGuide').onclick=()=>$('guideModal').classList.remove('hidden');$('closeGuide').onclick=()=>$('guideModal').classList.add('hidden');$('guideModal').onclick=e=>{if(e.target===$('guideModal'))$('guideModal').classList.add('hidden')};document.querySelector('[data-quick-rating]').onclick=async()=>{const button=document.querySelector('[data-quick-rating]');button.disabled=true;try{await json('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة ChatGPT'})});button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}};
+    let stopExpiryWatch = () => {}, expiredView = false;
+    function showExpired(data) {
+      if (data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
+      expiredView = true;
+      stopExpiryWatch();
+      clearInterval(countdown); clearTimeout(passwordMaskTimer);
+      officialAppConfirmed = false; portalData = null; rawPassword = '';
+      $('totpCode').textContent = ''; delete $('totpCode').dataset.code;
+      $('footer').classList.add('hidden'); $('guideModal').classList.add('hidden');
+      $('emailValue').textContent = ''; $('passwordValue').textContent = '';
+      show('lookup');
+      return mountRenewalCard($('lookup'), data);
+    }
+    $('copyCredentials').onclick = event => {
+      const email = $('emailValue').textContent;
+      const password = rawPassword;
+      if (email && password) copyValue(formatCredentials(email, password), event.currentTarget);
+    };
+    $('openOfficialApp').onclick = () => openOfficialApp('chatgpt');
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('lookupForm').requestSubmit()});
-    const resetOrder=()=>{token='';portalData=null;officialAppConfirmed=false;clearInterval(countdown);$('totpCard').classList.remove('confirmed');$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');$('footer').classList.add('hidden');history.replaceState({},'',location.hostname==='gpt.advpro.app'?'/':'/chatgpt');$('orderNumber').value='';$('lookupMessage').textContent='';show('lookup');mountResume();$('orderNumber').focus()};
+    const resetOrder=()=>{stopExpiryWatch();expiredView=false;$('lookup').querySelector?.('.subscription-renewal')?.remove();token='';portalData=null;officialAppConfirmed=false;clearInterval(countdown);$('totpCard').classList.remove('confirmed');$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');$('footer').classList.add('hidden');history.replaceState({},'',location.hostname==='gpt.advpro.app'?'/':'/chatgpt');$('orderNumber').value='';$('lookupMessage').textContent='';show('lookup');mountResume();$('orderNumber').focus()};
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'gpt.advpro.app' ? '/' : '/chatgpt');
     $('orderNumber').addEventListener('input',()=>message('lookupMessage',''));
     token=pathToken();const requestedOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(token){loadPortal()}else{show('lookup');$('orderNumber').value=requestedOrder;if(!requestedOrder)mountResume()}

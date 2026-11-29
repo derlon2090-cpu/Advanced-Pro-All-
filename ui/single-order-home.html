@@ -227,6 +227,12 @@
           body: JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() })
         });
         const data = await result.json().catch(() => ({}));
+        if (data.code === 'SUBSCRIPTION_EXPIRED') {
+          const { mountRenewalCard } = await import('/lib/subscription-renewal-client.js');
+          showMessage();
+          mountRenewalCard(orderInput.closest('form').parentElement, data);
+          return;
+        }
         if (result.ok && data.redirectTo) {
           orderProgress = await import('/lib/order-progress.js');
           const { openOrderDetails } = orderProgress;
@@ -246,7 +252,7 @@
         if (!navigating) {
           orderProgress?.setOrderProgress();
           setSubmitting(false);
-          orderInput.focus();
+          if (!document.activeElement?.matches('.subscription-renewal')) orderInput.focus();
         }
       }
     });

@@ -46,7 +46,8 @@
     <!--lookup-footer-->
   </main>
   <script type="module">
-    import { setOrderProgress, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
+    import { setOrderProgress, verifyOrderDevice, revealVerified, previewOrder, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
+    import { mountRenewalCard } from '/lib/subscription-renewal-client.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
     const $=id=>document.getElementById(id);
@@ -70,11 +71,15 @@
       try {
         const endpoint = '/api/public/compensate/' + encodeURIComponent(token);
         const resumed = await resumeOrderDetails(token, endpoint);
-        if (!resumed && !await verifyOrderDevice({ token, onOtherOrder: resetOrder })) return;
+        if (!resumed) {
+          await previewOrder(token);
+          if (!await verifyOrderDevice({ token, onOtherOrder: resetOrder })) return;
+        }
         const loadDetails = async () => api(endpoint,{headers:await bindingHeaders(token,{accept:'application/json'}),cache:'no-store'});
         render(resumed || await revealVerified(loadDetails));
       } catch (error) {
         show('result');
+        if (mountRenewalCard($('result'), error.payload || error.data)) return;
         $('result').innerHTML = '<div class="outcome-head">'+switchMarkup+'</div><div class="notice danger"><strong>تعذر متابعة طلب التعويض</strong><br>'+esc(error.message)+'</div>';
         bindSwitch();
       } finally {
@@ -101,6 +106,7 @@
       input.readOnly = true;
       message.setAttribute('data-lookup-pending','');
       message.textContent = 'جارٍ مطابقة رقم الطلب…';
+      $('entry').querySelector?.('.subscription-renewal')?.remove();
       let navigating = false;
       try {
         const nextToken = await resolveOrder(number);
@@ -108,6 +114,7 @@
         const prefix = location.hostname === 'warranty.advpro.app' ? '/' : '/compensate/';
         navigating = await openOrderDetails({ token: nextToken, destination: prefix + encodeURIComponent(nextToken), onOtherOrder: resetOrder });
       } catch (error) {
+        if (error.payload?.code === 'SUBSCRIPTION_EXPIRED' && mountRenewalCard($('entry'), error.payload)) { message.textContent = ''; return; }
         message.toggleAttribute('data-lookup-pending',error.payload?.code==='ORDER_PREPARING');
         message.textContent = error.message;
       } finally {

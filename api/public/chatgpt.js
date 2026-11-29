@@ -1,3 +1,5 @@
+import { allowVerification } from '../../lib/verification-burst.js';
+import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { generateTotp } from '../../lib/totp.js';
@@ -41,16 +43,16 @@ async function handleAccess(request, response) {
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
-  const query = new URLSearchParams({ select: 'tracking_token,product_name,service_type,payment_status,status,expires_at', or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
+  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,payment_status,' + expiryFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية هذا الاشتراك.' });
   const portal = process.env.GPT_PORTAL_URL || process.env.CHATGPT_PORTAL_URL || process.env.PUBLIC_CHATGPT_PORTAL_URL || 'https://gpt.advpro.app';
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
 }
@@ -58,13 +60,10 @@ async function handleAccess(request, response) {
 async function handleTotp(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   if (!allowed(request, 20)) return response.status(429).setHeader('Retry-After', '10').json({ message: 'تم بلوغ حد التحديث المؤقت. انتظر قليلًا.' });
-  const token = cleanToken(request.query?.token);
+  const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
-  if (request.body?.officialAppConfirmed !== true) {
-    return response.status(403).json({ code: 'OFFICIAL_APP_CONFIRMATION_REQUIRED', message: 'أكد أنك تسجّل الدخول من تطبيق ChatGPT الرسمي قبل إظهار الكود.' });
-  }
   const params = new URLSearchParams({
-    select: 'id,product_name,service_type,status,expires_at,cooldown_until,security_strikes,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(totp_secret))',
+    select: 'id,service_type,cooldown_until,security_strikes,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(account_mode,totp_secret)),' + expiryFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -72,13 +71,16 @@ async function handleTotp(request, response) {
   if (!result.ok) return response.status(502).json({ message: 'تعذر توليد رمز 2FA حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على اشتراك ChatGPT.' });
+  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
+  if (request.body?.officialAppConfirmed !== true) {
+    return response.status(403).json({ code: 'OFFICIAL_APP_CONFIRMATION_REQUIRED', message: 'أكد أنك تسجّل الدخول من تطبيق ChatGPT الرسمي قبل إظهار الكود.' });
+  }
   if (activeCooldown(order)) return sendCooldown(response, order);
   if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   const binding = inspectBinding(request, order);
   if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'chatgpt', code:binding.code || null }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' }) });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });
-  if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية الاشتراك.' });
   const assignment = order.account_assignments?.[0];
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
   const accountId = assignment?.email_account_id;
@@ -94,7 +96,10 @@ async function handleTotp(request, response) {
   }
   if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, code: null, seconds_remaining: 30, period: 30 });
   try {
-    return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: true, ...generateTotp(account.totp_secret) });
+    const totp = generateTotp(account.totp_secret);
+    if (!await allowVerification({ db, response, order, account })) return;
+    if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
+    return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: true, ...totp });
   } catch {
     return response.status(503).json({ message: 'إعداد 2FA لهذا الحساب يحتاج مراجعة من الإدارة.' });
   }
@@ -104,5 +109,5 @@ export default async function handler(request, response) {
   if (await blockForMaintenance(request, response)) return;
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة ChatGPT غير متاحة مؤقتًا.' });
-  return request.query?._route === 'totp' ? handleTotp(request, response) : handleAccess(request, response);
+  return ['totp', 'code'].includes(request.query?._route) ? handleTotp(request, response) : handleAccess(request, response);
 }
