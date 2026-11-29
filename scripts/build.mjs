@@ -56,7 +56,7 @@ const portalThemeColor = "#ea580c";
 const withOrderProgress = (html, boot = "") => html
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; } @media (max-width: 760px) { html:root { background-color: ${portalThemeColor}; } }</style></head>`)
-  .replace("</head>", () => orderProgressStyle + boot + "</head>")
+  .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script></head>')
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;

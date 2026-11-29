@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import verifyDevice from '../lib/verify-device-api.js';
 import { detailsBinding, inspectBinding } from '../lib/device-binding.js';
 
-test('verification binds the first browser automatically and rejects another browser or device', async t => {
+test('the shared cookie verifies across all portals and repairs missing or stale local anchors', async t => {
   const token = 'fixture-autobind-order-0001';
   const order = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', status: 'delivered', locked_device_fingerprint_hash: null, device_bind_token_hash: null, acknowledged_at: null };
   const usedNonces = new Set();
   let bindingWrites = 0;
+  let resetMigrationAvailable = true;
   const previousUrl = process.env.SUPABASE_URL;
   const previousSecret = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.SUPABASE_URL = 'https://db.example.test';
@@ -22,7 +23,12 @@ test('verification binds the first browser automatically and rejects another bro
     const requestUrl = new URL(url);
     const table = requestUrl.pathname.split('/').at(-1);
     const method = options.method || 'GET';
-    if (table === 'orders' && method === 'GET') return Response.json([order]);
+    if (table === 'orders' && method === 'GET') {
+      if (!resetMigrationAvailable && requestUrl.searchParams.get('select').includes('customer_device_resets_used')) {
+        return Response.json({ code: '42703' }, { status: 400 });
+      }
+      return Response.json([order]);
+    }
     if (table === 'orders' && method === 'PATCH') {
       const patch = JSON.parse(options.body);
       if (patch.device_bind_token_hash) {
@@ -42,6 +48,7 @@ test('verification binds the first browser automatically and rejects another bro
       return Response.json([{}]);
     }
     if (table === 'device_access_events') return Response.json([]);
+    if (table === 'record_order_security_strike') return Response.json([]);
     assert.fail('Unexpected test request '+url);
   });
   const request = async (body, cookie = '', host = 'advpro.app') => {
@@ -85,10 +92,14 @@ test('verification binds the first browser automatically and rejects another bro
   assert.equal((await resume(first.data.proof, '')).code, 403);
   assert.equal((await resume(first.data.proof.replace(/[a-f0-9]$/, tail => tail === '0' ? '1' : '0'))).code, 403);
 
-  const returning = await verify(dna, cookie, 'gpt.advpro.app');
-  assert.equal(returning.code, 200);
-  assert.equal(returning.data.state, 'trusted_strict_browser');
-  assert.equal(returning.data.bindAnchor, first.data.bindAnchor);
+  for (const host of ['anime.advpro.app', 'gpt.advpro.app', 'warranty.advpro.app']) {
+    resetMigrationAvailable = host !== 'warranty.advpro.app';
+    const returning = await verify({ ...dna, bindAnchor: 'stale-anchor' }, 'ap_bind_aaaaaaaabbbbcccc=old; ' + cookie, host);
+    assert.equal(returning.code, 200, host);
+    assert.equal(returning.data.state, 'trusted_strict_browser', host);
+    assert.equal(returning.data.bindAnchor, first.data.bindAnchor, host);
+  }
+  resetMigrationAvailable = true;
   assert.equal(order.acknowledged_at, recordedAt);
 
   const secondBrowser = await verify(dna, '', 'anime.advpro.app');
@@ -96,7 +107,9 @@ test('verification binds the first browser automatically and rejects another bro
   assert.equal(secondBrowser.data.code, 'DEVICE_MISMATCH');
   assert.equal(secondBrowser.data.trustedDevice, order.locked_device_name);
   assert.equal(secondBrowser.headers['Set-Cookie'], undefined);
-  const secondDevice = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, cookie, 'warranty.advpro.app');
+  const changedSignal = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, cookie, 'warranty.advpro.app');
+  assert.equal(changedSignal.code, 200);
+  const secondDevice = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, '', 'warranty.advpro.app');
   assert.equal(secondDevice.code, 403);
   assert.equal(secondDevice.data.code, 'DEVICE_MISMATCH');
   assert.equal(bindingWrites, 1);

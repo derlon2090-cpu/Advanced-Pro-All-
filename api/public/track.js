@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
-import verifyDeviceHandler from '../../lib/verify-device-api.js';
+import verifyDeviceHandler, { resetDevice, resetStatusForOrder } from '../../lib/verify-device-api.js';
 import { sendReminderConfirmation } from '../../lib/renewal-email.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
@@ -47,6 +47,7 @@ export default async function handler(request, response) {
   if (await blockForMaintenance(response)) return;
   if (request.query?._route === 'activity') return activityHandler(request, response);
   if (request.query?._route === 'verify-device') return verifyDeviceHandler(request, response);
+  if (request.query?._route === 'reset-device') return resetDevice(request, response);
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   if (!allowed(request)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -66,9 +67,14 @@ export default async function handler(request, response) {
 
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
-  const select = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
+  const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,').replace('customers(name)', 'customers(name,email)');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
+  if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
+    params.set('select', referralSelect);
+    foundResponse = await database(`orders?${params}`);
+  }
   if(!foundResponse.ok){params=new URLSearchParams({select:legacySelect,tracking_token:`eq.${token}`,limit:'1'});foundResponse=await database(`orders?${params}`)}
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
@@ -162,6 +168,7 @@ export default async function handler(request, response) {
     fingerprintId: `#${String(verifiedSession.physicalHash || order.locked_device_fingerprint_hash || '').slice(0, 4).toUpperCase()}…`,
     used: 1,
     limit: 1,
+    deviceReset: resetStatusForOrder(order),
   } : null;
   delete order.id;
   delete order.account_assignments;
@@ -171,6 +178,11 @@ export default async function handler(request, response) {
   order.reminder_subscribed = Boolean(order.reminder_subscribed_at || order.customer_email);
   delete order.reminder_email;
   delete order.customer_email;
+  delete order.customer_phone;
+  delete order.payment_status;
+  delete order.customer_device_resets_used;
+  delete order.reset_has_contact;
+  delete order.reset_active;
   delete order.tracking_token;
   delete order.locked_device_name;
   delete order.locked_device_fingerprint_hash;

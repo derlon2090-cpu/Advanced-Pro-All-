@@ -20,8 +20,24 @@
     <h2 class="verification-title" data-mismatch-title>هذا الطلب موثّق على جهاز ومتصفح آخر</h2>
     <p class="verification-authorized" hidden>الجهاز المصرّح له <bdi data-authorized-device></bdi></p>
     <p class="verification-detail" data-mismatch-detail>يرجى فتح الرابط من نفس المتصفح الذي فعّلت منه الاشتراك أول مرة.</p>
+    <form class="verification-transfer" data-device-transfer hidden>
+      <strong>هل غيّرت جهازك أو متصفحك؟</strong>
+      <p class="verification-detail">يحق لك نقل الاشتراك وتعيين هذا الجهاز كجهازك الموثّق لمرة واحدة فقط لهذا الطلب.</p>
+      <label data-transfer-label for="deviceTransferProof"></label>
+      <input id="deviceTransferProof" data-transfer-proof required dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="verification-primary" type="submit">نقل الاشتراك وتوثيق هذا الجهاز الآن (متبقي 1 / 1) ←</button>
+      <p class="verification-detail" data-transfer-status role="status"></p>
+    </form>
+    <p class="verification-detail" data-transfer-used hidden>تم استهلاك فرصة نقل الجهاز المجانية (1 / 1) لهذا الطلب، يرجى فتح الاشتراك من جهازك الموثّق أو التواصل مع الدعم.</p>
     <div class="verification-actions">
       <button data-verification-other type="button">إدخال رقم طلب آخر ↺</button>
     </div>
+  </div>
+  <div class="verification-webview" data-verification-view="webview">
+    <h2 class="verification-title">افتح الرابط في متصفح Safari أو Chrome الأساسي</h2>
+    <p class="verification-detail">لتجنب فقدان توثيق جهازك لاحقًا، يرجى فتح هذا الرابط في متصفحك الأساسي بدل متصفح التطبيق الداخلي.</p>
+    <button class="verification-primary" data-copy-portal type="button">نسخ رابط البوابة ⧉</button>
+    <p class="verification-detail" data-copy-portal-status role="status"></p>
+    <input data-copy-portal-fallback readonly hidden dir="ltr" aria-label="رابط البوابة">
   </div>
 </section>

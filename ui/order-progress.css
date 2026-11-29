@@ -35,12 +35,13 @@ html[data-order-progress] #orderProgress {
 }
 .verification-card [data-verification-view] { gap: 14px; min-width: 0; }
 html:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="success"],[data-order-progress="details"]) .verification-status,
-html[data-order-progress="mismatch"] .verification-mismatch { display: grid; }
+html[data-order-progress="mismatch"] .verification-mismatch,
+html[data-order-progress="webview"] .verification-webview { display: grid; }
 html[data-order-progress="search"] .verification-search,
 html[data-order-progress="verify"] .verification-check,
 html[data-order-progress="details"] .verification-details,
 html[data-order-progress="success"] .verification-success { display: block; }
-.verification-status, .verification-mismatch { justify-items: center; text-align: center; }
+.verification-status, .verification-mismatch, .verification-webview { justify-items: center; text-align: center; }
 .verification-status { align-content: center; }
 .verification-card svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .verification-orbit, .verification-lock, .verification-confirm {
@@ -100,6 +101,14 @@ html[data-order-progress="details"] .verification-details {
 }
 .verification-card button:focus-visible { outline: 2px solid #fdba74; outline-offset: 3px; }
 .verification-card button:disabled { opacity: .52; cursor: default; }
+.verification-transfer { display: grid; gap: 10px; box-sizing: border-box; width: 100%; padding: 14px; border: 1px solid #fb923c55; border-radius: 12px; background: #9a341226; }
+.verification-transfer label { font-size: 13px; }
+.verification-card input { box-sizing: border-box; max-width: 100%; padding: 10px; background: #091a31; color: #fff; border: 1px solid #94a3b877; border-radius: 8px; font: inherit; }
+.verification-card button.verification-primary { background: #c2410c; border-color: #fb923c; }
+.device-transfer-instructions { display: grid; gap: 8px; margin-block-start: 10px; font-size: .85rem; }
+.device-transfer-instructions output { display: block; overflow-wrap: anywhere; }
+.device-transfer-button { justify-self: start; padding: 6px 10px; border: 1px solid #fb923c70; border-radius: 8px; color: #ffedd5; background: #9a341240; font: inherit; cursor: pointer; }
+.device-transfer-button:focus-visible { outline: 2px solid #fdba74; outline-offset: 3px; }
 html[data-order-progress="mismatch"] #orderProgress { border-color: #ef444459; }
 .verification-lock { color: #fda4af; background: #7f1d1d42; border: 1px solid #ef444459; }
 .verification-authorized bdi { display: block; color: #f1f5f9; overflow-wrap: anywhere; }

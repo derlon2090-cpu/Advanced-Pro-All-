@@ -6,6 +6,7 @@ import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../l
 import { inspectBinding } from '../../lib/device-binding.js';
 import { browserLoginBlockedResponse, classifyOfficialAppClient } from '../../lib/official-app-policy.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
+import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
 
 const buckets = new Map();
@@ -84,6 +85,7 @@ async function handleAccess(request, response) {
   if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
+  if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({
     select: 'tracking_token,product_name,service_type,payment_status,status,expires_at',

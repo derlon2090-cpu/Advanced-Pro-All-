@@ -5,6 +5,7 @@ import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { portalForOrder } from '../../lib/service-product.js';
 import { issueReferralCoupon } from '../../lib/salla-referral-coupons.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
+import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
@@ -38,6 +39,7 @@ export default async function handler(request, response) {
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return unavailable();
+  if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
 
   const hash = ipHash(request);
   let state, found;

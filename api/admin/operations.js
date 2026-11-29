@@ -1,4 +1,4 @@
-import { allowedAdmin, tokenFromRequest } from '../../lib/admin-auth.js';
+import { authenticatedAdmin } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
 import { sendRenewalEmail } from '../../lib/renewal-email.js';
@@ -12,13 +12,6 @@ import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 
-async function requireAdmin(request) {
-  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, token = tokenFromRequest(request);
-  if (!url || !anon || !process.env.SUPABASE_SERVICE_ROLE_KEY || !token) return false;
-  const result = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${decodeURIComponent(token)}` } });
-  const user = await result.json().catch(() => ({}));
-  return result.ok && typeof user.email === 'string' && allowedAdmin(user.email) ? user : null;
-}
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   return fetch(`${url}/rest/v1/${path}`, {
@@ -39,7 +32,7 @@ export default async function handler(request, response) {
   if (!await guardAdminRequest(request, response)) return;
   if (request.method === 'POST' && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
-  const admin = await requireAdmin(request);
+  const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   if (request.query?._route === 'security-alerts' && request.method === 'GET') {
     try {
@@ -69,6 +62,22 @@ export default async function handler(request, response) {
   if (request.query?._route === 'reviews') return handleAdminReview(request, response);
   if (request.query?._route === 'compensations') return handleAdminCompensation(request, response);
   if (request.query?._route === 'sync-salla') return handleSallaProductSync(request, response);
+  if (request.query?._route === 'device-history' && request.method === 'GET') {
+    const orderId = String(request.query?.orderId || '');
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)) return response.status(400).json({ message: 'معرّف الطلب غير صالح.' });
+    const filter = 'order_id=eq.' + orderId;
+    const [events, denied, adminResets] = await Promise.all([
+      db('device_access_events?select=device_name,occurred_at,decision&' + filter + '&decision=neq.trusted_strict_browser&order=occurred_at.desc&limit=20'),
+      db('device_access_events?select=id&' + filter + '&decision=like.blocked_*&limit=1', { headers: { Prefer: 'count=exact' } }),
+      db('audit_logs?select=created_at&entity_type=eq.order&entity_id=eq.' + orderId + '&action=eq.strict_browser_device_reset&order=created_at.desc&limit=20'),
+    ]);
+    if (!events.ok || !denied.ok || !adminResets.ok) return response.status(502).json({ message: 'تعذر تحميل سجل الأجهزة.' });
+    const rows = (await events.json()).concat((await adminResets.json()).map(row => ({
+      occurred_at: row.created_at, decision: 'admin_device_reset',
+    })));
+    rows.sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
+    return response.status(200).json({ events: rows.slice(0, 20), denied: Number(denied.headers.get('content-range')?.split('/')[1]) || 0 });
+  }
   if (request.query?._route === 'reset-device') {
     if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
     const orderId = /^[0-9a-f-]{36}$/i.test(String(request.query?.orderId || '')) ? String(request.query.orderId) : null;
