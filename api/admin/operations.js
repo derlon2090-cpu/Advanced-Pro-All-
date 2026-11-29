@@ -29,6 +29,50 @@ async function loadOrderReviews() {
   return result.ok ? result : db(query + fields);
 }
 
+async function countRows(query) {
+  const result = await db(query, { method: 'HEAD', headers: { Prefer: 'count=exact' } });
+  const count = result.headers.get('content-range')?.split('/')[1];
+  return result.ok && /^\d+$/.test(count) ? Number(count) : null;
+}
+
+async function loadReferralCounts() {
+  const counts = new Map();
+  let total = 0;
+  let after = '';
+  for (;;) {
+    const result = await db('referral_rewards?select=id,referrer_order_id&order=id.asc&limit=500' + after);
+    if (!result.ok) return null;
+    const rows = await result.json();
+    if (!rows.length) break;
+    for (const row of rows) {
+      counts.set(row.referrer_order_id, (counts.get(row.referrer_order_id) || 0) + 1);
+    }
+    total += rows.length;
+    after = '&id=gt.' + encodeURIComponent(rows.at(-1).id);
+  }
+  const completed = [...counts.values()].filter(count => count >= 5).length;
+  return { total, completed, in_progress: counts.size - completed };
+}
+
+async function handleTabKpis(request, response) {
+  if (request.query.tab === 'referrals') {
+    const [issued, referrals] = await Promise.all([
+      countRows('referral_coupons?select=id&salla_coupon_id=not.is.null&limit=1'),
+      loadReferralCounts(),
+    ]);
+    return response.status(200).json({ issued, ...referrals });
+  }
+  if (request.query.tab === 'security') {
+    const [banned, denied, screens] = await Promise.all([
+      countRows('admin_banned_devices?select=ban_id&limit=1'),
+      countRows('device_access_events?select=id&decision=like.blocked_*&limit=1'),
+      countRows('customer_evidence_logs?select=id&event_type=in.(EXACT_SCREEN_MISMATCH,STREAM_DEVICE_CATEGORY_MISMATCH)&is_violation=eq.true&limit=1'),
+    ]);
+    return response.status(200).json({ banned, denied, screens, shieldActive: true });
+  }
+  return response.status(400).json({ message: 'قسم غير صالح.' });
+}
+
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   if (!await guardAdminRequest(request, response)) return;
@@ -36,6 +80,7 @@ export default async function handler(request, response) {
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if (request.query?._route === 'tab-kpis' && request.method === 'GET') return handleTabKpis(request, response);
   if (request.query?._route === 'dossiers') return handleCustomerDossiers(request, response, db);
   if (request.query?._route === 'notifications') {
     if (request.method === 'GET' && request.query?.export === '1') {
@@ -125,7 +170,7 @@ export default async function handler(request, response) {
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,registered_city_name,registered_country_code,free_resets_remaining,customers(name),account_assignments(email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,expires_at,status,locked_device_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200'),
+      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,expires_at,status,locked_device_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200'),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
