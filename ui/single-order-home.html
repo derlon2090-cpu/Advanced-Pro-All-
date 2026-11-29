@@ -110,6 +110,7 @@
   .single-action:hover { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 17px 38px rgba(194, 65, 12, .42), inset 0 1px rgba(255, 255, 255, .14); }
   .single-action:disabled { cursor: wait; opacity: .7; transform: none; }
   .single-message { min-height: 18px; margin: 10px 0 0; color: #fda4af; text-align: center; font-size: .79rem; }
+  .single-message[data-neutral] { color: #cbd5e1; }
   .security-note {
     display: flex;
     gap: 8px;
@@ -145,49 +146,63 @@
     const message = document.getElementById('singleLookupMessage');
     const { normalizeOrderNumber } = await import('/lib/order-number.js');
     const { setOrderProgress, openOrderDetails } = await import('/lib/order-progress.js');
+    const button = form.querySelector('.single-action');
     const pasteButton = document.getElementById('pasteOrderNumber');
     const clearButton = document.getElementById('clearOrderNumber');
     const updateTools = () => { clearButton.hidden = !orderInput.value; };
+    const showMessage = (text = '', neutral = false) => {
+      message.toggleAttribute('data-neutral', neutral);
+      message.textContent = text;
+    };
+    const setSubmitting = submitting => {
+      button.disabled = pasteButton.disabled = clearButton.disabled = submitting;
+      orderInput.readOnly = submitting;
+    };
     orderInput.addEventListener('input', () => {
       if (button.disabled) return;
       const orderNumber = normalizeOrderNumber(orderInput.value);
       if (orderNumber && orderInput.value !== orderNumber) orderInput.value = orderNumber;
       orderInput.removeAttribute('aria-invalid');
-      message.textContent = '';
+      showMessage();
       updateTools();
     });
-    clearButton.addEventListener('click', () => { orderInput.value = ''; updateTools(); orderInput.focus(); message.textContent = ''; });
+    clearButton.addEventListener('click', () => {
+      orderInput.value = '';
+      orderInput.dispatchEvent(new Event('input'));
+      orderInput.focus();
+    });
     pasteButton.addEventListener('click', async () => {
       try {
         if (!navigator.clipboard?.readText || !window.isSecureContext) throw new Error('clipboard-unavailable');
         const orderNumber = normalizeOrderNumber(await navigator.clipboard.readText());
+        if (button.disabled) return;
         orderInput.value = orderNumber;
         updateTools();
         orderInput.removeAttribute('aria-invalid');
-        message.textContent = orderNumber ? '' : 'لم نجد رقم طلب في النص المنسوخ.';
+        showMessage(orderNumber ? '' : 'لم نجد رقم طلب في النص المنسوخ.');
         const original = pasteButton.innerHTML;
         pasteButton.classList.add('success'); pasteButton.innerHTML = '<span>تم اللصق ✓</span>';
         setTimeout(() => { pasteButton.classList.remove('success'); pasteButton.innerHTML = original; }, 1500);
       } catch {
         orderInput.focus();
-        message.textContent = 'الصق رقم الطلب يدويًا داخل الحقل.';
+        showMessage('الصق رقم الطلب يدويًا داخل الحقل.');
       }
     });
-    const button = form.querySelector('.single-action');
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (button.disabled) return;
       const orderNumber = normalizeOrderNumber(orderInput.value);
       orderInput.value = orderNumber;
+      updateTools();
       if (!orderNumber) {
         orderInput.setAttribute('aria-invalid', 'true');
-        message.textContent = 'أدخل رقم الطلب بالأرقام فقط.';
+        showMessage('أدخل رقم الطلب بالأرقام فقط.');
         orderInput.focus();
         return;
       }
-      button.disabled = true;
-      message.textContent = '';
-      setOrderProgress('search');
+      orderInput.removeAttribute('aria-invalid');
+      setSubmitting(true);
+      showMessage('جارٍ مطابقة رقم الطلب…', true);
       let navigating = false;
       try {
         const result = await fetch('/api/public/lookup', {
@@ -198,21 +213,21 @@
         const data = await result.json().catch(() => ({}));
         if (result.ok && data.redirectTo) {
           localStorage.removeItem('advpro_referral');
+          showMessage();
           navigating = await openOrderDetails({
             token: data.trackingToken, destination: data.redirectTo,
-            onOtherOrder: () => { orderInput.value = ''; orderInput.dispatchEvent(new Event('input')); },
+            onOtherOrder: () => { orderInput.value = ''; updateTools(); },
           });
           return;
         }
-        message.textContent = result.status === 503
-          ? 'خدمة الاستعلام غير متاحة مؤقتًا. يرجى المحاولة بعد قليل.'
-          : data.message || 'لم يتم العثور على الطلب. تحقق من الرقم وحاول مجددًا.';
+        if (result.status === 404) orderInput.setAttribute('aria-invalid', 'true');
+        showMessage(data.message || 'تعذر الاستعلام عن الطلب. حاول بعد قليل.', result.status === 409);
       } catch (error) {
-        message.textContent = error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message;
+        showMessage(error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
       } finally {
         if (!navigating) {
           setOrderProgress();
-          button.disabled = false;
+          setSubmitting(false);
           orderInput.focus();
         }
       }
@@ -220,7 +235,8 @@
     window.addEventListener('pageshow', event => {
       if (!event.persisted) return;
       setOrderProgress();
-      button.disabled = false;
+      setSubmitting(false);
+      showMessage();
     });
     button.disabled = false;
   });

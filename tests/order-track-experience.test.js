@@ -46,7 +46,8 @@ test('switching orders returns to the source portal using a known portal identif
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(source, /setOrderProgress\('search'\);[\s\S]*?fetch\('\/api\/public\/lookup'/);
+  assert.match(source, /showMessage\('جارٍ مطابقة رقم الطلب…', true\);[\s\S]*?fetch\('\/api\/public\/lookup'/);
+  assert.doesNotMatch(source, /setOrderProgress\('search'\)/);
   assert.match(source, /navigating = await openOrderDetails\(/);
   assert.doesNotMatch(source, /confirmOrderFound|order-transition/);
   assert.match(source, /normalizeOrderNumber/);

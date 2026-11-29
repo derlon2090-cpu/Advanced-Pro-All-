@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info-handlers.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
@@ -25,72 +25,55 @@ async function recordFailure(hash, current) {
 async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, blocked_until: null, updated_at: new Date().toISOString() }) });
 }
-const paidOrder = order => {
-  const values = [order.payment_status, order.status?.slug, order.status?.name, order.status].map(value => String(value || '').toLowerCase());
-  return values.some(value => /paid|completed|delivered|مدفوع|مكتمل|تم التنفيذ/.test(value));
-};
-const serviceFromProduct = name => /crunchyroll/i.test(name || '') ? 'crunchyroll' : /chatgpt|openai/i.test(name || '') ? 'chatgpt' : 'general_subscription';
-
-async function importFromSalla(orderNumber) {
-  const token = process.env.SALLA_ACCESS_TOKEN;
-  if (!token) return null;
-  const listUrl = new URL('https://api.salla.dev/admin/v2/orders');
-  listUrl.searchParams.set('reference_id', orderNumber);listUrl.searchParams.set('per_page', '1');listUrl.searchParams.set('page', '1');
-  const list = await fetch(listUrl, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' } });
-  if (!list.ok) return null;
-  const listed = (await list.json().catch(() => ({}))).data?.[0];
-  if (!listed?.id) return null;
-  const detailResponse = await fetch(`https://api.salla.dev/admin/v2/orders/${encodeURIComponent(listed.id)}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' } });
-  const detail = detailResponse.ok ? (await detailResponse.json().catch(() => ({}))).data || listed : listed;
-  if (!paidOrder(detail)) return null;
-  const item = detail.items?.[0] || {}, productName = item.name || detail.product_name || 'اشتراك رقمي', productId = String(item.product?.id || item.product_id || item.id || item.sku || '');
-  let mapping = null;
-  if (productId) {
-    const mappingResponse = await database(`salla_product_mappings?select=service_type,duration_days,has_warranty,warranty_days,acknowledgment_text,renewal_url,renewal_discount_code&salla_product_id=eq.${encodeURIComponent(productId)}&limit=1`);
-    if (mappingResponse.ok) mapping = (await mappingResponse.json())[0] || null;
-  }
-  const fallbackDuration = /(?:2\s*month|شهرين|60\s*يوم)/i.test(productName) ? 60 : /(?:3\s*month|3\s*أشهر|90\s*يوم)/i.test(productName) ? 90 : 30;
-  const customer = detail.customer || {}, args = {
-    p_event_id: `salla-live:${listed.id}`, p_merchant_id: String(detail.merchant?.id || process.env.SALLA_MERCHANT_ID || ''), p_store_name: detail.merchant?.name || 'Salla',
-    p_order_id: String(listed.id), p_order_number: String(detail.reference_id || listed.reference_id || orderNumber), p_customer_id: String(customer.id || 'unknown'), p_customer_name: customer.name || `${customer.first_name || ''} ${customer.last_name || ''}`.trim(), p_customer_phone: customer.mobile || customer.phone || '',
-    p_product_name: productName, p_service_type: mapping?.service_type || serviceFromProduct(productName), p_duration_days: mapping?.duration_days || fallbackDuration,
-    p_has_warranty: mapping?.has_warranty !== false, p_warranty_days: mapping?.has_warranty === false ? 0 : mapping?.warranty_days || fallbackDuration, p_acknowledgment_text: mapping?.acknowledgment_text || null,
-  };
-  if (!args.p_merchant_id) return null;
-  const ingest = await database('rpc/ingest_salla_paid_order', { method: 'POST', body: JSON.stringify(args) });
-  if (!ingest.ok) return null;
-  const orderId = await ingest.json();if (!orderId) return null;
-  const email = String(customer.email || '').trim().toLowerCase();
-  await database(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH', body: JSON.stringify({ customer_email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null, tracking_token: randomBytes(24).toString('hex'), renewal_url: mapping?.renewal_url || null, renewal_discount_code: mapping?.renewal_discount_code || null, updated_at: new Date().toISOString() }) });
-  await database('rpc/assign_order_to_available_account', { method: 'POST', body: JSON.stringify({ p_order_id: orderId }) });
-  const found = await database(`orders?select=id,tracking_token,product_name,service_type&order_number=eq.${encodeURIComponent(orderNumber)}&limit=1`);
-  return found.ok ? (await found.json())[0] || null : null;
-}
-
 export default async function handler(request, response) {
   if (request.query?._route === 'not-found') {
     return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>');
   }
   if (request.query?._route === 'reviews') return handlePublicReviews(request, response);
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);
+  response.setHeader('Cache-Control', 'private, no-store');
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (await blockForMaintenance(response)) return;
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
-  if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا.' });
-  const hash = ipHash(request), state = await limitState(hash);
-  if (state.blocked_until && new Date(state.blocked_until) > new Date()) {
-    const seconds = Math.max(1, Math.ceil((new Date(state.blocked_until) - Date.now()) / 1000));
-    return response.status(429).setHeader('Retry-After', String(seconds)).json({ message: 'تم إيقاف الاستعلام مؤقتًا بعد محاولات غير صحيحة متتالية. حاول بعد 15 دقيقة.' });
+  const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
+  if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return unavailable();
+
+  const hash = ipHash(request);
+  let state, found;
+  try {
+    if (await blockForMaintenance(response)) return;
+    state = await limitState(hash);
+    if (state.blocked_until) {
+      const seconds = Math.ceil((new Date(state.blocked_until) - Date.now()) / 1000);
+      if (seconds > 0) {
+        return response.status(429).setHeader('Retry-After', String(seconds)).json({ message: 'تم إيقاف الاستعلام مؤقتًا بعد محاولات غير صحيحة متتالية. حاول بعد قليل.' });
+      }
+      state = { failed_attempts: 0 };
+    }
+    const query = new URLSearchParams({
+      select: 'id,tracking_token,product_name,service_type',
+      or: `(order_number.eq.${order},order_number.eq.#${order})`,
+      order: 'tracking_token.desc.nullslast,id.asc', limit: '1',
+    });
+    const result = await database(`orders?${query}`);
+    if (!result.ok) return unavailable();
+    [found] = await result.json();
+    if (!found) {
+      const failure = await recordFailure(hash, state);
+      return response.status(404).json({
+        message: failure.blockedUntil
+          ? 'رقم الطلب غير مسجل في البوابة. تم إيقاف الاستعلام مؤقتًا لكثرة المحاولات غير الصحيحة.'
+          : 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.',
+        attemptsRemaining: Math.max(0, 6 - failure.failures),
+      });
+    }
+  } catch {
+    return unavailable();
   }
-  const query = new URLSearchParams({ select: 'id,tracking_token,product_name,service_type', or: `(order_number.eq.${order},order_number.eq.#${order})`, limit: '1' });
-  let result = await database(`orders?${query}`), found = result.ok ? (await result.json())[0] : null;
-  if (!found?.tracking_token) found = await importFromSalla(order).catch(() => null);
-  if (!found?.tracking_token) {
-    const failure = await recordFailure(hash, state);
-    return response.status(404).json({ message: failure.blockedUntil ? 'لم يتم العثور على الطلب. تم إيقاف الاستعلام مؤقتًا لحماية العملاء.' : 'لم يتم العثور على هذا الطلب. تحقق من الرقم وحاول مجددًا.', attemptsRemaining: Math.max(0, 6 - failure.failures) });
+  if (state.failed_attempts) await resetFailures(hash).catch(() => null);
+  if (!found.tracking_token) {
+    return response.status(409).json({ message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }
-  await resetFailures(hash);
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: hash, updated_at: new Date().toISOString() }) }).catch(() => null);
   const referralCode=/^[A-Z0-9]{8,32}$/i.test(String(request.body?.referralCode||''))?String(request.body.referralCode).toUpperCase():null;
   if(referralCode&&found.id){
@@ -98,5 +81,5 @@ export default async function handler(request, response) {
     const [result]=reward?.ok?await reward.json():[];
     if(result?.rewarded&&result?.milestone_due)await issueReferralCoupon({referrerOrderId:result.referrer_order_id,milestone:Number(result.milestone_due)}).catch(()=>null);
   }
-  return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ trackingToken: found.tracking_token, redirectTo: portalForOrder(found, found.tracking_token) });
+  return response.status(200).json({ trackingToken: found.tracking_token, redirectTo: portalForOrder(found, found.tracking_token) });
 }

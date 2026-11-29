@@ -1,10 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeOrderNumber } from '../lib/order-number.js';
+import lookup from '../api/public/lookup.js';
 
 test('normalizeOrderNumber accepts hashes, Arabic digits, and pasted order text', () => {
   assert.equal(normalizeOrderNumber('#123456'), '123456');
   assert.equal(normalizeOrderNumber('123456'), '123456');
   assert.equal(normalizeOrderNumber('١٢٣٤٥٦'), '123456');
   assert.equal(normalizeOrderNumber('طلب #123456'), '123456');
+});
+
+test('public lookup distinguishes unregistered, pending and traceable orders using the portal registry', async context => {
+  const environment = {
+    SUPABASE_URL: 'https://database.example',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-key',
+    SALLA_ACCESS_TOKEN: 'unused-test-token',
+  };
+  for (const [name, value] of Object.entries(environment)) {
+    const previous = process.env[name];
+    context.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+    process.env[name] = value;
+  }
+  let rows = [], databaseStatus = 200, failures = 0;
+  const calls = [];
+  context.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    calls.push(url);
+    assert.equal(url.origin, environment.SUPABASE_URL);
+    if (url.pathname.endsWith('/system_settings')) return Response.json([]);
+    if (url.pathname.endsWith('/public_lookup_limits')) {
+      if (options.method === 'POST') failures += 1;
+      return Response.json([]);
+    }
+    if (url.pathname.endsWith('/orders')) {
+      if (options.method === 'PATCH') return new Response(null, { status: 204 });
+      assert.equal(url.searchParams.get('or'), '(order_number.eq.123456,order_number.eq.#123456)');
+      return Response.json(rows, { status: databaseStatus });
+    }
+    assert.fail('Unexpected lookup route');
+  });
+  async function submit(orderNumber = '#١٢٣٤٥٦') {
+    const response = {
+      status(code) { this.statusCode = code; return this; },
+      setHeader() { return this; },
+      json(data) { return data; },
+    };
+    const result = await lookup({ method: 'POST', headers: {}, body: { orderNumber } }, response);
+    return [response.statusCode, result];
+  }
+
+  assert.equal((await submit('invalid'))[0], 400);
+  assert.equal(calls.length, 0);
+  const [missingStatus, missing] = await submit();
+  assert.equal(missingStatus, 404);
+  assert.match(missing.message, /غير مسجل/);
+  assert.equal(calls.some(url => url.origin !== environment.SUPABASE_URL), false);
+  assert.equal(failures, 1);
+
+  rows = [{ id: 'registered', tracking_token: null }];
+  const [pendingStatus, pending] = await submit();
+  assert.equal(pendingStatus, 409);
+  assert.match(pending.message, /قيد التجهيز/);
+  rows[0].tracking_token = 'registered-tracking-token';
+  const [readyStatus, ready] = await submit();
+  assert.equal(readyStatus, 200);
+  assert.equal(ready.trackingToken, rows[0].tracking_token);
+  assert.match(ready.redirectTo, /\/track\/registered-tracking-token$/);
+
+  databaseStatus = 502;
+  assert.equal((await submit())[0], 503);
+  assert.equal(failures, 1);
 });

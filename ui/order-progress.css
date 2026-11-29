@@ -14,7 +14,7 @@ html[data-order-progress] :is(body,.single-home,.split-bottom,.service-shell,.tr
   background: #07172e !important;
 }
 .verification-card, .verification-card [hidden], .verification-card [data-verification-view],
-.verification-loading, .verification-success, .verification-search, .verification-check, .verification-details, .verification-confirm {
+.verification-success, .verification-search, .verification-check, .verification-details, .verification-confirm {
   display: none;
 }
 html[data-order-progress] #orderProgress {
@@ -36,7 +36,6 @@ html[data-order-progress] #orderProgress {
 .verification-card [data-verification-view] { gap: 14px; min-width: 0; }
 html:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="success"],[data-order-progress="details"]) .verification-status,
 html[data-order-progress="mismatch"] .verification-mismatch { display: grid; }
-html:is([data-order-progress="search"],[data-order-progress="verify"]) .verification-loading,
 html[data-order-progress="search"] .verification-search,
 html[data-order-progress="verify"] .verification-check,
 html[data-order-progress="details"] .verification-details,
