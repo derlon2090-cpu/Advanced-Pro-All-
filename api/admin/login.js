@@ -28,7 +28,12 @@ export default async function handler(request, response) {
     }
     const failed = !auth.ok || !allowedAdmin(body.user.email);
     const details = describeAdminLogin(request);
-    const [attempt] = await adminSecurityRpc('record_admin_login', { ...identity, ...details, p_failed: failed });
+    const [attempt] = await adminSecurityRpc('record_admin_login', {
+      p_ip: identity.p_ip,
+      p_device_hash: identity.p_device_hash,
+      ...details,
+      p_failed: failed,
+    });
     if (attempt.banned) return rejectBannedAdmin(response);
     if (failed) {
       return response.status(401).json({ message: "تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.", attemptsRemaining: attempt.attempts_remaining });

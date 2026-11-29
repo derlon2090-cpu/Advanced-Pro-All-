@@ -53,8 +53,14 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
       if (!owner || body.p_force) owner = { device: body.p_device_hash, platform: body.p_platform_hash };
       return Response.json(owner.device === body.p_device_hash && owner.platform === body.p_platform_hash);
     }
-    if (url.pathname.endsWith('/check_admin_login_block')) return Response.json(false);
-    if (url.pathname.endsWith('/record_admin_login')) return Response.json([{ banned: false, attempts_remaining: 3 }]);
+    if (url.pathname.endsWith('/check_admin_login_block')) {
+      assert.deepEqual(Object.keys(body).sort(), ['p_device_hash', 'p_ip']);
+      return Response.json(false);
+    }
+    if (url.pathname.endsWith('/record_admin_login')) {
+      assert.deepEqual(Object.keys(body).sort(), ['p_browser', 'p_country', 'p_device', 'p_device_hash', 'p_failed', 'p_ip', 'p_user_agent']);
+      return Response.json([{ banned: false, attempts_remaining: 3 }]);
+    }
     if (url.pathname.endsWith('/record_admin_owner_denial')) { denied++; return new Response(null, { status: 204 }); }
     assert.fail('Unexpected upstream request: ' + url.pathname);
   });
