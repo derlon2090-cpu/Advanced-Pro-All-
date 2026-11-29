@@ -4,6 +4,7 @@ import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { portalForOrder } from '../../lib/service-product.js';
 import { issueReferralCoupon } from '../../lib/salla-referral-coupons.js';
+import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
@@ -23,7 +24,7 @@ async function recordFailure(hash, current) {
   return { failures, blockedUntil };
 }
 async function resetFailures(hash) {
-  await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, blocked_until: null, updated_at: new Date().toISOString() }) });
+  await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
   if (request.query?._route === 'not-found') {
@@ -50,6 +51,7 @@ export default async function handler(request, response) {
       }
       state = { failed_attempts: 0 };
     }
+    if (!await enforceOrderEnumeration({ request, response, db: database, orderNumber: order })) return;
     const query = new URLSearchParams({
       select: 'id,tracking_token,product_name,service_type',
       or: `(order_number.eq.${order},order_number.eq.#${order})`,

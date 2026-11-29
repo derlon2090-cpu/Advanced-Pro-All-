@@ -270,6 +270,7 @@
     if (!location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
     const { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
+    const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     if (await window.apMaintenanceGate?.()) { setOrderProgress(); return; }
     const portal = document.getElementById('portal');
     if (!portal) return;
@@ -307,6 +308,7 @@
     const render = payload => {
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
       if (!order.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
+      saveVerifiedResume({ order, token });
       const state = statusInfo(order), statusLabel=state.label, statusClass=state.cls;
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
       const started = order.starts_at ? new Date(order.starts_at).getTime() : Date.now();
@@ -328,7 +330,8 @@
       const trustedDevice=order.trusted_device||{},trustedName=String(trustedDevice.name||'جهازك الحالي'),trustedIcon=/iphone|android|mobile/i.test(trustedName)?'▯':/ipad|tablet/i.test(trustedName)?'▭':'▣';
       const trustedDeviceCard = '<section class="trusted-device-card"><div class="trusted-device-head"><span class="trusted-device-title"><i class="trusted-device-icon">'+trustedIcon+'</i> الجهاز الموثّق</span><span class="trusted-device-count">1 / 1 موثّق ✓</span></div><div class="trusted-device-copy"><strong>'+escapeHtml(trustedName)+'</strong><small>ID: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small></div></section>';
       const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
-      const renewalCard = renewalUrl && remaining <= 5 ? '<section class="renewal-card urgent"><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال ' + remaining + ' أيام' : 'انتهى اشتراكك') + '</h2><p>جدّد الآن لتفادي انقطاع الخدمة.</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">جدّد اشتراكك الآن بضغطة واحدة ↗</a></section>' : '';
+      const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 48*60*60*1000);
+      const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent"><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 48 ساعة' : 'انتهى اشتراكك') + '</h2><p>جدّد الآن لتفادي انقطاع الخدمة.</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">تجديد الاشتراك الآن ←</a></section>' : '';
       const reminderCard = '<section class="reminder-card"><div class="reminder-compact"><div><h2>تذكير التجديد بالبريد</h2><p>' + (order.reminder_email_masked ? 'مفعّل على <strong>' + escapeHtml(order.reminder_email_masked) + '</strong>' : 'أضف بريدك لاستلام تنبيه قبل انتهاء الاشتراك.') + '</p></div>' + (order.reminder_email_masked ? '<button id="reminderToggle" class="reminder-toggle" type="button">تغيير الإيميل</button>' : '') + '</div><form id="reminderEmailForm" class="reminder-form"' + (order.reminder_email_masked ? ' hidden' : '') + '><input id="reminderEmailInput" type="email" maxlength="254" required autocomplete="email" placeholder="name@example.com"><button type="submit">' + (order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير') + '</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
       const directCompensation = location.pathname.startsWith('/compensate/');
       const showCompensation = directCompensation && (actions.compensationEligible || actions.compensationManualAvailable);

@@ -46,3 +46,47 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
   const vercel = JSON.parse(config);
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
 });
+
+test('two-strike guard applies a 12-hour cooldown with audited admin recovery', async () => {
+  const [migration, verifier, chatgpt, crunchyroll, compensation] = await Promise.all([
+    read('supabase/migrations/032_security_cooldown_enumeration_health.sql'),
+    read('lib/verify-device-api.js'), read('api/public/chatgpt.js'),
+    read('api/public/crunchyroll.js'), read('api/public/compensate.js'),
+  ]);
+  assert.match(migration, /cooldown_until/);
+  assert.match(migration, /interval '12 hours'/);
+  assert.match(migration, /record_order_security_strike/);
+  assert.match(migration, /admin_unlock_order_cooldown/);
+  assert.match(verifier, /DEVICE_MISMATCH/);
+  assert.match(chatgpt, /BROWSER_LOGIN_BLOCKED/);
+  assert.match(crunchyroll, /BROWSER_LOGIN_BLOCKED/);
+  assert.match(compensation, /DUPLICATE_COMPENSATION_EVIDENCE/);
+});
+
+test('enumeration shield blocks the sixth distinct order for 30 minutes by IP or browser anchor', async () => {
+  const [migration, guard, home, anime, gpt] = await Promise.all([
+    read('supabase/migrations/032_security_cooldown_enumeration_health.sql'),
+    read('lib/order-enumeration.js'), read('ui/single-order-home.html'),
+    read('api/public/crunchyroll.js'), read('api/public/chatgpt.js'),
+  ]);
+  assert.match(migration, /v_count > 5/);
+  assert.match(migration, /interval '30 minutes'/);
+  assert.match(guard, /check_order_enumeration_limit/);
+  assert.match(guard, /lookupAnchor/);
+  assert.match(home, /ap_lookup_anchor/);
+  assert.match(anime, /enforceOrderEnumeration/);
+  assert.match(gpt, /enforceOrderEnumeration/);
+});
+
+test('admin system health uses the internal bell and renewal checkout becomes urgent at 48 hours', async () => {
+  const [adminApi, dashboard, tracking] = await Promise.all([
+    read('api/admin/operations.js'), read('ui/admin-dashboard.html'), read('ui/order-track.html'),
+  ]);
+  assert.match(adminApi, /test_system_health/);
+  assert.match(adminApi, /manual-health-check/);
+  assert.match(dashboard, /حالة الأنظمة الحيّة/);
+  assert.match(dashboard, /جرس لوحة الإدارة/);
+  assert.doesNotMatch(dashboard, /Telegram Bot|بوت تنبيهات تيليجرام/);
+  assert.match(tracking, /48\*60\*60\*1000/);
+  assert.match(tracking, /تجديد الاشتراك الآن/);
+});

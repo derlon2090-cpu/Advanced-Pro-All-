@@ -65,7 +65,7 @@ export default async function handler(request, response) {
   }
 
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,encrypted_connection))';
-  const baseSelect = legacySelect.replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
+  const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const select = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
@@ -146,7 +146,8 @@ export default async function handler(request, response) {
     const active = await database(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
     reauthActive = active.ok && (await active.json()).length > 0;
   }
-  const credentialAccess = Boolean(order.acknowledged_at && deviceVerified && reauthActive);
+  const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
+  const credentialAccess = Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive);
   const accountEmail = credentialAccess ? assignedAccount?.mailbox_alias || null : null;
   const accountPassword = credentialAccess ? decryptPassword(assignedAccount?.encrypted_connection?.password) : null;
   const [reviewResponse, referralResponse] = await Promise.all([
@@ -180,6 +181,8 @@ export default async function handler(request, response) {
   delete order.registered_country_code;
   order.account_email = accountEmail;
   order.account_password = accountPassword;
+  order.security_cooldown_until = cooldownActive ? order.cooldown_until : null;
+  delete order.cooldown_until;
   order.device_verified = deviceVerified;
   order.reauth_required = isCrunchyrollOrder(order) && deviceVerified && !reauthActive;
   order.trusted_device = trustedDevice;

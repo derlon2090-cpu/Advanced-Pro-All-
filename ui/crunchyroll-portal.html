@@ -54,6 +54,7 @@
       <!--order-progress-->
       <div id="entry" class="panel entry" data-order-entry>
         <div class="panel-head"><div><h2>افتح بوابة اشتراكك</h2><p>أدخل رقم الطلب المسجل في سلة للتحقق من أهلية الاشتراك.</p></div><span class="badge">دخول آمن</span></div>
+        <div id="verifiedResumeMount"></div>
         <form id="accessForm" class="order-form"><div class="field-shell"><input id="orderNumber" inputmode="numeric" autocomplete="off" required aria-label="رقم الطلب" placeholder="مثال: #12345"><button id="pasteButton" class="paste" type="button">لصق</button></div><button id="accessButton" class="primary" type="submit">فتح بوابة الاشتراك ←</button></form>
         <p id="accessMessage" class="message" role="status"></p><p class="hint">يتم التحقق من نوع المنتج، صلاحية الطلب، والجهاز الموثّق قبل عرض أي بيانات حساسة.</p>
       </div>
@@ -74,6 +75,7 @@
     import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { isCrunchyrollOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
+    import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
     const $=id=>document.getElementById(id),arabicDigits=value=>String(value||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)),cleanOrder=value=>arabicDigits(value).replace(/[^0-9]/g,'');
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,passwordMaskTimer=null,trustedDeviceLabel='جهازك الموثّق';
     const show=name=>{['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
@@ -90,7 +92,7 @@
       setOrderProgress('search');
       let navigating = false;
       try {
-        const response = await fetch('/api/public/crunchyroll/access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber})});
+        const response = await fetch('/api/public/crunchyroll/access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
         const result = await response.json().catch(()=>({}));
         if (!response.ok) {
           message.textContent = result.message || 'تعذر فتح البوابة.';
@@ -128,6 +130,7 @@
         const payload = resumed || await revealVerified(fetchOrder);
         if (!payload.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
         if (!isCrunchyrollOrder(payload.order)) { location.replace('https://advpro.app'); return; }
+        await saveVerifiedResume({ order: payload.order, token });
         renderDashboard(payload);
       } catch (error) {
         show('entry');
@@ -138,7 +141,7 @@
     }
     function currentBrowser(){const ua=navigator.userAgent;if(/Edg\//.test(ua))return'Edge';if(/CriOS|Chrome\//.test(ua))return'Chrome';if(/FxiOS|Firefox\//.test(ua))return'Firefox';if(/Safari\//.test(ua))return'Safari';return'Mobile'}
     function deviceIcon(name){return /iphone|android|mobile/i.test(name)?'▯':/ipad|tablet/i.test(name)?'▭':'▣'}
-    function renderDashboard(payload){orderData=payload;const order=payload.order;plainPassword=order.account_password||'';$('orderLabel').textContent=order.product_name||'Crunchyroll';$('dashboardOrder').textContent=`طلب #${order.order_number}`;const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;$('dashboardStatus').textContent=`سارٍ ✓ · متبقي ${days} يوم`;const ready=Boolean(order.account_email&&plainPassword);$('reauthGate').hidden=ready;$('credentialFields').hidden=!ready;$('deliveryPending').hidden=ready;if(ready){$('accountEmail').textContent=order.account_email;$('accountPassword').textContent='••••••••';$('refreshButton').disabled=false}const device=order.trusted_device||{},name=String(device.name||'جهازك الحالي'),displayName=name.includes('•')?name:`${name} • ${currentBrowser()}`;trustedDeviceLabel=displayName;$('trustedDevice').textContent=`${deviceIcon(displayName)} ${displayName}`;$('deviceFingerprint').textContent=`ID: ${device.fingerprintId||'—'}`;$('mailMatchHint').innerHTML='رسائل هذه المحاولة فقط، ومطابقة للجهاز (<strong></strong>).';$('mailMatchHint').querySelector('strong').textContent=displayName;$('daysRemaining').textContent=`${days} يوم`;$('warrantyStatus').textContent=order.has_warranty&&order.warranty_expires_at&&new Date(order.warranty_expires_at)>new Date()?'سارٍ ✓':'غير ساري';$('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);show('dashboard')}
+    function renderDashboard(payload){orderData=payload;const order=payload.order;plainPassword=order.account_password||'';$('orderLabel').textContent=order.product_name||'Crunchyroll';$('dashboardOrder').textContent=`طلب #${order.order_number}`;const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;$('dashboardStatus').textContent=`سارٍ ✓ · متبقي ${days} يوم`;const ready=Boolean(order.account_email&&plainPassword),cooldown=Boolean(order.security_cooldown_until);$('reauthGate').hidden=ready||cooldown;$('credentialFields').hidden=!ready;$('deliveryPending').hidden=ready;if(ready){$('accountEmail').textContent=order.account_email;$('accountPassword').textContent='••••••••';$('refreshButton').disabled=false}else if(cooldown){$('deliveryPending').innerHTML='<strong>عرض البيانات معلّق مؤقتًا</strong><small>تم التجميد لمدة 12 ساعة بعد تكرار مخالفة شروط الدخول. يمكنك العودة لاحقًا أو التواصل مع الإدارة.</small>'}const device=order.trusted_device||{},name=String(device.name||'جهازك الحالي'),displayName=name.includes('•')?name:`${name} • ${currentBrowser()}`;trustedDeviceLabel=displayName;$('trustedDevice').textContent=`${deviceIcon(displayName)} ${displayName}`;$('deviceFingerprint').textContent=`ID: ${device.fingerprintId||'—'}`;$('mailMatchHint').innerHTML='رسائل هذه المحاولة فقط، ومطابقة للجهاز (<strong></strong>).';$('mailMatchHint').querySelector('strong').textContent=displayName;$('daysRemaining').textContent=`${days} يوم`;$('warrantyStatus').textContent=order.has_warranty&&order.warranty_expires_at&&new Date(order.warranty_expires_at)>new Date()?'سارٍ ✓':'غير ساري';$('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);show('dashboard')}
     const maskPassword=()=>{clearTimeout(passwordMaskTimer);$('accountPassword').textContent='••••••••';$('togglePassword').textContent='إظهار'};
     $('togglePassword').onclick=()=>{const hidden=$('accountPassword').textContent.includes('•');if(hidden&&plainPassword){$('accountPassword').textContent=plainPassword;$('togglePassword').textContent='إخفاء';clearTimeout(passwordMaskTimer);passwordMaskTimer=setTimeout(maskPassword,60000)}else maskPassword()};
     document.querySelector('[data-copy="accountEmail"]').onclick=e=>copy($('accountEmail').textContent,e.currentTarget);document.querySelector('[data-copy-secret]').onclick=e=>plainPassword&&copy(plainPassword,e.currentTarget);
@@ -150,9 +153,10 @@
     $('refreshButton').onclick=()=>refreshMessages(true);
     $('quickGuide').onclick=()=>{$('guideModal').hidden=false};$('closeGuide').onclick=()=>{$('guideModal').hidden=true};$('guideModal').onclick=e=>{if(e.target===$('guideModal'))$('guideModal').hidden=true};
     document.querySelector('[data-quick-rating]').onclick=async()=>{const button=document.querySelector('[data-quick-rating]');button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}};
-    const resetOrder=()=>{token='';orderData=null;plainPassword='';clearInterval(autoTimer);clearTimeout(passwordMaskTimer);history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');$('orderNumber').focus()};
+    const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
+    const resetOrder=()=>{token='';orderData=null;plainPassword='';clearInterval(autoTimer);clearTimeout(passwordMaskTimer);history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
-    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=new URLSearchParams(location.search).get('order');if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+cleanOrder(queryOrder);$('accessForm').requestSubmit()}
+    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=new URLSearchParams(location.search).get('order');if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+cleanOrder(queryOrder);$('accessForm').requestSubmit()}else mountResume()
   </script>
 </body>
 </html>

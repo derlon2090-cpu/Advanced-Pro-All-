@@ -31,6 +31,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     calls.push(url);
     assert.equal(url.origin, environment.SUPABASE_URL);
     if (url.pathname.endsWith('/system_settings')) return Response.json([]);
+    if (url.pathname.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
     if (url.pathname.endsWith('/public_lookup_limits')) {
       if (options.method === 'POST') failures += 1;
       return Response.json([]);

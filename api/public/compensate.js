@@ -5,6 +5,7 @@ import { sendOperationalEmail } from '../../lib/operational-email.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { portalForOrder } from '../../lib/service-product.js';
 import { detailsBinding } from '../../lib/device-binding.js';
+import { registerSecurityStrike, sendCooldown } from '../../lib/security-strikes.js';
 
 const db = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -43,10 +44,12 @@ export default async function handler(request, response) {
   const binding = detailsBinding(request, response, order), deviceAllowed = binding.legacy ? verifiedDevice(request, order.id) : binding.ok;
   if (binding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (!deviceAllowed) {
+    const strike = request.method === 'POST' ? await registerSecurityStrike(db, order, 'DEVICE_MISMATCH', { portal:'warranty' }).catch(()=>null) : null;
     if (request.method === 'POST') await Promise.allSettled([
         db('mail_security_events', { method: 'POST', body: JSON.stringify({ provider_message_id: `compensation-device-${randomUUID()}`, event_type: 'compensation_wrong_device', suspected_order_id: order.id, attribution_basis: 'unverified_device_attempt' }) }),
         db('compensation_requests', { method: 'POST', body: JSON.stringify({ order_id: order.id, reason: 'other', customer_note: 'محاولة تقديم طلب تعويض من جهاز غير معتمد.', status: 'rejected', review_mode: 'manual_review', strikes_at_request: Number(order.security_strikes || 0), device_mismatch_blocked: true, customer_email: order.reminder_email || order.customer_email || null, reviewed_at: new Date().toISOString() }) }),
       ]);
+    if (strike?.cooldown_until && new Date(strike.cooldown_until) > new Date()) return sendCooldown(response, { ...order, cooldown_until:strike.cooldown_until });
     return response.status(403).json({ message: 'عذرًا، طلب التعويض متاح حصريًا من الجهاز الموثّق للطلب.' });
   }
   const { paid, subscriptionActive, warrantyActive, hasViolation, eligible, reason: eligibilityReason, errorCode } = compensationEligibility(order);
@@ -103,6 +106,7 @@ export default async function handler(request, response) {
   const orders = await ordersResult.json(), requests = await requestsResult.json(), deviceEvents = await devicesResult.json();
   const duplicateEvidenceResult = await db(`compensation_requests?select=id&evidence_image_hash=eq.${evidenceHash}&limit=1`);
   const duplicateEvidence = duplicateEvidenceResult.ok && (await duplicateEvidenceResult.json()).length > 0;
+  if (duplicateEvidence) await registerSecurityStrike(db, order, 'DUPLICATE_COMPENSATION_EVIDENCE', { evidence_hash_prefix:evidenceHash.slice(0,12) }).catch(()=>null);
   const reputation = reputationForOrder(order.id, orders, requests, deviceEvents);
   const previousAuto = requests.filter(item => item.order_id === order.id && item.review_mode === 'auto_approved' && item.status === 'approved').length;
   const autoEligible = Number(order.security_strikes || 0) === 0 && !reputation.requires_manual_compensation && previousAuto < 2 && !duplicateEvidence;

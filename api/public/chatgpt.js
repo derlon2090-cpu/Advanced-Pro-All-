@@ -4,6 +4,8 @@ import { generateTotp } from '../../lib/totp.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isChatgptOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
 import { inspectBinding } from '../../lib/device-binding.js';
+import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
+import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -36,6 +38,7 @@ async function handleAccess(request, response) {
   if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
+  if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({ select: 'tracking_token,product_name,service_type,payment_status,status,expires_at', or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, limit: '1' });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
@@ -59,7 +62,7 @@ async function handleTotp(request, response) {
     return response.status(403).json({ code: 'OFFICIAL_APP_CONFIRMATION_REQUIRED', message: 'أكد أنك تسجّل الدخول من تطبيق ChatGPT الرسمي قبل إظهار الكود.' });
   }
   const params = new URLSearchParams({
-    select: 'id,product_name,service_type,status,expires_at,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(totp_secret))',
+    select: 'id,product_name,service_type,status,expires_at,cooldown_until,security_strikes,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(totp_secret))',
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -68,9 +71,10 @@ async function handleTotp(request, response) {
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على اشتراك ChatGPT.' });
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
+  if (activeCooldown(order)) return sendCooldown(response, order);
   if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   const binding = inspectBinding(request, order);
-  if (!binding.ok) return response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' });
+  if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'chatgpt', code:binding.code || null }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' }) });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });
   if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية الاشتراك.' });
   const assignment = order.account_assignments?.[0];
@@ -83,7 +87,7 @@ async function handleTotp(request, response) {
     const [alert] = await alerts.json();
     if (alert) {
       await db('audit_logs', { method: 'POST', body: JSON.stringify({ actor_type: 'system', action: 'chatgpt_totp_browser_blocked', entity_type: 'order', entity_id: order.id, metadata: { source_alert_id: alert.id, client_agent: alert.metadata?.client_agent || null } }) }).catch(() => null);
-      return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' });
+      return strikeAndRespond({ db, response, order, reason:'BROWSER_LOGIN_BLOCKED', metadata:{ portal:'chatgpt', source_alert_id:alert.id }, fallback:()=>response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' }) });
     }
   }
   if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, code: null, seconds_remaining: 30, period: 30 });

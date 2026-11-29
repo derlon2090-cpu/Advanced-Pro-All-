@@ -88,6 +88,7 @@ test('home accepts the first submit while settings and browser modules are still
   let finishLoading;
   const pendingModule = new Promise(resolve => { finishLoading = resolve; });
   const requests = [];
+  const localValues = new Map();
   runInNewContext(script.replaceAll('import(', 'loadModule('), {
     document: {
       getElementById: id => elements[id],
@@ -98,7 +99,11 @@ test('home accepts the first submit while settings and browser modules are still
       addEventListener() {},
       apMaintenanceGate: () => new Promise(() => {}),
     },
-    localStorage: { getItem: () => null },
+    localStorage: {
+      getItem: key => localValues.get(key) || null,
+      setItem: (key, value) => localValues.set(key, value),
+    },
+    crypto: { randomUUID: () => 'lookup-anchor-1234' },
     URLSearchParams,
     loadModule(path) {
       assert.equal(path, '/lib/order-number.js');
@@ -118,7 +123,7 @@ test('home accepts the first submit while settings and browser modules are still
   assert.equal(button.disabled, true);
   finishLoading({ normalizeOrderNumber });
   await submission;
-  assert.deepEqual(requests, [['/api/public/lookup', { orderNumber: '123456', referralCode: null }]]);
+  assert.deepEqual(requests, [['/api/public/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
   assert.equal(message.textContent, 'رقم الطلب غير مسجل');
   assert.equal(button.disabled, false);
 });

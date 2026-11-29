@@ -9,6 +9,7 @@ import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
+import { pingImapAccount } from '../../lib/inventory-health.js';
 
 async function requireAdmin(request) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, token = tokenFromRequest(request);
@@ -46,6 +47,7 @@ export default async function handler(request, response) {
     const reset = await db('rpc/admin_reset_order_device', { method: 'POST', body: JSON.stringify({ p_order_id: orderId, p_restore_free_reset: request.body?.restoreFreeReset !== false }) });
     if (!reset.ok) return response.status(502).json({ message: 'تعذر تصفير الجهاز.' });
     const [result] = await reset.json();
+    if (result?.success) await db(`orders?id=eq.${encodeURIComponent(orderId)}`, { method:'PATCH', body:JSON.stringify({ cooldown_until:null, updated_at:new Date().toISOString() }) }).catch(()=>null);
     return result?.success ? response.status(200).json({ ok: true, freeResetsRemaining: result.free_resets_remaining }) : response.status(404).json({ message: 'الطلب غير موجود.' });
   }
   if (request.method === 'GET') {
@@ -54,7 +56,7 @@ export default async function handler(request, response) {
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
-      db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,locked_device_name,registered_city_name,registered_country_code,free_resets_remaining,customers(name),account_assignments(email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
+      db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,registered_city_name,registered_country_code,free_resets_remaining,customers(name),account_assignments(email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
       db('email_accounts?select=id,mailbox_alias,service_type,max_slots,is_active,archived_at,password_updated_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,encrypted_connection,totp_secret&order=created_at.desc&limit=200'),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
@@ -99,6 +101,25 @@ export default async function handler(request, response) {
     if (action === 'mark_notifications_read') {
       result = await db('admin_notifications?read_at=is.null', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ read_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
       return result.ok ? response.status(200).json({ ok: true }) : response.status(502).json({ message: 'تعذر تحديث حالة التنبيهات.' });
+    } else if (action === 'unlock_security_cooldown') {
+      if (!/^[0-9a-f-]{36}$/i.test(String(orderId || ''))) return response.status(400).json({ message:'معرّف الطلب غير صالح.' });
+      const unlocked = await db('rpc/admin_unlock_order_cooldown', { method:'POST', body:JSON.stringify({ p_order_id:orderId }) });
+      const unlockedPayload = unlocked.ok ? await unlocked.json() : false;
+      if (!unlocked.ok || unlockedPayload !== true) return response.status(502).json({ message:'تعذر فك التجميد الأمني.' });
+      return response.status(200).json({ ok:true });
+    } else if (action === 'test_system_health') {
+      const checkedAt = new Date().toISOString();
+      const databaseCheck = await db('stores?select=id&limit=1').then(result=>({ ok:result.ok, detail:result.ok?'متصل':'تعذر الاتصال' })).catch(()=>({ ok:false, detail:'تعذر الاتصال' }));
+      const sallaCheck = !process.env.SALLA_ACCESS_TOKEN ? { ok:false, configured:false, detail:'الرمز غير مضبوط' } : await fetch('https://api.salla.dev/admin/v2/orders?per_page=1&page=1',{ headers:{ authorization:`Bearer ${process.env.SALLA_ACCESS_TOKEN}`, accept:'application/json' } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'الرمز صالح':`رفض API (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال' }));
+      const resendCheck = !process.env.RESEND_API_KEY ? { ok:false, configured:false, detail:'مفتاح الإرسال غير مضبوط' } : await fetch('https://api.resend.com/domains',{ headers:{ authorization:`Bearer ${process.env.RESEND_API_KEY}` } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'الإرسال متصل':`رفض Resend (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال بخدمة الإرسال' }));
+      const imapResult = await db('email_accounts?select=mailbox_alias,encrypted_connection&service_type=eq.crunchyroll&archived_at=is.null&limit=1');
+      const [imapAccount] = imapResult.ok ? await imapResult.json() : [];
+      const imapRaw = imapAccount ? await pingImapAccount(imapAccount).catch(error=>({ ok:false, reason:String(error.message||error) })) : { ok:null, reason:'لا يوجد صندوق مضبوط' };
+      const imapCheck = { ok:imapRaw.ok === true, configured:imapRaw.ok !== null, detail:imapRaw.ok === true?'صندوق الموافقات متصل':imapRaw.reason || 'تعذر الاتصال' };
+      const checks = { database:databaseCheck, salla:sallaCheck, mail:{ ok:resendCheck.ok && (imapCheck.ok || !imapCheck.configured), detail:`إرسال: ${resendCheck.detail} — IMAP: ${imapCheck.detail}`, resend:resendCheck, imap:imapCheck }, alerts:{ ok:true, detail:'جرس لوحة الإدارة جاهز' } };
+      const allOk = Object.values(checks).every(item=>item.ok);
+      await db('admin_notifications?on_conflict=dedupe_key',{ method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify({ dedupe_key:`health-test:${checkedAt.slice(0,13)}`, severity:allOk?'success':'warning', title:allOk?'فحص الأنظمة ناجح':'فحص الأنظمة يحتاج مراجعة', message:Object.entries(checks).map(([name,item])=>`${name}: ${item.detail}`).join('\n'), source:'manual-health-check', read_at:null, updated_at:checkedAt }) }).catch(()=>null);
+      return response.status(200).json({ ok:allOk, checkedAt, checks });
     } else if (action === 'create_manual_order') {
       const clean = {
         orderNumber: String(manualOrder?.order_number || '').trim().slice(0, 80),

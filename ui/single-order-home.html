@@ -147,6 +147,17 @@
       normalizeOrderNumber = module.normalizeOrderNumber;
       return normalizeOrderNumber;
     }).catch(() => null);
+    const mountResume = () => {
+      const container = document.getElementById('verifiedResumeMount');
+      if (!container) return null;
+      return import('/lib/verified-resume.js')
+      .then(({ mountVerifiedResume }) => mountVerifiedResume({
+        container,
+        input: orderInput,
+        onResume: () => form.requestSubmit(),
+      }))
+      .catch(() => null);
+    };
     const button = form.querySelector('.single-action');
     const pasteButton = document.getElementById('pasteOrderNumber');
     const clearButton = document.getElementById('clearOrderNumber');
@@ -213,7 +224,7 @@
         const result = await fetch('/api/public/lookup', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null })
+          body: JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() })
         });
         const data = await result.json().catch(() => ({}));
         if (result.ok && data.redirectTo) {
@@ -245,6 +256,7 @@
       setSubmitting(false);
       showMessage();
     });
+    mountResume();
     setSubmitting(false);
     void window.apMaintenanceGate?.();
   })();
