@@ -88,13 +88,13 @@ test('an authenticated admin previews a manual order without a challenge, bindin
   }
 });
 
-test('reset endpoint verifies ownership and atomically consumes the transfer and replaces the binding', async t => {
+test('paid orders awaiting assignment can transfer once, and the new browser is trusted across customer portals', async t => {
   withTestEnv(t);
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
-    create type order_status as enum ('delivered', 'suspended_security');
+    create type order_status as enum ('delivered', 'pending_assignment', 'suspended_security');
     create table customers (id uuid primary key, email text, name text);
     create table email_accounts (id uuid primary key);
     create table orders (
@@ -122,13 +122,14 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
     );
   `);
   for (const filename of ['029_strict_browser_binding_and_reauth.sql', '034_customer_device_reset.sql',
-    '037_customer_evidence_and_deep_hardening.sql', '20261129000600_customer_device_transfer_evidence.sql']) {
+    '037_customer_evidence_and_deep_hardening.sql', '20261129000600_customer_device_transfer_evidence.sql',
+    '20261129000700_allow_pending_assignment_device_transfer.sql']) {
     await db.exec(await readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8'));
   }
   await db.query(`
     insert into orders (id, order_number, tracking_token, status, payment_status, expires_at, customer_phone,
       locked_device_fingerprint_hash, locked_device_name, device_bind_token_hash)
-    values ($1, '80', $2, 'delivered', 'paid', now() + interval '1 day', '+966 50 000 ١٢٣٤', $3, 'Old device', $4)
+    values ($1, '80', $2, 'pending_assignment', 'paid', now() + interval '1 day', '+966 50 000 ١٢٣٤', $3, 'Old device', $4)
   `, [orderId, trackingToken, hash('old-device'), hash(oldToken)]);
   await db.query("insert into service_reauth_sessions (order_id,service_type) values ($1,'crunchyroll')", [orderId]);
   const { rows: [acl] } = await db.query("select has_function_privilege('anon', 'customer_reset_order_device(uuid,text,text,boolean,text,jsonb)', 'execute') as allowed");
@@ -200,6 +201,10 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
   };
   await lookupFromNewBrowser(0, 'Old device');
   assertMismatch(await verify(), 0, 'Old device');
+  await db.query("update orders set payment_status='pending' where id=$1", [orderId]);
+  assert.equal((await verify()).data.can_reset_device, false);
+  assert.equal((await reset({ order_number: '80', ownerProof: '1234' })).data.code, 'DEVICE_RESET_UNAVAILABLE');
+  await db.query("update orders set payment_status='paid' where id=$1", [orderId]);
   const rejected = await reset({ order_number: '80', ownerProof: '4321' });
   assert.equal(rejected.code, 403);
   assert.equal(rejected.data.code, 'DEVICE_RESET_OWNERSHIP');
@@ -219,11 +224,17 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
   const { rows: [order] } = await db.query('select * from orders where id = $1', [orderId]);
   assert.equal(order.customer_device_resets_used, 1);
   assert.equal(order.free_resets_remaining, 0);
+  assert.equal(order.status, 'pending_assignment');
   assert.equal(order.locked_device_fingerprint_hash, dna.physicalCoreDna);
   assert.equal(inspectBinding({ headers: { cookie: bindingCookieName(orderId) + '=' + oldToken, 'x-device-bind-anchor': oldToken } }, order).ok, false);
   assert.equal(inspectBinding({ headers: { cookie: success.headers['Set-Cookie'], 'x-device-bind-anchor': success.data.bindAnchor } }, order).ok, true);
-  assert.equal((await verify({ cookie: success.headers['Set-Cookie'] }, success.data.bindAnchor)).code, 200);
-  assertMismatch(await verify({ cookie: bindingCookieName(orderId) + '=' + oldToken }, oldToken), 1, order.locked_device_name);
+  const newCookie = success.headers['Set-Cookie'].split(';')[0];
+  for (const host of ['advpro.app', 'anime.advpro.app', 'gpt.advpro.app', 'warranty.advpro.app']) {
+    const verified = await verify({ host, cookie: newCookie });
+    assert.equal(verified.code, 200, host);
+    assert.equal(verified.data.bindAnchor, success.data.bindAnchor, host);
+    assertMismatch(await verify({ host, cookie: bindingCookieName(orderId) + '=' + oldToken }, oldToken), 1, order.locked_device_name);
+  }
   await lookupFromNewBrowser(1, order.locked_device_name);
   assert.equal((await db.query('select action from audit_logs')).rows[0].action, 'customer_device_reset');
   assert.equal((await db.query("select count(*)::int as count from device_access_events where decision='customer_device_reset'")).rows[0].count, 1);

@@ -111,7 +111,8 @@ html[data-order-progress="details"] .verification-details {
 .device-transfer-button:focus-visible { outline: 2px solid #fdba74; outline-offset: 3px; }
 html[data-order-progress="mismatch"] #orderProgress { border-color: #ef444459; }
 .verification-lock { color: #fda4af; background: #7f1d1d42; border: 1px solid #ef444459; }
-.verification-authorized bdi { display: block; color: #f1f5f9; overflow-wrap: anywhere; }
+.verification-authorized { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; }
+.verification-authorized bdi { min-width: 0; color: #f1f5f9; overflow-wrap: anywhere; }
 .verification-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; }
 .verification-actions button { flex: 1 1 155px; }
 .track-verification-stage { display: none; }
