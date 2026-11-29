@@ -44,8 +44,6 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     SUPABASE_SERVICE_ROLE_KEY: 'test-service',
     ADMIN_EMAILS: 'owner@example.com',
     VERCEL_ENV: 'production',
-    ADMIN_TELEGRAM_BOT_TOKEN: 'test-bot',
-    ADMIN_TELEGRAM_CHAT_ID: 'test-chat',
   })) {
     const previous = process.env[key];
     context.after(() => {
@@ -55,15 +53,10 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     process.env[key] = value;
   }
 
-  const telegram = [];
   let authCalls = 0;
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     const body = options?.body ? JSON.parse(options.body) : {};
-    if (url.origin === 'https://api.telegram.org') {
-      telegram.push(body);
-      return Response.json({ ok: true });
-    }
     assert.equal(url.origin, 'https://database.example');
     if (url.pathname === '/auth/v1/token') {
       authCalls++;
@@ -86,6 +79,18 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     if (url.pathname.endsWith('/unban_admin_login')) {
       const { rows } = await db.query('select public.unban_admin_login($1,$2) as lifted', [body.p_ban_id, body.p_actor]);
       return Response.json(rows[0].lifted);
+    }
+    if (url.pathname.endsWith('/admin_security_alerts')) {
+      const { rows } = await db.query('select id from public.admin_security_alerts where not is_read');
+      return Response.json(rows.slice(0, 1), { headers: { 'content-range': rows.length ? '0-0/' + rows.length : '*/0' } });
+    }
+    if (url.pathname.endsWith('/admin_notifications')) {
+      const { rows } = await db.query("select * from public.admin_notifications where source = 'admin_security'");
+      return Response.json(rows);
+    }
+    if (url.pathname.endsWith('/read_admin_security_alerts')) {
+      await db.query('select public.read_admin_security_alerts()');
+      return new Response(null, { status: 204 });
     }
     assert.fail('Unexpected upstream request');
   });
@@ -132,9 +137,6 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   assert.equal(alerts.rows.length, 1);
   assert.equal(alerts.rows[0].details.country, 'SA');
   assert.equal(alerts.rows[0].details.browser, 'Chrome');
-  assert.equal(telegram.length, 1);
-  assert.match(telegram[0].text, /203\.0\.113\.9/);
-  assert.equal((await db.query('select * from public.admin_notifications')).rows.length, 1);
   assert.equal((await db.query('select * from public.audit_logs')).rows[0].action, 'admin_login_permanent_ban');
 
   const page = responseStub();
@@ -146,12 +148,26 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   assert.equal(adminApi.statusCode, 403);
 
   const cleanHeaders = { ...headers, cookie: '', 'x-vercel-forwarded-for': '203.0.113.99' };
+  const adminHeaders = { ...cleanHeaders, cookie: '__Host-cch_session=valid-session' };
+  const bell = responseStub();
+  await operations({ method: 'GET', headers: adminHeaders, query: { _route: 'security-alerts' } }, bell);
+  assert.equal(bell.statusCode, 200);
+  assert.equal(bell.body.unread, 1);
+  assert.equal(bell.body.notifications.length, 1);
+  assert.equal(bell.body.notifications[0].severity, 'critical');
+  assert.match(bell.body.notifications[0].message, /Windows.*Chrome.*SA.*203\.0\.113\.9.*UTC/);
+  const read = responseStub();
+  await operations({ method: 'POST', headers: adminHeaders, body: { action: 'mark_admin_security_alerts_read' } }, read);
+  assert.equal(read.statusCode, 200);
+  assert.equal((await db.query('select is_read from public.admin_security_alerts')).rows[0].is_read, true);
+  assert.ok((await db.query('select read_at from public.admin_notifications')).rows[0].read_at);
+
   const unban = { method: 'POST', headers: cleanHeaders, body: { action: 'unban_admin_login', banId: alerts.rows[0].id } };
   const anonymous = responseStub();
   await operations(unban, anonymous);
   assert.equal(anonymous.statusCode, 401);
   const authenticated = responseStub();
-  await operations({ ...unban, headers: { ...cleanHeaders, cookie: '__Host-cch_session=valid-session' } }, authenticated);
+  await operations({ ...unban, headers: adminHeaders }, authenticated);
   assert.equal(authenticated.statusCode, 200);
   assert.equal((await submit()).body.attemptsRemaining, 2);
 });

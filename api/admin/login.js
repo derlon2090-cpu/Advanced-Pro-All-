@@ -1,6 +1,6 @@
 import { allowedAdmin, configured, setSession, supabaseConfig } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
-import { adminSecurityRpc, adminSecurityUnavailable, describeAdminLogin, guardAdminRequest, isCrossOriginAdminRequest, rejectBannedAdmin, sendAdminBanTelegram } from "../../lib/admin-security.js";
+import { adminSecurityRpc, adminSecurityUnavailable, describeAdminLogin, guardAdminRequest, isCrossOriginAdminRequest, rejectBannedAdmin } from "../../lib/admin-security.js";
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
@@ -29,10 +29,7 @@ export default async function handler(request, response) {
     const failed = !auth.ok || !allowedAdmin(body.user.email);
     const details = describeAdminLogin(request);
     const [attempt] = await adminSecurityRpc('record_admin_login', { ...identity, ...details, p_failed: failed });
-    if (attempt.banned) {
-      if (attempt.incident_id) await sendAdminBanTelegram(identity, details, attempt.incident_at);
-      return rejectBannedAdmin(response);
-    }
+    if (attempt.banned) return rejectBannedAdmin(response);
     if (failed) {
       return response.status(401).json({ message: "تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.", attemptsRemaining: attempt.attempts_remaining });
     }
