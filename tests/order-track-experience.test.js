@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 test('order tracking uses the split brand layout and explicit lifecycle labels', async () => {
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
-  assert.match(source, /linear-gradient\(135deg, #9a3412 0%, #ea580c 55%, #c2410c 100%\)/);
+  assert.match(source, /linear-gradient\(135deg, #c2410c 0%, #ea580c 52%, #f97316 100%\)/);
   assert.match(source, /حالة الطلب: سارٍ ✓/);
   assert.match(source, /حالة الطلب: تحت المراجعة والتجهيز ⏳/);
   assert.match(source, /حالة الطلب: منتهي/);

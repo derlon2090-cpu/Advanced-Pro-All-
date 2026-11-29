@@ -35,8 +35,10 @@ test('customer documents match the mobile browser area to the orange hero', asyn
     .map(name => readBuiltDocument([name + '.html'])));
   for (const html of documents) {
     assert.match(html, /<meta name="viewport" content="[^"]*viewport-fit=cover">/);
-    assert.equal(Array.from(html.matchAll(/<meta name="theme-color" content="([^"]+)">/g), match => match[1]).join(), '#bb410f');
-    assert.match(html, /html:root \{ background-color: #bb410f; \}/);
+    assert.equal(Array.from(html.matchAll(/<meta name="color-scheme" content="([^"]+)">/g), match => match[1]).join(), 'only light');
+    assert.equal(Array.from(html.matchAll(/<meta name="theme-color" content="([^"]+)">/g), match => match[1]).join(), '#ea580c');
+    assert.match(html, /html:root \{ color-scheme: only light; \}/);
+    assert.match(html, /html:root \{ background-color: #ea580c; \}/);
     assert.match(html, /env\(safe-area-inset-top, 0px\)/);
     assert.doesNotMatch(html, /النظام يعمل بكفاءة|class="eyebrow"/);
   }
