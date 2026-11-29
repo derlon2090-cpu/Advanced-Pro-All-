@@ -5,7 +5,7 @@ import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { generateTotp } from '../../lib/totp.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isChatgptOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
-import { inspectBinding } from '../../lib/device-binding.js';
+import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
@@ -43,7 +43,7 @@ async function handleAccess(request, response) {
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
-  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,payment_status,' + expiryFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
+  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
@@ -54,7 +54,7 @@ async function handleAccess(request, response) {
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   const portal = process.env.GPT_PORTAL_URL || process.env.CHATGPT_PORTAL_URL || process.env.PUBLIC_CHATGPT_PORTAL_URL || 'https://gpt.advpro.app';
-  return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
+  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
 }
 
 async function handleTotp(request, response) {
@@ -63,7 +63,7 @@ async function handleTotp(request, response) {
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const params = new URLSearchParams({
-    select: 'id,service_type,cooldown_until,security_strikes,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(account_mode,totp_secret)),' + expiryFields,
+    select: 'id,service_type,security_strikes,acknowledged_at,account_assignments(email_account_id,email_accounts(account_mode,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -79,7 +79,7 @@ async function handleTotp(request, response) {
   if (activeCooldown(order)) return sendCooldown(response, order);
   if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   const binding = inspectBinding(request, order);
-  if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'chatgpt', code:binding.code || null, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' }) });
+  if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'chatgpt', code:binding.code || null, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null }, fallback:()=>bindingError(response, order, binding.code) });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });
   const assignment = order.account_assignments?.[0];
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;

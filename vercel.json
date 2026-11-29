@@ -30,6 +30,7 @@
   ],
   "rewrites": [
     { "source": "/api/public/orders/lookup", "destination": "/api/public/lookup" },
+    { "source": "/api/public/warranty/lookup", "destination": "/api/public/lookup" },
     { "source": "/api/public/crunchyroll/lookup", "destination": "/api/public/crunchyroll?_route=access" },
     { "source": "/api/public/chatgpt/lookup", "destination": "/api/public/chatgpt?_route=access" },
     { "source": "/api/public/chatgpt/code", "destination": "/api/public/chatgpt?_route=code" },

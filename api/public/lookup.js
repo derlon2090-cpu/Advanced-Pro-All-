@@ -8,6 +8,7 @@ import { issueReferralCoupon } from '../../lib/salla-referral-coupons.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { servePortalPage } from '../../lib/portal-page.js';
+import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
@@ -58,7 +59,7 @@ export default async function handler(request, response) {
     }
     if (!await enforceOrderEnumeration({ request, response, db: database, orderNumber: order })) return;
     const query = new URLSearchParams({
-      select: 'id,tracking_token,service_type,' + expiryFields,
+      select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields,
       or: `(order_number.eq.${order},order_number.eq.#${order})`,
       order: 'tracking_token.desc.nullslast,id.asc', limit: '1',
     });
@@ -89,5 +90,5 @@ export default async function handler(request, response) {
     const [result]=reward?.ok?await reward.json():[];
     if(result?.rewarded&&result?.milestone_due)await issueReferralCoupon({referrerOrderId:result.referrer_order_id,milestone:Number(result.milestone_due)}).catch(()=>null);
   }
-  return response.status(200).json({ trackingToken: found.tracking_token, redirectTo: portalForOrder(found, found.tracking_token) });
+  return sendDeviceCheckedLookup(request, response, found, { trackingToken: found.tracking_token, redirectTo: portalForOrder(found, found.tracking_token) });
 }

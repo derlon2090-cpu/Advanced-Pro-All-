@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import verifyDevice, { resetDevice } from '../lib/verify-device-api.js';
 import lookup from '../api/public/lookup.js';
+import chatgptLookup from '../api/public/chatgpt.js';
+import crunchyrollLookup from '../api/public/crunchyroll.js';
 import { canonicalDeviceCore, isInAppBrowser } from '../lib/browser-context.js';
 import { bindingCookieName, inspectBinding } from '../lib/device-binding.js';
 import { setSession } from '../lib/admin-auth.js';
@@ -93,23 +95,34 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
     create type order_status as enum ('delivered', 'suspended_security');
-    create table customers (id uuid primary key, email text);
+    create table customers (id uuid primary key, email text, name text);
     create table email_accounts (id uuid primary key);
     create table orders (
-      id uuid primary key, store_id uuid, customer_id uuid references customers, order_number text, tracking_token text,
+      id uuid primary key, store_id uuid, customer_id uuid references customers, order_number text, tracking_token text, service_type text, product_name text,
       status order_status, payment_status text, expires_at timestamptz, customer_email text, customer_phone text,
       cooldown_until timestamptz, locked_device_fingerprint_hash text, locked_device_name text,
       device_physical_signals jsonb, trusted_browser_hashes jsonb, registered_city_hash text, registered_city_name text,
       registered_country_code text, device_last_seen_at timestamptz, device_transfer_locked_until timestamptz,
-      active_login_window_until timestamptz, updated_at timestamptz, free_resets_remaining integer default 1, security_strikes integer
+      active_login_window_until timestamptz, updated_at timestamptz, free_resets_remaining integer default 1, security_strikes integer,
+      acknowledged_at timestamptz, acknowledged_ip text
     );
-    create table audit_logs (store_id uuid, actor_type text, action text, entity_type text, entity_id uuid, metadata jsonb);
+    create table audit_logs (id bigint generated always as identity, store_id uuid, actor_type text, action text, entity_type text,
+      entity_id uuid, metadata jsonb, created_at timestamptz default now());
     create table device_access_events (
+      id bigint generated always as identity, occurred_at timestamptz default now(),
       order_id uuid, physical_core_hash text, browser_dna_hash text, device_name text,
-      city_hash text, city_name text, country_code text, decision text, confidence numeric
+      city_hash text, city_name text, country_code text, decision text, confidence numeric, ip_address inet
+    );
+    create table portal_activity_events (id bigint);
+    create table compensation_requests (id uuid);
+    create table admin_notifications (
+      dedupe_key text primary key, category text, severity text, title text, message text, source text,
+      entity_type text, entity_id uuid, action_tab text, action_ref_id uuid, is_read boolean,
+      read_at timestamptz, updated_at timestamptz
     );
   `);
-  for (const filename of ['029_strict_browser_binding_and_reauth.sql', '034_customer_device_reset.sql']) {
+  for (const filename of ['029_strict_browser_binding_and_reauth.sql', '034_customer_device_reset.sql',
+    '037_customer_evidence_and_deep_hardening.sql', '20261129000600_customer_device_transfer_evidence.sql']) {
     await db.exec(await readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8'));
   }
   await db.query(`
@@ -126,6 +139,13 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
     const target = new URL(url);
     const resource = target.pathname.split('/').at(-1);
     if (resource === 'orders') {
+      if (options.method === 'PATCH') {
+        const binding = target.searchParams.get('device_bind_token_hash');
+        const { rows } = binding
+          ? await db.query('select id from orders where id=$1 and device_bind_token_hash=$2', [orderId, binding.slice(3)])
+          : { rows: [] };
+        return Response.json(rows);
+      }
       assert.match(target.searchParams.get('or') || target.searchParams.get('tracking_token'), /80|test-customer-transfer-token/);
       const { rows } = await db.query('select * from orders where id = $1', [orderId]);
       return Response.json(rows);
@@ -135,6 +155,13 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
       if (options.method === 'POST') { nonces.add(key); return Response.json([]); }
       return Response.json(nonces.delete(key) ? [{}] : []);
     }
+    if (['system_settings','public_lookup_limits','check_order_enumeration_limit','record_order_security_strike'].includes(resource)) return Response.json([]);
+    if (resource === 'device_access_events') {
+      const event = JSON.parse(options.body);
+      const { rows } = await db.query('insert into device_access_events (order_id, decision, ip_address) values ($1, $2, $3) returning id',
+        [event.order_id, event.decision, event.ip_address]);
+      return Response.json(rows);
+    }
     assert.equal(resource, 'customer_reset_order_device');
     const args = JSON.parse(options.body);
     const { rows } = await db.query('select customer_reset_order_device($1,$2,$3,$4,$5,$6::jsonb) as result', [
@@ -143,18 +170,46 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
     return Response.json(rows[0].result);
   });
 
-  const headers = { host: 'anime.advpro.app', 'user-agent': ua, 'x-vercel-ip-country': 'SA' };
+  const headers = { host: 'anime.advpro.app', 'user-agent': ua, 'x-vercel-ip-country': 'SA', 'x-forwarded-for': '192.0.2.1' };
   const challenge = async () => (await verifyDevice({ method: 'POST', headers, body: { token: trackingToken, action: 'challenge' } }, responseStub())).data.challenge;
   const reset = body => resetDevice({ method: 'POST', headers, body: { ...dna, ...body } }, responseStub());
+  const verify = async (extraHeaders = {}, bindAnchor = undefined) => verifyDevice({
+    method: 'POST', headers: { ...headers, ...extraHeaders },
+    body: { ...dna, token: trackingToken, challenge: await challenge(), bindAnchor },
+  }, responseStub());
+  const assertMismatch = (response, used, deviceName) => {
+    assert.equal(response.code, 403);
+    assert.equal(response.data.code, 'DEVICE_MISMATCH');
+    assert.equal(response.data.bound_device_label, deviceName);
+    assert.equal(response.data.resets_used, used);
+    assert.equal(response.data.resets_limit, 1);
+    assert.equal(response.data.can_reset_device, used === 0);
+  };
+  const lookupFromNewBrowser = async (used, deviceName) => {
+    for (const [lookupHandler, host, serviceType, productName] of [
+      [lookup, 'advpro.app', 'digital', 'Digital subscription'],
+      [crunchyrollLookup, 'anime.advpro.app', 'crunchyroll', 'Crunchyroll'],
+      [chatgptLookup, 'gpt.advpro.app', 'chatgpt', 'ChatGPT'],
+      [lookup, 'warranty.advpro.app', 'digital', 'Digital subscription'],
+    ]) {
+      await db.query('update orders set service_type=$1, product_name=$2 where id=$3', [serviceType, productName, orderId]);
+      assertMismatch(await lookupHandler({
+        method: 'POST', headers: { ...headers, host }, body: { orderNumber: '80' },
+      }, responseStub()), used, deviceName);
+    }
+  };
+  await lookupFromNewBrowser(0, 'Old device');
+  assertMismatch(await verify(), 0, 'Old device');
   const rejected = await reset({ order_number: '80', ownerProof: '4321' });
   assert.equal(rejected.code, 403);
   assert.equal(rejected.data.code, 'DEVICE_RESET_OWNERSHIP');
   assert.equal(rejected.headers['Set-Cookie'], undefined);
+  assert.equal((await reset({ order_number: '80', ownerProof: '+966 55 111 1234' })).data.code, 'DEVICE_RESET_OWNERSHIP');
 
   const firstChallenge = await challenge();
   const secondChallenge = await challenge();
   const attempts = await Promise.all([firstChallenge, secondChallenge].map(challenge => reset({
-    tracking_token: trackingToken, challenge, ownerProof: '۱۲۳۴', handoff: true,
+    tracking_token: trackingToken, challenge, ownerProof: '+966 50 000 ۱۲۳۴', handoff: true,
   })));
   assert.deepEqual(attempts.map(item => item.code).sort(), [200, 409]);
   const success = attempts.find(item => item.code === 200);
@@ -167,8 +222,15 @@ test('reset endpoint verifies ownership and atomically consumes the transfer and
   assert.equal(order.locked_device_fingerprint_hash, dna.physicalCoreDna);
   assert.equal(inspectBinding({ headers: { cookie: bindingCookieName(orderId) + '=' + oldToken, 'x-device-bind-anchor': oldToken } }, order).ok, false);
   assert.equal(inspectBinding({ headers: { cookie: success.headers['Set-Cookie'], 'x-device-bind-anchor': success.data.bindAnchor } }, order).ok, true);
+  assert.equal((await verify({ cookie: success.headers['Set-Cookie'] }, success.data.bindAnchor)).code, 200);
+  assertMismatch(await verify({ cookie: bindingCookieName(orderId) + '=' + oldToken }, oldToken), 1, order.locked_device_name);
+  await lookupFromNewBrowser(1, order.locked_device_name);
   assert.equal((await db.query('select action from audit_logs')).rows[0].action, 'customer_device_reset');
-  assert.equal((await db.query('select decision from device_access_events')).rows[0].decision, 'customer_device_reset');
+  assert.equal((await db.query("select count(*)::int as count from device_access_events where decision='customer_device_reset'")).rows[0].count, 1);
+  const evidence = await db.query("select event_type, event_title_ar, is_violation from customer_evidence_logs where event_type='DEVICE_RESET_USED' and source_ref like 'device_access_events:%'");
+  assert.deepEqual(evidence.rows, [{ event_type: 'DEVICE_RESET_USED', event_title_ar: 'استخدام فرصة نقل الجهاز الوحيدة 1/1', is_violation: false }]);
+  const blockedEvidence = await db.query("select ip_address from customer_evidence_logs where event_type='DEVICE_MISMATCH_BLOCKED' limit 1");
+  assert.equal(blockedEvidence.rows[0].ip_address, '192.0.2.1');
   assert.ok((await db.query('select closed_at from service_reauth_sessions')).rows[0].closed_at);
   await db.query('select admin_reset_order_device($1, true)', [orderId]);
   assert.equal((await db.query('select customer_device_resets_used from orders')).rows[0].customer_device_resets_used, 0);

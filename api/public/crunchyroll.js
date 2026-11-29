@@ -5,7 +5,7 @@ import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { decryptPassword, decryptSensitivePayload } from '../../lib/account-credentials.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
-import { inspectBinding } from '../../lib/device-binding.js';
+import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, registerSecurityStrike, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
@@ -36,7 +36,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,service_type,payment_status,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields,
+    select: 'id,service_type,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -62,7 +62,7 @@ async function verifiedSeatOrder(request, response, token, endpoint) {
   const binding = inspectBinding(request, order);
   if (!binding.ok) {
     await strikeAndRespond({ db, response, order, reason: 'DEVICE_MISMATCH', metadata: { portal: 'crunchyroll', endpoint, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null },
-      fallback: () => response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.' }) });
+      fallback: () => bindingError(response, order, binding.code) });
     return;
   }
   if (!activeAssignment(order)?.email_account_id) {
@@ -144,7 +144,7 @@ async function handleAccess(request, response) {
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({
-    select: 'id,tracking_token,service_type,payment_status,' + expiryFields,
+    select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields,
     or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,
     order: 'tracking_token.desc.nullslast,id.asc',
     limit: '1',
@@ -159,7 +159,7 @@ async function handleAccess(request, response) {
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   const portal = process.env.CR_PORTAL_URL || process.env.CRUNCHYROLL_PORTAL_URL || process.env.PUBLIC_CRUNCHYROLL_PORTAL_URL || 'https://anime.advpro.app';
-  return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
+  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
 }
 
 async function latestScreenMessage(order) {

@@ -188,7 +188,8 @@ test('credential refresh only exposes the current password to the verified devic
   assert.equal((await refresh(verified)).body.account_password, 'rotated-password');
   const denied = await refresh({});
   assert.equal(denied.statusCode, 403);
-  assert.deepEqual(denied.body, { code: 'DEVICE_MISMATCH' });
+  assert.equal(denied.body.code, 'DEVICE_MISMATCH');
+  assert.equal(denied.body.can_reset_device, false);
 });
 
 test('migration guard catches destructive SQL across whitespace and comments', () => {

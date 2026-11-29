@@ -1,13 +1,13 @@
 import { expiryFields, isSubscriptionExpired, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
-import verifyDeviceHandler, { resetDevice, resetStatusForOrder } from '../../lib/verify-device-api.js';
+import verifyDeviceHandler, { resetDevice } from '../../lib/verify-device-api.js';
 import { sendReminderConfirmation } from '../../lib/renewal-email.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { seatStatus } from '../../lib/crunchyroll-seat.js';
-import { detailsBinding } from '../../lib/device-binding.js';
+import { bindingError, detailsBinding, deviceResetStatus } from '../../lib/device-binding.js';
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
 
 const buckets = new Map();
@@ -89,7 +89,7 @@ export default async function handler(request, response) {
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok ? { physicalHash: order.locked_device_fingerprint_hash } : null, deviceVerified = Boolean(verifiedSession);
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
-  if (request.method === 'POST' && !deviceVerified) return response.status(403).json({ message: 'يجب التحقق من الجهاز قبل توثيق الإقرار.' });
+  if (request.method === 'POST' && !deviceVerified) return bindingError(response, order, strictBinding.code);
 
   const assignment = order.account_assignments?.find(item => !item.released_at);
   const assignedAccountRaw=assignment?.email_accounts;
@@ -107,7 +107,7 @@ export default async function handler(request, response) {
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const credentials = () => canRevealCredentials() ? { account_email: assignedAccount?.mailbox_alias || null, account_password: decryptPassword(assignedAccount?.encrypted_connection?.password) } : { account_email: null, account_password: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
-    if (!deviceVerified) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'DEVICE_MISMATCH' });
+    if (!deviceVerified) return bindingError(response, order);
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json(credentials());
   }
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
@@ -187,7 +187,7 @@ export default async function handler(request, response) {
     fingerprintId: `#${String(verifiedSession.physicalHash || order.locked_device_fingerprint_hash || '').slice(0, 4).toUpperCase()}…`,
     used: 1,
     limit: 1,
-    deviceReset: resetStatusForOrder(order),
+    deviceReset: deviceResetStatus(order),
   } : null;
   if (streaming && deviceVerified) {
     order.streaming_seat = seatStatus(order);

@@ -75,10 +75,57 @@ test('device verification still requires server approval when the progress card 
   assert.deepEqual(requests.map(([, action]) => action), ['challenge', 'verify', 'challenge', 'verify']);
 });
 
+test('the shared card offers a transfer only when the verifier reports an unused opportunity', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const markup = await readFile(new URL('../ui/order-progress.html', import.meta.url), 'utf8');
+  const fields = new Map([...markup.matchAll(/\b(data-[\w-]+)/g)].map(([, name]) => [`[${name}]`, {
+    focus() {},
+    toggleAttribute(name, value) { this[name] = value; },
+  }]));
+  const form = fields.get('[data-device-transfer]');
+  const used = fields.get('[data-transfer-used]');
+  const authorized = fields.get('[data-authorized-device]');
+  const otherOrder = fields.get('[data-verification-other]');
+  form.querySelector = () => ({ disabled: false });
+  const posts = [];
+  const requestMismatchAction = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nrequestMismatchAction;',
+    {
+      document: { documentElement: { dataset: {} }, getElementById: () => ({ querySelector: selector => fields.get(selector) }) },
+      navigator: { userAgent: 'Chrome' },
+      window: { addEventListener() {} },
+      officialHosts: {},
+      isInAppBrowser: () => false,
+      fetch: async (url, options) => {
+        posts.push([url, JSON.parse(options.body)]);
+        return { ok: true, json: async () => url.endsWith('/verify-device') ? { challenge: 'fresh-challenge' } : { allowed: true } };
+      },
+    },
+  );
+  const mismatch = { code: 'DEVICE_MISMATCH', bound_device_label: 'كمبيوتر Linux • Chrome', resets_used: 0, resets_limit: 1 };
+  const context = { token: 'tracking-token', dna: { browserDna: 'device-dna' }, handoff: true };
+  const transfer = requestMismatchAction({ ...mismatch, can_reset_device: true }, context);
+  assert.equal(authorized.textContent, mismatch.bound_device_label);
+  assert.equal(form.hidden, false);
+  assert.equal(used.hidden, true);
+  fields.get('[data-transfer-proof]').value = 'customer@example.test';
+  await form.onsubmit({ preventDefault() {} });
+  assert.equal((await transfer).allowed, true);
+  assert.equal(posts[1][0], '/api/public/orders/reset-device');
+  assert.equal(posts[1][1].ownerProof, 'customer@example.test');
+  assert.equal(posts[1][1].challenge, 'fresh-challenge');
+  const exhausted = requestMismatchAction({ ...mismatch, resets_used: 1, can_reset_device: false }, context);
+  assert.equal(form.hidden, true);
+  assert.equal(used.hidden, false);
+  assert.equal(form.onsubmit, null);
+  otherOrder.onclick();
+  assert.equal(await exhausted, null);
+});
+
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(source, /showMessage\('جارٍ مطابقة رقم الطلب…', true\);[\s\S]*?fetch\('\/api\/public\/lookup'/);
+  assert.match(source, /showMessage\('جارٍ مطابقة رقم الطلب…', true\);[\s\S]*?fetch\('\/api\/public\/orders\/lookup'/);
   assert.doesNotMatch(source, /setOrderProgress\('search'\)/);
   assert.match(source, /navigating = await openOrderDetails\(/);
   assert.doesNotMatch(source, /confirmOrderFound|order-transition/);
@@ -153,7 +200,7 @@ test('home accepts the first submit while settings and browser modules are still
   assert.equal(button.disabled, true);
   finishLoading({ normalizeOrderNumber });
   await submission;
-  assert.deepEqual(requests, [['/api/public/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
+  assert.deepEqual(requests, [['/api/public/orders/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
   assert.equal(message.textContent, 'رقم الطلب غير مسجل');
   assert.equal(button.disabled, false);
 });
