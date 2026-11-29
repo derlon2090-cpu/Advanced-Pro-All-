@@ -35,23 +35,98 @@ async function countRows(query) {
   return result.ok && /^\d+$/.test(count) ? Number(count) : null;
 }
 
+const uuid = value => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(value || ''));
+const one = value => Array.isArray(value) ? value[0] : value;
+const productKey = (service, title) => JSON.stringify([service, String(title || '').trim().toLowerCase()]);
+const renewalCopyAction = 'renewal_whatsapp_copied';
+
+async function readRows(query) {
+  const result = await db(query);
+  if (!result.ok) throw new Error('تعذر تحميل بيانات القسم.');
+  return result.json();
+}
+
+async function productStability() {
+  const metrics = {};
+  let after = '';
+  for (;;) {
+    const rows = await readRows('orders?select=id,product_name,service_type,compensation_requests(id)&payment_status=in.(paid,refunded)&order=id.asc&limit=500' + after);
+    for (const order of rows) {
+      const key = productKey(order.service_type, order.product_name);
+      const tally = metrics[key] ||= { total: 0, claims: 0 };
+      tally.total++;
+      if (order.compensation_requests?.length) tally.claims++;
+    }
+    if (rows.length < 500) return metrics;
+    after = '&id=gt.' + encodeURIComponent(rows.at(-1).id);
+  }
+}
+
+async function commandSearch(rawQuery) {
+  const query = String(rawQuery || '').trim().slice(0, 100).replace(/^[#＃]/, '')
+    .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16))
+    .replace(/[^\p{L}\p{M}\p{N}@._+\- ]/gu, '');
+  if (query.length < 2 && !/^\d$/.test(query)) return { orders: [], accounts: [] };
+  const term = encodeURIComponent(query.replaceAll('_', '\\_'));
+  const columns = 'id,order_number,product_name,service_type,customer_phone,customer_email,status,starts_at,expires_at,has_warranty,warranty_expires_at,tracking_token,locked_device_name,registered_city_name,registered_country_code,free_resets_remaining,security_strikes,account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status))';
+  const [numbers, names, accounts] = await Promise.all([
+    readRows(`orders?select=${columns},customers(name)&order_number=ilike.*${term}*&order=created_at.desc&limit=12`),
+    readRows(`orders?select=${columns},customers!inner(name)&customers.name=ilike.*${term}*&order=created_at.desc&limit=12`),
+    readRows(`email_accounts?select=id,mailbox_alias,service_type,account_assignments(released_at,orders(id,order_number))&mailbox_alias=ilike.*${term}*&order=created_at.desc&limit=10`),
+  ]);
+  numbers.sort((a,b) => Number(b.order_number === query) - Number(a.order_number === query));
+  return {
+    orders: [...new Map([...numbers, ...names].map(order => [order.id, order])).values()].slice(0, 18),
+    accounts: accounts.map(({ account_assignments, ...account }) => ({
+      ...account,
+      orders: account_assignments.filter(assignment => !assignment.released_at && assignment.orders).map(assignment => assignment.orders),
+    })),
+  };
+}
+
+async function renewalCopies(ids) {
+  if (!ids.length) return [];
+  return readRows(`audit_logs?select=entity_id,metadata,created_at&entity_type=eq.order&action=eq.${renewalCopyAction}&entity_id=in.(${ids.join(',')})&order=created_at.desc&limit=500`);
+}
+
+async function recordRenewalCopy(orderId, expectedExpiry, admin, response) {
+  if (!uuid(orderId)) return response.status(400).json({ message: 'معرّف الطلب غير صالح.' });
+  const [order] = await readRows('orders?select=id,store_id,status,expires_at&id=eq.' + encodeURIComponent(orderId));
+  const remaining = Date.parse(order?.expires_at) - Date.now();
+  if (!order || !['active', 'delivered'].includes(order.status) || !(remaining > 0 && remaining <= 72 * 3600000) || Date.parse(expectedExpiry) !== Date.parse(order.expires_at)) {
+    return response.status(409).json({ message: 'تغيّر موعد انتهاء الطلب. حدّث البيانات قبل المتابعة.' });
+  }
+  const previous = (await renewalCopies([orderId])).find(item => item.metadata?.expires_at === order.expires_at);
+  if (previous) return response.status(200).json({ copiedAt: previous.created_at });
+  const result = await db('audit_logs', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
+    store_id: order.store_id, actor_type: 'admin', actor_id: admin.email, action: renewalCopyAction,
+    entity_type: 'order', entity_id: orderId, metadata: { expires_at: order.expires_at },
+  }) });
+  if (!result.ok) throw new Error('تعذر حفظ سجل نسخ التذكير.');
+  const [saved] = await result.json();
+  return response.status(200).json({ copiedAt: saved.created_at });
+}
+
 async function loadReferralCounts() {
   const counts = new Map();
   let total = 0;
   let after = '';
   for (;;) {
-    const result = await db('referral_rewards?select=id,referrer_order_id&order=id.asc&limit=500' + after);
+    const result = await db('referral_rewards?select=id,referrer_order_id,orders!referral_rewards_referrer_order_id_fkey(order_number)&order=id.asc&limit=500' + after);
     if (!result.ok) return null;
     const rows = await result.json();
     if (!rows.length) break;
     for (const row of rows) {
-      counts.set(row.referrer_order_id, (counts.get(row.referrer_order_id) || 0) + 1);
+      const entry = counts.get(row.referrer_order_id) || { id: row.referrer_order_id, number: one(row.orders)?.order_number, count: 0 };
+      entry.count++;
+      counts.set(row.referrer_order_id, entry);
     }
     total += rows.length;
     after = '&id=gt.' + encodeURIComponent(rows.at(-1).id);
   }
-  const completed = [...counts.values()].filter(count => count >= 5).length;
-  return { total, completed, in_progress: counts.size - completed };
+  const progress = [...counts.values()].sort((a,b) => b.count - a.count);
+  const completed = progress.filter(item => item.count >= 5).length;
+  return { total, completed, in_progress: counts.size - completed, progress };
 }
 
 async function handleTabKpis(request, response) {
@@ -80,6 +155,47 @@ export default async function handler(request, response) {
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  const route = request.query?._route;
+  if (route === 'security-kpi-events' && request.method === 'GET') {
+    const queries = {
+      denied: 'device_access_events?select=order_id,device_name,decision,occurred_at&decision=like.blocked_*&order=occurred_at.desc&limit=100',
+      screens: 'customer_evidence_logs?select=order_id,order_number,event_title_ar,created_at&event_type=in.(EXACT_SCREEN_MISMATCH,STREAM_DEVICE_CATEGORY_MISMATCH)&is_violation=eq.true&order=created_at.desc&limit=100',
+    };
+    const query = queries[request.query.kind];
+    if (!Object.hasOwn(queries, request.query.kind)) return response.status(400).json({ message: 'نوع السجل غير صالح.' });
+    try { return response.status(200).json({ rows: await readRows(query) }); }
+    catch { return response.status(502).json({ message: 'تعذر تحميل السجل.' }); }
+  }
+  if (['command-search','product-stability','renewal-copies','record-renewal-copy','recheck-imap'].includes(route)) {
+    try {
+      if (route === 'command-search' && request.method === 'GET') return response.status(200).json(await commandSearch(request.query.q));
+      if (route === 'product-stability' && request.method === 'GET') return response.status(200).json({ products: await productStability() });
+      if (route === 'renewal-copies' && request.method === 'GET') {
+        const ids = String(request.query.ids || '').split(',').filter(uuid).slice(0,100);
+        return response.status(200).json({ copies: await renewalCopies(ids) });
+      }
+      if (route === 'record-renewal-copy' && request.method === 'POST') return await recordRenewalCopy(request.body?.orderId, request.body?.expiresAt, admin, response);
+      if (route === 'recheck-imap' && request.method === 'POST') {
+        const id = request.body?.accountId;
+        if (!uuid(id)) return response.status(400).json({ message: 'معرّف الحساب غير صالح.' });
+        const [account] = await readRows('email_accounts?select=id,mailbox_alias,encrypted_connection,health_failure_reason,imap_fail_count&id=eq.' + encodeURIComponent(id) + '&service_type=eq.crunchyroll&is_active=eq.true&archived_at=is.null');
+        if (!account) return response.status(404).json({ message: 'الحساب غير متاح للفحص.' });
+        const check = await pingImapAccount(account);
+        const failure = String(account.health_failure_reason || '');
+        const related = !failure || /imap/i.test(failure);
+        const fields = { health_checked_at: new Date().toISOString(), imap_fail_count: check.ok === true ? 0 : check.ok === false ? Number(account.imap_fail_count || 0) + 1 : Number(account.imap_fail_count || 0), last_imap_error: check.ok === true ? null : check.reason };
+        if (related) fields.health_failure_reason = check.ok === true ? null : 'imap:' + check.reason;
+        if (check.ok === true && /^imap_circuit_open:/i.test(failure)) fields.operational_status = 'available';
+        if (check.ok === true) fields.imap_circuit_opened_at = null;
+        const saved = await db('email_accounts?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(fields) });
+        if (!saved.ok) throw new Error('تعذر حفظ نتيجة الفحص.');
+        return response.status(200).json({ ok: check.ok, message: check.ok === true ? 'IMAP يعمل.' : check.ok === null ? 'إعدادات IMAP غير مكتملة.' : 'تعذر الاتصال عبر IMAP.' });
+      }
+      return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+    } catch (error) {
+      return response.status(502).json({ message: 'تعذر إكمال العملية.' });
+    }
+  }
   if (request.query?._route === 'tab-kpis' && request.method === 'GET') return handleTabKpis(request, response);
   if (request.query?._route === 'dossiers') return handleCustomerDossiers(request, response, db);
   if (request.query?._route === 'notifications') {
@@ -170,7 +286,7 @@ export default async function handler(request, response) {
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,registered_city_name,registered_country_code,free_resets_remaining,customers(name),account_assignments(email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,expires_at,status,locked_device_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200'),
+      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,expires_at,status,locked_device_name,bound_stream_device_type,bound_stream_device_name))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
