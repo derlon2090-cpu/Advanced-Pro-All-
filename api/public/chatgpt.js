@@ -51,12 +51,15 @@ async function handleAccess(request, response) {
 }
 
 async function handleTotp(request, response) {
-  if (request.method !== 'GET') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   if (!allowed(request, 20)) return response.status(429).setHeader('Retry-After', '10').json({ message: 'تم بلوغ حد التحديث المؤقت. انتظر قليلًا.' });
   const token = cleanToken(request.query?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
+  if (request.body?.officialAppConfirmed !== true) {
+    return response.status(403).json({ code: 'OFFICIAL_APP_CONFIRMATION_REQUIRED', message: 'أكد أنك تسجّل الدخول من تطبيق ChatGPT الرسمي قبل إظهار الكود.' });
+  }
   const params = new URLSearchParams({
-    select: 'id,product_name,service_type,status,expires_at,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_accounts(totp_secret))',
+    select: 'id,product_name,service_type,status,expires_at,acknowledged_at,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(totp_secret))',
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -72,6 +75,17 @@ async function handleTotp(request, response) {
   if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية الاشتراك.' });
   const assignment = order.account_assignments?.[0];
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
+  const accountId = assignment?.email_account_id;
+  if (accountId) {
+    const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const alerts = await db(`audit_logs?select=id,metadata,created_at&entity_type=eq.email_account&entity_id=eq.${encodeURIComponent(accountId)}&action=eq.app_only_browser_login_detected&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=1`);
+    if (!alerts.ok) return response.status(502).json({ message: 'تعذر التحقق من بيئة تسجيل الدخول.' });
+    const [alert] = await alerts.json();
+    if (alert) {
+      await db('audit_logs', { method: 'POST', body: JSON.stringify({ actor_type: 'system', action: 'chatgpt_totp_browser_blocked', entity_type: 'order', entity_id: order.id, metadata: { source_alert_id: alert.id, client_agent: alert.metadata?.client_agent || null } }) }).catch(() => null);
+      return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' });
+    }
+  }
   if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, code: null, seconds_remaining: 30, period: 30 });
   try {
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: true, ...generateTotp(account.totp_secret) });

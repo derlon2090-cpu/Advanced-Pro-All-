@@ -4,6 +4,7 @@ import { decryptSensitivePayload } from '../../lib/account-credentials.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
 import { inspectBinding } from '../../lib/device-binding.js';
+import { browserLoginBlockedResponse, classifyOfficialAppClient } from '../../lib/official-app-policy.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -120,18 +121,28 @@ async function handleMessages(request, response) {
   if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل الرسائل.' });
   const messages = (await result.json()).map(row => {
     const payload = decryptSensitivePayload(row.encrypted_payload) || {};
+    const client = classifyOfficialAppClient(payload);
+    const browserBlocked = payload.browserBlocked === true || client.browserBlocked;
     return {
       id: row.id,
       receivedAt: row.received_at,
       subject: cleanText(payload.subject, 180) || 'رسالة من Crunchyroll',
       snippet: cleanText(payload.snippet, 500),
-      code: /^\d{4,8}$/.test(String(payload.code || '')) ? String(payload.code) : null,
-      approvalUrl: safeApprovalUrl(payload.approvalUrl),
+      code: browserBlocked ? null : (/^\d{4,8}$/.test(String(payload.code || '')) ? String(payload.code) : null),
+      approvalUrl: browserBlocked ? null : safeApprovalUrl(payload.approvalUrl),
       deviceLabel: cleanText(payload.deviceLabel, 100) || null,
       device: cleanText(payload.device, 40) || null,
       browser: cleanText(payload.browser, 40) || null,
+      clientAgent: cleanText(payload.clientAgent || client.clientAgent, 80) || null,
+      clientType: browserBlocked ? 'browser' : cleanText(payload.clientType || client.type, 30),
+      browserBlocked,
     };
   });
+  const blockedMessage = messages.find(item => item.browserBlocked);
+  if (blockedMessage) {
+    await db('audit_logs', { method: 'POST', body: JSON.stringify({ actor_type: 'system', action: 'crunchyroll_browser_approval_blocked', entity_type: 'order', entity_id: order.id, metadata: { client_agent: blockedMessage.clientAgent } }) }).catch(() => null);
+    return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ ...browserLoginBlockedResponse, clientAgent: blockedMessage.clientAgent, messages: messages.map(({ approvalUrl, code, ...item }) => item), featured: null });
+  }
   const featuredMessage = messages.find(item => item.code || item.approvalUrl);
   const featured = featuredMessage ? { code: featuredMessage.code, approvalUrl: featuredMessage.approvalUrl, receivedAt: featuredMessage.receivedAt } : null;
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ messages, featured, serverTime: new Date().toISOString() });

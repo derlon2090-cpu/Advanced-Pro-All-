@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { encryptSensitivePayload } from "../../lib/account-credentials.js";
 import { extractApprovalDeviceInfo } from "../../lib/device-info.js";
+import { classifyOfficialAppClient } from "../../lib/official-app-policy.js";
 
 const normalizeAddress = value => String(value || "").trim().toLowerCase().replace(/^.*<([^>]+)>.*$/, "$1");
 async function resolveAccount(candidates) {
@@ -28,6 +29,7 @@ const extractCrunchyrollPayload = (subject, textBody) => {
     try { return /(^|\.)crunchyroll\.com$/i.test(new URL(value.replace(/[),.;]+$/, '')).hostname); } catch { return false; }
   });
   const approvalDevice = extractApprovalDeviceInfo(source);
+  const client = classifyOfficialAppClient(source);
   return {
     subject: String(subject || 'رسالة من Crunchyroll').slice(0, 300),
     snippet: String(textBody || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 900),
@@ -36,8 +38,25 @@ const extractCrunchyrollPayload = (subject, textBody) => {
     deviceLabel: approvalDevice.label,
     device: approvalDevice.device,
     browser: approvalDevice.browser,
+    clientAgent: client.clientAgent,
+    clientType: client.type,
+    browserBlocked: client.browserBlocked,
   };
 };
+
+async function recordAppOnlyBrowserSignal({ accountId, serviceType, messageId, subject, textBody }) {
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key || !accountId || !['crunchyroll', 'chatgpt'].includes(serviceType)) return false;
+  const client = classifyOfficialAppClient(`${subject || ''}\n${textBody || ''}`);
+  if (!client.browserBlocked) return false;
+  const metadata = { service_type: serviceType, client_agent: client.clientAgent, provider_message_id_hash: createHash('sha256').update(String(messageId)).digest('hex') };
+  await fetch(`${url}/rest/v1/audit_logs`, {
+    method: 'POST',
+    headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ actor_type: 'system', action: 'app_only_browser_login_detected', entity_type: 'email_account', entity_id: accountId, metadata }),
+  });
+  return true;
+}
 
 async function storeCrunchyrollMessage({ messageId, accountId, subject, textBody }) {
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -74,9 +93,13 @@ export default async function handler(request, response) {
   const candidates = [...new Set([to, envelopeTo, ...(Array.isArray(forwardedTo) ? forwardedTo : [])].map(normalizeAddress).filter(value => value.includes('@')))];
   const account = await resolveAccount(candidates);
   const recipient = account?.mailbox_alias || candidates[0] || normalizeAddress(to);
-  const senderDomain = String(from).split("@").pop()?.toLowerCase() || null;
+  const senderDomain = normalizeAddress(from).split("@").pop()?.toLowerCase() || null;
   await logDelivery({ messageId, recipient, accountId: account?.id, senderDomain, category });
   const trustedCrunchyrollSender = /(^|\.)crunchyroll\.com$/i.test(senderDomain || '');
+  const trustedChatgptSender = /(^|\.)(openai\.com|chatgpt\.com)$/i.test(senderDomain || '');
+  if (account?.id && (isLogin || isVerification || unusualSignin) && ((serviceType === 'crunchyroll' && trustedCrunchyrollSender) || (serviceType === 'chatgpt' && trustedChatgptSender))) {
+    await recordAppOnlyBrowserSignal({ accountId: account.id, serviceType, messageId, subject, textBody });
+  }
   if (account?.id && serviceType === 'crunchyroll' && trustedCrunchyrollSender && !blocked) {
     await storeCrunchyrollMessage({ messageId, accountId: account.id, subject, textBody });
   }
