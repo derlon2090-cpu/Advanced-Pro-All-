@@ -72,33 +72,36 @@
     import { isChatgptOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
+    import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
     const $=id=>document.getElementById(id), views=['lookup','dashboard'];
     let token='', portalData=null, countdown=null, passwordMaskTimer=null, seconds=0, passwordVisible=false, rawPassword='', officialAppConfirmed=false;
     const show=id=>{views.forEach(view=>{const element=$(view),visible=view===id;element.classList.toggle('hidden',!visible);if(visible){element.classList.remove('flow-view-enter');requestAnimationFrame(()=>element.classList.add('flow-view-enter'))}});$('switchOrder').hidden=id!=='dashboard'};
-    const message=(id,text,type='bad',link)=>{const box=$(id);box.className=`message show ${type}`;box.textContent=text;if(link){const a=document.createElement('a');a.className='redirect';a.href=link;a.textContent='فتح البوابة المناسبة ←';box.append(document.createElement('br'),a)}};
+    const message=(id,text,type='bad',link)=>{const box=$(id);box.className=text?`message show ${type}`:'message';box.toggleAttribute('data-lookup-pending',type==='pending');box.textContent=text;if(link){const a=document.createElement('a');a.className='redirect';a.href=link;a.textContent='فتح البوابة المناسبة ←';box.append(document.createElement('br'),a)}};
     const json=async(url,options={})=>{const response=await fetch(url,options);const data=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(data.message||'تعذر إكمال الطلب.');error.status=response.status;error.data=data;throw error}return data};
-    const cleanOrder=value=>String(value||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[^0-9]/g,'').slice(0,30);
     function pathToken(){const pattern=location.hostname==='gpt.advpro.app'?/^\/([a-zA-Z0-9_-]{16,128})\/?$/:/^\/chatgpt\/([a-zA-Z0-9_-]{16,128})\/?$/;const match=location.pathname.match(pattern);return match?match[1]:''}
     async function openOrder(event) {
       event?.preventDefault();
-      const button = $('openButton');
+      const button = $('openButton'), input = $('orderNumber');
       if (button.disabled) return;
-      const orderNumber = cleanOrder($('orderNumber').value);
-      $('orderNumber').value = orderNumber;
+      const orderNumber = cleanOrder(input.value);
+      input.value = orderNumber;
       if (!orderNumber) return message('lookupMessage','أدخل رقم طلب صالحًا.');
       button.disabled = true;
-      setOrderProgress('search');
+      input.readOnly = true;
+      message('lookupMessage','جارٍ مطابقة رقم الطلب…','pending');
       let navigating = false;
       try {
         const data = await json('/api/public/chatgpt/access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
+        message('lookupMessage','');
         navigating = await openOrderDetails({ token: data.token, destination: data.redirectTo, onOtherOrder: resetOrder });
       } catch (error) {
         let redirect = error.data?.redirectTo;
         if (redirect) redirect += (redirect.includes('?') ? '&' : '?') + 'order=' + encodeURIComponent(orderNumber);
-        message('lookupMessage',error.message,'bad',redirect);
+        message('lookupMessage',error.message,error.data?.code==='ORDER_PREPARING'?'pending':'bad',redirect);
       } finally {
         if (!navigating) setOrderProgress();
         button.disabled = false;
+        input.readOnly = false;
       }
     }
     async function loadPortal() {
@@ -141,7 +144,8 @@
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('lookupForm').requestSubmit()});
     const resetOrder=()=>{token='';portalData=null;officialAppConfirmed=false;clearInterval(countdown);$('totpCard').classList.remove('confirmed');$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');$('footer').classList.add('hidden');history.replaceState({},'',location.hostname==='gpt.advpro.app'?'/':'/chatgpt');$('orderNumber').value='';$('lookupMessage').textContent='';show('lookup');mountResume();$('orderNumber').focus()};
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'gpt.advpro.app' ? '/' : '/chatgpt');
-    token=pathToken();const requestedOrder=new URLSearchParams(location.search).get('order');if(token){loadPortal()}else if(requestedOrder){show('lookup');$('orderNumber').value=cleanOrder(requestedOrder);openOrder()}else{show('lookup');mountResume()}
+    $('orderNumber').addEventListener('input',()=>message('lookupMessage',''));
+    token=pathToken();const requestedOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(token){loadPortal()}else{show('lookup');$('orderNumber').value=requestedOrder;if(!requestedOrder)mountResume()}
   </script>
 </body>
 </html>

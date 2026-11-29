@@ -88,17 +88,18 @@ async function handleAccess(request, response) {
   const query = new URLSearchParams({
     select: 'tracking_token,product_name,service_type,payment_status,status,expires_at',
     or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,
+    order: 'tracking_token.desc.nullslast,id.asc',
     limit: '1',
   });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
-  if (!order) return response.status(404).json({ message: 'لم يتم العثور على هذا الطلب.' });
+  if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
+  if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية هذا الاشتراك.' });
-  if (!order.tracking_token) return response.status(409).json({ message: 'الطلب قيد التجهيز. حاول بعد قليل.' });
   const portal = process.env.CR_PORTAL_URL || process.env.CRUNCHYROLL_PORTAL_URL || process.env.PUBLIC_CRUNCHYROLL_PORTAL_URL || 'https://anime.advpro.app';
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
 }

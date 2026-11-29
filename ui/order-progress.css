@@ -85,6 +85,7 @@ html[data-order-progress="details"] .verification-details {
   font-weight: 800;
 }
 .verification-success { color: #bbf7d0; }
+[data-order-entry] .message[data-lookup-pending] { color: #cbd5e1; }
 .verification-card button {
   min-height: 48px;
   padding: 8px 15px;

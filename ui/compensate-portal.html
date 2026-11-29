@@ -48,7 +48,8 @@
   <script type="module">
     import { setOrderProgress, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
-    const $=id=>document.getElementById(id),digits=value=>String(value||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)),cleanOrder=value=>digits(value).replace(/[^0-9]/g,'');
+    import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
+    const $=id=>document.getElementById(id);
     let token='',evidenceData='';
     const switchMarkup='';
     const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -58,7 +59,7 @@
     const copyValue=async(value,button)=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const label=button.textContent;button.textContent='تم النسخ ✓';button.classList.add('copy-success');setTimeout(()=>{button.textContent=label;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     const statusText=item=>item.status==='approved'?'تم التعويض':item.status==='rejected'?'مرفوض'+(item.reason?' — '+item.reason:''):'قيد المراجعة';
     $('pasteButton').onclick=async()=>{try{$('orderNumber').value=await navigator.clipboard.readText();$('orderNumber').dispatchEvent(new Event('input'));$('orderNumber').focus()}catch{$('entryMessage').textContent='تعذر الوصول إلى الحافظة. الصق الرقم يدويًا.'}};
-    $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?'#'+value:''};
+    $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?'#'+value:'';$('entryMessage').textContent=''};
     async function api(url,options){const response=await fetch(url,options),data=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(data.message||'تعذر إكمال العملية.');error.payload=data;throw error}return data}
     async function resolveOrder(orderNumber) {
       const data = await api('/api/public/lookup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
@@ -91,24 +92,31 @@
     function renderOutcome(data){show('result');const reference=data.referenceId?'<span class="reference">رقم المتابعة: '+esc(data.referenceId)+'</span>':'',head='<div class="outcome-head">'+switchMarkup+'</div>';let html=head;if(data.status==='auto_approved'){const credentials=data.credentials||{},portal=data.portalUrl||'https://advpro.app/track/'+encodeURIComponent(token);html+='<div class="success"><h2>تم التعويض والاستبدال فورًا ✓</h2><p>تم فحص الصورة وسجل الطلب وتفعيل حساب بديل جديد.</p><div class="credentials"><div class="credential"><span>البريد</span><code>'+esc(credentials.email||'قيد التجهيز')+'</code><button class="copy" data-copy="'+esc(credentials.email||'')+'">نسخ</button></div><div class="credential"><span>كلمة المرور</span><code>'+esc(credentials.password||'قيد التجهيز')+'</code><button class="copy" data-copy="'+esc(credentials.password||'')+'">نسخ</button></div></div><a class="portal-link" href="'+esc(portal)+'">فتح بوابة اشتراكي الآن</a>'+reference+'</div>'}else if(data.status==='queued'){html+='<div class="notice"><strong>تمت إضافة طلبك إلى طابور التعويض</strong><br>'+esc(data.message||'لا يتوفر حساب بديل الآن، وسنعالج الطلب فور توفر المخزون.')+reference+'</div>'}else{html+='<div class="notice"><strong>تم استلام طلبك للمراجعة اليدوية</strong><br>'+esc(data.message||'سيصلك إشعار فور اعتماد فريق الجودة للطلب.')+reference+'</div>'}$('result').innerHTML=html;bindSwitch();$('result').querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>copyValue(button.dataset.copy,button))}
     $('orderForm').onsubmit = async event => {
       event.preventDefault();
-      const number = cleanOrder($('orderNumber').value), button = $('checkButton');
-      if (!number || button.disabled) return;
+      const input = $('orderNumber'), button = $('checkButton'), message = $('entryMessage');
+      if (button.disabled) return;
+      const number = cleanOrder(input.value);
+      message.removeAttribute('data-lookup-pending');
+      if (!number) { message.textContent = 'أدخل رقم طلب صالحًا.'; return; }
       button.disabled = true;
-      $('entryMessage').textContent = '';
-      setOrderProgress('search');
+      input.readOnly = true;
+      message.setAttribute('data-lookup-pending','');
+      message.textContent = 'جارٍ مطابقة رقم الطلب…';
       let navigating = false;
       try {
         const nextToken = await resolveOrder(number);
+        message.textContent = '';
         const prefix = location.hostname === 'warranty.advpro.app' ? '/' : '/compensate/';
         navigating = await openOrderDetails({ token: nextToken, destination: prefix + encodeURIComponent(nextToken), onOtherOrder: resetOrder });
       } catch (error) {
-        $('entryMessage').textContent = error.message;
+        message.toggleAttribute('data-lookup-pending',error.payload?.code==='ORDER_PREPARING');
+        message.textContent = error.message;
       } finally {
         if (!navigating) setOrderProgress();
         button.disabled = false;
+        input.readOnly = false;
       }
     };
-    const tokenPattern=location.hostname==='warranty.advpro.app'?/^\/([a-zA-Z0-9_-]{16,128})\/?$/:/^\/compensate\/([a-zA-Z0-9_-]{16,128})\/?$/,pathMatch=location.pathname.match(tokenPattern),queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(pathMatch){token=pathMatch[1];inspect()}else if(queryOrder){$('orderNumber').value='#'+queryOrder;$('orderForm').requestSubmit()}
+    const tokenPattern=location.hostname==='warranty.advpro.app'?/^\/([a-zA-Z0-9_-]{16,128})\/?$/:/^\/compensate\/([a-zA-Z0-9_-]{16,128})\/?$/,pathMatch=location.pathname.match(tokenPattern),queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(pathMatch){token=pathMatch[1];inspect()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}
   </script>
 </body>
 </html>

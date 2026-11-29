@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeOrderNumber } from '../lib/order-number.js';
 import lookup from '../api/public/lookup.js';
+import chatgpt from '../api/public/chatgpt.js';
+import crunchyroll from '../api/public/crunchyroll.js';
 
 test('normalizeOrderNumber accepts hashes, Arabic digits, and pasted order text', () => {
   assert.equal(normalizeOrderNumber('#123456'), '123456');
@@ -43,13 +45,13 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     }
     assert.fail('Unexpected lookup route');
   });
-  async function submit(orderNumber = '#١٢٣٤٥٦') {
+  async function submit(orderNumber = '#١٢٣٤٥٦', handler = lookup) {
     const response = {
       status(code) { this.statusCode = code; return this; },
       setHeader() { return this; },
       json(data) { return data; },
     };
-    const result = await lookup({ method: 'POST', headers: {}, body: { orderNumber } }, response);
+    const result = await handler({ method: 'POST', headers: {}, query: { _route: 'access' }, body: { orderNumber } }, response);
     return [response.statusCode, result];
   }
 
@@ -74,4 +76,22 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
   databaseStatus = 502;
   assert.equal((await submit())[0], 503);
   assert.equal(failures, 1);
+
+  databaseStatus = 200;
+  for (const [handler, service, product] of [[chatgpt, 'chatgpt', 'ChatGPT Plus'], [crunchyroll, 'crunchyroll', 'Crunchyroll Mega Fan']]) {
+    rows = [];
+    const [missingCode, missingOrder] = await submit(undefined, handler);
+    assert.equal(missingCode, 404);
+    assert.match(missingOrder.message, /غير مسجل/);
+    rows = [{ id: 'registered', tracking_token: null, service_type: service, product_name: product, payment_status: 'paid' }];
+    const [waitingCode, waitingOrder] = await submit(undefined, handler);
+    assert.equal(waitingCode, 409);
+    assert.equal(waitingOrder.code, 'ORDER_PREPARING');
+    assert.match(waitingOrder.message, /قيد التجهيز/);
+    rows[0].tracking_token = 'registered-tracking-token';
+    const [verifiedCode, matchingOrder] = await submit(undefined, handler);
+    assert.equal(verifiedCode, 200);
+    assert.equal(matchingOrder.token, rows[0].tracking_token);
+    assert.match(matchingOrder.redirectTo, /\/registered-tracking-token$/);
+  }
 });

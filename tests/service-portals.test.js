@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 import { isChatgptOrder, isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../lib/service-product.js';
+import { normalizeOrderNumber } from '../lib/order-number.js';
 
 test('strict service isolation rejects a mislabeled Gemini order', () => {
   const mislabeled = { service_type: 'crunchyroll', product_name: 'Google Gemini – رابط تفعيل عرض 18 شهرًا' };
@@ -95,5 +97,57 @@ test('service portals offer a return to lookup only after entering the result vi
     assert.match(page, /\$\('switchOrder'\)\.hidden=(?:id|name)!=='(?:dashboard|result)'/);
     assert.match(page, /returnToOrderLookup\(/);
     assert.doesNotMatch(page, /flow-steps|flow-step|flowSteps/);
+  }
+});
+
+test('service and warranty forms wait for submission and verify only after a matching lookup', async () => {
+  for (const [file, host, formId, messageId] of [
+    ['chatgpt', 'gpt.advpro.app', 'lookupForm', 'lookupMessage'],
+    ['crunchyroll', 'anime.advpro.app', 'accessForm', 'accessMessage'],
+    ['compensate', 'warranty.advpro.app', 'orderForm', 'entryMessage'],
+  ]) {
+    const source = await readFile(new URL('../ui/' + file + '-portal.html', import.meta.url), 'utf8');
+    const script = source.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^\s*import .*;$/gm, '');
+    const elements = new Map(), calls = [];
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, {
+        value: '', disabled: false, textContent: '', classList: { toggle() {}, remove() {} },
+        addEventListener(event, handler) { this['on' + event] = handler; },
+        requestSubmit() { calls.push('automatic submission'); },
+        toggleAttribute() {}, setAttribute() {}, removeAttribute() {},
+      });
+      return elements.get(id);
+    };
+    let status = 404;
+    runInNewContext(script, {
+      cleanOrder: normalizeOrderNumber, URLSearchParams, TypeError,
+      document: { getElementById: element, querySelector: element, querySelectorAll: () => [] },
+      location: { hostname: host, pathname: '/', search: '?order=123456' },
+      localStorage: { getItem: () => 'browser-anchor' },
+      requestAnimationFrame() {},
+      setOrderProgress(stage) { if (stage) calls.push(stage); },
+      async openOrderDetails() { calls.push('verify'); return true; },
+      async fetch(_url, options) {
+        calls.push(JSON.parse(options.body).orderNumber);
+        const data = status === 404 ? { message: 'رقم الطلب غير مسجل' }
+          : status === 409 ? { code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز' }
+            : { token: 'registered-tracking-token', trackingToken: 'registered-tracking-token', redirectTo: '/registered-tracking-token' };
+        return { ok: status === 200, status, json: async () => data };
+      },
+    });
+    const input = element('orderNumber');
+    assert.match(input.value, /123456$/);
+    input.value = 'الفاتورة #١٢٣٤٥٧';
+    input.oninput({ target: input });
+    assert.deepEqual(calls, [], file);
+    const submit = () => element(formId).onsubmit({ preventDefault() {} });
+    await submit();
+    assert.match(element(messageId).textContent, /غير مسجل/);
+    status = 409;
+    await submit();
+    assert.match(element(messageId).textContent, /قيد التجهيز/);
+    status = 200;
+    await submit();
+    assert.deepEqual(calls, ['123457', '123457', '123457', 'verify'], file);
   }
 });

@@ -76,25 +76,31 @@
     import { isCrunchyrollOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
-    const $=id=>document.getElementById(id),arabicDigits=value=>String(value||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)),cleanOrder=value=>arabicDigits(value).replace(/[^0-9]/g,'');
+    import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
+    const $=id=>document.getElementById(id);
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,passwordMaskTimer=null,trustedDeviceLabel='جهازك الموثّق';
     const show=name=>{['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
     const copy=async(value,button)=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const old=button.textContent;button.textContent='تم النسخ ✓';button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     const relative=date=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(date))/1000));if(sec<60)return 'الآن';if(sec<3600)return `منذ ${Math.floor(sec/60)} دقيقة`;if(sec<86400)return `منذ ${Math.floor(sec/3600)} ساعة`;return new Date(date).toLocaleDateString('ar-SA')};
     $('pasteButton').onclick=async()=>{try{$('orderNumber').value=await navigator.clipboard.readText();$('orderNumber').focus()}catch{$('accessMessage').textContent='تعذر الوصول للحافظة. الصق الرقم يدويًا.'}};
-    $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?`#${value}`:''};
+    $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?`#${value}`:'';$('accessMessage').textContent=''};
     $('accessForm').onsubmit = async event => {
       event.preventDefault();
-      const orderNumber = cleanOrder($('orderNumber').value), button = $('accessButton'), message = $('accessMessage');
-      if (!orderNumber || button.disabled) return;
+      const input = $('orderNumber'), button = $('accessButton'), message = $('accessMessage');
+      if (button.disabled) return;
+      const orderNumber = cleanOrder(input.value);
+      message.removeAttribute('data-lookup-pending');
+      if (!orderNumber) { message.textContent = 'أدخل رقم طلب صالحًا.'; return; }
       button.disabled = true;
-      message.textContent = '';
-      setOrderProgress('search');
+      input.readOnly = true;
+      message.setAttribute('data-lookup-pending','');
+      message.textContent = 'جارٍ مطابقة رقم الطلب…';
       let navigating = false;
       try {
         const response = await fetch('/api/public/crunchyroll/access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
         const result = await response.json().catch(()=>({}));
         if (!response.ok) {
+          message.toggleAttribute('data-lookup-pending',result.code==='ORDER_PREPARING');
           message.textContent = result.message || 'تعذر فتح البوابة.';
           if (result.redirectTo) {
             const link = document.createElement('a');
@@ -106,12 +112,15 @@
           }
           return;
         }
+        message.textContent = '';
         navigating = await openOrderDetails({ token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder });
       } catch (error) {
+        message.removeAttribute('data-lookup-pending');
         message.textContent = error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message;
       } finally {
         if (!navigating) setOrderProgress();
         button.disabled = false;
+        input.readOnly = false;
       }
     };
     async function fetchOrder(reauth=false){const headers=await bindingHeaders(token,{accept:'application/json',...(reauth?{'x-reauth-window':'1'}:{})}),response=await fetch('/api/public/track?token='+encodeURIComponent(token),{headers,cache:'no-store'}),result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||'تعذر تحميل بيانات الاشتراك.');return result}
@@ -156,7 +165,7 @@
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
     const resetOrder=()=>{token='';orderData=null;plainPassword='';clearInterval(autoTimer);clearTimeout(passwordMaskTimer);history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
-    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=new URLSearchParams(location.search).get('order');if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+cleanOrder(queryOrder);$('accessForm').requestSubmit()}else mountResume()
+    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()
   </script>
 </body>
 </html>
