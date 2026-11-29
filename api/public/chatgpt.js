@@ -101,7 +101,7 @@ async function handleTotp(request, response) {
 }
 
 export default async function handler(request, response) {
-  if (await blockForMaintenance(response)) return;
+  if (await blockForMaintenance(request, response)) return;
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة ChatGPT غير متاحة مؤقتًا.' });
   return request.query?._route === 'totp' ? handleTotp(request, response) : handleAccess(request, response);

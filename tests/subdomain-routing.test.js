@@ -10,14 +10,14 @@ test('official hosts route to isolated portal documents', async () => {
   const config = JSON.parse(await read('vercel.json'));
   const expected = new Map([
     ['waleed.advpro.app', '/api/admin/session?_route=admin-page'],
-    ['anime.advpro.app', '/crunchyroll.html'],
-    ['gpt.advpro.app', '/chatgpt.html'],
-    ['warranty.advpro.app', '/compensate.html'],
+    ['anime.advpro.app', '/api/public/lookup?_route=portal-page&portal=anime'],
+    ['gpt.advpro.app', '/api/public/lookup?_route=portal-page&portal=gpt'],
+    ['warranty.advpro.app', '/api/public/lookup?_route=portal-page&portal=warranty'],
   ]);
   for (const [host, destination] of expected) {
     assert.ok(config.rewrites.some(route => hostOf(route) === host && route.destination === destination), `${host} must route to ${destination}`);
   }
-  assert.ok(config.rewrites.some(route => route.source === '/' && hostOf(route) === 'advpro.app' && route.destination === '/home.html'));
+  assert.ok(config.rewrites.some(route => hostOf(route) === 'advpro.app' && route.destination === '/api/public/lookup?_route=portal-page&portal=home'));
   assert.ok(config.redirects.some(route => hostOf(route) === 'www.advpro.app' && route.statusCode === 301 && route.destination === 'https://advpro.app/:path*'));
 });
 

@@ -2,7 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "public",
-  "functions": { "api/admin/session.js": { "includeFiles": "dist/admin.html" } },
+  "functions": {
+    "api/admin/session.js": { "includeFiles": "dist/admin.html" },
+    "api/public/lookup.js": { "includeFiles": "public/*.html" }
+  },
   "headers": [{
     "source": "/:path*",
     "headers": [
@@ -29,8 +32,10 @@
     { "source": "/api/public/activity", "destination": "/api/public/track?_route=activity" },
     { "source": "/api/public/reviews", "destination": "/api/public/lookup?_route=reviews" },
     { "source": "/api/public/system-settings", "destination": "/api/public/lookup?_route=system-settings" },
+    { "source": "/api/public/portal-status", "destination": "/api/public/lookup?_route=system-settings" },
     { "source": "/api/public/verify-device", "destination": "/api/public/track?_route=verify-device" },
     { "source": "/api/public/orders/reset-device", "destination": "/api/public/track?_route=reset-device" },
+    { "source": "/api/public/orders/update-private-password", "destination": "/api/public/track?_route=update-private-password" },
     { "source": "/api/public/crunchyroll/access", "destination": "/api/public/crunchyroll?_route=access" },
     { "source": "/api/public/crunchyroll/messages", "destination": "/api/public/crunchyroll?_route=messages" },
     { "source": "/api/public/crunchyroll/start-reauth", "destination": "/api/public/crunchyroll?_route=start-reauth" },
@@ -62,11 +67,10 @@
       "destination": "/api/public/lookup?_route=not-found"
     },
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "waleed.advpro.app" }], "destination": "/api/admin/session?_route=admin-page" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/crunchyroll.html" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "gpt.advpro.app" }], "destination": "/chatgpt.html" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "warranty.advpro.app" }], "destination": "/compensate.html" },
-    { "source": "/", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/home.html" },
-    { "source": "/track/:path*", "destination": "/track.html" }
+    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=anime" },
+    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "gpt.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=gpt" },
+    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "warranty.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=warranty" },
+    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=home" }
   ],
   "crons": [
     { "path": "/api/cron/renewal-reminders", "schedule": "0 13 * * *" },

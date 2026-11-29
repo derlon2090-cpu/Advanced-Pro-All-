@@ -6,6 +6,7 @@ import { portalForOrder } from '../../lib/service-product.js';
 import { issueReferralCoupon } from '../../lib/salla-referral-coupons.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
+import { servePortalPage } from '../../lib/portal-page.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
@@ -28,6 +29,7 @@ async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
+  if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
   if (request.query?._route === 'not-found') {
     return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>');
   }
@@ -44,7 +46,7 @@ export default async function handler(request, response) {
   const hash = ipHash(request);
   let state, found;
   try {
-    if (await blockForMaintenance(response)) return;
+    if (await blockForMaintenance(request, response)) return;
     state = await limitState(hash);
     if (state.blocked_until) {
       const seconds = Math.ceil((new Date(state.blocked_until) - Date.now()) / 1000);

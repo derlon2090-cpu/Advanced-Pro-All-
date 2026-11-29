@@ -73,6 +73,7 @@
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
+    import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';
     const $=id=>document.getElementById(id), views=['lookup','dashboard'];
     let token='', portalData=null, countdown=null, passwordMaskTimer=null, seconds=0, passwordVisible=false, rawPassword='', officialAppConfirmed=false;
     const show=id=>{views.forEach(view=>{const element=$(view),visible=view===id;element.classList.toggle('hidden',!visible);if(visible){element.classList.remove('flow-view-enter');requestAnimationFrame(()=>element.classList.add('flow-view-enter'))}});$('switchOrder').hidden=id!=='dashboard'};
@@ -124,6 +125,7 @@
         if (!isChatgptOrder(portalData.order)) { location.replace('https://advpro.app'); return; }
         await saveVerifiedResume({ order: portalData.order, token });
         renderDashboard();
+        mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,portalData.order);
       } catch (error) {
         show('lookup');
         message('lookupMessage',error.message);

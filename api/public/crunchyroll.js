@@ -44,7 +44,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,order_number,product_name,service_type,payment_status,status,expires_at,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id)',
+    select: 'id,order_number,product_name,service_type,payment_status,status,expires_at,cooldown_until,security_strikes,acknowledged_at,tracking_token,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,account_assignments(email_account_id,email_accounts(account_mode))',
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -65,19 +65,23 @@ async function handleStartReauth(request, response) {
   if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'crunchyroll', endpoint:'start-reauth' }, fallback:()=>response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.', trustedDevice: order.locked_device_name || 'الجهاز الموثّق' }) });
   if (order.expires_at && new Date(order.expires_at) <= new Date()) return response.status(410).json({ message: 'انتهت صلاحية الاشتراك.' });
   const assignment = order.account_assignments?.[0], accountId = assignment?.email_account_id;
+  const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
+  const isPrivate = account?.account_mode === 'private';
   if (!accountId) return response.status(409).json({ message: 'الحساب ما زال قيد التجهيز.' });
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const attempts = await db(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&started_at=gte.${encodeURIComponent(since)}`);
-  if (!attempts.ok) return response.status(502).json({ message: 'تعذر فتح نافذة إعادة الدخول.' });
-  if ((await attempts.json()).length >= 3) return response.status(429).json({ code: 'REAUTH_LIMIT', message: 'تم بلوغ الحد اليومي لإعادة الدخول. تواصل مع الدعم إذا استمرت المشكلة.' });
-  const mutexSince = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-  const mutex = await db(`service_reauth_sessions?select=id&email_account_id=eq.${encodeURIComponent(accountId)}&order_id=neq.${encodeURIComponent(order.id)}&started_at=gte.${encodeURIComponent(mutexSince)}&closed_at=is.null&limit=1`);
-  if (!mutex.ok) return response.status(502).json({ message: 'تعذر التحقق من نافذة الموافقة.' });
-  if ((await mutex.json()).length) return response.status(409).setHeader('Retry-After', '30').json({ code: 'REAUTH_BUSY', message: 'يوجد طلب موافقة جارٍ حاليًا على هذا الحساب، انتظر 30 ثانية ثم اضغط مجددًا.' });
+  if (!isPrivate) {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const attempts = await db(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&started_at=gte.${encodeURIComponent(since)}`);
+    if (!attempts.ok) return response.status(502).json({ message: 'تعذر فتح نافذة إعادة الدخول.' });
+    if ((await attempts.json()).length >= 3) return response.status(429).json({ code: 'REAUTH_LIMIT', message: 'تم بلوغ الحد اليومي لإعادة الدخول. تواصل مع الدعم إذا استمرت المشكلة.' });
+    const mutexSince = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const mutex = await db(`service_reauth_sessions?select=id&email_account_id=eq.${encodeURIComponent(accountId)}&order_id=neq.${encodeURIComponent(order.id)}&started_at=gte.${encodeURIComponent(mutexSince)}&closed_at=is.null&limit=1`);
+    if (!mutex.ok) return response.status(502).json({ message: 'تعذر التحقق من نافذة الموافقة.' });
+    if ((await mutex.json()).length) return response.status(409).setHeader('Retry-After', '30').json({ code: 'REAUTH_BUSY', message: 'يوجد طلب موافقة جارٍ حاليًا على هذا الحساب، انتظر 30 ثانية ثم اضغط مجددًا.' });
+  }
   const startedAt = new Date(), expiresAt = new Date(startedAt.getTime() + 10 * 60 * 1000);
   const created = await db('service_reauth_sessions', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ order_id: order.id, email_account_id: accountId, service_type: 'crunchyroll', started_at: startedAt.toISOString(), expires_at: expiresAt.toISOString() }) });
   if (!created.ok) return response.status(502).json({ message: 'تعذر بدء محاولة إعادة الدخول.' });
-  return response.status(201).setHeader('Cache-Control', 'private, no-store').json({ ok: true, startedAt: startedAt.toISOString(), expiresAt: expiresAt.toISOString(), watermark: `#${order.order_number} • ${String(order.locked_device_fingerprint_hash || '').slice(0, 6).toUpperCase()}` });
+  return response.status(201).setHeader('Cache-Control', 'private, no-store').json({ ok: true, accountMode: isPrivate ? 'private' : 'shared', unlimitedReauth: isPrivate, startedAt: startedAt.toISOString(), expiresAt: expiresAt.toISOString(), watermark: `#${order.order_number} • ${String(order.locked_device_fingerprint_hash || '').slice(0, 6).toUpperCase()}` });
 }
 
 async function handleAccess(request, response) {
@@ -157,7 +161,7 @@ async function handleMessages(request, response) {
 }
 
 export default async function handler(request, response) {
-  if (await blockForMaintenance(response)) return;
+  if (await blockForMaintenance(request, response)) return;
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
   if (request.query?._route === 'messages') return handleMessages(request, response);

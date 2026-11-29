@@ -11,22 +11,27 @@ test('maintenance blocks public APIs but excludes admin and Salla webhooks', () 
   assert.equal(maintenanceAppliesTo('/api/webhooks/salla'), false);
 });
 
-test('maintenance state returns 503 with the configured customer message', async () => {
+test('maintenance state is isolated by portal host and returns 503 only there', async () => {
   const previousUrl = process.env.SUPABASE_URL, previousKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.SUPABASE_URL = 'https://example.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
-  const fetchImpl = async () => ({ ok: true, json: async () => [{ maintenance_enabled: true, maintenance_message: 'صيانة مجدولة' }] });
-  assert.deepEqual(await getMaintenanceMode(fetchImpl), { enabled: true, message: 'صيانة مجدولة' });
+  const fetchImpl = async () => ({ ok: true, json: async () => [{ maintenance_config:{home:{enabled:false,message:'الرئيسية'},anime:{enabled:true,message:'صيانة الأنمي'},gpt:{enabled:false,message:'GPT'},warranty:{enabled:false,message:'الضمان'}} }] });
+  const animeRequest={headers:{host:'anime.advpro.app'}};
+  const homeRequest={headers:{host:'advpro.app'}};
+  assert.equal((await getMaintenanceMode(animeRequest,fetchImpl)).enabled,true);
+  assert.equal((await getMaintenanceMode(homeRequest,fetchImpl)).enabled,false);
   const output = { headers: {}, statusCode: 0, body: null };
   const response = { setHeader: (key, value) => { output.headers[key] = value; }, status: code => { output.statusCode = code; return response; }, json: body => { output.body = body; return response; } };
-  assert.equal(await blockForMaintenance(response, fetchImpl), true);
-  assert.equal(output.statusCode, 503);assert.equal(output.body.maintenance, true);assert.equal(output.body.message, 'صيانة مجدولة');
+  assert.equal(await blockForMaintenance(animeRequest,response,fetchImpl), true);
+  assert.equal(output.statusCode, 503);assert.equal(output.body.maintenance, true);assert.equal(output.body.message, 'صيانة الأنمي');
   if (previousUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = previousUrl;
   if (previousKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = previousKey;
 });
 
 test('maintenance remains usable before migration 017 through legacy banner fields', () => {
-  assert.deepEqual(normalizeMaintenanceSettings({ banner_active: true, banner_message: 'تحديث سريع' }), { enabled: true, message: 'تحديث سريع' });
-  assert.deepEqual(normalizeMaintenanceSettings({ maintenance_enabled: false, maintenance_message: 'حديث', banner_active: true }), { enabled: false, message: 'حديث' });
+  const legacy=normalizeMaintenanceSettings({banner_active:true,banner_message:'تحديث سريع'});
+  assert.equal(legacy.enabled,true);assert.equal(legacy.portals.home.enabled,true);assert.equal(legacy.portals.anime.message,'تحديث سريع');
+  const dedicated=normalizeMaintenanceSettings({maintenance_enabled:false,maintenance_message:'حديث',banner_active:true});
+  assert.equal(dedicated.enabled,false);assert.equal(dedicated.portals.gpt.enabled,false);
 });
 
 test('a new Salla order product is normalized and inserted with safe defaults', async () => {

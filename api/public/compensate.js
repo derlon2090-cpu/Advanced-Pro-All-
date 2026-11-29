@@ -33,7 +33,7 @@ export function compensationEligibility(order, now = new Date()) {
 }
 
 export default async function handler(request, response) {
-  if (await blockForMaintenance(response)) return;
+  if (await blockForMaintenance(request, response)) return;
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token || !(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });

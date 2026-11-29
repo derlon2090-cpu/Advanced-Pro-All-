@@ -6,6 +6,7 @@ import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { detailsBinding } from '../../lib/device-binding.js';
+import { updatePrivatePassword } from '../../lib/private-password-api.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -44,10 +45,11 @@ const portalUrl = value => /^\/[a-zA-Z0-9/_-]*$/.test(String(value || '')) ? Str
 const maskEmail = value => { const [name, domain] = String(value || '').split('@'); return name && domain ? `${name.slice(0, 1)}***@${domain}` : null; };
 
 export default async function handler(request, response) {
-  if (await blockForMaintenance(response)) return;
+  if (await blockForMaintenance(request, response)) return;
   if (request.query?._route === 'activity') return activityHandler(request, response);
   if (request.query?._route === 'verify-device') return verifyDeviceHandler(request, response);
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
+  if (request.query?._route === 'update-private-password') return updatePrivatePassword(request, response, database);
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   if (!allowed(request)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -65,7 +67,7 @@ export default async function handler(request, response) {
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order });
   }
 
-  const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,encrypted_connection))';
+  const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
   const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,').replace('customers(name)', 'customers(name,email)');
@@ -147,6 +149,7 @@ export default async function handler(request, response) {
   }
 
   const assignedAccount=order.account_assignments?.[0]?.email_accounts;
+  const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
   let reauthActive = !isCrunchyrollOrder(order);
   if (isCrunchyrollOrder(order) && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {
     const active = await database(`service_reauth_sessions?select=id&order_id=eq.${encodeURIComponent(order.id)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
@@ -162,6 +165,7 @@ export default async function handler(request, response) {
   ]);
   const [existingReview] = reviewResponse?.ok ? await reviewResponse.json() : [];
   const referralCount = referralResponse?.ok ? (await referralResponse.json()).length : 0;
+  const deviceTransferRemaining = order.customer_device_resets_used === 0 ? 1 : 0;
   if (accountEmail) await database('portal_activity_events', { method: 'POST', body: JSON.stringify({ order_id: order.id, activity_type: 'account_details_viewed', physical_core_hash: verifiedSession.physicalHash }) });
   const trustedDevice = deviceVerified ? {
     name: String(order.locked_device_name || 'جهازك الحالي').replace(/[<>\r\n]/g, '').slice(0, 100),
@@ -193,6 +197,15 @@ export default async function handler(request, response) {
   delete order.registered_country_code;
   order.account_email = accountEmail;
   order.account_password = accountPassword;
+  order.account_mode = accountMode;
+  order.security_activity = {
+    activatedAt: order.starts_at || order.created_at,
+    expiresAt: order.expires_at,
+    device: trustedDevice?.name || null,
+    deviceTransferRemaining,
+    successfulReferrals: referralCount,
+    referralCoupon: order.referral_assigned_coupon || null,
+  };
   order.security_cooldown_until = cooldownActive ? order.cooldown_until : null;
   delete order.cooldown_until;
   order.device_verified = deviceVerified;

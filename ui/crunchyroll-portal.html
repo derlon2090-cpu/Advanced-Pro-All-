@@ -77,6 +77,7 @@
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
+    import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';
     const $=id=>document.getElementById(id);
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,passwordMaskTimer=null,trustedDeviceLabel='جهازك الموثّق';
     const show=name=>{['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
@@ -141,6 +142,7 @@
         if (!isCrunchyrollOrder(payload.order)) { location.replace('https://advpro.app'); return; }
         await saveVerifiedResume({ order: payload.order, token });
         renderDashboard(payload);
+        mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);
       } catch (error) {
         show('entry');
         $('accessMessage').textContent = error.message;

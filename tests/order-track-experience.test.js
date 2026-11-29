@@ -169,7 +169,7 @@ test('track routes use a dedicated secure loading document without homepage flas
   assert.doesNotMatch(html, /id="premiumLookup"/);
   assert.match(html, /class="track-verification-stage single-home">\s*<section class="split-top">/);
   assert.doesNotMatch(html, /نظام الضمان والمتابعة الذكي/);
-  assert.ok(config.rewrites.some(route => route.source === '/track/:path*' && route.destination === '/track.html'));
+  assert.ok(config.rewrites.some(route => route.source.includes('(?!api/') && route.destination.includes('_route=portal-page&portal=home')));
   assert.ok(config.redirects.some(route => route.source === '/compensate/:path*' && route.destination === 'https://warranty.advpro.app/:path*'));
 });
 
