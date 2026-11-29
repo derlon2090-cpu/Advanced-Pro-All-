@@ -13,9 +13,9 @@ import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/securi
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
-const allowed = (request, limit) => {
+const allowed = (request, limit, windowMs = 60_000) => {
   const now = Date.now(), key = `${clientIp(request)}:${request.query?._route || 'portal'}`;
-  const recent = (buckets.get(key) || []).filter(time => now - time < 60_000);
+  const recent = (buckets.get(key) || []).filter(time => now - time < windowMs);
   if (recent.length >= limit) { buckets.set(key, recent); return false; }
   recent.push(now); buckets.set(key, recent); return true;
 };
@@ -56,7 +56,7 @@ async function findOrderByToken(token) {
 
 async function handleStartReauth(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request, 8)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
+  if (!allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الحساب، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
   const token = cleanToken(request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const order = await findOrderByToken(token);
@@ -114,7 +114,7 @@ async function handleAccess(request, response) {
 
 async function handleMessages(request, response) {
   if (request.method !== 'GET') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request, 18)) return response.status(429).setHeader('Retry-After', '10').json({ message: 'تم بلوغ حد التحديث المؤقت. انتظر قليلًا.' });
+  if (!allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الرسائل، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
   const token = cleanToken(request.query?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const order = await findOrderByToken(token);
@@ -167,6 +167,8 @@ async function handleMessages(request, response) {
 
 export default async function handler(request, response) {
   if (await blockForMaintenance(request, response)) return;
+  const host=String(request.headers.host||'').split(':')[0].toLowerCase();
+  if(host.endsWith('.advpro.app')&&host!=='anime.advpro.app')return response.status(403).json({code:'PORTAL_HOST_MISMATCH',message:'هذا المسار مخصص لبوابة الأنمي فقط.'});
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
   if (request.query?._route === 'messages') return handleMessages(request, response);

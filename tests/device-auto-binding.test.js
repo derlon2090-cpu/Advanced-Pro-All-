@@ -72,7 +72,7 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   assert.equal(first.code, 200);
   assert.equal(first.data.state, 'registered');
   assert.equal(order.locked_device_fingerprint_hash, physical);
-  assert.ok(order.acknowledged_at);
+  assert.equal(order.acknowledged_at, null);
   assert.match(first.headers['Set-Cookie'], /HttpOnly; Secure; SameSite=Lax; Domain=\.advpro\.app/);
   const cookie = first.headers['Set-Cookie'].split(';')[0];
   assert.equal(inspectBinding({headers:{cookie, 'x-device-bind-anchor':first.data.bindAnchor}}, order).ok, true);

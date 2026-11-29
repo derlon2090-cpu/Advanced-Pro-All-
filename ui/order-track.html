@@ -316,6 +316,14 @@
     const render = payload => {
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
       if (!order.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
+      if (!order.acknowledged_at) {
+        const consentPoints=String(order.acknowledgment_text||'ألتزم بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط، وعدم مشاركة بيانات الاشتراك.').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        portal.innerHTML='<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><span class="order-number">ختم موافقة موثّق زمنيًا</span><h1>تأكيد شروط استلام الاشتراك</h1></div></section><section class="track-night"><div class="order-wrap"><article class="digital-order device-card"><div class="device-icon">✓</div><h1>أقرّ بشروط الاستخدام قبل استلام البيانات</h1><ul class="ack-list">'+consentPoints.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul><label class="consent-confirm"><input id="termsConsent" type="checkbox"> <span>أقرّ بالالتزام بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط</span></label><button id="confirmTermsConsent" class="ack-button" type="button" disabled>تأكيد واستلام البيانات ←</button><p id="termsConsentStatus" class="message" role="status"></p></article></div></section></main>';
+        const checkbox=document.getElementById('termsConsent'),button=document.getElementById('confirmTermsConsent'),status=document.getElementById('termsConsentStatus');
+        checkbox.onchange=()=>{button.disabled=!checkbox.checked};
+        button.onclick=async()=>{button.disabled=true;button.textContent='جارِ توثيق موافقتك…';try{const response=await fetch('/api/public/track?token='+encodeURIComponent(token),{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({accepted:true})}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||'تعذر توثيق الموافقة.');render(await withDeliveryEstimate(data))}catch(error){status.textContent=error.message;button.disabled=false;button.textContent='تأكيد واستلام البيانات ←'}};
+        return;
+      }
       saveVerifiedResume({ order, token });
       stopExpiryWatch();
       stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);

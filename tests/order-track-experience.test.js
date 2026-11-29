@@ -173,7 +173,7 @@ test('track routes use a dedicated secure loading document without homepage flas
   assert.ok(config.redirects.some(route => route.source === '/compensate/:path*' && route.destination === 'https://warranty.advpro.app/:path*'));
 });
 
-test('all public portals serve a shared in-place loader and have no manual device consent', async () => {
+test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
     assert.equal(html.match(/id="orderProgress"/g)?.length, 1, name);
@@ -191,6 +191,10 @@ test('all public portals serve a shared in-place loader and have no manual devic
       assert.ok(boot >= 0 && boot < html.search(/<body\b/), name);
     }
   }
+  const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
+  assert.match(source, /id=\"termsConsent\"/);
+  assert.match(source, /id=\"confirmTermsConsent\"/);
+  assert.match(source, /accepted:true/);
 });
 
 test('fulfillment migration resets subscription and warranty start dates', async () => {

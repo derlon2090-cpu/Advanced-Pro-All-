@@ -12,9 +12,9 @@ import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/securi
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
-const allowed = (request, limit) => {
+const allowed = (request, limit, windowMs = 60_000) => {
   const now = Date.now(), key = `${clientIp(request)}:${request.query?._route || 'access'}`;
-  const recent = (buckets.get(key) || []).filter(time => now - time < 60_000);
+  const recent = (buckets.get(key) || []).filter(time => now - time < windowMs);
   if (recent.length >= limit) { buckets.set(key, recent); return false; }
   recent.push(now); buckets.set(key, recent); return true;
 };
@@ -59,7 +59,7 @@ async function handleAccess(request, response) {
 
 async function handleTotp(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request, 20)) return response.status(429).setHeader('Retry-After', '10').json({ message: 'تم بلوغ حد التحديث المؤقت. انتظر قليلًا.' });
+  if (request.query?._route === 'totp' && !allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الرمز، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const params = new URLSearchParams({
@@ -99,6 +99,7 @@ async function handleTotp(request, response) {
     const totp = generateTotp(account.totp_secret);
     if (!await allowVerification({ db, response, order, account })) return;
     if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
+    await db('audit_logs',{method:'POST',body:JSON.stringify({actor_type:'customer',action:'chatgpt_2fa_requested',entity_type:'order',entity_id:order.id,metadata:{portal:'gpt',ip:clientIp(request)}})}).catch(()=>null);
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: true, ...totp });
   } catch {
     return response.status(503).json({ message: 'إعداد 2FA لهذا الحساب يحتاج مراجعة من الإدارة.' });
@@ -107,6 +108,8 @@ async function handleTotp(request, response) {
 
 export default async function handler(request, response) {
   if (await blockForMaintenance(request, response)) return;
+  const host=String(request.headers.host||'').split(':')[0].toLowerCase();
+  if(host.endsWith('.advpro.app')&&host!=='gpt.advpro.app')return response.status(403).json({code:'PORTAL_HOST_MISMATCH',message:'هذا المسار مخصص لبوابة ChatGPT فقط.'});
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة ChatGPT غير متاحة مؤقتًا.' });
   return ['totp', 'code'].includes(request.query?._route) ? handleTotp(request, response) : handleAccess(request, response);

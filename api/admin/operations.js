@@ -12,6 +12,7 @@ import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
+import { handleCustomerDossiers } from '../../lib/customer-dossier-api.js';
 
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,6 +36,7 @@ export default async function handler(request, response) {
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if (request.query?._route === 'dossiers') return handleCustomerDossiers(request, response, db);
   if (request.query?._route === 'notifications') {
     if (request.method === 'GET' && request.query?.export === '1') {
       const before = String(request.query?.before || '');
