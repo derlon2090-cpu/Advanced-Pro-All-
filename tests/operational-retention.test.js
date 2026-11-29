@@ -16,10 +16,20 @@ test('shared and private inventory enforce capacity, cooldown-aware assignment a
 });
 
 test('customer and admin surfaces expose security history, private password and quick WhatsApp delivery', async () => {
-  const [security,admin,operations]=await Promise.all([read('lib/customer-security-log.js'),read('ui/admin-dashboard.html'),read('api/admin/operations.js')]);
+  const [security,passwordApi,admin,operations]=await Promise.all([read('lib/customer-security-log.js'),read('lib/private-password-api.js'),read('ui/admin-dashboard.html'),read('api/admin/operations.js')]);
   assert.match(security,/سجل أمان اشتراكي/);assert.match(security,/update-private-password/);
+  assert.match(security,/password:form\.password\.value,confirmation:form\.confirmation\.value/);
+  assert.match(passwordApi,/newPassword \|\| request\.body\?\.password/);assert.match(passwordApi,/account_mode !== 'private'/);
   assert.match(admin,/الصيانة المستقلة لكل بوابة/);assert.match(admin,/نسخ رسالة التسليم الجاهزة للواتساب/);
-  assert.match(operations,/deliveryMessage/);assert.match(operations,/save_operational_settings/);
+  assert.match(admin,/enhanceExistingAccountModes/);
+  assert.match(operations,/deliveryMessage/);assert.match(operations,/save_operational_settings/);assert.match(operations,/save_account_mode/);
+});
+
+test('general settings cannot silently overwrite granular maintenance configuration', async () => {
+  const operations=await read('api/admin/operations.js'),start=operations.indexOf("action === 'save_settings'"),end=operations.indexOf("action === 'save_imap_settings'");
+  const saveSettingsBranch=operations.slice(start,end);
+  assert.doesNotMatch(saveSettingsBranch,/settingsUpdate\.maintenance_config/);
+  assert.doesNotMatch(saveSettingsBranch,/settingsUpdate\.service_notices/);
 });
 
 test('maintenance screen carries a distinct service identity while preserving the shared glass shell', () => {

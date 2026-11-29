@@ -148,7 +148,8 @@ export default async function handler(request, response) {
     order.acknowledged_at = updated?.acknowledged_at || acknowledgedAt;
   }
 
-  const assignedAccount=order.account_assignments?.[0]?.email_accounts;
+  const assignedAccountRaw=order.account_assignments?.[0]?.email_accounts;
+  const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
   const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
   let reauthActive = !isCrunchyrollOrder(order);
   if (isCrunchyrollOrder(order) && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {

@@ -304,17 +304,6 @@ export default async function handler(request, response) {
       const digestEmail=String(settings?.digest_email||'').trim().toLowerCase();if(digestEmail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(digestEmail))return response.status(400).json({message:'بريد التقرير اليومي غير صالح.'});
       const couponType=settings?.referral_coupon_type==='fixed'?'fixed':'percentage',couponAmount=Math.min(Math.max(Number(settings?.referral_coupon_amount)||25,.01),couponType==='percentage'?100:100000),couponExpiryDays=Math.min(Math.max(Number(settings?.referral_coupon_expiry_days)||14,1),365);
       const settingsUpdate = { banner_active: Boolean(settings?.banner_active), banner_message: String(settings?.banner_message || '').trim().slice(0, 500) || null, auto_assignment_paused: Boolean(settings?.auto_assignment_paused), support_whatsapp: supportWhatsapp, salla_review_url: sallaReviewUrl, renewal_store_url: renewalStoreUrl, crunchyroll_portal_url: crunchyrollPortalUrl, default_delivery_estimate: String(settings?.default_delivery_estimate || 'فوري خلال 5 – 18 ساعة').trim().slice(0, 160) || 'فوري خلال 5 – 18 ساعة', maintenance_enabled: Boolean(settings?.maintenance_enabled), maintenance_message: String(settings?.maintenance_message || 'نقوم حاليًا بإجراء تحديثات تقنية لتحسين جودة الخدمة في بوابة أدفانسد برو، سنعود للعمل خلال دقائق معدودة.').trim().slice(0, 1000), upsell_enabled:Boolean(settings?.upsell_enabled),upsell_title:String(settings?.upsell_title||'').trim().slice(0,160)||null,upsell_description:String(settings?.upsell_description||'').trim().slice(0,500)||null,upsell_url:upsellUrl,upsell_duration_minutes:Math.min(Math.max(Number(settings?.upsell_duration_minutes)||30,1),1440),digest_email:digestEmail||null,referral_coupon_enabled:settings?.referral_coupon_enabled!==false,referral_coupon_target:Math.min(Math.max(Number(settings?.referral_coupon_target)||5,1),100),referral_coupon_code:String(settings?.referral_coupon_code||'ADVVIP5').trim().slice(0,80),referral_coupon_discount_label:String(settings?.referral_coupon_discount_label||'خصم خاص 25% لعملائنا السفراء').trim().slice(0,160),referral_coupon_type:couponType,referral_coupon_amount:couponAmount,referral_coupon_expiry_days:couponExpiryDays, updated_at: new Date().toISOString() };
-      const cleanToggle = (entry, fallback) => ({ enabled:Boolean(entry?.enabled), message:String(entry?.message||fallback).trim().slice(0,1000) });
-      settingsUpdate.maintenance_config = {
-        home:cleanToggle(settings?.maintenance_config?.home,'تحديث مجدول للبوابة الرئيسية — اشتراكك وبياناتك محفوظة بالكامل.'),
-        anime:cleanToggle(settings?.maintenance_config?.anime,'تحديث مجدول لبوابة الأنمي — اشتراكك وبياناتك محفوظة بالكامل.'),
-        gpt:cleanToggle(settings?.maintenance_config?.gpt,'تحديث مجدول لبوابة ChatGPT — اشتراكك وبياناتك محفوظة بالكامل.'),
-        warranty:cleanToggle(settings?.maintenance_config?.warranty,'تحديث مجدول لبوابة الضمان — اشتراكك وبياناتك محفوظة بالكامل.'),
-      };
-      settingsUpdate.service_notices = {
-        crunchyroll:cleanToggle(settings?.service_notices?.crunchyroll,'تحديث تقني جارٍ على خوادم الخدمة — قد يتأخر رمز التحقق دقيقتين، اشتراكك سارٍ ومضمون.'),
-        chatgpt:cleanToggle(settings?.service_notices?.chatgpt,'تحديث تقني جارٍ على خوادم الخدمة — قد يتأخر رمز التحقق دقيقتين، اشتراكك سارٍ ومضمون.'),
-      };
       settingsUpdate.chatgpt_portal_url = chatgptPortalUrl;
       if (typeof settings?.renewal_reminders_enabled === 'boolean') settingsUpdate.renewal_reminders_enabled = settings.renewal_reminders_enabled;
       if (Array.isArray(settings?.renewal_reminder_days)) settingsUpdate.renewal_reminder_days = [...new Set(settings.renewal_reminder_days.map(Number).filter(day => day >= 1 && day <= 30))].sort((a, b) => b - a).slice(0, 5);
@@ -336,6 +325,14 @@ export default async function handler(request, response) {
       const found=await db(`email_accounts?select=id,encrypted_connection&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);const [account]=found.ok?await found.json():[];if(!account)return response.status(404).json({message:'الحساب غير موجود.'});
       const connection={...(account.encrypted_connection||{}),imap:{host,port,user,password:encryptPassword(password)}};
       result=await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`,{method:'PATCH',body:JSON.stringify({encrypted_connection:connection,operational_status:'available',health_failure_reason:null})});
+    } else if (action === 'save_account_mode') {
+      if(!/^[0-9a-f-]{36}$/i.test(String(emailAccountId||'')))return response.status(400).json({message:'معرّف الحساب غير صالح.'});
+      const accountMode=settings?.account_mode==='private'?'private':'shared';
+      const assignments=await db(`account_assignments?select=id,orders(status,expires_at)&email_account_id=eq.${encodeURIComponent(emailAccountId)}&released_at=is.null&limit=10`);
+      if(!assignments.ok)return response.status(502).json({message:'تعذر التحقق من المقاعد الحالية.'});
+      const now=Date.now(),active=(await assignments.json()).filter(item=>{const order=Array.isArray(item.orders)?item.orders[0]:item.orders;return order&&['active','delivered'].includes(order.status)&&(!order.expires_at||new Date(order.expires_at).getTime()>now)});
+      if(accountMode==='private'&&active.length>1)return response.status(409).json({message:'لا يمكن تحويل الحساب إلى خاص قبل نقل أو إنهاء المقاعد الزائدة.'});
+      result=await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,max_slots:accountMode==='private'?1:4})});
     } else if (action === 'save_account_expiry') {
       if(!/^[0-9a-f-]{36}$/i.test(String(emailAccountId||'')))return response.status(400).json({message:'معرّف الحساب غير صالح.'});
       const expiry=String(settings?.subscription_expires_at||'').trim();let parsed=null;if(expiry){parsed=new Date(expiry);if(Number.isNaN(parsed.getTime()))return response.status(400).json({message:'تاريخ الانتهاء غير صالح.'})}
@@ -383,7 +380,7 @@ export default async function handler(request, response) {
       if (result.ok) {
         const report = (await result.json())[0];
         const accountMode=bulk?.accountMode==='private'?'private':'shared';
-        await db(`email_accounts?mailbox_alias=in.(${aliases.map(alias=>encodeURIComponent(alias)).join(',')})&service_type=eq.${encodeURIComponent(bulk.serviceType)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,max_slots:accountMode==='private'?1:4})});
+        for (const alias of aliases) await db(`email_accounts?mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,max_slots:accountMode==='private'?1:4})});
         let credentialsUpdated = 0;
         for (const entry of entries.filter(item => item.password || item.secret)) {
           const found = await db(`email_accounts?select=id,encrypted_connection&mailbox_alias=eq.${encodeURIComponent(entry.email)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}&limit=1`);
