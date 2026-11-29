@@ -61,7 +61,7 @@ async function verifiedSeatOrder(request, response, token, endpoint) {
   if (activeCooldown(order)) { sendCooldown(response, order); return; }
   const binding = inspectBinding(request, order);
   if (!binding.ok) {
-    await strikeAndRespond({ db, response, order, reason: 'DEVICE_MISMATCH', metadata: { portal: 'crunchyroll', endpoint },
+    await strikeAndRespond({ db, response, order, reason: 'DEVICE_MISMATCH', metadata: { portal: 'crunchyroll', endpoint, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null },
       fallback: () => response.status(403).json({ code: binding.code || 'DEVICE_MISMATCH', message: 'هذا الاشتراك مربوط بمتصفح وجهاز آخر.' }) });
     return;
   }
@@ -208,7 +208,7 @@ async function handleMessages(request, response, swapping = false) {
   if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(checked.code)) {
     const { recorded_violation: recorded, ...details } = checked;
     if (screen.browserBlocked && recorded) {
-      await registerSecurityStrike(db, order, 'BROWSER_LOGIN_BLOCKED', { portal: 'crunchyroll', client_agent: screen.clientAgent }).catch(() => null);
+      await registerSecurityStrike(db, order, 'BROWSER_LOGIN_BLOCKED', { portal: 'crunchyroll', client_agent: screen.clientAgent, evidence_source_ref: 'crunchyroll-mail:' + row.id, ip: clientIp(request) }).catch(() => null);
     }
     const message = screen.browserBlocked ? browserLoginBlockedResponse.message
       : 'تم حجب الموافقة. مقعدك مخصص لـ (' + checked.approved_screen + ') حسب اختيارك.';
