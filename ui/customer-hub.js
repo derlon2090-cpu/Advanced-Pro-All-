@@ -1,0 +1,242 @@
+const sessionKey = 'advpro_client_hub_session';
+const $ = id => document.getElementById(id);
+const formatNumber = new Intl.NumberFormat('ar-SA-u-nu-latn').format;
+const formatDate = new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium', calendar: 'gregory', timeZone: 'Asia/Riyadh' });
+const eligibilityNames = {
+  eligible: 'مؤهل للتعويض الفوري ✓',
+  review_required: 'مؤهل مع مراجعة سريعة',
+  ineligible: 'غير مؤهل للتعويض الفوري',
+};
+let session;
+try { session = localStorage.getItem(sessionKey); } catch {}
+let pendingRequest;
+let redeeming = false;
+
+function setSession(value) {
+  session = value;
+  try {
+    if (value) localStorage.setItem(sessionKey, value);
+    else localStorage.removeItem(sessionKey);
+  } catch {}
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+async function api(route, values) {
+  const response = await fetch('/api/public/customer/' + route, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(session && { authorization: 'Bearer ' + session }) },
+    body: JSON.stringify(values || {}),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    if (response.status === 401 && session) clearAccount();
+    throw Object.assign(new Error(data.message || 'تعذر تنفيذ الطلب.'), { code: data.code });
+  }
+  return data;
+}
+
+function clearAccount() {
+  setSession(null);
+  pendingRequest = null;
+  $('new-coupon').close();
+  $('new-coupon-body').replaceChildren();
+  for (const id of ['greeting', 'balance', 'eligibility', 'eligibility-reason', 'next-reward', 'tiers', 'review-orders', 'orders', 'ledger', 'coupons']) {
+    $(id)?.replaceChildren();
+  }
+  $('account').hidden = true;
+  $('logout').hidden = true;
+  $('login').hidden = false;
+}
+
+function action(text, url) {
+  const link = element('a', text, 'action quiet');
+  link.href = url;
+  return link;
+}
+
+function renderCoupon(row, storeUrl, latest = false) {
+  const card = element('article', undefined, latest ? '' : 'card compact');
+  const code = element('p', row.coupon_code, 'code');
+  code.dir = 'ltr';
+  const copy = element('button', 'نسخ الكود ⧉', 'quiet');
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(row.coupon_code); copy.textContent = 'تم النسخ ✓'; }
+    catch { copy.textContent = 'حدّد الكود وانسخه'; }
+  };
+  const date = formatDate.format(new Date(row.expiry_date + 'T00:00:00+03:00'));
+  const expired = Date.parse(row.expiry_date + 'T00:00:00+03:00') <= Date.now();
+  const actions = element('div', undefined, 'row');
+  actions.append(copy, action('استخدام الكود في المتجر ←', storeUrl));
+  card.append(element('h3', (latest ? 'تم إصدار كود خصم بقيمة ' : 'خصم ') + formatNumber(row.amount) + ' ريال'), code,
+    element('p', (expired ? 'انتهت الصلاحية في ' : 'صالح حتى ') + date), actions);
+  return card;
+}
+
+function progress(value, max, label) {
+  const bar = element('progress');
+  bar.setAttribute('aria-label', label);
+  bar.max = max;
+  bar.value = Math.min(max, Math.max(0, value));
+  return bar;
+}
+
+function renderTier(tier, data) {
+  const card = element('article', undefined, 'card compact');
+  const remaining = Math.max(0, tier.points - data.total_points);
+  const button = element('button', 'استبدال بـ ' + formatNumber(tier.points) + ' نقطة ←');
+  button.disabled = remaining > 0 || Boolean(data.pending) || redeeming;
+  button.onclick = () => redeem(tier.id);
+  card.append(element('h3', 'خصم ' + formatNumber(tier.amount) + ' ريال', 'gold'),
+    progress(data.total_points, tier.points, 'التقدم نحو خصم ' + tier.amount + ' ريال'),
+    element('p', remaining ? 'متبقي ' + formatNumber(remaining) + ' نقطة' : 'المكافأة متاحة'), button);
+  return card;
+}
+
+async function redeem(tierId, requestId) {
+  if (redeeming) return;
+  const actingSession = session;
+  redeeming = true;
+  $('tiers').querySelectorAll('button').forEach(button => { button.disabled = true; });
+  pendingRequest = { tierId, id: requestId || (pendingRequest?.tierId === tierId ? pendingRequest.id : crypto.randomUUID()) };
+  $('notice').textContent = 'جارٍ إصدار كود الخصم…';
+  try {
+    const { coupon } = await api('redeem-points', { tier_id: tierId, request_id: pendingRequest.id });
+    if (actingSession !== session) return;
+    pendingRequest = null;
+    $('new-coupon-body').replaceChildren(renderCoupon(coupon, $('account').dataset.store, true));
+    $('new-coupon').showModal();
+    $('notice').textContent = 'تم إصدار كود الخصم.';
+  } catch (error) {
+    if (error.code === 'FAILED') pendingRequest = null;
+    $('notice').textContent = error.message;
+  } finally {
+    redeeming = false;
+    if (session && actingSession === session) {
+      try { await refresh(); }
+      catch { $('notice').textContent += ' حدّث الصفحة لإعادة تحميل الرصيد.'; }
+    }
+  }
+}
+
+function reviewCard(order, bonus) {
+  const card = element('form', undefined, 'card compact');
+  const stars = element('div', undefined, 'stars');
+  stars.setAttribute('aria-label', 'التقييم من خمس نجوم');
+  let rating = 0;
+  const comment = element('textarea');
+  comment.setAttribute('aria-label', 'ملاحظة اختيارية');
+  comment.placeholder = 'ملاحظة قصيرة (اختياري)';
+  comment.maxLength = 1000;
+  const submit = element('button', 'إرسال التقييم');
+  submit.disabled = true;
+  for (let i = 1; i <= 5; i++) {
+    const star = element('button', '★');
+    star.type = 'button';
+    star.setAttribute('aria-label', 'تقييم ' + i + ' من 5');
+    star.setAttribute('aria-pressed', 'false');
+    star.onclick = () => {
+      rating = i;
+      submit.disabled = false;
+      [...stars.children].forEach((button, index) => {
+        button.dataset.lit = index < i;
+        button.setAttribute('aria-pressed', index === i - 1);
+      });
+    };
+    stars.append(star);
+  }
+  card.onsubmit = async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await api('rate-order', { order_id: order.id, rating, comment: comment.value });
+      $('notice').textContent = 'تم تسجيل تقييمك.';
+      await refresh();
+    } catch (error) { $('notice').textContent = error.message; submit.disabled = false; }
+  };
+  card.append(element('h3', '#' + order.order_number + ' · ' + (order.product_name || 'اشتراك')),
+    ...(bonus ? [element('p', '✦ +' + formatNumber(bonus) + ' نقطة عند التقييم', 'gold')] : []), stars, comment, submit);
+  return card;
+}
+
+function renderOrder(order) {
+  const card = element('article', undefined, 'card compact');
+  const cancelled = ['refunded','cancelled','canceled'].includes(order.payment_status) || order.status === 'cancelled';
+  const suspended = ['suspended','suspended_security'].includes(order.status);
+  const expired = order.status === 'expired' || order.expires_at && Date.parse(order.expires_at) <= Date.now();
+  const label = cancelled ? 'ملغى أو مسترجع' : suspended ? 'معلّق' : order.active ?
+    'متبقي ' + formatNumber(order.days_remaining) + ' يوم' : expired ? 'منتهي' : 'قيد التجهيز';
+  card.append(element('h3', order.product_name || 'اشتراك'), element('p', 'طلب #' + order.order_number + ' · ' + label),
+    element('p', '✦ ' + formatNumber(order.earned_points) + ' نقطة مكتسبة', 'gold'));
+  if (order.portal_url) card.append(action('عرض بيانات الدخول ←', order.portal_url));
+  else if (!cancelled && expired) card.append(action('تجديد الاشتراك ←', order.renewal_url));
+  return card;
+}
+
+async function refresh(values) {
+  const previous = session;
+  const data = await api('hub', values);
+  if (previous !== session) return;
+  if (data.session) setSession(data.session);
+  $('login').hidden = true;
+  $('logout').hidden = false;
+  $('account').hidden = false;
+  $('account').dataset.store = data.store_url;
+  $('greeting').textContent = 'أهلًا، ' + data.customer_name;
+  $('eligibility').textContent = eligibilityNames[data.eligibility.status];
+  $('eligibility').className = 'badge ' + data.eligibility.status;
+  $('eligibility-reason').textContent = data.eligibility.reason;
+  $('balance').textContent = formatNumber(data.total_points) + ' نقطة';
+  const next = data.tiers.find(tier => tier.points > data.total_points) || data.tiers.at(-1);
+  $('next-progress').max = next.points;
+  $('next-progress').value = Math.max(0, Math.min(next.points, data.total_points));
+  $('next-reward').textContent = next.points > data.total_points ?
+    'متبقي ' + formatNumber(next.points - data.total_points) + ' نقطة للوصول إلى خصم ' + formatNumber(next.amount) + ' ريال.' : 'رصيدك يكفي لجميع مستويات الخصم.';
+  $('tiers').replaceChildren(...data.tiers.map(tier => renderTier(tier, data)));
+  if (data.pending) {
+    const retry = element('button', 'متابعة إصدار كود الخصم', 'quiet');
+    retry.disabled = redeeming;
+    retry.onclick = () => redeem(data.pending.tier_id, data.pending.id);
+    $('tiers').append(retry);
+  }
+  const reviews = data.orders.filter(order => order.can_review);
+  $('ratings').hidden = !reviews.length;
+  $('review-orders').replaceChildren(...reviews.map(order => reviewCard(order, data.review_bonus_points)));
+  $('orders').replaceChildren(...data.orders.map(renderOrder));
+  $('coupons').replaceChildren(...(data.coupons.length ? data.coupons.map(row => renderCoupon(row, data.store_url)) : [element('p', 'لا توجد أكواد مستبدلة بعد.')]));
+  $('ledger').replaceChildren(...(data.ledger.length ? data.ledger.map(row => {
+    const item = element('li', undefined, 'row');
+    const description = element('div', row.reason_ar);
+    const date = element('time', formatDate.format(new Date(row.created_at)));
+    date.dateTime = row.created_at;
+    description.append(date);
+    const amount = element('strong', (row.points_delta > 0 ? '+' : '') + formatNumber(row.points_delta), row.points_delta > 0 ? 'credit' : 'debit');
+    amount.dir = 'ltr';
+    item.append(description, amount);
+    return item;
+  }) : [element('li', 'لا توجد حركات نقاط بعد.')]));
+}
+
+$('logout').onclick = () => { clearAccount(); $('notice').textContent = 'تم تسجيل الخروج.'; };
+$('login-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  $('notice').textContent = 'جارٍ التحقق…';
+  try { await refresh(Object.fromEntries(new FormData(form))); form.reset(); $('notice').textContent = ''; }
+  catch (error) { $('notice').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+if (session) {
+  $('login').hidden = true;
+  refresh().catch(error => {
+    clearAccount();
+    $('notice').textContent = error.message;
+  });
+}

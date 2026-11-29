@@ -7,6 +7,8 @@ import { portalForOrder } from '../../lib/service-product.js';
 import { issueReferralCoupon } from '../../lib/salla-referral-coupons.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
+import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
+import { handleStorefrontPoints } from '../../lib/salla-loyalty-badge.js';
 import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 
@@ -36,6 +38,11 @@ export default async function handler(request, response) {
     return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>');
   }
   if (request.query?._route === 'reviews') return handlePublicReviews(request, response);
+  if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
+  if (['hub','rate-order','redeem-points'].includes(request.query?._route)) {
+    if (await blockForMaintenance(request, response)) return;
+    return handleCustomerLoyalty(request, response, database, request.query._route);
+  }
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });

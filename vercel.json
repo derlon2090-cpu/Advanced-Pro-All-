@@ -29,6 +29,14 @@
     { "source": "/:path*", "has": [{ "type": "host", "value": "compensate.advpro.app" }], "destination": "https://warranty.advpro.app/:path*", "statusCode": 301 }
   ],
   "rewrites": [
+    { "source": "/api/public/customer/hub", "destination": "/api/public/lookup?_route=hub" },
+    { "source": "/api/public/customer/rate-order", "destination": "/api/public/lookup?_route=rate-order" },
+    { "source": "/api/public/customer/redeem-points", "destination": "/api/public/lookup?_route=redeem-points" },
+    { "source": "/api/public/customer/storefront-points", "destination": "/api/public/lookup?_route=storefront-points" },
+    { "source": "/api/admin/products/sync-salla-points", "destination": "/api/admin/operations?_route=sync-salla-points" },
+    { "source": "/api/admin/loyalty", "destination": "/api/admin/operations?_route=loyalty" },
+    { "source": "/my", "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
+    { "source": "/", "has": [{ "type": "host", "value": "my.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
     { "source": "/api/public/orders/lookup", "destination": "/api/public/lookup" },
     { "source": "/api/public/warranty/lookup", "destination": "/api/public/lookup" },
     { "source": "/api/public/crunchyroll/lookup", "destination": "/api/public/crunchyroll?_route=access" },

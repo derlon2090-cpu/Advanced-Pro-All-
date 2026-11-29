@@ -96,3 +96,10 @@ dist/
 ```
 
 `dist/server/index.js` is an ES module with a default export containing `fetch(request, env, ctx)`. Edit `worker/index.js`, not the generated file under `dist/`.
+## Customer hub and loyalty
+
+The customer hub runs at `/my` and at the root of `my.advpro.app` when the domain is assigned to the Vercel project. Apply `20261129220000_product_loyalty_points.sql` before deploying the matching application. This timestamped migration follows the existing order lifecycle migration.
+
+The hub recognizes historical orders for sign-in and viewing. Purchase points start with orders ingested or entered after the migration. Admins can select a product for manual orders or use the 50-point default for unmapped products. The three default rewards are 250 points for SAR 10, 500 for SAR 25, and 1,000 for SAR 60.
+
+Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret and subscribe the webhook at `/api/webhooks/salla` to paid order updates, cancellations, and refunds. Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and customer read access. The last permission lets the portal match a manual-order customer's mobile to their existing Salla account. Configure the actual storefront URL in the admin settings. Product descriptions sync on save or from the bulk sync button. Paste the admin's Custom JS snippet into the Salla storefront to display points on listing cards as well.

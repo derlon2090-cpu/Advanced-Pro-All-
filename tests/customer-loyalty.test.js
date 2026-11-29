@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { compensationEligibility, handleCustomerLoyalty } from '../lib/customer-loyalty.js';
+import { syncProductLoyaltyPointsToSalla } from '../lib/salla-loyalty-badge.js';
+
+const directory = new URL('../supabase/migrations/', import.meta.url);
+const phone = '966512345678';
+
+const response = () => ({
+  headers: {},
+  setHeader(key, value) { this.headers[key] = value; return this; },
+  status(code) { this.statusCode = code; return this; },
+  json(body) { this.body = body; return this; },
+});
+
+test('the hub verifies phone and order, awards points and issues a single coupon across concurrent requests', async context => {
+  const pg = new PGlite({ extensions: { pgcrypto } });
+  context.after(() => pg.close());
+  await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
+  for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+    try { await pg.exec(await readFile(new URL(file, directory), 'utf8')); }
+    catch (error) { throw new Error(file + ': ' + error.message, { cause: error }); }
+  }
+  const scalar = async (command, params = []) => (await pg.query('select ' + command + ' as result', params)).rows[0].result;
+  const db = async (path, options) => {
+    assert.match(path, /^rpc\/loyalty_[a-z_]+$/);
+    const args = JSON.parse(options.body);
+    const argsSql = Object.keys(args).map((name, i) => name + ' => $' + (i + 1)).join(',');
+    const result = await scalar(path.slice(4) + '(' + argsSql + ')', Object.values(args));
+    return Response.json(result);
+  };
+  await pg.exec(`insert into salla_product_mappings (salla_product_id,product_title,service_type,loyalty_points)
+    values ('78','باقة ثلاثة أشهر','crunchyroll',180), ('90','باقة شهر','crunchyroll',50)`);
+  const ingest = (event, order, number, mobile = '05 1234 5678') =>
+    scalar(`loyalty_ingest_salla_order($1,'merchant','Fixture',$2,$3,'2345','عميل تجريبي',$4,
+      'باقة ثلاثة أشهر','crunchyroll',90,true,90,null,
+      '[{"id":"78","quantity":1},{"id":"90","quantity":2}]'::jsonb)`, [event,order,number,mobile]);
+  const order = await ingest('paid-1', '555', '22');
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), 0);
+  await pg.query("update orders set status='delivered' where id=$1", [order]);
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), 280);
+  await pg.exec("update salla_product_mappings set loyalty_points=999 where salla_product_id='78'");
+  await ingest('retry-1', '555', '22');
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), 280);
+
+  const manual = await scalar(`loyalty_create_manual_order(jsonb_build_object(
+    'store_id',(select id from stores),'customer_id',(select id from customers),'salla_order_id','manual:23',
+    'order_number','23','product_name','باقة شهر','customer_phone',$1::text,'service_type','crunchyroll',
+    'status','active','requested_account_mode','shared','access_token_hash','fixture',
+    'access_token_expires_at',now()+interval '1 day','starts_at',now(),'expires_at',now()+interval '30 days',
+    'duration_days',30,'has_warranty',true,'warranty_days',30),false,'','90')`, [phone]);
+  assert.equal(manual.code, 'OK');
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), 330);
+
+  const previousSecret = process.env.CUSTOMER_HUB_SESSION_SECRET, previousToken = process.env.SALLA_ACCESS_TOKEN;
+  process.env.CUSTOMER_HUB_SESSION_SECRET = 'fixture-signing-secret';
+  process.env.SALLA_ACCESS_TOKEN = 'fixture-only';
+  context.after(() => {
+    if (previousSecret === undefined) delete process.env.CUSTOMER_HUB_SESSION_SECRET;
+    else process.env.CUSTOMER_HUB_SESSION_SECRET = previousSecret;
+    if (previousToken === undefined) delete process.env.SALLA_ACCESS_TOKEN;
+    else process.env.SALLA_ACCESS_TOKEN = previousToken;
+  });
+  const call = (route, body, session, ip = '192.0.2.1') => handleCustomerLoyalty({
+    method: 'POST', body, headers: { 'x-vercel-forwarded-for': ip, ...(session && { authorization: 'Bearer ' + session }) },
+  }, response(), db, route);
+  for (const mobile of ['0512345678','+966512345678']) {
+    const login = await call('hub', { phone: mobile, order_number: '#٢٢' });
+    assert.equal(login.statusCode, 200);
+    assert.equal(login.body.customer_name, 'عميل تجريبي');
+    assert.equal(login.body.orders.length, 2);
+    assert.equal(login.body.eligibility.status, 'eligible');
+  }
+  assert.equal((await call('hub', { phone, order_number: '24' })).statusCode, 401);
+  const { body: { session } } = await call('hub', { phone, order_number: '23' });
+  assert.equal((await call('hub', {}, session)).body.total_points, 330);
+  assert.equal((await call('hub', {}, session + 'x')).statusCode, 401);
+  assert.equal((await call('rate-order', { order_id: order, rating: 5 }, session)).statusCode, 200);
+  assert.equal((await call('rate-order', { order_id: order, rating: 3 }, session)).statusCode, 409);
+  assert.equal((await call('hub', {}, session)).body.total_points, 355);
+
+  let writes = 0, releaseCoupon, enterCoupon, sallaMode = 'success', providerCoupon;
+  const waiting = new Promise(resolve => { releaseCoupon = resolve; });
+  const started = new Promise(resolve => { enterCoupon = resolve; });
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.includes('/coupons?keyword=')) {
+      assert.equal(new URL(url).searchParams.get('keyword'), providerCoupon.code);
+      return Response.json({ data: [providerCoupon] });
+    }
+    assert.equal(url, 'https://api.salla.dev/admin/v2/coupons');
+    assert.equal(options.method, 'POST');
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.amount, 10);
+    assert.equal(payload.usage_limit, 1);
+    assert.equal(payload.usage_limit_per_user, 1);
+    assert.deepEqual(payload.include_customer_ids, [2345]);
+    writes += 1;
+    enterCoupon();
+    await waiting;
+    providerCoupon = { ...payload, id: 111 + writes };
+    return sallaMode === 'timeout' ? Response.json({}, { status: 503 }) : Response.json({ data: providerCoupon });
+  });
+  const request = { request_id: randomUUID(), tier_id: 'tier-1' };
+  assert.equal((await call('redeem-points', { ...request, tier_id: 'tier-2' }, session)).body.code, 'INSUFFICIENT');
+  const redemption = call('redeem-points', request, session);
+  await started;
+  assert.equal((await call('redeem-points', { ...request, request_id: randomUUID() }, session)).body.code, 'BUSY');
+  assert.equal((await call('redeem-points', request, session)).body.code, 'BUSY');
+  releaseCoupon();
+  const issued = await redemption;
+  assert.equal(issued.statusCode, 200);
+  assert.equal((await call('redeem-points', request, session)).body.coupon.coupon_code, issued.body.coupon.coupon_code);
+  const account = (await call('hub', {}, session)).body;
+  assert.equal(account.total_points, 105);
+  assert.equal(account.coupons.length, 1);
+  assert.equal(writes, 1);
+  assert.equal((await call('redeem-points', { ...request, request_id: randomUUID() }, session)).body.code, 'INSUFFICIENT');
+  assert.equal(await scalar("(select count(*)::integer from admin_notifications where source='loyalty')"), 1);
+
+  await pg.query("select * from loyalty_revoke_salla_order('555','refunded')");
+  await pg.query("select * from loyalty_revoke_salla_order('555','refunded')");
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), -200);
+  assert.equal(await ingest('after-refund', '555', '22'), null);
+  await pg.query("select * from loyalty_revoke_salla_order('new-order','cancelled')");
+  assert.equal(await ingest('late-paid', 'new-order', '24'), null);
+  assert.equal((await call('hub', { phone, order_number: '24' }, null, '192.0.2.2')).statusCode, 401);
+  assert.equal((await call('hub', { phone, order_number: '24' }, null, '192.0.2.3')).statusCode, 401);
+  assert.equal((await call('hub', { phone, order_number: '22' }, null, '192.0.2.4')).statusCode, 429);
+  assert.equal(await scalar("loyalty_admin_adjust($1, 450, 'إضافة تجريبية', 'admin')", [manual.id]), 250);
+  sallaMode = 'timeout';
+  const retry = { request_id: randomUUID(), tier_id: 'tier-1' };
+  assert.equal((await call('redeem-points', retry, session)).statusCode, 503);
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), 250);
+  await pg.query("update loyalty_redemptions set claim_until=now()-interval '1 second' where id=$1", [retry.request_id]);
+  assert.equal((await call('redeem-points', retry, session)).body.coupon.coupon_code, providerCoupon.code);
+  assert.equal(writes, 2);
+  assert.equal(await scalar('loyalty_balance($1)', [phone]), 0);
+});
+
+test('an active warranty with no strikes qualifies, two violations disqualify and a used transfer requires review', () => {
+  const order = { payment_status: 'paid', status: 'active', has_warranty: true, expires_at: '2026-12-30', warranty_expires_at: '2026-12-30' };
+  const now = Date.parse('2026-11-29');
+  assert.equal(compensationEligibility([order], 0, now).status, 'eligible');
+  assert.equal(compensationEligibility([order], 2, now).status, 'ineligible');
+  assert.equal(compensationEligibility([{ ...order, customer_device_resets_used: 1 }], 0, now).status, 'review_required');
+});
+
+test('Salla product descriptions keep one points block and preserve other markup', async context => {
+  const original = '<p>وصف المنتج الأصلي</p><div>محتوى المتجر</div>';
+  let description = original, puts = 0;
+  const token = process.env.SALLA_ACCESS_TOKEN;
+  process.env.SALLA_ACCESS_TOKEN = 'fixture-only';
+  context.after(() => {
+    if (token === undefined) delete process.env.SALLA_ACCESS_TOKEN;
+    else process.env.SALLA_ACCESS_TOKEN = token;
+  });
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.salla.dev/admin/v2/products/78');
+    if (options.method === 'PUT') {
+      puts++;
+      description = JSON.parse(options.body).description;
+      return Response.json({ success: true });
+    }
+    return Response.json({ data: { description } });
+  });
+  assert.equal(await syncProductLoyaltyPointsToSalla('78', 150), true);
+  assert.match(description, /150 نقطة ولاء/);
+  assert.equal(await syncProductLoyaltyPointsToSalla('78', 150), false);
+  assert.equal(await syncProductLoyaltyPointsToSalla('78', 180), true);
+  assert.match(description, /180 نقطة ولاء/);
+  assert.equal(description.match(/data-advpro-points="true"/g).length, 1);
+  assert.ok(description.startsWith(original));
+  assert.equal(await syncProductLoyaltyPointsToSalla('78', 0), true);
+  assert.equal(description, original);
+  assert.equal(puts, 3);
+});

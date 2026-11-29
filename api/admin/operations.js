@@ -2,6 +2,9 @@ import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation
 import { dossierTimeline, loadDossierHistory } from '../../lib/customer-evidence-timeline.js';
 import { handleCustomerDossiers } from '../../lib/customer-dossier-api.js';
 import { handleAdminOrderAction } from '../../lib/admin-order-actions.js';
+import { loyaltyRpc } from '../../lib/customer-loyalty.js';
+import { syncProductLoyaltyPointsToSalla } from '../../lib/salla-loyalty-badge.js';
+import { handleAdminLoyalty, handleSallaPointsSync } from '../../lib/admin-loyalty.js';
 import { authenticatedAdmin } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
@@ -158,6 +161,8 @@ export default async function handler(request, response) {
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   const route = request.query?._route;
+  if (route === 'loyalty') return handleAdminLoyalty(request, response, db, admin);
+  if (route === 'sync-salla-points') return handleSallaPointsSync(request, response, db);
   if (route === 'order-action') return handleAdminOrderAction(request, response, db);
   if (route === 'security-kpi-events' && request.method === 'GET') {
     const queries = {
@@ -322,8 +327,10 @@ export default async function handler(request, response) {
     });
     const reputations = buildCustomerReputations(orderRows, compensationRows, deviceRows);
     const orderHistory = await loadDossierHistory(db, orderRows.map(order => order.id), false).catch(() => null);
+    const loyaltyBalances = await loyaltyRpc(db, 'admin_balances', { p_orders: orderRows.map(order => order.id) }).catch(() => ({}));
     const enrichedOrders = orderRows.map(order => ({
       ...order,
+      loyalty_balance: loyaltyBalances[order.id] ?? null,
       customer_reputation: reputations[order.id],
       violation_count: dossierTimeline(order, orderHistory?.get(order.id)).violationCount,
     }));
@@ -431,11 +438,12 @@ export default async function handler(request, response) {
       const acknowledgment = clean.hasWarranty
         ? 'يشمل الضمان التوقف المفاجئ طوال المدة المحددة.\nيُلغى الضمان عند تغيير البريد أو كلمة المرور أو مشاركة الحساب.\nيتم التعويض بعد التحقق من الالتزام بشروط الاستخدام.'
         : 'يُسلّم المنتج بحالة سليمة وقت الشراء.\nهذا المنتج تسليم لمرة واحدة ولا يشمله التعويض بعد التسليم.\nيتحمل العميل مسؤولية حفظ بيانات المنتج بعد استلامه.';
-      const orderResult = await db('rpc/admin_create_manual_order', {
+      const orderResult = await db('rpc/loyalty_create_manual_order', {
         method: 'POST',
         body: JSON.stringify({
           p_assign: clean.accountMode !== 'unassigned',
           p_note: clean.note,
+          p_product_id: String(request.body?.manualOrder?.sallaProductId ?? '').trim().slice(0, 100) || null,
           p_fields: {
             store_id: store.id, customer_id: customer.id, salla_order_id: 'manual:' + clean.orderNumber,
             order_number: clean.orderNumber, product_name: clean.productName, service_type: clean.serviceType,
@@ -450,6 +458,7 @@ export default async function handler(request, response) {
       });
       if (!orderResult.ok) return response.status(502).json({ message: 'تعذر إنشاء الطلب اليدوي.' });
       const created = await orderResult.json();
+      if (created.code === 'INVALID_PRODUCT') return response.status(400).json({ message: 'منتج الولاء المحدد غير موجود.' });
       if (created.code === 'DUPLICATE_ORDER') return response.status(409).json({ message: 'رقم الطلب موجود مسبقًا.' });
       if (created.code !== 'OK') return response.status(400).json({ message: 'راجع تاريخ انتهاء الاشتراك.' });
       const deliveryUrl = servicePortalUrl(clean.serviceType, trackingToken);
@@ -478,6 +487,18 @@ export default async function handler(request, response) {
     } else if (action === 'save_renewal_settings') {
       const days = [...new Set((Array.isArray(settings?.renewal_reminder_days) ? settings.renewal_reminder_days : [3, 1]).map(Number).filter(day => day === 3 || day === 1))].sort((a, b) => b - a);
       result = await db('system_settings?singleton=eq.true', { method: 'PATCH', body: JSON.stringify({ renewal_reminders_enabled: Boolean(settings?.renewal_reminders_enabled), renewal_reminder_days: days.length ? days : [3, 1], updated_at: new Date().toISOString() }) });
+    } else if (action === 'save_loyalty_settings') {
+      const tiers = settings?.points_reward_tiers, bonus = settings?.review_bonus_points;
+      if (!Number.isInteger(bonus) || bonus < 0 || bonus > 1000000 || !Array.isArray(tiers) || tiers.length !== 3 ||
+        tiers.some((tier, i) => tier?.id !== 'tier-' + (i + 1) || !Number.isInteger(tier.points) || tier.points < 1 || tier.points > 1000000 ||
+          typeof tier.amount !== 'number' || !Number.isFinite(tier.amount) || tier.amount < 0.01 || tier.amount > 100000 ||
+          (i > 0 && (tier.points <= tiers[i - 1].points || tier.amount <= tiers[i - 1].amount)))) {
+        return response.status(400).json({ message: 'أدخل ثلاثة مستويات تتزايد فيها النقاط وقيمة الخصم، ومكافأة تقييم صحيحة.' });
+      }
+      result = await db('system_settings?singleton=eq.true', { method: 'PATCH', body: JSON.stringify({
+        points_reward_tiers: tiers.map(tier => ({ id: tier.id, points: tier.points, amount: Math.round(tier.amount * 100) / 100 })),
+        review_bonus_points: bonus, updated_at: new Date().toISOString(),
+      }) });
     } else if (action === 'save_mapping') {
       if (!mapping?.salla_product_id || !mapping?.service_type) return response.status(400).json({ message: 'رقم المنتج والخدمة مطلوبان.' });
       const hasWarranty = mapping.has_warranty !== false;
@@ -490,7 +511,17 @@ export default async function handler(request, response) {
         try { const parsed = new URL(String(mapping.renewal_url)); renewalUrl = parsed.protocol === 'https:' ? parsed.toString() : null; } catch {}
         if (!renewalUrl) return response.status(400).json({ message: 'رابط التجديد يجب أن يكون رابط HTTPS صالحًا.' });
       }
-      result = await db('salla_product_mappings?on_conflict=salla_product_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ salla_product_id: String(mapping.salla_product_id), product_title: mapping.product_title || null, service_type: mapping.service_type, duration_days: Math.min(Math.max(Number(mapping.duration_days) || 30, 1), 3660), has_warranty: hasWarranty, warranty_days: warrantyDays, acknowledgment_text: String(mapping.acknowledgment_text || defaultAcknowledgment).trim().slice(0, 4000), renewal_url: renewalUrl, renewal_discount_code: String(mapping.renewal_discount_code || '').trim().slice(0, 80) || null, updated_at: new Date().toISOString() }) });
+      const points = mapping.loyalty_points;
+      if (points !== undefined && (!Number.isInteger(points) || points < 0 || points > 1000000)) return response.status(400).json({ message: 'نقاط المنتج يجب أن تكون عددًا صحيحًا بين صفر ومليون.' });
+      result = await db('salla_product_mappings?on_conflict=salla_product_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify({ ...(points !== undefined && { loyalty_points: points }), salla_product_id: String(mapping.salla_product_id), product_title: mapping.product_title || null, service_type: mapping.service_type, duration_days: Math.min(Math.max(Number(mapping.duration_days) || 30, 1), 3660), has_warranty: hasWarranty, warranty_days: warrantyDays, acknowledgment_text: String(mapping.acknowledgment_text || defaultAcknowledgment).trim().slice(0, 4000), renewal_url: renewalUrl, renewal_discount_code: String(mapping.renewal_discount_code || '').trim().slice(0, 80) || null, updated_at: new Date().toISOString() }) });
+      if (result.ok) {
+        const [saved] = await result.json();
+        if (!/^\d+$/.test(saved.salla_product_id)) return response.status(200).json({ ok: true, sync: 'sku' });
+        try {
+          const updated = await syncProductLoyaltyPointsToSalla(saved.salla_product_id, saved.loyalty_points);
+          return response.status(200).json({ ok: true, sync: updated ? 'updated' : 'unchanged' });
+        } catch (error) { return response.status(200).json({ ok: true, sync: 'failed', sync_message: error.message }); }
+      }
     } else if (action === 'save_delivery_estimate') {
       const defaultDeliveryEstimate = String(settings?.default_delivery_estimate || 'فوري خلال 5 – 18 ساعة').trim().slice(0, 160);
       if (!defaultDeliveryEstimate) return response.status(400).json({ message: 'أدخل الوقت المتوقع للتسليم.' });

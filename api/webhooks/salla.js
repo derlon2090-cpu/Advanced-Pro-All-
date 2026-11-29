@@ -3,6 +3,8 @@ import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-p
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 
+export const config = { api: { bodyParser: false } };
+
 const json = (response, status, body) => response.status(status).json(body);
 const supabaseUrl = () => process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabase = (path, options = {}) => fetch(`${supabaseUrl()}/rest/v1/${path}`, {
@@ -37,34 +39,55 @@ async function sendOnboardingEmail({ email, name, orderNumber, trackingToken, se
   await sendOperationalEmail({to:email,subject:`تم تفعيل طلبك #${orderNumber} فورًا`,html:`<div dir="rtl" style="background:#07152b;color:#f8fafc;padding:26px;border-radius:18px"><h2 style="color:#fb923c">أهلًا ${htmlEscape(name||'عميلنا العزيز')} ✨</h2><p>تم تسكين وتفعيل طلبك <strong>#${htmlEscape(orderNumber)}</strong> آليًا.</p><p><a style="display:inline-block;background:#ea580c;color:white;padding:12px 18px;border-radius:10px;text-decoration:none" href="${htmlEscape(portal)}">فتح بوابة خدمتك</a></p>${referral?`<p>ابدأ دعوة أصدقائك: <a style="color:#fb923c" href="${htmlEscape(referral)}">${htmlEscape(referral)}</a></p>`:''}</div>`,text:`تم تفعيل طلبك #${orderNumber}. بوابة خدمتك: ${portal}${referral?`\nرابط دعوتك: ${referral}`:''}`});
   return true;
 }
-function signatureValid(request) {
+async function rawPayload(request) {
+  if (typeof request.body === 'string' || Buffer.isBuffer(request.body)) return Buffer.from(request.body);
+  if (request.body && typeof request.body === 'object') return Buffer.from(JSON.stringify(request.body));
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    const buffer = Buffer.from(chunk);
+    length += buffer.length;
+    if (length > 1024 * 1024) throw new Error('Payload too large');
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
+}
+function signatureValid(request, body) {
   const secret = process.env.SALLA_WEBHOOK_SECRET;
   if (!secret) return false;
   const supplied = request.headers['x-salla-signature'] || request.headers['x-webhook-signature'] || '';
-  const expected = createHmac('sha256', secret).update(JSON.stringify(request.body || {})).digest('hex');
-  return supplied.length === expected.length && timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  const expected = createHmac('sha256', secret).update(body).digest('hex');
+  return typeof supplied === 'string' && /^[0-9a-f]{64}$/i.test(supplied) && timingSafeEqual(Buffer.from(supplied, 'hex'), Buffer.from(expected, 'hex'));
 }
 
 export default async function handler(request, response) {
   if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed' });
   if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return json(response, 503, { error: 'Server is not configured' });
-  if (!signatureValid(request)) return json(response, 401, { error: 'Invalid signature' });
-  const payload = request.body || {}, event = request.headers['x-salla-event'] || payload.event || payload.type;
-  if (!['order.created', 'order.updated', 'order.payment.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
-  const order = payload.data || payload.order || payload;
-  const eventId=String(request.headers['x-salla-event-id']||payload.event_id||payload.id||`${event}:${order.id}:${order.updated_at||order.payment_status?.slug||order.status?.slug||''}`);
-  const payloadHash=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  if (!process.env.SALLA_WEBHOOK_SECRET) return json(response, 503, { error: 'Webhook secret is not configured' });
+  let raw;
+  try { raw = await rawPayload(request); } catch { return json(response, 400, { error: 'Invalid webhook body' }); }
+  if (!signatureValid(request, raw)) return json(response, 401, { error: 'Invalid signature' });
+  let payload;
+  try { payload = JSON.parse(raw.toString('utf8')); } catch { return json(response, 400, { error: 'Invalid JSON' }); }
+  if (!payload || typeof payload !== 'object') return json(response, 400, { error: 'Invalid webhook body' });
+  const event = payload.event || payload.type || request.headers['x-salla-event'];
+  if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
+  const order = payload.data?.order || payload.data || payload.order || payload;
+  const payloadHash = createHash('sha256').update(raw).digest('hex');
+  const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || `${event}:${order.id}:${payloadHash}`);
   const claim=await supabase('processed_webhook_events',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({provider:'salla',event_id:eventId,event_type:event,payload_hash:payloadHash})});
-  if(!claim.ok){
-    if(claim.status===409)return json(response,200,{accepted:true,duplicate:true});
-    return json(response,502,{error:'Webhook idempotency check failed'});
-  }
+  // A prior delivery can fail after recording its receipt. The mutations below deduplicate independently.
+  if (!claim.ok && claim.status !== 409) return json(response,502,{error:'Webhook idempotency check failed'});
   const couponUsed=String(order.coupon?.code||order.coupon_code||'').trim().toUpperCase();
   if(couponUsed&&event==='order.coupon.updated')await supabase(`referral_coupons?code=eq.${encodeURIComponent(couponUsed)}`,{method:'PATCH',body:JSON.stringify({status:'used',used_at:new Date().toISOString()})}).catch(()=>null);
-  const paymentStatus=String(order.payment_status?.slug||order.payment_status||order.payment?.status||order.status?.slug||order.status||'').toLowerCase();
-  const revokedStatus=event==='order.refunded'||paymentStatus==='refunded'?'refunded':event==='order.cancelled'||['cancelled','canceled'].includes(paymentStatus)?'cancelled':null;
+  const statusSlug = status => String(status?.slug || status?.value || (typeof status === 'string' ? status : '')).toLowerCase();
+  const orderStatus = statusSlug(order.status || payload.data?.status);
+  const paymentStatus = statusSlug(order.payment_status) || statusSlug(order.payment?.status) || orderStatus;
+  const revokedStatus = event === 'order.refunded' || [orderStatus, paymentStatus].includes('refunded') ? 'refunded'
+    : event === 'order.cancelled' || [orderStatus, paymentStatus].some(status => ['cancelled','canceled'].includes(status)) ? 'cancelled' : null;
   if(revokedStatus){
-    const revoked=await supabase('rpc/revoke_salla_order',{method:'POST',body:JSON.stringify({p_salla_order_id:String(order.id),p_payment_status:revokedStatus})});
+    if (!order.id) return json(response, 400, { error: 'Missing order identifier' });
+    const revoked=await supabase('rpc/loyalty_revoke_salla_order',{method:'POST',body:JSON.stringify({p_salla_order_id:String(order.id),p_payment_status:revokedStatus})});
     if(!revoked.ok)return json(response,502,{error:'Order revocation failed'});
     const [result]=await revoked.json();
     if(result?.order_id)await supabase('admin_notifications?on_conflict=dedupe_key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({dedupe_key:`salla-revoked:${result.order_id}`,category:'orders',severity:'warning',title:'أُلغي طلب من سلة وحُرر مقعده',message:`تم إلغاء وصول الطلب ${order.reference_id||order.number||order.id} وتحرير التسكين تلقائيًا.`,source:'salla_webhook',entity_type:'order',entity_id:result.order_id,action_tab:'dossiers',action_ref_id:result.order_id,is_read:false,read_at:null,updated_at:new Date().toISOString()})}).catch(()=>null);
@@ -74,7 +97,7 @@ export default async function handler(request, response) {
   const items = Array.isArray(order.items) && order.items.length ? order.items : [order.product || {}];
   const item = items[0] || {};
   const productName = item.product?.name || item.name || order.product_name || '';
-  const productId = String(item.product?.id || item.id || item.product_id || item.sku || order.product_id || order.sku || '');
+  const productId = String(item.product?.id || item.product_id || item.id || item.sku || order.product_id || order.sku || '');
   let mapping = await productMapping(productId), productAutoAdded = false;
   for (const orderItem of items) {
     const synced = await insertUnknownSallaProduct(supabase, orderItem).catch(() => null);
@@ -84,18 +107,23 @@ export default async function handler(request, response) {
   const fallbackDuration = /(?:2\s*month|شهرين|60\s*يوم)/i.test(productName) ? 60 : /(?:3\s*month|3\s*أشهر|90\s*يوم)/i.test(productName) ? 90 : 30;
   const args = {
     p_event_id: eventId,
-    p_merchant_id: String(payload.merchant?.id || order.merchant_id || process.env.SALLA_MERCHANT_ID || ''),
+    p_merchant_id: String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || ''),
     p_store_name: payload.merchant?.name || payload.store?.name || 'Salla', p_order_id: String(order.id),
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
-    p_customer_name: order.customer?.name || '', p_customer_phone: order.customer?.mobile || order.customer?.phone || '',
+    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: String(order.customer?.mobile || order.customer?.phone || ''),
     p_product_name: productName, p_service_type: mapping?.service_type || serviceFromProduct(productName),
     p_duration_days: mapping?.duration_days || fallbackDuration,
     p_has_warranty: mapping?.has_warranty !== false,
     p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || mapping?.duration_days || fallbackDuration),
     p_acknowledgment_text: mapping?.acknowledgment_text || null,
+    p_items: items.slice(0, 100).map((entry, index) => ({
+      id: String(entry?.product?.id || entry?.product_id || entry?.id || entry?.sku || (index === 0 ? productId : '')) || null,
+      title: String(entry?.product?.name || entry?.name || productName).slice(0, 250),
+      quantity: Math.min(100, Math.max(1, Math.trunc(Number(entry?.quantity) || 1))),
+    })),
   };
   if (!args.p_merchant_id || !args.p_order_id) return json(response, 400, { error: 'Missing merchant or order identifier' });
-  const ingest = await supabase('rpc/ingest_salla_paid_order', { method: 'POST', body: JSON.stringify(args) });
+  const ingest = await supabase('rpc/loyalty_ingest_salla_order', { method: 'POST', body: JSON.stringify(args) });
   if (!ingest.ok) return json(response, 502, { error: 'Order ingestion failed' });
   const orderId = await ingest.json();
   if (!orderId) return json(response, 200, { accepted: true, duplicate: true });

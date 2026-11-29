@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050a18">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<link rel="icon" href="/assets/bawaba-favicon.png">
+<title>بوابة أدفانسد برو — حسابي والولاء</title>
+<script type="module" src="/lib/customer-hub.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#050a18;--panel:#101a2de8;--line:#354563;--text:#f8fafc;--muted:#b9c6dc;--gold:#fbbf24;--orange:#ea580c;--green:#6ee7b7;font:16px/1.65 Tahoma,Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at top right,#472315 0,transparent 33rem),radial-gradient(ellipse at top left,#182547 0,transparent 32rem),var(--bg);min-height:100vh}
+[hidden]{display:none!important}header,main{width:min(1110px,calc(100% - 32px));margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:23px 0 18px}.brand{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;font-weight:bold}.brand img{width:42px;height:42px;border-radius:12px;object-fit:cover}.brand small{display:block;color:var(--muted);font-weight:normal}
+main{padding:14px 0 45px}.card{border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:clamp(16px,3vw,27px)}.login{max-width:490px;margin:6vh auto}.login form{display:grid;gap:14px}.login button{margin-top:9px}
+h1,h2,h3,p{margin:0 0 .6em}h1{font-size:clamp(1.45rem,4vw,2.05rem);line-height:1.4}h2{font-size:1.22rem}h3{font-size:1rem}p,small,label{color:var(--muted)}
+input,textarea{display:block;width:100%;font:inherit;padding:10px 12px;color:var(--text);background:#080f20;border:1px solid var(--line);border-radius:10px;margin-top:4px}button,.action{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 15px;border-radius:10px;border:1px solid #ea580c;background:#b33d0b;color:#fff;text-decoration:none;font:inherit;font-weight:bold;cursor:pointer}button:disabled{cursor:default;opacity:.55}.quiet{background:#131f35;border-color:var(--line)}:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:14px}.gold{color:var(--gold)}.balance{border-color:#84621d;background:linear-gradient(135deg,#332713,#111a30)}.balance strong{display:block;font-size:clamp(1.7rem,5vw,2.25rem);color:var(--gold)}
+.badge{display:inline-flex;padding:3px 10px;border:1px solid currentColor;border-radius:30px;font-size:.8rem;font-weight:bold;margin-bottom:8px}.eligible{color:var(--green)}.review_required{color:#fde68a}.ineligible{color:#fda4af}
+.section{margin-top:23px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.compact{padding:15px}.compact .action,.compact button{margin-top:7px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.status{min-height:1.6em;color:#ffd399}.status:empty{display:none}progress{display:block;width:100%;height:12px;accent-color:var(--gold);margin:8px 0 10px}.ledger{list-style:none;margin:0;padding:0}.ledger li{padding:10px 0;border-bottom:1px solid var(--line)}.ledger li:last-child{border:0}.ledger time{display:block;color:var(--muted);font-size:.8rem}.credit{color:var(--green)}.debit{color:#fda4af}.code{font:700 1rem ui-monospace,monospace;letter-spacing:.035em;overflow-wrap:anywhere;color:var(--gold)}.stars{display:flex;gap:3px}.stars button{background:transparent;border:0;color:var(--muted);font-size:1.4rem;padding:3px 8px}.stars button[data-lit=true]{color:var(--gold)}dialog{color:var(--text);max-width:min(470px,calc(100% - 25px));width:100%}dialog::backdrop{background:#050a18bb;backdrop-filter:blur(7px)}
+@media(max-width:620px){.summary{grid-template-columns:1fr}header{align-items:flex-start}.brand small{display:none}main{padding-top:3px}}
+</style>
+</head>
+<body>
+<header><a class="brand" href="https://advpro.app/"><img src="/assets/bawaba-logo.jpeg" alt=""><span>بوابة أدفانسد برو<small>حسابي والولاء</small></span></a><button id="logout" class="quiet" type="button" hidden>تسجيل الخروج</button></header>
+<main>
+  <p id="notice" class="status" role="status" aria-live="polite"></p>
+  <section id="login" class="card login">
+    <h1>حسابي والولاء</h1>
+    <p>استخدم رقم الجوال ورقم أحد طلباتك لعرض اشتراكاتك ونقاطك.</p>
+    <form id="login-form">
+      <label>رقم الجوال المسجّل في الطلب<input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" required></label>
+      <label>رقم أحد طلباتك للتأكيد<input name="order_number" dir="ltr" inputmode="numeric" placeholder="22" autocomplete="off" maxlength="40" required></label>
+      <button>دخول إلى حسابي</button>
+    </form>
+  </section>
+  <div id="account" hidden>
+    <div class="summary">
+      <section class="card"><h1 id="greeting"></h1><span id="eligibility" class="badge"></span><p id="eligibility-reason"></p></section>
+      <section class="card balance"><h2>✦ رصيد نقاط الولاء</h2><strong id="balance"></strong><progress id="next-progress" aria-label="التقدم نحو المكافأة التالية"></progress><p id="next-reward"></p><a class="action" href="#rewards">استبدال النقاط بكود خصم في سلة ✦</a></section>
+    </div>
+    <section class="section" id="rewards"><h2>استبدال النقاط</h2><div class="grid" id="tiers"></div></section>
+    <section class="section" id="ratings" hidden><h2>طلبات بانتظار تقييمك ★</h2><div class="grid" id="review-orders"></div></section>
+    <section class="section"><h2>جميع اشتراكاتي وطلباتي</h2><div class="grid" id="orders"></div></section>
+    <section class="section card"><h2>سجل النقاط والمكافآت</h2><ul class="ledger" id="ledger"></ul></section>
+    <section class="section"><h2>أكواد الخصم المستبدلة سابقًا</h2><div class="grid" id="coupons"></div></section>
+  </div>
+  <dialog id="new-coupon" class="card"><div id="new-coupon-body"></div><form method="dialog"><button class="quiet">إغلاق</button></form></dialog>
+</main>
+</body>
+</html>
