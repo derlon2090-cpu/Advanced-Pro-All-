@@ -16,35 +16,66 @@
 main{padding:14px 0 45px}.card{border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:clamp(16px,3vw,27px)}.login{max-width:490px;margin:6vh auto}.login form{display:grid;gap:14px}.login button{margin-top:9px}
 h1,h2,h3,p{margin:0 0 .6em}h1{font-size:clamp(1.45rem,4vw,2.05rem);line-height:1.4}h2{font-size:1.22rem}h3{font-size:1rem}p,small,label{color:var(--muted)}
 input,textarea{display:block;width:100%;font:inherit;padding:10px 12px;color:var(--text);background:#080f20;border:1px solid var(--line);border-radius:10px;margin-top:4px}button,.action{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 15px;border-radius:10px;border:1px solid #ea580c;background:#b33d0b;color:#fff;text-decoration:none;font:inherit;font-weight:bold;cursor:pointer}button:disabled{cursor:default;opacity:.55}.quiet{background:#131f35;border-color:var(--line)}:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
-.summary{display:grid;grid-template-columns:1fr 1fr;gap:14px}.gold{color:var(--gold)}.balance{border-color:#84621d;background:linear-gradient(135deg,#332713,#111a30)}.balance strong{display:block;font-size:clamp(1.7rem,5vw,2.25rem);color:var(--gold)}
+.summary{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}.gold{color:var(--gold)}.balance{border-color:#84621d;background:linear-gradient(135deg,#332713,#111a30)}.balance strong{display:block;font-size:clamp(1.7rem,5vw,2.25rem);color:var(--gold)}
 .badge{display:inline-flex;padding:3px 10px;border:1px solid currentColor;border-radius:30px;font-size:.8rem;font-weight:bold;margin-bottom:8px}.eligible{color:var(--green)}.review_required{color:#fde68a}.ineligible{color:#fda4af}
 .section{margin-top:23px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.compact{padding:15px}.compact .action,.compact button{margin-top:7px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.status{min-height:1.6em;color:#ffd399}.status:empty{display:none}progress{display:block;width:100%;height:12px;accent-color:var(--gold);margin:8px 0 10px}.ledger{list-style:none;margin:0;padding:0}.ledger li{padding:10px 0;border-bottom:1px solid var(--line)}.ledger li:last-child{border:0}.ledger time{display:block;color:var(--muted);font-size:.8rem}.credit{color:var(--green)}.debit{color:#fda4af}.code{font:700 1rem ui-monospace,monospace;letter-spacing:.035em;overflow-wrap:anywhere;color:var(--gold)}.stars{display:flex;gap:3px}.stars button{background:transparent;border:0;color:var(--muted);font-size:1.4rem;padding:3px 8px}.stars button[data-lit=true]{color:var(--gold)}dialog{color:var(--text);max-width:min(470px,calc(100% - 25px));width:100%}dialog::backdrop{background:#050a18bb;backdrop-filter:blur(7px)}
 @media(max-width:620px){.summary{grid-template-columns:1fr}header{align-items:flex-start}.brand small{display:none}main{padding-top:3px}}
+
+.header-nav{display:flex;gap:4px;flex-wrap:wrap}.header-nav a{color:var(--muted);font-size:.83rem;padding:7px 9px;text-decoration:none;border-radius:8px}.header-nav a:hover{background:#ffffff0e;color:#fff}
+.hero{position:relative;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:20px;min-height:220px;overflow:hidden;border:1px solid #825429;border-radius:26px;background:radial-gradient(ellipse at 17% 55%,#9a531d4a,transparent 65%),linear-gradient(120deg,#151c31,#101829 66%,#362211);box-shadow:0 20px 65px #04061270;padding:clamp(18px,3vw,33px)}
+.hero h1{font-size:clamp(1.65rem,4vw,2.65rem);max-width:18ch}.hero p{max-width:45ch;margin:0}.hero-art{display:block;width:min(100%,292px);margin:auto;color:#fbbf24}.hero[data-level=silver] .hero-art{filter:hue-rotate(168deg) saturate(.25) brightness(1.18)}.hero[data-level=platinum] .hero-art{filter:hue-rotate(156deg) saturate(.52) brightness(1.27)}.hero-spark{transform-box:fill-box;transform-origin:center;animation:twinkle 3.7s ease-in-out infinite alternate}.hero-spark:last-of-type{animation-delay:1.5s}@keyframes twinkle{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1.13)}}
+.login{max-width:505px;margin:24px auto;border-color:#805a34;box-shadow:0 20px 55px #03061599}.login h2{font-size:clamp(1.25rem,3vw,1.42rem)}.summary{margin-top:18px}.membership{border-color:#6e788b}.membership[data-level=gold]{border-color:#9d722b}.membership[data-level=platinum]{border-color:#9ebfdb}.section-title{display:flex;gap:8px;align-items:center}.section-icon{width:22px;height:22px;flex:0 0 22px;color:var(--gold)}.balance-title{display:flex;align-items:center;gap:12px}.reward-ring{width:58px;height:58px;flex-shrink:0;transform:rotate(-90deg);color:#fbbf24}.reward-ring circle{fill:none;stroke-width:5}.reward-ring circle:first-child{stroke:#6a512b}.reward-ring circle:last-child{stroke:currentColor;stroke-linecap:round;transition:stroke-dasharray .4s ease}.referral-actions{margin-top:10px}.renewal-prompt{border:1px solid #8e642c;border-radius:12px;padding:10px 12px;background:#6d441424;margin-top:10px}.review-celebration{position:relative;overflow:hidden;border-color:#b88427;animation:rewardflash .8s ease-out}.review-celebration::after{content:'✦';position:absolute;inset:0;display:grid;place-items:center;color:#fbbf24;font-size:3em;pointer-events:none;animation:celebrate 1s ease-out both}@keyframes rewardflash{50%{box-shadow:0 0 35px #fbbf2477}}@keyframes celebrate{from{opacity:1;transform:translateY(15px) scale(.55)}to{opacity:0;transform:translateY(-64px) scale(1.25)}}
+@media(max-width:820px){header{flex-wrap:wrap}.header-nav{order:3;width:100%}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.balance{grid-column:1/-1}}
+@media(max-width:620px){.summary{grid-template-columns:1fr}.hero{min-height:0;grid-template-columns:1fr;gap:7px}.hero-art{width:min(68%,230px);grid-row:1}.hero h1{max-width:none}.login{margin-top:15px}.header-nav a{padding:6px 7px}}
+@media(prefers-reduced-motion:reduce){.hero-spark,.review-celebration,.review-celebration::after{animation:none}.review-celebration::after{display:none}.reward-ring circle{transition:none}}
 </style>
 </head>
 <body>
-<header><a class="brand" href="https://advpro.app/"><img src="/assets/bawaba-logo.jpeg" alt=""><span>بوابة أدفانسد برو<small>حسابي والولاء</small></span></a><button id="logout" class="quiet" type="button" hidden>تسجيل الخروج</button></header>
+<header><a class="brand" href="https://advpro.app/"><img src="/assets/bawaba-logo.jpeg" alt=""><span>بوابة أدفانسد برو<small>حسابي والولاء</small></span></a><nav class="header-nav" aria-label="بوابات أدفانسد برو"><a href="https://advpro.app/">الرئيسية</a><a href="https://anime.advpro.app/">بوابة الأنمي</a><a href="https://gpt.advpro.app/">بوابة GPT</a><a href="https://warranty.advpro.app/">الضمان</a></nav><button id="logout" class="quiet" type="button" hidden>تسجيل الخروج</button></header>
 <main>
   <p id="notice" class="status" role="status" aria-live="polite"></p>
+  <section class="hero" id="loyalty-hero" aria-labelledby="hero-title">
+    <div><h1 id="hero-title">نادي ولاء أدفانسد برو</h1><p>اشتراكاتك ونقاطك ومكافآتك في مكان واحد.</p></div>
+    <svg class="hero-art" viewBox="0 0 328 204" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="crest-metal" x1="109" y1="29" x2="219" y2="167" gradientUnits="userSpaceOnUse"><stop stop-color="#fff4b8"/><stop offset=".45" stop-color="#fbbf24"/><stop offset="1" stop-color="#ea580c"/></linearGradient>
+        <radialGradient id="crest-glow"><stop stop-color="#ea8c28" stop-opacity=".4"/><stop offset="1" stop-color="#ea8c28" stop-opacity="0"/></radialGradient>
+        <linearGradient id="crest-glass" x1="164" y1="44" x2="164" y2="171" gradientUnits="userSpaceOnUse"><stop stop-color="#785527" stop-opacity=".73"/><stop offset="1" stop-color="#32201c" stop-opacity=".15"/></linearGradient>
+      </defs>
+      <ellipse cx="164" cy="104" rx="158" ry="100" fill="url(#crest-glow)"/>
+      <ellipse cx="164" cy="111" rx="139" ry="55" transform="rotate(-16 164 111)" stroke="#e3a447" stroke-opacity=".27" stroke-dasharray="2 7"/>
+      <ellipse cx="164" cy="111" rx="119" ry="68" transform="rotate(9 164 111)" stroke="#fbbf24" stroke-opacity=".18"/>
+      <path d="M164 25c23 15 46 20 69 21v54c0 42-34 68-69 85-35-17-69-43-69-85V46c23-1 46-6 69-21Z" fill="url(#crest-glass)" stroke="url(#crest-metal)" stroke-width="3"/>
+      <path d="M164 37c19 11 40 16 57 18v45c0 34-26 57-57 73-31-16-57-39-57-73V55c17-2 38-7 57-18Z" stroke="#fbbf24" stroke-opacity=".48"/>
+      <path d="m127 84 20 12 17-24 17 24 20-12-9 42h-56z" fill="url(#crest-metal)" stroke="#ffdf78" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M139 137h50m-37 8h24" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" opacity=".65"/>
+      <path d="m164 73 6-9-6-9-6 9z" fill="#fff1a9"/>
+      <g stroke="#ffca70"><rect x="37" y="87" width="42" height="32" rx="10" fill="#8b5d302e"/><circle cx="58" cy="103" r="8"/><path d="M58 99v8m-4-4h8"/><rect x="247" y="118" width="49" height="34" rx="10" fill="#8b5d303b"/><path d="M263 128h16v4a3 3 0 0 0 0 6v4h-16v-4a3 3 0 0 0 0-6zm9 1v12" stroke-dasharray="18 1"/></g>
+      <path class="hero-spark" d="M64 51c0 11 4 15 15 15-11 0-15 4-15 15 0-11-4-15-15-15 11 0 15-4 15-15Z" fill="#ffda7b"/>
+      <path class="hero-spark" d="M262 51c0 7 3 10 10 10-7 0-10 3-10 10 0-7-3-10-10-10 7 0 10-3 10-10Z" fill="#fff2b4"/>
+    </svg>
+  </section>
   <section id="login" class="card login">
-    <h1>حسابي والولاء</h1>
-    <p>استخدم رقم الجوال ورقم أحد طلباتك لعرض اشتراكاتك ونقاطك.</p>
+    <h2>مرحبًا بك في نادي ولاء أدفانسد برو&nbsp;<span class="gold">✦</span></h2>
+    <p>أدخل رقم جوالك المسجل ورقم أحد طلباتك لاستعراض اشتراكاتك، نقاطك، وأهليتك للتعويض الفوري.</p>
     <form id="login-form">
-      <label>رقم الجوال المسجّل في الطلب<input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" required></label>
+      <label>رقم الجوال المسجّل في المتجر<input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" required></label>
       <label>رقم أحد طلباتك للتأكيد<input name="order_number" dir="ltr" inputmode="numeric" placeholder="22" autocomplete="off" maxlength="40" required></label>
-      <button>دخول إلى حسابي</button>
+      <button>استعراض حسابي ونقاطي ←</button>
     </form>
   </section>
   <div id="account" hidden>
     <div class="summary">
-      <section class="card"><h1 id="greeting"></h1><span id="eligibility" class="badge"></span><p id="eligibility-reason"></p></section>
-      <section class="card balance"><h2>✦ رصيد نقاط الولاء</h2><strong id="balance"></strong><progress id="next-progress" aria-label="التقدم نحو المكافأة التالية"></progress><p id="next-reward"></p><a class="action" href="#rewards">استبدال النقاط بكود خصم في سلة ✦</a></section>
+      <section id="membership-card" class="card membership"><h2 id="greeting"></h2><span id="membership-level" class="badge gold"></span><p id="membership-info"></p></section>
+      <section class="card"><h2 class="section-title"><svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m12 2 8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z"/><path d="m8 12 3 3 5-6"/></svg>أهلية التعويض</h2><span id="eligibility" class="badge"></span><p id="eligibility-reason"></p></section>
+      <section class="card balance"><div class="balance-title"><svg class="reward-ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="22"/><circle id="reward-ring-arc" cx="26" cy="26" r="22" pathLength="100" stroke-dasharray="0 100"/></svg><div><h2>رصيد نقاط الولاء</h2><strong id="balance" aria-live="polite"></strong></div></div><progress id="next-progress" aria-label="التقدم نحو المكافأة التالية"></progress><p id="next-reward"></p><a class="action" href="#rewards">استبدال النقاط بكود خصم في سلة ✦</a></section>
     </div>
-    <section class="section" id="rewards"><h2>استبدال النقاط</h2><div class="grid" id="tiers"></div></section>
-    <section class="section" id="ratings" hidden><h2>طلبات بانتظار تقييمك ★</h2><div class="grid" id="review-orders"></div></section>
+    <section class="section" id="rewards"><h2 class="section-title"><svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4z"/><path d="M15 7v10" stroke-dasharray="2 2"/></svg>استبدال النقاط بأكواد خصم في سلة</h2><div class="grid" id="tiers"></div></section>
+    <section class="section" id="ratings" hidden><h2 class="section-title"><svg class="section-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 3 6.4 7 .9-5 5 1.2 7-6.2-3.3L5.8 21 7 14.3l-5-5 7-.9z"/></svg>طلبات بانتظار تقييمك</h2><div class="grid" id="review-orders"></div></section>
     <section class="section"><h2>جميع اشتراكاتي وطلباتي</h2><div class="grid" id="orders"></div></section>
+    <section class="section card" id="referral-card" hidden><h2>ادعُ أصدقاءك واربح</h2><p id="referral-progress-label"></p><progress id="referral-progress" aria-label="الدعوات المكتملة"></progress><p id="referral-description"></p><div class="row referral-actions" id="referral-actions"></div></section>
     <section class="section card"><h2>سجل النقاط والمكافآت</h2><ul class="ledger" id="ledger"></ul></section>
-    <section class="section"><h2>أكواد الخصم المستبدلة سابقًا</h2><div class="grid" id="coupons"></div></section>
+    <section class="section"><h2>أكواد الخصم الخاصة بي</h2><div class="grid" id="coupons"></div></section>
   </div>
   <dialog id="new-coupon" class="card"><div id="new-coupon-body"></div><form method="dialog"><button class="quiet">إغلاق</button></form></dialog>
 </main>

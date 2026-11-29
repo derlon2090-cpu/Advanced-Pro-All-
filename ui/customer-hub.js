@@ -1,10 +1,19 @@
 const sessionKey = 'advpro_client_hub_session';
+const referralKey = 'advpro_referral';
+const incomingUrl = new URL(location.href);
+const incomingReferral = (incomingUrl.searchParams.get('ref') || '').toUpperCase();
+let referralCode = /^[A-Z0-9]{8,32}$/.test(incomingReferral) ? incomingReferral : null;
+try {
+  if (referralCode) localStorage.setItem(referralKey, referralCode);
+  else referralCode = localStorage.getItem(referralKey);
+} catch {}
+let claimingReferral = false;
 const $ = id => document.getElementById(id);
 const formatNumber = new Intl.NumberFormat('ar-SA-u-nu-latn').format;
 const formatDate = new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium', calendar: 'gregory', timeZone: 'Asia/Riyadh' });
 const eligibilityNames = {
   eligible: 'مؤهل للتعويض الفوري ✓',
-  review_required: 'مؤهل مع مراجعة سريعة',
+  review_required: 'تعويض بمراجعة سريعة',
   ineligible: 'غير مؤهل للتعويض الفوري',
 };
 let session;
@@ -50,6 +59,9 @@ function clearAccount() {
     $(id)?.replaceChildren();
   }
   $('account').hidden = true;
+  $('referral-card').hidden = true;
+  $('referral-actions').replaceChildren();
+  delete $('loyalty-hero').dataset.level;
   $('logout').hidden = true;
   $('login').hidden = false;
 }
@@ -88,6 +100,7 @@ function progress(value, max, label) {
 
 function renderTier(tier, data) {
   const card = element('article', undefined, 'card compact');
+  card.id = 'reward-' + tier.id;
   const remaining = Math.max(0, tier.points - data.total_points);
   const button = element('button', 'استبدال بـ ' + formatNumber(tier.points) + ' نقطة ←');
   button.disabled = remaining > 0 || Boolean(data.pending) || redeeming;
@@ -125,46 +138,77 @@ async function redeem(tierId, requestId) {
 }
 
 function reviewCard(order, bonus) {
-  const card = element('form', undefined, 'card compact');
+  const card = element('article', undefined, 'card compact');
   const stars = element('div', undefined, 'stars');
-  stars.setAttribute('aria-label', 'التقييم من خمس نجوم');
-  let rating = 0;
+  stars.setAttribute('role', 'group');
+  stars.setAttribute('aria-label', 'اختر نجمة لإرسال تقييمك');
   const comment = element('textarea');
-  comment.setAttribute('aria-label', 'ملاحظة اختيارية');
-  comment.placeholder = 'ملاحظة قصيرة (اختياري)';
+  comment.setAttribute('aria-label', 'ملاحظة اختيارية قبل التقييم');
+  comment.placeholder = 'ملاحظة قصيرة قبل التقييم (اختياري)';
   comment.maxLength = 1000;
-  const submit = element('button', 'إرسال التقييم');
-  submit.disabled = true;
+  const status = element('p', '', 'status');
+  status.setAttribute('role', 'status');
   for (let i = 1; i <= 5; i++) {
     const star = element('button', '★');
     star.type = 'button';
-    star.setAttribute('aria-label', 'تقييم ' + i + ' من 5');
-    star.setAttribute('aria-pressed', 'false');
-    star.onclick = () => {
-      rating = i;
-      submit.disabled = false;
+    star.setAttribute('aria-label', 'إرسال تقييم ' + i + ' من 5');
+    star.onclick = async () => {
+      const previousSession = session;
       [...stars.children].forEach((button, index) => {
+        button.disabled = true;
         button.dataset.lit = index < i;
-        button.setAttribute('aria-pressed', index === i - 1);
       });
+      status.textContent = 'جارٍ تسجيل التقييم…';
+      try {
+        await api('rate-order', { order_id: order.id, rating: i, comment: comment.value });
+      } catch (error) {
+        status.textContent = error.message;
+        [...stars.children].forEach(button => { button.disabled = false; });
+        return;
+      }
+      if (previousSession !== session) return;
+      status.textContent = 'تم تسجيل تقييمك ✓';
+      card.classList.add('review-celebration');
+      document.querySelector('.balance').classList.add('review-celebration');
+      $('notice').textContent = 'تم تسجيل تقييمك ✓';
+      await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650));
+      if (previousSession !== session) return;
+      document.querySelector('.balance').classList.remove('review-celebration');
+      try { await refresh(); }
+      catch { $('notice').textContent = 'تم حفظ تقييمك. حدّث الصفحة لعرض الرصيد.'; }
     };
     stars.append(star);
   }
-  card.onsubmit = async event => {
-    event.preventDefault();
-    submit.disabled = true;
-    try {
-      await api('rate-order', { order_id: order.id, rating, comment: comment.value });
-      $('notice').textContent = 'تم تسجيل تقييمك.';
-      await refresh();
-    } catch (error) { $('notice').textContent = error.message; submit.disabled = false; }
-  };
   card.append(element('h3', '#' + order.order_number + ' · ' + (order.product_name || 'اشتراك')),
-    ...(bonus ? [element('p', '✦ +' + formatNumber(bonus) + ' نقطة عند التقييم', 'gold')] : []), stars, comment, submit);
+    ...(bonus ? [element('p', '✦ اربح +' + formatNumber(bonus) + ' نقطة عند التقييم', 'gold')] : []),
+    comment, stars, status);
   return card;
 }
 
-function renderOrder(order) {
+function renderReferral(referral) {
+  const label = $('referral-progress-label');
+  const bar = $('referral-progress');
+  const description = $('referral-description');
+  const actions = $('referral-actions');
+  $('referral-card').hidden = false;
+  label.textContent = formatNumber(referral.completed) + ' / ' + formatNumber(referral.goal) + ' أصدقاء أكملوا طلبًا مدفوعًا';
+  bar.max = referral.goal;
+  bar.value = Math.min(referral.completed, referral.goal);
+  description.textContent = !referral.url ? 'يتوفر رابط الدعوة مع اشتراك سارٍ.' : referral.bonus_points ?
+    'تكسب ' + formatNumber(referral.bonus_points) + ' نقطة عند أول طلب مدفوع لكل صديق.' : '';
+  actions.replaceChildren();
+  if (!referral.url) return;
+  const code = element('bdi', referral.code, 'code');
+  const copy = element('button', 'نسخ رابط الدعوة ⧉', 'quiet');
+  copy.type = 'button';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(referral.url); copy.textContent = 'تم نسخ الرابط ✓'; }
+    catch { copy.textContent = 'افتح الرابط لنسخه'; }
+  };
+  actions.append(code, copy, action('فتح رابط الدعوة ↗', referral.url));
+}
+
+function renderOrder(order, reward, balance) {
   const card = element('article', undefined, 'card compact');
   const cancelled = ['refunded','cancelled','canceled'].includes(order.payment_status) || order.status === 'cancelled';
   const suspended = ['suspended','suspended_security'].includes(order.status);
@@ -174,8 +218,34 @@ function renderOrder(order) {
   card.append(element('h3', order.product_name || 'اشتراك'), element('p', 'طلب #' + order.order_number + ' · ' + label),
     element('p', '✦ ' + formatNumber(order.earned_points) + ' نقطة مكتسبة', 'gold'));
   if (order.portal_url) card.append(action('عرض بيانات الدخول ←', order.portal_url));
-  else if (!cancelled && expired) card.append(action('تجديد الاشتراك ←', order.renewal_url));
+  else if (!cancelled && expired) card.append(action('تجديد الآن ←', order.renewal_url));
+  const millisecondsLeft = Date.parse(order.expires_at) - Date.now();
+  if (order.active && millisecondsLeft > 0 && millisecondsLeft <= 72 * 3600000 && reward) {
+    const prompt = element('div', undefined, 'renewal-prompt');
+    prompt.append(element('p', 'اشتراكك ينتهي قريبًا. لديك ' + formatNumber(balance) +
+      ' نقطة تكفي لخصم ' + formatNumber(reward.amount) + ' ريال على التجديد.'), action('عرض مكافأة التجديد ←', '#reward-' + reward.id));
+    card.append(prompt);
+  }
   return card;
+}
+
+async function confirmReferral() {
+  if (!/^[A-Z0-9]{8,32}$/.test(referralCode || '') || claimingReferral) return;
+  const previousSession = session;
+  claimingReferral = true;
+  try {
+    const result = await api('claim-referral', { referral_code: referralCode });
+    if (previousSession !== session || result.pending) return;
+    referralCode = null;
+    try { localStorage.removeItem(referralKey); } catch {}
+    if (incomingUrl.searchParams.has('ref')) {
+      incomingUrl.searchParams.delete('ref');
+      history.replaceState(null, '', incomingUrl);
+    }
+    if (result.rewarded) $('notice').textContent = 'تم تأكيد الدعوة لهذا الطلب ✓';
+  } catch {
+    // Keep the code for the next verified visit if the claim could not complete.
+  } finally { claimingReferral = false; }
 }
 
 async function refresh(values) {
@@ -183,11 +253,20 @@ async function refresh(values) {
   const data = await api('hub', values);
   if (previous !== session) return;
   if (data.session) setSession(data.session);
+  void confirmReferral();
   $('login').hidden = true;
   $('logout').hidden = false;
   $('account').hidden = false;
   $('account').dataset.store = data.store_url;
   $('greeting').textContent = 'أهلًا، ' + data.customer_name;
+  const { level, bonus_percent, completed } = data.membership;
+  $('membership-level').textContent = { silver: 'عضو فضي', gold: 'عضو ذهبي', platinum: 'عضو بلاتيني' }[level];
+  $('membership-card').dataset.level = level;
+  $('loyalty-hero').dataset.level = level;
+  $('membership-info').textContent = formatNumber(completed) + ' طلب مكتمل · ' + (bonus_percent
+    ? 'مكافأة شراء +' + formatNumber(bonus_percent) + '٪' : 'نقاط الشراء الأساسية') +
+    (level === 'platinum' ? ' · أولوية في التعويض عند الأهلية' : '');
+  renderReferral(data.referral);
   $('eligibility').textContent = eligibilityNames[data.eligibility.status];
   $('eligibility').className = 'badge ' + data.eligibility.status;
   $('eligibility-reason').textContent = data.eligibility.reason;
@@ -195,6 +274,7 @@ async function refresh(values) {
   const next = data.tiers.find(tier => tier.points > data.total_points) || data.tiers.at(-1);
   $('next-progress').max = next.points;
   $('next-progress').value = Math.max(0, Math.min(next.points, data.total_points));
+  $('reward-ring-arc').setAttribute('stroke-dasharray', ($('next-progress').value / next.points * 100) + ' 100');
   $('next-reward').textContent = next.points > data.total_points ?
     'متبقي ' + formatNumber(next.points - data.total_points) + ' نقطة للوصول إلى خصم ' + formatNumber(next.amount) + ' ريال.' : 'رصيدك يكفي لجميع مستويات الخصم.';
   $('tiers').replaceChildren(...data.tiers.map(tier => renderTier(tier, data)));
@@ -207,7 +287,8 @@ async function refresh(values) {
   const reviews = data.orders.filter(order => order.can_review);
   $('ratings').hidden = !reviews.length;
   $('review-orders').replaceChildren(...reviews.map(order => reviewCard(order, data.review_bonus_points)));
-  $('orders').replaceChildren(...data.orders.map(renderOrder));
+  const renewalReward = [...data.tiers].reverse().find(tier => tier.points <= data.total_points);
+  $('orders').replaceChildren(...data.orders.map(order => renderOrder(order, renewalReward, data.total_points)));
   $('coupons').replaceChildren(...(data.coupons.length ? data.coupons.map(row => renderCoupon(row, data.store_url)) : [element('p', 'لا توجد أكواد مستبدلة بعد.')]));
   $('ledger').replaceChildren(...(data.ledger.length ? data.ledger.map(row => {
     const item = element('li', undefined, 'row');

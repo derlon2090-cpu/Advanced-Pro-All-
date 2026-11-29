@@ -74,6 +74,8 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     assert.equal(login.body.customer_name, 'عميل تجريبي');
     assert.equal(login.body.orders.length, 2);
     assert.equal(login.body.eligibility.status, 'eligible');
+    assert.equal(login.body.membership.level, 'silver');
+    assert.ok(login.body.referral.url.startsWith('https://advpro.app/my?ref='));
   }
   assert.equal((await call('hub', { phone, order_number: '24' })).statusCode, 401);
   const { body: { session } } = await call('hub', { phone, order_number: '23' });
@@ -139,6 +141,46 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   assert.equal((await call('redeem-points', retry, session)).body.coupon.coupon_code, providerCoupon.code);
   assert.equal(writes, 2);
   assert.equal(await scalar('loyalty_balance($1)', [phone]), 0);
+
+  const vipPhone = '966512345679';
+  await pg.exec("update salla_product_mappings set loyalty_points=0 where salla_product_id='78'");
+  const stages = [100, 100, 115, 115, 115, 125];
+  const vipOrders = [];
+  for (const [i, points] of stages.entries()) {
+    const id = await ingest('vip-' + i, 'vip-' + i, '900' + i, vipPhone);
+    vipOrders.push(id);
+    await pg.query("update orders set status='delivered' where id=$1", [id]);
+    const earned = await scalar("(select points_delta from customer_points_ledger where order_id=$1 and reason_type='ORDER_PURCHASE')", [id]);
+    assert.equal(earned, points);
+  }
+  const vip = await scalar('loyalty_hub_details($1)', [vipPhone]);
+  assert.deepEqual(vip.membership, { completed: 6, bonus_percent: 25 });
+  const startingBalance = await scalar('loyalty_balance($1)', [vipPhone]);
+  const [{ rewarded: selfReferral }] = (await pg.query(
+    'select * from reward_order_referral_secure($1,$2)', [vip.referral.code, vipOrders[5]])).rows;
+  assert.equal(selfReferral, false);
+  const friend = await ingest('friend-1', 'friend-1', '9010', '0512345680');
+  const invite = { referral_code: vip.referral.code };
+  assert.equal((await call('claim-referral', invite)).statusCode, 401);
+  const friendLogin = await call('hub', { phone: '0512345680', order_number: '9010' }, null, '192.0.2.8');
+  assert.equal(friendLogin.statusCode, 200);
+  assert.ok(friend);
+  for (const expected of [true, false]) {
+    const claim = await call('claim-referral', invite, friendLogin.body.session, '192.0.2.8');
+    assert.equal(claim.statusCode, 200);
+    assert.equal(claim.body.rewarded, expected);
+  }
+  assert.equal((await scalar('loyalty_hub_details($1)', [vipPhone])).referral.completed, 1);
+  assert.equal(await scalar('loyalty_balance($1)', [vipPhone]), startingBalance + 50);
+  await pg.query("select * from loyalty_revoke_salla_order('friend-1','refunded')");
+  assert.equal(await scalar('loyalty_balance($1)', [vipPhone]), startingBalance);
+  assert.equal((await scalar('loyalty_hub_details($1)', [vipPhone])).referral.completed, 0);
+
+  await pg.query(`insert into compensation_requests(order_id,reason,review_mode,status)
+    values ($1,'account_not_working','auto_approved','submitted'),($2,'account_not_working','auto_approved','submitted')`, [manual.id,vipOrders[5]]);
+  const [{ reason }] = (await pg.query(`select result.* from compensation_requests r
+    cross join lateral auto_replace_order_account(r.id) result where r.order_id=$1`, [manual.id])).rows;
+  assert.equal(reason, 'platinum_priority');
 });
 
 test('an active warranty with no strikes qualifies, two violations disqualify and a used transfer requires review', () => {

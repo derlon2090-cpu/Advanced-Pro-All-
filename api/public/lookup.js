@@ -4,7 +4,6 @@ import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info-handlers.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { portalForOrder } from '../../lib/service-product.js';
-import { issueReferralCoupon } from '../../lib/salla-referral-coupons.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
@@ -39,7 +38,7 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'reviews') return handlePublicReviews(request, response);
   if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
-  if (['hub','rate-order','redeem-points'].includes(request.query?._route)) {
+  if (['hub','claim-referral','rate-order','redeem-points'].includes(request.query?._route)) {
     if (await blockForMaintenance(request, response)) return;
     return handleCustomerLoyalty(request, response, database, request.query._route);
   }
@@ -92,11 +91,5 @@ export default async function handler(request, response) {
     return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: hash, updated_at: new Date().toISOString() }) }).catch(() => null);
-  const referralCode=/^[A-Z0-9]{8,32}$/i.test(String(request.body?.referralCode||''))?String(request.body.referralCode).toUpperCase():null;
-  if(referralCode&&found.id){
-    const reward=await database('rpc/reward_order_referral_secure',{method:'POST',body:JSON.stringify({p_referral_code:referralCode,p_referred_order_id:found.id,p_claim_ip_hash:hash})}).catch(()=>null);
-    const [result]=reward?.ok?await reward.json():[];
-    if(result?.rewarded&&result?.milestone_due)await issueReferralCoupon({referrerOrderId:result.referrer_order_id,milestone:Number(result.milestone_due)}).catch(()=>null);
-  }
   return sendDeviceCheckedLookup(request, response, found, { trackingToken: found.tracking_token, redirectTo: portalForOrder(found, found.tracking_token) });
 }
