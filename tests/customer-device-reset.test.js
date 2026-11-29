@@ -7,6 +7,7 @@ import verifyDevice, { resetDevice } from '../lib/verify-device-api.js';
 import lookup from '../api/public/lookup.js';
 import { canonicalDeviceCore, isInAppBrowser } from '../lib/browser-context.js';
 import { bindingCookieName, inspectBinding } from '../lib/device-binding.js';
+import { setSession } from '../lib/admin-auth.js';
 
 const orderId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const trackingToken = 'test-customer-transfer-token';
@@ -27,6 +28,7 @@ function responseStub() {
     headers: {},
     status(code) { this.code = code; return this; },
     setHeader(name, value) { this.headers[name] = value; return this; },
+    getHeader(name) { return this.headers[name]; },
     json(data) { this.data = data; return this; },
   };
 }
@@ -64,16 +66,15 @@ test('an authenticated admin previews a manual order without a challenge, bindin
   withTestEnv(t, { SUPABASE_ANON_KEY: 'test-anon', ADMIN_EMAILS: 'admin@example.com' });
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const path = new URL(url).pathname;
+    if (path.endsWith('/check_admin_owner_device')) return Response.json('unclaimed');
     if (path.endsWith('/check_admin_login_block')) return Response.json(false);
-    if (path === '/auth/v1/user') {
-      assert.equal(options.headers.authorization, 'Bearer session-token');
-      return Response.json({ email: 'admin@example.com' });
-    }
     assert.equal(path, '/rest/v1/orders');
     assert.equal(options.method, undefined);
     return Response.json([{ order_number: '80', product_name: 'Manual ChatGPT', locked_device_name: null }]);
   });
-  const headers = { host: 'waleed.advpro.app', cookie: '__Host-cch_session=session-token' };
+  const signed = responseStub();
+  setSession(signed, { email: 'admin@example.com', deviceHash: 'a'.repeat(64) });
+  const headers = { host: 'waleed.advpro.app', cookie: signed.headers['Set-Cookie'].split(';')[0] };
   for (const [handler, body] of [[lookup, { orderNumber: '80' }], [verifyDevice, { token: trackingToken, action: 'challenge' }]]) {
     const response = responseStub();
     await handler({ method: 'POST', body, headers }, response);

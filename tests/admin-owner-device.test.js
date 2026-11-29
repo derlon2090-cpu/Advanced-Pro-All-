@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import login from '../api/admin/login.js';
+import session from '../api/admin/session.js';
+
+function responseStub() {
+  const headers = new Map();
+  return {
+    statusCode: 0, headers,
+    status(code) { this.statusCode = code; return this; },
+    setHeader(key, value) { headers.set(key.toLowerCase(), value); return this; },
+    getHeader(key) { return headers.get(key.toLowerCase()); },
+    json(body) { this.body = body; return this; },
+    send(body) { this.body = body; return this; },
+  };
+}
+
+const cookieParts = response => [].concat(response.headers.get('set-cookie') || []).map(value => value.split(';')[0]);
+const requestHeaders = (userAgent, cookie = '') => ({
+  host: 'waleed.advpro.app', origin: 'https://waleed.advpro.app',
+  'x-vercel-forwarded-for': '203.0.113.44', 'x-vercel-ip-country': 'SA',
+  'user-agent': userAgent, cookie,
+});
+
+test('owner Windows device receives one-year trust and a stateless seven-day session', async context => {
+  const values = {
+    SUPABASE_URL: 'https://database.example', SUPABASE_ANON_KEY: 'test-anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-secret',
+    ADMIN_BROWSER_SECRET: 'test-browser-secret-that-is-long-enough',
+    ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
+    ADMIN_OWNER_BOOTSTRAP_KEY: 'test-bootstrap-key-that-is-long-enough',
+    ADMIN_EMAILS: 'owner@example.com', VERCEL_ENV: 'production',
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const previous = process.env[key];
+    context.after(() => previous === undefined ? delete process.env[key] : process.env[key] = previous);
+    process.env[key] = value;
+  }
+
+  let owner = null, denied = 0, userLookups = 0;
+  context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
+    const url = new URL(input);
+    const body = options.body ? JSON.parse(options.body) : {};
+    if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
+    if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
+    if (url.pathname.endsWith('/check_admin_owner_device')) {
+      if (!owner) return Response.json(body.p_is_windows && body.p_device_hash ? 'unclaimed' : 'denied');
+      return Response.json(body.p_is_windows && body.p_device_hash === owner.device && body.p_platform_hash === owner.platform ? 'trusted' : 'denied');
+    }
+    if (url.pathname.endsWith('/claim_admin_owner_device')) {
+      if (!owner || body.p_force) owner = { device: body.p_device_hash, platform: body.p_platform_hash };
+      return Response.json(owner.device === body.p_device_hash && owner.platform === body.p_platform_hash);
+    }
+    if (url.pathname.endsWith('/check_admin_login_block')) return Response.json(false);
+    if (url.pathname.endsWith('/record_admin_login')) return Response.json([{ banned: false, attempts_remaining: 3 }]);
+    if (url.pathname.endsWith('/record_admin_owner_denial')) { denied++; return new Response(null, { status: 204 }); }
+    assert.fail('Unexpected upstream request: ' + url.pathname);
+  });
+
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0';
+  const first = responseStub();
+  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct' } }, first);
+  assert.equal(first.statusCode, 200);
+  const issued = [].concat(first.headers.get('set-cookie'));
+  assert.ok(issued.some(value => /^admin_trusted_device=/.test(value) && /Max-Age=31536000/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
+  assert.ok(issued.some(value => /^__Host-admin_session=/.test(value) && /Max-Age=604800/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
+
+  const cookies = cookieParts(first).join('; ');
+  const refreshed = responseStub();
+  await session({ method: 'GET', headers: requestHeaders(windows, cookies), query: {} }, refreshed);
+  assert.equal(refreshed.statusCode, 200);
+  assert.equal(refreshed.body.email, 'owner@example.com');
+  assert.equal(userLookups, 0, 'F5 validation must not depend on Supabase Auth or server memory');
+
+  const iphone = responseStub();
+  await session({ method: 'GET', headers: requestHeaders('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/605.1'), query: { _route: 'admin-page' } }, iphone);
+  assert.equal(iphone.statusCode, 404);
+  assert.match(iphone.body, /404: NOT_FOUND/);
+
+  const otherWindows = responseStub();
+  await session({ method: 'GET', headers: requestHeaders('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/132.0'), query: { _route: 'admin-page' } }, otherWindows);
+  assert.equal(otherWindows.statusCode, 404);
+  assert.match(otherWindows.body, /404: NOT_FOUND/);
+  assert.equal(denied, 2);
+});
+
+test('generated admin page hides login until the session check finishes', async () => {
+  const build = await readFile(new URL('../scripts/build.mjs', import.meta.url), 'utf8');
+  assert.match(build, /html:not\(\.admin-session-ready\) #admin\{visibility:hidden\}/);
+  assert.match(build, /جارِ التحقق من الجلسة/);
+  const auth = await readFile(new URL('../lib/admin-auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /7 \* 24 \* 60 \* 60/);
+  const sessionRoute = await readFile(new URL('../api/admin/session.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sessionRoute, /auth\/v1\/user/);
+});
+
+test('owner-device migration claims exactly one device and rejects a replacement', async context => {
+  const db = new PGlite();
+  context.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create table public.audit_logs (
+      id bigint generated always as identity primary key, actor_type text not null,
+      action text not null, entity_type text not null, metadata jsonb not null default '{}',
+      created_at timestamptz not null default now()
+    );
+    create table public.admin_notifications (
+      id bigint generated always as identity primary key, dedupe_key text not null unique,
+      category text not null default 'system', severity text not null default 'info',
+      title text not null, message text not null, source text not null default 'system',
+      action_tab text, is_read boolean not null default false, read_at timestamptz,
+      created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+    );
+  `);
+  const sql = await readFile(new URL('../supabase/migrations/20261129000400_admin_owner_device_lock.sql', import.meta.url), 'utf8');
+  await db.exec(sql);
+  const first = 'a'.repeat(64), second = 'b'.repeat(64), platform = 'c'.repeat(64);
+  assert.equal((await db.query('select public.check_admin_owner_device($1,$2,true) state', [first, platform])).rows[0].state, 'unclaimed');
+  assert.equal((await db.query('select public.claim_admin_owner_device($1,$2,false) claimed', [first, platform])).rows[0].claimed, true);
+  assert.equal((await db.query('select public.check_admin_owner_device($1,$2,true) state', [first, platform])).rows[0].state, 'trusted');
+  assert.equal((await db.query('select public.check_admin_owner_device($1,$2,true) state', [second, platform])).rows[0].state, 'denied');
+  assert.equal((await db.query('select public.claim_admin_owner_device($1,$2,false) claimed', [second, platform])).rows[0].claimed, false);
+  assert.equal((await db.query('select public.claim_admin_owner_device($1,$2,true) claimed', [second, platform])).rows[0].claimed, true);
+});

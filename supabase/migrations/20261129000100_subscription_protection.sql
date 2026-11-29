@@ -137,6 +137,7 @@ begin
   return new;
 end $$;
 revoke all on function public.notify_admin_compensation_submitted() from public, anon, authenticated;
+drop trigger if exists notify_admin_compensation_submitted on public.compensation_requests;
 create trigger notify_admin_compensation_submitted
 after insert on public.compensation_requests
 for each row execute function public.notify_admin_compensation_submitted();

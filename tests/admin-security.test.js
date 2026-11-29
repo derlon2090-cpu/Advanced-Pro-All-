@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
 import operations from '../api/admin/operations.js';
+import { setSession } from '../lib/admin-auth.js';
 
 const migration = filename => readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8');
 
@@ -43,6 +44,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     SUPABASE_ANON_KEY: 'test-anon',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service',
     ADMIN_EMAILS: 'owner@example.com',
+    ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
     VERCEL_ENV: 'production',
   })) {
     const previous = process.env[key];
@@ -62,10 +64,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
       authCalls++;
       return Response.json({ error_code: 'invalid_credentials' }, { status: 400 });
     }
-    if (url.pathname === '/auth/v1/user') {
-      assert.equal(options.headers.authorization, 'Bearer valid-session');
-      return Response.json({ email: 'owner@example.com' });
-    }
+    if (url.pathname.endsWith('/check_admin_owner_device')) return Response.json('unclaimed');
     if (url.pathname.endsWith('/check_admin_login_block')) {
       const { rows } = await db.query('select public.check_admin_login_block($1, $2) as banned', [body.p_ip, body.p_device_hash]);
       return Response.json(rows[0].banned);
@@ -148,7 +147,9 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   assert.equal(adminApi.statusCode, 403);
 
   const cleanHeaders = { ...headers, cookie: '', 'x-vercel-forwarded-for': '203.0.113.99' };
-  const adminHeaders = { ...cleanHeaders, cookie: '__Host-cch_session=valid-session' };
+  const signedSession = responseStub();
+  setSession(signedSession, { email: 'owner@example.com', deviceHash: 'a'.repeat(64) });
+  const adminHeaders = { ...cleanHeaders, cookie: signedSession.headers.get('set-cookie').split(';')[0] };
   const bell = responseStub();
   await operations({ method: 'GET', headers: adminHeaders, query: { _route: 'security-alerts' } }, bell);
   assert.equal(bell.statusCode, 200);
