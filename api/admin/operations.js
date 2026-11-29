@@ -10,13 +10,14 @@ import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js
 import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
+import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 
 async function requireAdmin(request) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, token = tokenFromRequest(request);
   if (!url || !anon || !process.env.SUPABASE_SERVICE_ROLE_KEY || !token) return false;
   const result = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${decodeURIComponent(token)}` } });
   const user = await result.json().catch(() => ({}));
-  return result.ok && user.email && allowedAdmin(user.email);
+  return result.ok && typeof user.email === 'string' && allowedAdmin(user.email) ? user : null;
 }
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,8 +36,36 @@ async function loadOrderReviews() {
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
+  if (!await guardAdminRequest(request, response)) return;
+  if (request.method === 'POST' && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
-  if (!(await requireAdmin(request))) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  const admin = await requireAdmin(request);
+  if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if (request.query?._route === 'security-alerts' && request.method === 'GET') {
+    try {
+      const [alerts, notifications] = await Promise.all([
+        db('admin_security_alerts?select=id&is_read=eq.false&limit=1', { headers: { Prefer: 'count=exact' } }),
+        db('admin_notifications?select=id,severity,title,message,source,read_at,created_at&source=eq.admin_security&order=created_at.desc&limit=100'),
+      ]);
+      if (!alerts.ok || !notifications.ok) return adminSecurityUnavailable(response);
+      const rows = await notifications.json();
+      return response.status(200).json({ unread: Number(alerts.headers.get('content-range')?.split('/')[1]) || 0, notifications: rows });
+    } catch {
+      return adminSecurityUnavailable(response);
+    }
+  }
+  if (request.query?._route === 'security-blocks' && request.method === 'GET') {
+    try {
+      const offset = Number(request.query?.offset || 0);
+      if (!Number.isSafeInteger(offset) || offset < 0) return response.status(400).json({ message: 'صفحة غير صالحة.' });
+      const blocks = await db('admin_banned_devices?select=*&order=banned_at.desc,ban_id.asc&limit=26&offset=' + offset);
+      if (!blocks.ok) return adminSecurityUnavailable(response);
+      const rows = await blocks.json();
+      return response.status(200).json({ rows: rows.slice(0, 25), hasMore: rows.length > 25 });
+    } catch {
+      return adminSecurityUnavailable(response);
+    }
+  }
   if (request.query?._route === 'reviews') return handleAdminReview(request, response);
   if (request.query?._route === 'compensations') return handleAdminCompensation(request, response);
   if (request.query?._route === 'sync-salla') return handleSallaProductSync(request, response);
@@ -98,8 +127,26 @@ export default async function handler(request, response) {
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
+    if (action === 'unban_admin_login' || action === 'mark_admin_security_alerts_read') {
+      try {
+        if (action === 'mark_admin_security_alerts_read') {
+          await adminSecurityRpc('read_admin_security_alerts', {});
+          return response.status(200).json({ ok: true });
+        }
+        const banId = String(request.body?.banId || '');
+        if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(banId)) {
+          return response.status(400).json({ message: 'معرّف الحظر غير صالح.' });
+        }
+        const lifted = await adminSecurityRpc('unban_admin_login', { p_ban_id: banId, p_actor: admin.email });
+        return lifted ? response.status(200).json({ ok: true }) : response.status(404).json({ message: 'الحظر غير موجود أو رُفع مسبقًا.' });
+      } catch {
+        return adminSecurityUnavailable(response);
+      }
+    }
     if (action === 'mark_notifications_read') {
-      result = await db('admin_notifications?read_at=is.null', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ read_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+      try { await adminSecurityRpc('read_admin_security_alerts', {}); }
+      catch { return adminSecurityUnavailable(response); }
+      result = await db('admin_notifications?read_at=is.null&source=neq.admin_security', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ read_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
       return result.ok ? response.status(200).json({ ok: true }) : response.status(502).json({ message: 'تعذر تحديث حالة التنبيهات.' });
     } else if (action === 'unlock_security_cooldown') {
       if (!/^[0-9a-f-]{36}$/i.test(String(orderId || ''))) return response.status(400).json({ message:'معرّف الطلب غير صالح.' });

@@ -69,7 +69,9 @@ const trackPage = page[1].replace(/<main id="portal">[\s\S]*?<\/main>/,
   () => orderTrackShell.replace("<!--lookup-hero-->", () => lookupHero));
 const adminPage = page[1]
   .replace("path=location.pathname", "path='/admin'")
-  .replaceAll("location.href='/admin'", "location.href='/'");
+  .replaceAll("location.href='/admin'", "location.href='/'")
+  .replace("else $('loginMsg').textContent=d.message||'تعذر تسجيل الدخول.';",
+    "else if(d.code==='ADMIN_DEVICE_BANNED')location.replace('/');else $('loginMsg').textContent=(d.message||'تعذر تسجيل الدخول.')+(d.attemptsRemaining===1?' متبقي محاولة واحدة قبل الحظر النهائي.':d.attemptsRemaining===2?' متبقي محاولتان قبل الحظر النهائي.':'');");
 const additions = fragments + maintenanceMode + singleOrderHome + orderTrack + adminDashboard;
 const adminAdditions = adminDashboard
   .replaceAll("location.pathname.startsWith('/admin')", "true")
@@ -80,7 +82,7 @@ const finishPage = (source, boot, injected = additions) => source
   .replace("</body>", injected + "</body>")
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa");
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot)), "utf8");
-await writeFile(resolve(publicDir, "admin.html"), finishPage(adminPage, "", adminAdditions), "utf8");
+await writeFile(resolve(dist, "admin.html"), finishPage(adminPage, "", adminAdditions), "utf8");
 await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");

@@ -9,7 +9,7 @@ const hostOf = route => route.has?.find(condition => condition.type === 'host')?
 test('official hosts route to isolated portal documents', async () => {
   const config = JSON.parse(await read('vercel.json'));
   const expected = new Map([
-    ['waleed.advpro.app', '/admin.html'],
+    ['waleed.advpro.app', '/api/admin/session?_route=admin-page'],
     ['anime.advpro.app', '/crunchyroll.html'],
     ['gpt.advpro.app', '/chatgpt.html'],
     ['warranty.advpro.app', '/compensate.html'],
@@ -52,7 +52,7 @@ test('public admin path is rewritten to a real 404 response handler', async () =
 
 test('build emits host-specific pages and official environment defaults', async () => {
   const [home, admin, crunchyroll, chatgpt, compensate, env] = await Promise.all([
-    read('public/home.html'), read('public/admin.html'), read('public/crunchyroll.html'),
+    read('public/home.html'), read('dist/admin.html'), read('public/crunchyroll.html'),
     read('public/chatgpt.html'), read('public/compensate.html'), read('.env.example'),
   ]);
   assert.match(home, /singleOrderLookup/);

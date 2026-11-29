@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "public",
+  "functions": { "api/admin/session.js": { "includeFiles": "dist/admin.html" } },
   "headers": [{
     "source": "/:path*",
     "headers": [
@@ -14,8 +15,6 @@
   }],
   "redirects": [
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.advpro.app" }], "destination": "https://advpro.app/:path*", "statusCode": 301 },
-    { "source": "/admin/:path*", "has": [{ "type": "host", "value": "waleed.advpro.app" }], "destination": "https://waleed.advpro.app/", "statusCode": 301 },
-    { "source": "/admin", "has": [{ "type": "host", "value": "waleed.advpro.app" }], "destination": "https://waleed.advpro.app/", "statusCode": 301 },
     { "source": "/crunchyroll/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://anime.advpro.app/:path*", "statusCode": 301 },
     { "source": "/crunchyroll", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://anime.advpro.app/", "statusCode": 301 },
     { "source": "/chatgpt/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://gpt.advpro.app/:path*", "statusCode": 301 },
@@ -45,6 +44,8 @@
     { "source": "/api/admin/products/sync-salla", "destination": "/api/admin/operations?_route=sync-salla" },
     { "source": "/api/admin/dispute-report", "destination": "/api/admin/operations?_route=dispute-report" },
     { "source": "/api/admin/orders/:id/reset-device", "destination": "/api/admin/operations?_route=reset-device&orderId=:id" },
+    { "source": "/api/admin", "destination": "/api/admin/session?_route=not-found" },
+    { "source": "/api/admin/:path((?!(?:login|logout|session|operations)$).*)", "destination": "/api/admin/session?_route=not-found" },
     { "source": "/api/cron/renewal-reminders", "destination": "/api/cron?job=renewal-reminders" },
     { "source": "/api/cron/mail-retention", "destination": "/api/cron?job=mail-retention" },
     { "source": "/api/cron/daily-digest", "destination": "/api/cron?job=daily-digest" },
@@ -59,7 +60,7 @@
       "has": [{ "type": "host", "value": { "re": "^(advpro\\.app|anime\\.advpro\\.app|gpt\\.advpro\\.app|warranty\\.advpro\\.app)$" } }],
       "destination": "/api/public/lookup?_route=not-found"
     },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "waleed.advpro.app" }], "destination": "/admin.html" },
+    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "waleed.advpro.app" }], "destination": "/api/admin/session?_route=admin-page" },
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/crunchyroll.html" },
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "gpt.advpro.app" }], "destination": "/chatgpt.html" },
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "warranty.advpro.app" }], "destination": "/compensate.html" },

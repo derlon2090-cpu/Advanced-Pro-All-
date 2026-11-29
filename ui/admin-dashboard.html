@@ -16,11 +16,17 @@ body.admin-pro-mode .top{border-bottom-color:rgba(255,255,255,.08)}
   .ap-quick-reply-card{margin-bottom:15px}.ap-quick-reply-chips{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}.ap-quick-draft{width:100%;min-height:88px;resize:vertical}.ap-health-meta{display:block;margin-top:5px;color:#94a3b8;font-size:11px}
   .ap-notification-bell{position:relative;min-width:44px;padding-inline:12px}.ap-notification-count{position:absolute;top:-7px;left:-7px;display:grid;place-items:center;min-width:21px;height:21px;padding:0 5px;border:2px solid #fff;border-radius:999px;background:#ea580c;color:#fff;font-size:.64rem;line-height:1;font-weight:900}.ap-notification-count:empty{display:none}.ap-notification-list{display:grid;gap:9px;margin-top:14px}.ap-notification-item{position:relative;padding:13px 14px;border:1px solid #e2e8f0;border-radius:13px;background:#f8fafc}.ap-notification-item.unread{border-color:#fed7aa;background:#fff7ed}.ap-notification-item:before{content:"";position:absolute;right:-1px;top:12px;bottom:12px;width:3px;border-radius:4px;background:#94a3b8}.ap-notification-item.warning:before{background:#f97316}.ap-notification-item.critical:before{background:#dc2626}.ap-notification-item.info:before{background:#2563eb}.ap-notification-item h4{margin:0 0 5px;padding-right:7px;font-size:.82rem}.ap-notification-item p{margin:0;padding-right:7px;color:#475569;font-size:.73rem;line-height:1.7;white-space:pre-line}.ap-notification-item time{display:block;margin-top:7px;padding-right:7px;color:#94a3b8;font-size:.64rem}
   .ap-system-health{margin-bottom:14px}.ap-health-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}.ap-health-check{padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}.ap-health-check strong{display:flex;align-items:center;gap:7px;font-size:.76rem}.ap-health-check i{width:9px;height:9px;border-radius:50%;background:#94a3b8}.ap-health-check.ok i{background:#22c55e;box-shadow:0 0 0 4px #dcfce7}.ap-health-check.bad i{background:#ef4444;box-shadow:0 0 0 4px #fee2e2}.ap-health-check small{display:block;margin-top:6px;color:#64748b;font-size:.65rem;line-height:1.5}
+  .ap-security-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;margin:12px 0;border:1px solid #f87171;border-radius:12px;background:#7f1d1d;color:#fff1f2}
+  .ap-security-banner[hidden]{display:none}
+  .ap-security-banner .ap-btn{background:#fff1f2;color:#7f1d1d}
+  .ap-admin-bans{margin-bottom:16px}
+  .ap-admin-bans .ap-row-actions{margin-top:8px}
+  .ap-ban-hash{font:inherit;overflow-wrap:anywhere;white-space:normal}
 </style>
 <script>
 document.addEventListener('DOMContentLoaded',function(){
   if(!location.pathname.startsWith('/admin')) return;
-  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all'};
+  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',securityTimer:null,securityRefresh:0};
   var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
   var fmt=function(v){if(!v)return '—';try{return new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium',timeZone:'Asia/Riyadh'}).format(new Date(v))}catch(e){return '—'}};
   var days=function(v){return v?Math.max(0,Math.ceil((new Date(v)-Date.now())/86400000)):0};
@@ -28,10 +34,20 @@ document.addEventListener('DOMContentLoaded',function(){
   var customer=function(o){var c=Array.isArray(o.customers)?o.customers[0]:o.customers;return c&&c.name||'عميل سلة'};
   var reputationBadge=function(o){var r=o&&o.customer_reputation||{},labels={trusted:['trusted','✓ عميل موثوق'],repeat_flag:['repeat','! تكرار مع مخالفات'],high_risk_repeat:['high','⚠ عالي الخطورة'],name_match:['name','≈ تشابه اسم']},x=labels[r.badge];if(!x)return '';var title=r.badge==='name_match'?'تشابه اسم فقط دون تطابق جوال أو بريد أو جهاز — لا يسبب حظرًا':Number(r.total_orders||1)+' طلبات • '+Number(r.cumulative_strikes||0)+' مخالفات تراكمية • '+Number(r.cumulative_compensations||0)+' تعويضات';return '<span class="ap-reputation '+x[0]+'" title="'+esc(title)+'">'+x[1]+'</span>'};
   var toast=function(message,error){var t=document.getElementById('apToast');if(!t)return;t.textContent=message;t.className='ap-toast show'+(error?' error':'');clearTimeout(toast.timer);toast.timer=setTimeout(function(){t.className='ap-toast'},3000)};
-  var api=async function(url,options){var r=await fetch(url,options),d=await r.json().catch(function(){return {}});if(!r.ok)throw new Error(d.message||'تعذر إكمال العملية.');return d};
+  var api=async function(url,options){
+    var r=await fetch(url,options),d=await r.json().catch(function(){return {}});
+    if(!r.ok){
+      if(d.code==='ADMIN_DEVICE_BANNED')location.replace('/');
+      var error=new Error(d.message||'تعذر إكمال العملية.');
+      error.status=r.status;
+      throw error;
+    }
+    return d;
+  };
   var host=function(){var h=document.getElementById('dashboard');return h&&h.classList.contains('show')?h:null};
   async function load(){
     var h=host();if(!h)return false;
+    clearTimeout(state.securityTimer);state.securityRefresh++;
     document.body.classList.add('admin-pro-mode');h.className='dash show admin-pro-dashboard';
     h.innerHTML='<div class="ap-loading"><div><div class="ap-spinner"></div><strong>جارِ تحميل بيانات التشغيل…</strong><p class="ap-note">يتم الاتصال بقاعدة البيانات الآمنة</p></div></div>';
     try{state.data=await api('/api/admin/operations');renderShell(h);return true}catch(error){h.innerHTML='<div class="ap-error"><div><h2>تعذر تحميل لوحة الإدارة</h2><p class="ap-note">'+esc(error.message)+'</p><button id="apRetry" class="ap-btn primary">إعادة المحاولة</button></div></div>';document.getElementById('apRetry').onclick=load;return true}
@@ -47,12 +63,83 @@ document.addEventListener('DOMContentLoaded',function(){
     h.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){state.tab=b.dataset.tab;h.querySelectorAll('[data-tab]').forEach(function(x){x.classList.toggle('on',x===b)});document.getElementById('apSectionTitle').textContent=b.dataset.title;closeSide();renderPanel()}});
     document.getElementById('apMenuToggle').onclick=function(){h.querySelector('.ap-tabs').classList.add('open');document.getElementById('apSideBackdrop').classList.add('open')};document.getElementById('apSideBackdrop').onclick=closeSide;
     document.getElementById('apNotificationBell').onclick=showNotifications;document.getElementById('apRefresh').onclick=load;document.getElementById('apLogout').onclick=async function(){await fetch('/api/admin/logout',{method:'POST'});location.href='/admin'};document.getElementById('apModalClose').onclick=closeModal;document.getElementById('apModal').onclick=function(e){if(e.target===e.currentTarget)closeModal()};renderPanel();
+    var banner=document.createElement('section');
+    banner.id='apAdminSecurityBanner';banner.className='ap-security-banner';banner.hidden=true;
+    banner.innerHTML='<strong role="status"></strong><div class="ap-row-actions"><button type="button" class="ap-btn" data-view-bans>عرض الأجهزة المحظورة</button><button type="button" class="ap-btn" data-read-bans>تم الاطلاع ✓</button></div>';
+    h.querySelector('.ap-head').insertAdjacentElement('afterend',banner);
+    banner.querySelector('[data-view-bans]').onclick=function(){h.querySelector('[data-tab="security"]').click();document.getElementById('apAdminBans')?.scrollIntoView({block:'start'})};
+    banner.querySelector('[data-read-bans]').onclick=async function(event){
+      var button=event.currentTarget;button.disabled=true;
+      try{await postSecurityAction('mark_admin_security_alerts_read');refreshSecurityAlerts()}
+      catch(error){toast(error.message,true)}
+      finally{button.disabled=false}
+    };
+    updateSecurityBanner((d.notifications||[]).filter(function(item){return item.source==='admin_security'&&!item.read_at}).length);
+    refreshSecurityAlerts();
+  }
+  function postSecurityAction(action,banId){
+    return api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:action,banId:banId})});
+  }
+  function updateSecurityBanner(count){
+    var banner=document.getElementById('apAdminSecurityBanner');
+    if(!banner)return;
+    banner.hidden=!count;
+    var heading=count===1?'تنبيه أمني: تم حظر جهاز بعد 3 محاولات دخول خاطئة':'تنبيه أمني: '+count+' حالات حظر بعد محاولات دخول خاطئة';
+    if(count&&banner.querySelector('strong').textContent!==heading)banner.querySelector('strong').textContent=heading;
+    var badge=document.getElementById('apNotificationCount');
+    if(badge)badge.textContent=state.data.unreadNotifications||'';
+  }
+  async function refreshSecurityAlerts(){
+    clearTimeout(state.securityTimer);
+    if(!document.getElementById('apAdminSecurityBanner'))return;
+    var revision=++state.securityRefresh,stop=false;
+    try{
+      if(!document.hidden){
+        var result=await api('/api/admin/operations?_route=security-alerts',{cache:'no-store'});
+        if(revision!==state.securityRefresh)return;
+        var others=(state.data.notifications||[]).filter(function(item){return item.source!=='admin_security'});
+        state.data.notifications=others.concat(result.notifications).sort(function(a,b){return Date.parse(b.created_at)-Date.parse(a.created_at)});
+        state.data.unreadNotifications=others.filter(function(item){return !item.read_at}).length+result.unread;
+        updateSecurityBanner(result.unread);
+      }
+    }catch(error){stop=error.status===401||error.status===403}
+    finally{if(!stop&&revision===state.securityRefresh)state.securityTimer=setTimeout(refreshSecurityAlerts,document.hidden?5000:1000)}
+  }
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshSecurityAlerts()});
+
+  async function renderBannedDevices(section,offset){
+    section.innerHTML='<h3>الأجهزة المحظورة نهائيًا</h3><p class="ap-note">جارٍ تحميل قائمة الحظر…</p>';
+    try{
+      var data=await api('/api/admin/operations?_route=security-blocks&offset='+offset,{cache:'no-store'});
+      if(!section.isConnected)return;
+      if(!data.rows.length&&offset){renderBannedDevices(section,Math.max(0,offset-25));return}
+      var rows=data.rows.map(function(row){
+        return '<tr><td><bdi>'+esc(row.ip_address||'—')+'</bdi></td><td><bdi class="ap-ban-hash">'+esc(row.device_hash||'—')+'</bdi></td><td>'+esc(row.country||'—')+'</td><td>'+fmt(row.banned_at)+'</td><td><button type="button" class="ap-btn small" data-lift-ban="'+esc(row.ban_id)+'">رفع الحظر يدويًا</button></td></tr>';
+      }).join('');
+      section.innerHTML='<h3>الأجهزة المحظورة نهائيًا</h3><div class="ap-scroll"><table class="ap-table"><thead><tr><th>عنوان IP</th><th>بصمة المتصفح</th><th>الدولة</th><th>وقت الحظر</th><th>الإجراء</th></tr></thead><tbody>'+(rows||'<tr><td colspan="5" class="ap-empty">لا توجد أجهزة محظورة.</td></tr>')+'</tbody></table></div><div class="ap-row-actions">'+(offset?'<button type="button" class="ap-btn small" data-bans-prev>السابق</button>':'')+(data.hasMore?'<button type="button" class="ap-btn small" data-bans-next>التالي</button>':'')+'</div>';
+      var previous=section.querySelector('[data-bans-prev]'),next=section.querySelector('[data-bans-next]');
+      if(previous)previous.onclick=function(){renderBannedDevices(section,offset-25)};
+      if(next)next.onclick=function(){renderBannedDevices(section,offset+25)};
+      section.querySelectorAll('[data-lift-ban]').forEach(function(button){
+        button.onclick=async function(){
+          if(!confirm('رفع الحظر عن هذا المتصفح وعنوان الاتصال المرتبط به؟'))return;
+          button.disabled=true;
+          try{await postSecurityAction('unban_admin_login',button.dataset.liftBan);toast('تم رفع الحظر.');renderBannedDevices(section,offset)}
+          catch(error){toast(error.message,true);button.disabled=false}
+        };
+      });
+    }catch(error){section.querySelector('.ap-note').textContent=error.message}
   }
   function closeSide(){var n=document.querySelector('.ap-tabs'),b=document.getElementById('apSideBackdrop');if(n)n.classList.remove('open');if(b)b.classList.remove('open')}
   function renderPanel(){if(state.tab==='overview')renderOverview();else if(state.tab==='orders')renderOrders();else if(state.tab==='renewals')renderRenewals();else if(state.tab==='compensations'){renderCompensations();decorateCompensationFilters()}else if(state.tab==='reviews')renderReviews();else if(state.tab==='referrals')renderReferrals();else if(state.tab==='accounts')renderAccounts();else if(state.tab==='products')renderProducts();else if(state.tab==='security'){renderSecurity();decorateSecurityEvents();decorateCooldownActions()}else{renderSettings();enhanceSystemHealth()}}
   function renderReferrals(){var p=document.getElementById('apPanel'),rows=state.data.referralCoupons||[],s=state.data.settings||{};p.innerHTML='<div class="ap-section-head"><div><h2>الدعوات وأكواد سلة</h2><p>كل '+Number(s.referral_coupon_target||5)+' دعوات مدفوعة تُصدر كودًا فريدًا لاستخدام واحد.</p></div></div><div class="ap-cards"><div class="ap-mini"><span>نوع الخصم</span><strong>'+(s.referral_coupon_type==='fixed'?'مبلغ ثابت':'نسبة')+'</strong></div><div class="ap-mini"><span>قيمة الخصم</span><strong>'+Number(s.referral_coupon_amount||25)+'</strong></div><div class="ap-mini"><span>الصلاحية</span><strong>'+Number(s.referral_coupon_expiry_days||14)+' يوم</strong></div></div><div class="ap-scroll" style="margin-top:15px"><table class="ap-table"><thead><tr><th>الطلب</th><th>الدورة</th><th>الكود</th><th>الحالة</th><th>الانتهاء</th><th>رقم Salla</th></tr></thead><tbody>'+((rows.map(function(x){var cls=x.status==='active'?'good':x.status==='used'?'orange':x.status==='failed'?'bad':'';return '<tr><td>#'+esc(x.orders&&x.orders.order_number||'—')+'</td><td>'+Number(x.milestone)+'</td><td><strong>'+esc(x.code)+'</strong></td><td><span class="ap-badge '+cls+'">'+esc(x.status)+'</span>'+(x.failure_reason?'<span class="ap-sub">'+esc(x.failure_reason)+'</span>':'')+'</td><td>'+fmt(x.expiry_date)+'</td><td>'+esc(x.salla_coupon_id||'—')+'</td></tr>'}).join(''))||'<tr><td colspan="6" class="ap-empty">لم تصدر أكواد بعد.</td></tr>')+'</tbody></table></div>'}
   function decorateCompensationFilters(){var p=document.getElementById('apPanel'),head=p&&p.querySelector('.ap-section-head'),table=p&&p.querySelector('.ap-table');if(!head||!table)return;var filters=document.createElement('div');filters.className='ap-review-filters';filters.innerHTML=[['all','الكل'],['manual','بانتظار المراجعة البشرية'],['auto','تم التعويض آليًا']].map(function(f){return '<button class="ap-review-filter '+(state.compensationFilter===f[0]?'on':'')+'" data-comp-filter="'+f[0]+'">'+f[1]+'</button>'}).join('');head.insertAdjacentElement('afterend',filters);var apply=function(){table.querySelectorAll('tbody tr').forEach(function(row){var text=row.textContent||'',show=state.compensationFilter==='all'||(state.compensationFilter==='manual'&&text.includes('مراجعة بشرية إلزامية'))||(state.compensationFilter==='auto'&&text.includes('تعويض آلي'));row.hidden=!show});filters.querySelectorAll('[data-comp-filter]').forEach(function(b){b.classList.toggle('on',b.dataset.compFilter===state.compensationFilter)})};filters.querySelectorAll('[data-comp-filter]').forEach(function(b){b.onclick=function(){state.compensationFilter=b.dataset.compFilter;apply()}});apply()}
-  function decorateSecurityEvents(){document.querySelectorAll('#apPanel .ap-badge.orange').forEach(function(b){if(b.textContent.trim()==='compensation_wrong_device')b.textContent='محاولة تعويض من جهاز غير معتمد'})}
+  function decorateSecurityEvents(){
+    document.querySelectorAll('#apPanel .ap-badge.orange').forEach(function(b){if(b.textContent.trim()==='compensation_wrong_device')b.textContent='محاولة تعويض من جهاز غير معتمد'});
+    var blocks=document.createElement('section');blocks.id='apAdminBans';blocks.className='ap-card ap-admin-bans';
+    document.querySelector('#apPanel .ap-section-head').insertAdjacentElement('afterend',blocks);
+    renderBannedDevices(blocks,0);
+  }
   function renderOverview(){var d=state.data,orders=d.orders||[],active=orders.filter(function(o){return ['delivered','active'].includes(o.status)}).length,exp=orders.filter(function(o){var n=o.expires_at?Math.ceil((new Date(o.expires_at)-Date.now())/86400000):999;return n<=5&&n>=0}).length,security=orders.filter(function(o){return Number(o.security_strikes)>0}).length+(d.mailSecurityEvents||[]).length,available=(d.capacity||[]).reduce(function(n,x){return n+Number(x.available_slots||0)},0);document.getElementById('apPanel').innerHTML='<div class="ap-section-head"><div><h2>ملخص العمليات</h2><p>قراءة سريعة لأهم مؤشرات المنصة والإجراءات ذات الأولوية.</p></div><span class="ap-date">آخر تحديث: الآن</span></div><div class="ap-overview-grid"><article class="ap-overview-card"><span>الطلبات قيد الخدمة</span><strong>'+active+'</strong><p>اشتراكات نشطة حاليًا</p></article><article class="ap-overview-card attention"><span>تحتاج متابعة التجديد</span><strong>'+exp+'</strong><p>تنتهي خلال خمسة أيام</p></article><article class="ap-overview-card"><span>حالة الحماية</span><strong>'+security+'</strong><p>تنبيهات تحتاج المراجعة</p></article><article class="ap-overview-card"><span>جاهزية المخزون</span><strong>'+available+'</strong><p>مقاعد متاحة للتسكين</p></article></div>'}
   function renderRenewals(){var d=state.data,rows=(d.orders||[]).filter(function(o){var n=o.expires_at?Math.ceil((new Date(o.expires_at)-Date.now())/86400000):999;return n<=5&&n>=-30}).sort(function(a,b){return new Date(a.expires_at)-new Date(b.expires_at)}),s=d.settings||{};document.getElementById('apPanel').innerHTML='<div class="ap-section-head"><div><h2>قرب الانتهاء والتجديدات</h2><p>الاشتراكات القريبة من الانتهاء والمنتهية خلال آخر 30 يومًا.</p></div></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>التواصل</th><th>المنتج</th><th>المتبقي</th><th>الإشعار</th><th>الإجراء</th></tr></thead><tbody>'+((rows.map(function(o){var n=Math.ceil((new Date(o.expires_at)-Date.now())/86400000),sent=o.renewal_reminder_1d_sent_at||o.renewal_reminder_3d_sent_at||o.renewal_reminder_manual_sent_at,email=o.reminder_email||o.customer_email;return '<tr><td><span class="ap-order">#'+esc(o.order_number)+'</span><span class="ap-sub">'+esc(customer(o))+'</span></td><td>'+esc(email||o.customer_phone||'غير مسجل')+'</td><td>'+esc(o.product_name||o.service_type||'—')+'</td><td><span class="ap-renewal-days '+(n<=0?'expired':'')+'">'+(n>0?n+' يوم':n===0?'ينتهي اليوم':'منتهي منذ '+Math.abs(n)+' يوم')+'</span></td><td><span class="ap-badge '+(sent?'good':'orange')+'">'+(sent?'تم الإرسال':'بانتظار الإرسال')+'</span></td><td><button class="ap-btn small primary" data-renew-send="'+o.id+'" '+(!email?'disabled':'')+'>إرسال إشعار</button></td></tr>'}).join(''))||'<tr><td colspan="6" class="ap-empty">لا توجد اشتراكات قريبة الانتهاء.</td></tr>')+'</tbody></table></div><section class="ap-card ap-auto-card"><h3>سياسة الإرسال التلقائي</h3><div class="ap-row-actions"><label class="ap-check"><input id="apAutoRenewal" type="checkbox" '+(s.renewal_reminders_enabled?'checked':'')+'> تفعيل التنبيهات اليومية</label><label class="ap-check"><input id="apDay3" type="checkbox" '+((s.renewal_reminder_days||[3,1]).includes(3)?'checked':'')+'> قبل 3 أيام</label><label class="ap-check"><input id="apDay1" type="checkbox" '+((s.renewal_reminder_days||[3,1]).includes(1)?'checked':'')+'> قبل يوم</label><button id="apSaveRenewalSettings" class="ap-btn primary">حفظ السياسة</button></div><p id="apRenewalMessage" class="ap-result"></p></section>';document.querySelectorAll('[data-renew-send]').forEach(function(b){b.onclick=function(){sendRenewal(b.dataset.renewSend,b)}});document.getElementById('apSaveRenewalSettings').onclick=saveRenewalSettings}
   async function sendRenewal(id,b){var old=b.textContent;b.disabled=true;b.textContent='جارِ الإرسال…';try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'send_renewal_reminder',orderId:id})});toast('تم إرسال إشعار التجديد.');await reloadData()}catch(e){toast(e.message,true);b.disabled=false;b.textContent=old}}
@@ -115,7 +202,18 @@ document.addEventListener('DOMContentLoaded',function(){
   function enhanceSystemHealth(){if(state.tab!=='settings'||document.getElementById('apSystemHealth'))return;var form=document.getElementById('apSettingsForm');if(!form)return;form.insertAdjacentHTML('beforebegin','<section id="apSystemHealth" class="ap-card ap-system-health"><div class="ap-section-head"><div><h3>حالة الأنظمة الحيّة</h3><p>فحص Supabase وSalla والبريد وجرس لوحة الإدارة دون أي اعتماد على تيليجرام.</p></div><button id="apTestHealth" class="ap-btn primary" type="button">اختبار الاتصال الآن ↻</button></div><div id="apHealthGrid" class="ap-health-grid"><div class="ap-health-check"><strong><i></i>Supabase DB</strong><small>بانتظار الفحص</small></div><div class="ap-health-check"><strong><i></i>Salla API</strong><small>بانتظار الفحص</small></div><div class="ap-health-check"><strong><i></i>البريد SMTP/IMAP</strong><small>بانتظار الفحص</small></div><div class="ap-health-check"><strong><i></i>جرس الإدارة</strong><small>جاهز محليًا</small></div></div><p id="apHealthResult" class="ap-result"></p></section>');document.getElementById('apTestHealth').onclick=async function(){var b=this,r=document.getElementById('apHealthResult'),grid=document.getElementById('apHealthGrid');setSaving(b,true,'جارِ فحص الأنظمة…');try{var data=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test_system_health'})}),labels={database:'Supabase DB',salla:'Salla API',mail:'البريد SMTP/IMAP',alerts:'جرس الإدارة'};grid.innerHTML=Object.keys(labels).map(function(key){var item=data.checks[key]||{};return '<div class="ap-health-check '+(item.ok?'ok':'bad')+'"><strong><i></i>'+labels[key]+'</strong><small>'+esc(item.detail||'غير متاح')+'</small></div>'}).join('');r.textContent=data.ok?'جميع الأنظمة تعمل بكفاءة.':'يوجد اتصال يحتاج مراجعة؛ أُضيف تنبيه إلى الجرس.';setSaving(b,false,'إعادة الاختبار ↻')}catch(e){r.textContent=e.message;setSaving(b,false,'اختبار الاتصال الآن ↻',true)}}}
   new MutationObserver(function(){enhanceDeliverySettings();enhanceReferralSettings();enhanceReferralAdvancedSettings();enhanceChatgptAccounts();enhanceSystemHealth()}).observe(document.body,{childList:true,subtree:true});
   function setSaving(button,busy,label,isError){if(!button)return;button.disabled=busy;button.classList.toggle('is-saving',busy);button.classList.toggle('save-error',Boolean(isError));button.textContent=label}
-  async function showNotifications(){var rows=state.data.notifications||[],html=rows.length?'<div class="ap-notification-list">'+rows.map(function(item){return '<article class="ap-notification-item '+esc(item.severity||'info')+(item.read_at?'':' unread')+'"><h4>'+esc(item.title||'تنبيه إداري')+'</h4><p>'+esc(item.message||'')+'</p><time>'+fmt(item.created_at)+'</time></article>'}).join('')+'</div>':'<p class="ap-empty">لا توجد تنبيهات حاليًا.</p>';openModal('🔔 تنبيهات لوحة الإدارة',html);if(Number(state.data.unreadNotifications||0)>0){try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'mark_notifications_read'})});state.data.unreadNotifications=0;rows.forEach(function(item){item.read_at=item.read_at||new Date().toISOString()});var badge=document.getElementById('apNotificationCount');if(badge)badge.textContent=''}catch(error){toast(error.message,true)}}}
+  async function showNotifications(){
+    var rows=state.data.notifications||[];
+    var html=rows.length?'<div class="ap-notification-list">'+rows.map(function(item){return '<article class="ap-notification-item '+esc(item.severity||'info')+(item.read_at?'':' unread')+'"><h4>'+esc(item.title||'تنبيه إداري')+'</h4><p>'+esc(item.message||'')+'</p><time>'+fmt(item.created_at)+'</time></article>'}).join('')+'</div>':'<p class="ap-empty">لا توجد تنبيهات حاليًا.</p>';
+    openModal('🔔 تنبيهات لوحة الإدارة',html);
+    if(Number(state.data.unreadNotifications||0)>0){
+      try{
+        await postSecurityAction('mark_notifications_read');
+        (state.data.notifications||[]).forEach(function(item){if(item.source!=='admin_security')item.read_at=item.read_at||new Date().toISOString()});
+        refreshSecurityAlerts();
+      }catch(error){toast(error.message,true)}
+    }
+  }
   function openModal(title,html){document.getElementById('apModalTitle').innerHTML=title;document.getElementById('apModalBody').innerHTML=html;document.getElementById('apModal').classList.add('open')}
   function closeModal(){document.getElementById('apModal')&&document.getElementById('apModal').classList.remove('open')}
   async function reloadData(){state.data=await api('/api/admin/operations');renderShell(host());var tab=document.querySelector('[data-tab="'+state.tab+'"]');if(tab){document.querySelectorAll('[data-tab]').forEach(function(x){x.classList.remove('on')});tab.classList.add('on');document.getElementById('apSectionTitle').textContent=tab.dataset.title;renderPanel()}}

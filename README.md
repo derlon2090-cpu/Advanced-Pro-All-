@@ -12,6 +12,14 @@ Configure these runtime secrets in Site settings; never put them in source code:
 
 The service-role key is not used for sign-in and must never be exposed to the browser.
 
+### Admin login protection
+
+Apply `033_admin_permanent_ban.sql` to the production Supabase database before deploying the matching Vercel build. It uses the existing `audit_logs` and `admin_notifications` tables. Set `ADMIN_BROWSER_SECRET` to a stable random secret in Vercel, or keep the service-role key stable if using it for the browser identifier.
+
+After three consecutive failed attempts linked to the same IP or signed browser cookie, the admin portal blocks both identifiers from the triggering request. The bell and the الأمن والنزاعات tab display the incident. An authenticated admin on an unblocked connection can lift it from that tab. If every admin connection is affected, a Supabase project owner can lift the incident from the SQL editor by calling `public.unban_admin_login` with the incident UUID and the operator's identity.
+
+Set `ADMIN_TELEGRAM_BOT_TOKEN` and `ADMIN_TELEGRAM_CHAT_ID` in Vercel to send a Telegram message when the ban is recorded. Use the private chat or group authorized to receive the incident IP address.
+
 ## Email security and device-transfer review
 
 Migration `003_device_transfer_security.sql` adds server-only metadata for a
