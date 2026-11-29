@@ -125,7 +125,7 @@
     $('accessForm').onsubmit = async event => {
       event.preventDefault();
       const input = $('orderNumber'), button = $('accessButton'), message = $('accessMessage');
-      if (button.disabled) return;
+      if (!input || !button || !message || button.disabled) return;
       const orderNumber = cleanOrder(input.value);
       message.removeAttribute('data-lookup-pending');
       if (!orderNumber) { message.textContent = 'أدخل رقم طلب صالحًا.'; return; }
@@ -133,7 +133,7 @@
       input.readOnly = true;
       message.setAttribute('data-lookup-pending','');
       message.textContent = 'جارٍ مطابقة رقم الطلب…';
-      $('entry').querySelector?.('.subscription-renewal')?.remove();
+      $('entry')?.querySelector?.('.subscription-renewal')?.remove();
       let navigating = false;
       try {
         const response = await fetch('/api/public/crunchyroll/access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
@@ -155,6 +155,7 @@
         message.textContent = '';
         navigating = await openOrderDetails({ token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder });
       } catch (error) {
+        if (showExpired(error.data)) return;
         message.removeAttribute('data-lookup-pending');
         message.textContent = error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message;
       } finally {
@@ -195,10 +196,11 @@
     const seatNames = {tv:'📺 شاشة تلفاز ذكية', apple:'🍎 أجهزة آبل', android:'📱 جوال / تابلت أندرويد', console:'🎮 جهاز ألعاب'};
     function renderSeat(seat) {
       const selected = Boolean(seat?.category);
-      $('streamSeatName').textContent = selected ? [seatNames[seat.category], seat.name].filter(Boolean).join(' · ') : 'بانتظار اختيار جهاز المشاهدة';
-      $('streamSeatStatus').textContent = selected
+      const name = $('streamSeatName'), status = $('streamSeatStatus'), hint = $('mailMatchHint');
+      if (name) name.textContent = selected ? [seatNames[seat.category], seat.name].filter(Boolean).join(' · ') : 'بانتظار اختيار جهاز المشاهدة';
+      if (status) status.textContent = selected
         ? (seat.verified ? 'تم التحقق من وصف الجهاز ✓' : 'بانتظار أول رسالة مطابقة') + ' · فرصة النقل ' + seat.swaps_remaining + '/1' : '';
-      $('mailMatchHint').textContent = selected ? 'تُفحص الرسائل الواردة خلال محاولة الدخول للشاشة المختارة.' : 'اختر جهاز المشاهدة لفتح نافذة الموافقة.';
+      if (hint) hint.textContent = selected ? 'تُفحص الرسائل الواردة خلال محاولة الدخول للشاشة المختارة.' : 'اختر جهاز المشاهدة لفتح نافذة الموافقة.';
     }
     function renderDashboard(payload) {
       if (expiredView) return;
@@ -213,30 +215,33 @@
       $('dashboardStatus').textContent='سارٍ ✓ · متبقي ' + days + ' يوم';
       const ready=Boolean(order.account_email&&plainPassword), cooldown=Boolean(order.security_cooldown_until);
       const selecting=seat?.available && !seat.category && !cooldown;
-      $('seatSelector').hidden=!selecting;
+      const selector = $('seatSelector'), pending = $('deliveryPending');
+      const needsRefresh = selecting && (!selector || !$('seatForm'));
+      if (selector) selector.hidden = !selecting || needsRefresh;
       $('reauthGate').hidden=ready||cooldown||selecting||!seat?.available;
       $('credentialFields').hidden=!ready;
-      $('deliveryPending').hidden=ready||selecting||Boolean(seat?.available && !cooldown);
+      if (pending) pending.hidden = ready || (!needsRefresh && Boolean(seat?.available && !cooldown));
       $('accountEmail').textContent=ready?order.account_email:'—';
       $('startReauth').disabled=false;
       $('refreshButton').disabled=!ready;
       maskPassword();
-      $('deliveryPending').querySelector('strong').textContent=cooldown?'عرض البيانات معلّق مؤقتًا':'طلبك قيد التجهيز';
-      $('deliveryPending').querySelector('small').textContent=cooldown?'يمكنك العودة لاحقًا أو التواصل مع الإدارة.':'الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.';
+      const pendingTitle = pending?.querySelector('strong'), pendingDetail = pending?.querySelector('small');
+      if (pendingTitle) pendingTitle.textContent = cooldown ? 'عرض البيانات معلّق مؤقتًا' : needsRefresh ? 'تعذّر عرض اختيار جهاز المشاهدة' : 'طلبك قيد التجهيز';
+      if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : needsRefresh ? 'حدّث الصفحة لاختيار جهاز المشاهدة.' : 'الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.';
       const device=order.trusted_device||{},name=String(device.name||'جهازك الحالي'),displayName=name.includes('•')?name:name+' • '+currentBrowser();
       $('trustedDevice').textContent=deviceIcon(displayName)+' '+displayName;
       $('deviceFingerprint').textContent='ID: '+(device.fingerprintId||'—');
       $('daysRemaining').textContent=days+' يوم';
       $('warrantyStatus').textContent=order.has_warranty&&order.warranty_expires_at&&new Date(order.warranty_expires_at)>new Date()?'سارٍ ✓':'غير ساري';
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
-      mountDeviceTransfer($('trustedDevice').parentElement,token,device.deviceReset);
+      mountDeviceTransfer($('trustedDevice')?.parentElement,token,device.deviceReset);
       renderSeat(seat);
       show('dashboard');
     }
 
     const maskPassword=()=>{clearTimeout(passwordMaskTimer);$('accountPassword').textContent='••••••••';$('togglePassword').textContent='إظهار'};
     $('togglePassword').onclick=()=>{const hidden=$('accountPassword').textContent.includes('•');if(hidden&&plainPassword){$('accountPassword').textContent=plainPassword;$('togglePassword').textContent='إخفاء';clearTimeout(passwordMaskTimer);passwordMaskTimer=setTimeout(maskPassword,60000)}else maskPassword()};
-    document.querySelector('[data-copy="accountEmail"]').onclick=e=>copy($('accountEmail').textContent,e.currentTarget);document.querySelector('[data-copy-secret]').onclick=e=>plainPassword&&copy(plainPassword,e.currentTarget);
+    document.querySelector('[data-copy="accountEmail"]')?.addEventListener('click',e=>copy($('accountEmail')?.textContent||'',e.currentTarget));document.querySelector('[data-copy-secret]')?.addEventListener('click',e=>plainPassword&&copy(plainPassword,e.currentTarget));
     function updateCredentials(details) {
       if (!orderData) return;
       const order = orderData.order, email = details.account_email || '', password = details.account_password || '';
@@ -262,12 +267,12 @@
     }
     function showScreenAlert(result) {
       const form=$('screenSwap');
-      if (screenAttempt!==result.attempt_id) { form.reset(); $('swapMessage').textContent=''; }
+      if (screenAttempt!==result.attempt_id) { form?.reset(); const message=$('swapMessage'); if(message)message.textContent=''; }
       screenAttempt=result.attempt_id;
       $('screenAlertText').textContent='مقعدك مربوط حاليًا بـ (' + result.approved_screen + '). حُجبت محاولة الدخول من (' +
         (result.attempted_screen||'جهاز غير معروف') + ') تلقائيًا.';
       $('screenAlert').hidden=false;
-      form.hidden=!result.can_swap_screen;
+      if (form) form.hidden=!result.can_swap_screen;
       $('screenSwapUsed').hidden=!result.screen_swap_used;
     }
     async function refreshMessages(manual=false) {
@@ -323,9 +328,10 @@
       stopCredentialWatch();
       if (plainPassword&&orderData.order.account_mode==='shared') stopCredentialWatch=watchPortalCredentials(token,{reauth:true,onExpired:showExpired,onCredentials:updateCredentials});
     }
-    $('seatForm').onsubmit=async event=>{
+    $('seatForm')?.addEventListener('submit', async event=>{
       event.preventDefault();
       const form=event.currentTarget, values=new FormData(form), button=form.querySelector('button');
+      if (!button || !orderData?.order) return;
       button.disabled=true;
       $('seatMessage').textContent='';
       try {
@@ -339,7 +345,7 @@
         else $('reauthMessage').textContent=result.message;
       } catch(error) { if(!showExpired(error.data)) $('seatMessage').textContent=error.message; }
       finally { button.disabled=false; }
-    };
+    });
     $('startReauth').onclick=async()=>{
       const button=$('startReauth'),message=$('reauthMessage');
       button.disabled=true; message.textContent='';
@@ -353,9 +359,10 @@
       } catch(error) { if(!showExpired(error.data)) message.textContent=error.message; }
       finally { button.disabled=false; }
     };
-    $('screenSwap').onsubmit=async event=>{
+    $('screenSwap')?.addEventListener('submit', async event=>{
       event.preventDefault();
       const form=event.currentTarget, button=form.querySelector('button'), proof=new FormData(form).get('proof');
+      if (!button) return;
       button.disabled=true; $('swapMessage').textContent='';
       try {
         const result=await seatRequest('swap-screen',{attempt_id:screenAttempt,owner_proof:proof});
@@ -364,11 +371,11 @@
         await refreshMessages();
       } catch(error) { if(!showExpired(error.data)) $('swapMessage').textContent=error.message; }
       finally { button.disabled=false; }
-    };
+    });
     $('refreshButton').onclick=()=>refreshMessages(true);
 
     $('quickGuide').onclick=()=>{$('guideModal').hidden=false};$('closeGuide').onclick=()=>{$('guideModal').hidden=true};$('guideModal').onclick=e=>{if(e.target===$('guideModal'))$('guideModal').hidden=true};
-    document.querySelector('[data-quick-rating]').onclick=async()=>{const button=document.querySelector('[data-quick-rating]');button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}};
+    document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
     let stopExpiryWatch = () => {}, stopCredentialWatch = () => {}, expiredView = false;
     function showExpired(data) {
       if (data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
@@ -391,7 +398,7 @@
     };
     $('openOfficialApp').onclick = () => openOfficialApp('crunchyroll');
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
-    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();expiredView=false;$('entry').querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';clearInterval(autoTimer);autoTimer=null;clearTimeout(passwordMaskTimer);clearApproval();screenAttempt=null;$('screenAlert').hidden=true;$('seatForm').reset();history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
+    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();expiredView=false;$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';clearInterval(autoTimer);autoTimer=null;clearTimeout(passwordMaskTimer);clearApproval();screenAttempt=null;$('screenAlert').hidden=true;$('seatForm')?.reset();history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
     const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()
   </script>

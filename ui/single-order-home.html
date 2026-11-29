@@ -140,8 +140,10 @@
     if (!form) return;
     document.body.classList.add('split-home-ready');
     const orderInput = document.getElementById('singleOrderNumber');
-    const incomingRef=new URLSearchParams(location.search).get('ref');if(/^[A-Z0-9]{8,32}$/i.test(incomingRef||''))localStorage.setItem('advpro_referral',incomingRef.toUpperCase());
+    const button = form.querySelector('.single-action');
     const message = document.getElementById('singleLookupMessage');
+    if (!orderInput || !button || !message) return;
+    const incomingRef=new URLSearchParams(location.search).get('ref');if(/^[A-Z0-9]{8,32}$/i.test(incomingRef||''))localStorage.setItem('advpro_referral',incomingRef.toUpperCase());
     let normalizeOrderNumber, orderProgress;
     const orderNumberModule = import('/lib/order-number.js').then(module => {
       normalizeOrderNumber = module.normalizeOrderNumber;
@@ -158,16 +160,16 @@
       }))
       .catch(() => null);
     };
-    const button = form.querySelector('.single-action');
     const pasteButton = document.getElementById('pasteOrderNumber');
     const clearButton = document.getElementById('clearOrderNumber');
-    const updateTools = () => { clearButton.hidden = !orderInput.value; };
+    const updateTools = () => { if (clearButton) clearButton.hidden = !orderInput.value; };
     const showMessage = (text = '', neutral = false) => {
       message.toggleAttribute('data-neutral', neutral);
       message.textContent = text;
     };
     const setSubmitting = submitting => {
-      button.disabled = pasteButton.disabled = clearButton.disabled = submitting;
+      button.disabled = submitting;
+      for (const tool of [pasteButton, clearButton]) if (tool) tool.disabled = submitting;
       orderInput.readOnly = submitting;
     };
     orderInput.addEventListener('input', () => {
@@ -178,12 +180,12 @@
       showMessage();
       updateTools();
     });
-    clearButton.addEventListener('click', () => {
+    clearButton?.addEventListener('click', () => {
       orderInput.value = '';
       orderInput.dispatchEvent(new Event('input'));
       orderInput.focus();
     });
-    pasteButton.addEventListener('click', async () => {
+    pasteButton?.addEventListener('click', async () => {
       try {
         if (!navigator.clipboard?.readText || !window.isSecureContext) throw new Error('clipboard-unavailable');
         const copied = await navigator.clipboard.readText();
@@ -230,7 +232,7 @@
         if (data.code === 'SUBSCRIPTION_EXPIRED') {
           const { mountRenewalCard } = await import('/lib/subscription-renewal-client.js');
           showMessage();
-          mountRenewalCard(orderInput.closest('form').parentElement, data);
+          if (!mountRenewalCard(form.parentElement, data)) showMessage(data.message || 'انتهت مدة الاشتراك.');
           return;
         }
         if (result.ok && data.redirectTo) {
@@ -247,6 +249,10 @@
         if (result.status === 404) orderInput.setAttribute('aria-invalid', 'true');
         showMessage(data.message || 'تعذر الاستعلام عن الطلب. حاول بعد قليل.', result.status === 409);
       } catch (error) {
+        if (error.data?.code === 'SUBSCRIPTION_EXPIRED') {
+          const { mountRenewalCard } = await import('/lib/subscription-renewal-client.js');
+          if (mountRenewalCard(form.parentElement, error.data)) return;
+        }
         showMessage(error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
       } finally {
         if (!navigating) {

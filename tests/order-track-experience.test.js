@@ -45,6 +45,36 @@ test('switching orders returns to the source portal using a known portal identif
   assert.match(progress, /lookupHosts\.get\(new URL\(location\.href\)\.searchParams\.get\('from'\)\)/);
 });
 
+test('device verification still requires server approval when the progress card is absent', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const dataset = { orderProgress: 'search' };
+  let allowed = true;
+  const requests = [];
+  const verify = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nverifyOrderDevice;',
+    {
+      document: { documentElement: { dataset }, getElementById: () => null },
+      navigator: { userAgent: 'Chrome' },
+      window: { addEventListener() {} },
+      officialHosts: {},
+      isInAppBrowser: () => false,
+      collectDeviceDna: async () => ({ deviceName: 'Test device' }),
+      getBindAnchor: async () => null,
+      fetch: async (url, options) => {
+        const { action } = JSON.parse(options.body);
+        requests.push([url, action]);
+        if (action === 'challenge') return { ok: true, json: async () => ({ challenge: 'test-challenge' }) };
+        return { ok: allowed, status: allowed ? 200 : 403, json: async () => ({ allowed, message: 'Device mismatch' }) };
+      },
+    },
+  );
+  assert.equal(await verify({ token: 'test-token' }), true);
+  assert.equal(dataset.orderProgress, undefined);
+  allowed = false;
+  await assert.rejects(verify({ token: 'test-token' }), /Device mismatch/);
+  assert.deepEqual(requests.map(([, action]) => action), ['challenge', 'verify', 'challenge', 'verify']);
+});
+
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');

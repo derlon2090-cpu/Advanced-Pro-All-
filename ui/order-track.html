@@ -272,7 +272,7 @@
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
     const { expiryError, mountRenewalCard, watchSubscriptionExpiry } = await import('/lib/subscription-renewal-client.js');
     const showExpired = data => {
-      if (data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
+      if (data?.code !== 'SUBSCRIPTION_EXPIRED' || !portal?.isConnected) return false;
       portal.replaceChildren();
       return mountRenewalCard(portal, data);
     };
@@ -314,12 +314,14 @@
       if (event.target.closest('#switchOrder')) returnToOrderLookup();
     });
     const render = payload => {
+      if (!portal.isConnected) return;
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
       if (!order.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
       if (!order.acknowledged_at) {
         const consentPoints=String(order.acknowledgment_text||'ألتزم بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط، وعدم مشاركة بيانات الاشتراك.').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         portal.innerHTML='<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><span class="order-number">ختم موافقة موثّق زمنيًا</span><h1>تأكيد شروط استلام الاشتراك</h1></div></section><section class="track-night"><div class="order-wrap"><article class="digital-order device-card"><div class="device-icon">✓</div><h1>أقرّ بشروط الاستخدام قبل استلام البيانات</h1><ul class="ack-list">'+consentPoints.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul><label class="consent-confirm"><input id="termsConsent" type="checkbox"> <span>أقرّ بالالتزام بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط</span></label><button id="confirmTermsConsent" class="ack-button" type="button" disabled>تأكيد واستلام البيانات ←</button><p id="termsConsentStatus" class="message" role="status"></p></article></div></section></main>';
         const checkbox=document.getElementById('termsConsent'),button=document.getElementById('confirmTermsConsent'),status=document.getElementById('termsConsentStatus');
+        if (!checkbox || !button || !status) return;
         checkbox.onchange=()=>{button.disabled=!checkbox.checked};
         button.onclick=async()=>{button.disabled=true;button.textContent='جارِ توثيق موافقتك…';try{const response=await fetch('/api/public/track?token='+encodeURIComponent(token),{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({accepted:true})}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||'تعذر توثيق الموافقة.');render(await withDeliveryEstimate(data))}catch(error){status.textContent=error.message;button.disabled=false;button.textContent='تأكيد واستلام البيانات ←'}};
         return;
@@ -399,6 +401,7 @@
       const reminderForm = document.getElementById('reminderEmailForm');
       if (reminderForm) reminderForm.onsubmit = async event => {
         event.preventDefault(); const input = document.getElementById('reminderEmailInput'), status = document.getElementById('reminderEmailStatus'), button = reminderForm.querySelector('button');
+        if (!input || !status || !button) return;
         button.disabled = true; button.textContent = 'جارِ التفعيل…'; status.textContent = '';
         try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر تفعيل التذكير.'); status.textContent = 'تم تفعيل التذكير بنجاح! أرسلنا نسخة من رابط اشتراكك ورابط التجديد إلى بريدك الإلكتروني الآن.'; input.value = ''; button.textContent = 'تم التفعيل ✓'; }
         catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'تغيير الإيميل' : 'تفعيل التذكير'; }
@@ -411,6 +414,7 @@
         starButtons.forEach(button => button.onclick = () => { selectedRating = Number(button.dataset.rating); starButtons.forEach(star => star.classList.toggle('on', Number(star.dataset.rating) <= selectedRating)); document.getElementById('reviewRatingLabel').textContent = labels[selectedRating]; });
         reviewForm.onsubmit = async event => {
           event.preventDefault(); const message = document.getElementById('reviewMessage'), submit = reviewForm.querySelector('[type="submit"]');
+          if (!message || !submit) return;
           const suggestionCategory = document.getElementById('suggestionCategory').value, suggestionText = document.getElementById('suggestionText').value.trim(), comment = document.getElementById('reviewComment').value.trim();
           if (!selectedRating) { message.textContent = 'اختر عدد النجوم أولًا.'; return; }
           if (Boolean(suggestionCategory) !== Boolean(suggestionText)) { message.textContent = 'أكمل تصنيف الاقتراح ونصه معًا.'; return; }
@@ -436,7 +440,9 @@
         evidenceInput.onchange=()=>{const file=evidenceInput.files&&evidenceInput.files[0];evidenceData='';preview.classList.remove('show');if(!file)return;if(file.size>5*1024*1024){document.getElementById('compensationResult').textContent='حجم الصورة يتجاوز 5MB.';evidenceInput.value='';return}const reader=new FileReader();reader.onload=()=>{evidenceData=String(reader.result||'');preview.src=evidenceData;preview.classList.add('show')};reader.readAsDataURL(file)};
         compensationForm.onsubmit = async event => {
           event.preventDefault();
-          const reason = document.getElementById('compensationReason').value, note = document.getElementById('compensationNote').value.trim(), email=document.getElementById('compensationEmail').value.trim(), resultBox = document.getElementById('compensationResult'), submit = compensationForm.querySelector('button');
+          const resultBox = document.getElementById('compensationResult'), submit = compensationForm.querySelector('button');
+          if (!resultBox || !submit) return;
+          const reason = document.getElementById('compensationReason')?.value, note = document.getElementById('compensationNote')?.value.trim(), email=document.getElementById('compensationEmail')?.value.trim();
           if (!reason) { resultBox.textContent = 'اختر سبب المشكلة أولًا.'; return; }
           if (!evidenceData) { resultBox.textContent = 'أرفق لقطة شاشة توضح المشكلة.'; return; }
           submit.disabled = true; submit.textContent = 'جارِ فحص السجل والتسكين…'; resultBox.textContent = '';
