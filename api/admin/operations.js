@@ -686,7 +686,7 @@ export default async function handler(request, response) {
       if(!emailAccountId||String(newPassword||'').length<6||String(newPassword).length>200)return response.status(400).json({message:'أدخل كلمة مرور جديدة من 6 أحرف على الأقل.'});
       let encrypted;try{encrypted=encryptPassword(String(newPassword))}catch(error){return response.status(503).json({message:error.message})}
       const accountResult=await db(`email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,encrypted_connection&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);if(!accountResult.ok)return response.status(502).json({message:'تعذر تحميل الحساب.'});const [target]=await accountResult.json();if(!target)return response.status(404).json({message:'الحساب غير موجود.'});
-      if(target.service_type!=='crunchyroll'||target.credential_scope!=='crunchyroll_native')return response.status(403).json({message:'تغيير كلمة المرور مسموح لبيانات Crunchyroll الأصلية فقط، وليس لحساب Google أو ChatGPT أو حساب خدمة خارجي.'});
+      if(target.account_mode!=='private'||target.service_type!=='crunchyroll'||target.credential_scope!=='crunchyroll_native')return response.status(403).json({message:'تغيير كلمة المرور متاح لحساب Crunchyroll الخاص فقط. الحسابات المشتركة وGoogle وChatGPT محمية من التغيير.'});
       const updatedConnection={...(target.encrypted_connection||{}),password:encrypted};
       result=await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({encrypted_connection:updatedConnection,password_updated_at:new Date().toISOString(),integrity_status:'healthy',integrity_alerted_at:null})});if(!result.ok)return response.status(502).json({message:'تعذر حفظ كلمة المرور المشفرة.'});
       const subscribers=await db(`account_assignments?select=orders(id,order_number,customer_email,reminder_email,security_strikes,tracking_token,customers(name))&email_account_id=eq.${encodeURIComponent(emailAccountId)}&released_at=is.null`);const rows=subscribers.ok?await subscribers.json():[];let notified=0;
@@ -710,7 +710,7 @@ export default async function handler(request, response) {
       if (result.ok) {
         const report = (await result.json())[0];
         const accountMode=bulk?.accountMode==='private'?'private':'shared';
-        const credentialScope=bulk.serviceType==='crunchyroll'&&bulk?.credentialScope==='crunchyroll_native'?'crunchyroll_native':bulk?.credentialScope==='google_identity'?'google_identity':bulk?.credentialScope==='service_account'?'service_account':'managed_external';
+        const credentialScope=accountMode==='shared'?'managed_external':bulk.serviceType==='crunchyroll'?'crunchyroll_native':bulk?.credentialScope==='google_identity'?'google_identity':bulk?.credentialScope==='service_account'?'service_account':'managed_external';
         for (const alias of aliases) await db(`email_accounts?mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,credential_scope:credentialScope,max_slots:accountMode==='private'?1:4})});
         let credentialsUpdated = 0;
         for (const entry of entries.filter(item => item.password || item.secret)) {
