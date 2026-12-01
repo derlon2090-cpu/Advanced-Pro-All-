@@ -194,6 +194,10 @@ function renderReferral(referral) {
   label.textContent = formatNumber(referral.completed) + ' / ' + formatNumber(referral.goal) + ' أصدقاء أكملوا طلبًا مدفوعًا';
   bar.max = referral.goal;
   bar.value = Math.min(referral.completed, referral.goal);
+  $('referral-stars')?.querySelectorAll('span').forEach((star, index) => {
+    star.classList.toggle('is-complete', index < Math.min(referral.completed, referral.goal));
+    star.setAttribute('aria-label', index < referral.completed ? 'دعوة مكتملة' : 'دعوة متبقية');
+  });
   description.textContent = !referral.url ? 'يتوفر رابط الدعوة مع اشتراك سارٍ.' : referral.bonus_points ?
     'تكسب ' + formatNumber(referral.bonus_points) + ' نقطة عند أول طلب مدفوع لكل صديق.' : '';
   actions.replaceChildren();
