@@ -17,7 +17,7 @@ import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js
 import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
-import { attemptGoogleForwardingConfirmation, revealInboundPayload } from '../../lib/inbound-verification.js';
+import { attemptGoogleForwardingConfirmation, reparseStoredInboundVerification, revealInboundPayload } from '../../lib/inbound-verification.js';
 import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 
@@ -394,6 +394,17 @@ export default async function handler(request, response) {
       const allOk = Object.values(checks).every(item=>item.ok);
       await db('admin_notifications?on_conflict=dedupe_key',{ method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify({ dedupe_key:`health-test:${checkedAt.slice(0,13)}`, severity:allOk?'success':'warning', title:allOk?'فحص الأنظمة ناجح':'فحص الأنظمة يحتاج مراجعة', message:Object.entries(checks).map(([name,item])=>`${name}: ${item.detail}`).join('\n'), source:'manual-health-check', read_at:null, updated_at:checkedAt }) }).catch(()=>null);
       return response.status(200).json({ ok:allOk, checkedAt, checks });
+    } else if (action === 'reparse_gmail_forwarding') {
+      const messageId = String(request.body?.messageId || '');
+      if (!uuid(messageId)) return response.status(400).json({ message:'معرّف رسالة التأكيد غير صالح.' });
+      const found = await db(`inbound_verification_messages?select=id,target_account_email,sender_domain,encrypted_payload,message_type&id=eq.${encodeURIComponent(messageId)}&limit=1`);
+      const [message] = found.ok ? await found.json() : [];
+      if (!message || message.message_type !== 'forwarding_confirmation') return response.status(404).json({ message:'رسالة التأكيد غير موجودة.' });
+      const reparsed = reparseStoredInboundVerification(message);
+      if (!reparsed.parsed) return response.status(409).json({ message:'لا يوجد نص محفوظ لهذه الرسالة القديمة لإعادة التحليل.' });
+      const saved = await db(`inbound_verification_messages?id=eq.${encodeURIComponent(messageId)}`, { method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({ encrypted_payload:reparsed.encryptedPayload }) });
+      if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ نتيجة إعادة التحليل.' });
+      return response.status(200).json({ ok:true, confirmation_link:reparsed.parsed.confirmationLink, confirmationLink:reparsed.parsed.confirmationLink, code:reparsed.parsed.code });
     } else if (action === 'confirm_gmail_forwarding') {
       const messageId = String(request.body?.messageId || '');
       if (!uuid(messageId)) return response.status(400).json({ message:'معرّف رسالة التأكيد غير صالح.' });
