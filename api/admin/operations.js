@@ -166,7 +166,7 @@ export default async function handler(request, response) {
   if (route === 'inbound-emails' && request.method === 'GET') {
     const [result, accountsResult, assignmentsResult] = await Promise.all([
       db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=1000'),
-      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,max_slots,is_active,last_received_at&is_active=eq.true&order=mailbox_alias.asc&limit=1000'),
+      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,max_slots,subscription_expires_at,is_active,last_received_at&is_active=eq.true&order=mailbox_alias.asc&limit=1000'),
       db('account_assignments?select=email_account_id&released_at=is.null&limit=1000'),
     ]);
     if (!result.ok) return response.status(502).json({ message:'تعذر جلب رسائل الرادار.' });
@@ -192,13 +192,15 @@ export default async function handler(request, response) {
     return response.status(200).json({ ok:true, confirmedIds:(await saved.json()).map(row => row.id) });
   }
   if (route === 'gmail-account-mode' && request.method === 'POST') {
-    const accountId = String(request.query?.id || ''), accountMode = String(request.body?.accountMode || '');
+    const accountId = String(request.query?.id || ''), accountMode = String(request.body?.accountMode || ''), durationDays = Number(request.body?.durationDays || 0);
     if (!uuid(accountId) || !['private','shared'].includes(accountMode)) return response.status(400).json({ message:'بيانات نوع الحساب غير صالحة.' });
+    if (![30,90,180,365].includes(durationDays)) return response.status(400).json({ message:'اختر مدة اشتراك صالحة.' });
     const [account] = await readRows(`email_accounts?select=id,account_mode,max_slots&id=eq.${encodeURIComponent(accountId)}&limit=1`);
     if (!account) return response.status(404).json({ message:'الحساب غير موجود.' });
     const used = await countRows(`account_assignments?select=id&email_account_id=eq.${encodeURIComponent(accountId)}&released_at=is.null&limit=1`);
     if (accountMode === 'private' && Number(used || 0) > 1) return response.status(409).json({ message:'لا يمكن تحويل الحساب إلى خاص قبل تحرير المقاعد الزائدة.' });
-    const saved = await db(`email_accounts?id=eq.${encodeURIComponent(accountId)}`, { method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({ account_mode:accountMode, max_slots:accountMode==='shared'?4:1 }) });
+    const subscriptionExpiresAt = new Date(Date.now() + durationDays * 86400000).toISOString();
+    const saved = await db(`email_accounts?id=eq.${encodeURIComponent(accountId)}`, { method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({ account_mode:accountMode, max_slots:accountMode==='shared'?4:1, subscription_expires_at:subscriptionExpiresAt, operational_status:'available', health_failure_reason:null }) });
     if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ نوع الحساب.' });
     return response.status(200).json({ ok:true, account:(await saved.json())[0] });
   }
