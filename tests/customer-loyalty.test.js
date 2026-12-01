@@ -75,7 +75,7 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     assert.equal(login.body.orders.length, 2);
     assert.equal(login.body.eligibility.status, 'eligible');
     assert.equal(login.body.membership.level, 'silver');
-    assert.ok(login.body.referral.url.startsWith('https://advpro.app/my?ref='));
+    assert.ok(login.body.referral.url.startsWith('https://my.advpro.app/?ref='));
   }
   assert.equal((await call('hub', { phone, order_number: '24' })).statusCode, 401);
   const { body: { session } } = await call('hub', { phone, order_number: '23' });

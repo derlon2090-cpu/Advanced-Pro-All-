@@ -26,6 +26,13 @@ test('strict binding requires both HttpOnly cookie and IndexedDB anchor', () => 
   assert.equal(inspectBinding(request(`${name}=trusted-secret`, 'trusted-secret'), order).ok, true);
 });
 
+test('browser anchor client mirrors the persistent id in localStorage as a safe fallback', async () => {
+  const client = await readFile(new URL('../lib/device-bind-client.js', import.meta.url), 'utf8');
+  assert.match(client, /localStorage\.setItem/);
+  assert.match(client, /localStorage\.getItem/);
+  assert.match(client, /localStorage\.removeItem/);
+});
+
 test('cross-subdomain bootstrap only restores the client anchor from a valid parent-domain cookie', () => {
   const name = bindingCookieName(order.id);
   const result = inspectBinding(request(`${name}=trusted-secret`), order, { allowAnchorBootstrap: true });

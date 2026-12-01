@@ -3,7 +3,6 @@ import { createHmac } from 'node:crypto';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info-handlers.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
-import { portalForOrder } from '../../lib/service-product.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
@@ -19,12 +18,14 @@ const database = (path, options = {}) => {
 const ipHash = request => createHmac('sha256', process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY).update(ip(request)).digest('hex');
 
 async function limitState(hash) {
-  const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until&ip_hash=eq.${hash}&limit=1`);
-  if (!result.ok) return { failed_attempts: 0, blocked_until: null };
-  return (await result.json())[0] || { failed_attempts: 0, blocked_until: null };
+  const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until,updated_at&ip_hash=eq.${hash}&limit=1`);
+  if (!result.ok) return { failed_attempts: 0, blocked_until: null, updated_at: null };
+  const state = (await result.json())[0] || { failed_attempts: 0, blocked_until: null, updated_at: null };
+  if (state.updated_at && Date.now() - new Date(state.updated_at).getTime() > 5 * 60_000) return { failed_attempts: 0, blocked_until: null, updated_at: null };
+  return state;
 }
 async function recordFailure(hash, current) {
-  const failures = Number(current.failed_attempts || 0) + 1, blockedUntil = failures >= 6 ? new Date(Date.now() + 15 * 60_000).toISOString() : null;
+  const failures = Number(current.failed_attempts || 0) + 1, blockedUntil = failures > 10 ? new Date(Date.now() + 30 * 60_000).toISOString() : null;
   await database('public_lookup_limits?on_conflict=ip_hash', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ ip_hash: hash, failed_attempts: failures, blocked_until: blockedUntil, updated_at: new Date().toISOString() }) });
   return { failures, blockedUntil };
 }
@@ -78,7 +79,7 @@ export default async function handler(request, response) {
         message: failure.blockedUntil
           ? 'رقم الطلب غير مسجل في البوابة. تم إيقاف الاستعلام مؤقتًا لكثرة المحاولات غير الصحيحة.'
           : 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.',
-        attemptsRemaining: Math.max(0, 6 - failure.failures),
+        attemptsRemaining: Math.max(0, 11 - failure.failures),
       });
     }
   } catch {
@@ -91,5 +92,10 @@ export default async function handler(request, response) {
     return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: hash, updated_at: new Date().toISOString() }) }).catch(() => null);
-  return sendDeviceCheckedLookup(request, response, found, { trackingToken: found.tracking_token, redirectTo: portalForOrder(found, found.tracking_token) });
+  // Keep every customer inside the portal they deliberately opened. A relative
+  // destination prevents cross-portal handoffs while preserving the current host.
+  return sendDeviceCheckedLookup(request, response, found, {
+    trackingToken: found.tracking_token,
+    redirectTo: `/${encodeURIComponent(found.tracking_token)}`,
+  });
 }

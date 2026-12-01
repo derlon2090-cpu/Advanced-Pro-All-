@@ -138,7 +138,7 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.doesNotMatch(shell, /النظام يعمل بكفاءة/);
   assert.match(shell, /عرض بيانات الاشتراك ←/);
   assert.match(shell, /<section class="split-top">\s*<nav class="account-nav"/);
-  assert.match(shell, /class="account-vip" href="\/my"/);
+  assert.match(shell, /class="account-vip" href="https:\/\/my\.advpro\.app"/);
   assert.doesNotMatch(shell, /style="text-align:end;margin:0 0 12px"/);
   assert.match(source, /\.account-vip\s*\{/);
   assert.match(source, /background: rgba\(5, 10, 24, \.86\)/);
@@ -220,7 +220,7 @@ test('tracking page links to the dedicated compensation portal without legacy su
   assert.doesNotMatch(source, /بوابة Crunchyroll غير مهيأة حاليًا/);
   assert.doesNotMatch(source, /order-watermark/);
   assert.doesNotMatch(source, /Array\.from\(\{ length: 15 \}/);
-  assert.match(source, /isCrunchyroll = \/crunchyroll\|كرانشي/i);
+  assert.match(source, /servicePortalBase = actions\.crunchyrollPortalUrl \|\| actions\.chatgptPortalUrl/);
   assert.match(source, /policy-details/);
 });
 
@@ -254,6 +254,18 @@ test('track routes use a dedicated secure loading document without homepage flas
   assert.doesNotMatch(html, /نظام الضمان والمتابعة الذكي/);
   assert.ok(config.rewrites.some(route => route.source.includes('(?!api/') && route.destination.includes('_route=portal-page&portal=home')));
   assert.ok(config.redirects.some(route => route.source === '/compensate/:path*' && route.destination === 'https://warranty.advpro.app/:path*'));
+});
+
+test('main lookup keeps order details on advpro and exposes service portals only as an optional action', async () => {
+  const [lookup, tracking] = await Promise.all([
+    readFile(new URL('../api/public/lookup.js', import.meta.url), 'utf8'),
+    readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8'),
+  ]);
+  assert.match(lookup, /redirectTo:\s*`\/\$\{encodeURIComponent\(found\.tracking_token\)\}`/);
+  assert.doesNotMatch(lookup, /portalForOrder|redirectTo:\s*['"`]https:\/\/(?:anime|gpt)\.advpro\.app/);
+  assert.match(tracking, /الانتقال لبوابة الخدمة لطلب كود الدخول \/ الموافقة ↗/);
+  assert.match(tracking, /directOrderMatch/);
+  assert.doesNotMatch(tracking, /location\.(?:assign|replace|href)\s*=?.*https:\/\/(?:anime|gpt)\.advpro\.app/);
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {

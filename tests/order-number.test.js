@@ -71,7 +71,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
   const [readyStatus, ready] = await submit();
   assert.equal(readyStatus, 200);
   assert.equal(ready.trackingToken, rows[0].tracking_token);
-  assert.match(ready.redirectTo, /\/track\/registered-tracking-token$/);
+  assert.equal(ready.redirectTo, '/registered-tracking-token');
 
   databaseStatus = 502;
   assert.equal((await submit())[0], 503);

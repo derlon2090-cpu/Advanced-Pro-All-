@@ -47,9 +47,10 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
 });
 
-test('two-strike guard applies a 12-hour cooldown with audited admin recovery', async () => {
-  const [migration, verifier, chatgpt, crunchyroll, compensation] = await Promise.all([
+test('automatic strikes are limited to confirmed device abuse after reset and brute-force enumeration', async () => {
+  const [migration, fairPolicy, verifier, chatgpt, crunchyroll, compensation] = await Promise.all([
     read('supabase/migrations/032_security_cooldown_enumeration_health.sql'),
+    read('supabase/migrations/20261201000200_fair_device_and_enumeration_policy.sql'),
     read('lib/verify-device-api.js'), read('api/public/chatgpt.js'),
     read('api/public/crunchyroll.js'), read('api/public/compensate.js'),
   ]);
@@ -58,18 +59,23 @@ test('two-strike guard applies a 12-hour cooldown with audited admin recovery', 
   assert.match(migration, /record_order_security_strike/);
   assert.match(migration, /admin_unlock_order_cooldown/);
   assert.match(verifier, /DEVICE_MISMATCH/);
-  assert.match(chatgpt, /BROWSER_LOGIN_BLOCKED/);
-  assert.match(crunchyroll, /BROWSER_LOGIN_BLOCKED/);
-  assert.match(compensation, /DUPLICATE_COMPENSATION_EVIDENCE/);
+  assert.match(fairPolicy, /DEVICE_MISMATCH','ORDER_ENUMERATION_ATTACK/);
+  assert.match(fairPolicy, /v_reset_used < 1/);
+  assert.doesNotMatch(chatgpt, /strikeAndRespond/);
+  assert.doesNotMatch(crunchyroll, /strikeAndRespond/);
+  assert.doesNotMatch(compensation, /registerSecurityStrike/);
+  assert.match(compensation, /duplicateEvidence/);
 });
 
-test('enumeration shield blocks the sixth distinct order for 30 minutes by IP or browser anchor', async () => {
+test('enumeration shield blocks only after more than ten guesses inside five minutes', async () => {
   const [migration, guard, home, anime, gpt] = await Promise.all([
-    read('supabase/migrations/032_security_cooldown_enumeration_health.sql'),
+    read('supabase/migrations/20261201000200_fair_device_and_enumeration_policy.sql'),
     read('lib/order-enumeration.js'), read('ui/single-order-home.html'),
     read('api/public/crunchyroll.js'), read('api/public/chatgpt.js'),
   ]);
-  assert.match(migration, /v_count > 5/);
+  assert.match(migration, /interval '5 minutes'/);
+  assert.match(migration, /v_count > 10/);
+  assert.match(migration, /v_count <= 10/);
   assert.match(migration, /interval '30 minutes'/);
   assert.match(guard, /check_order_enumeration_limit/);
   assert.match(guard, /lookupAnchor/);

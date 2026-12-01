@@ -8,7 +8,7 @@ import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../l
 import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
-import { activeCooldown, registerSecurityStrike, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
+import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 
 const buckets = new Map();
@@ -61,11 +61,7 @@ async function verifiedSeatOrder(request, response, token, endpoint) {
   }
   if (activeCooldown(order)) { sendCooldown(response, order); return; }
   const binding = inspectBinding(request, order);
-  if (!binding.ok) {
-    await strikeAndRespond({ db, response, order, reason: 'DEVICE_MISMATCH', metadata: { portal: 'crunchyroll', endpoint, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null },
-      fallback: () => bindingError(response, order, binding.code) });
-    return;
-  }
+  if (!binding.ok) return bindingError(response, order, binding.code);
   if (!activeAssignment(order)?.email_account_id) {
     response.status(409).json({ code: 'ORDER_PREPARING', message: 'الحساب ما زال قيد التجهيز.' }); return;
   }
@@ -160,8 +156,7 @@ async function handleAccess(request, response) {
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  const portal = process.env.CR_PORTAL_URL || process.env.CRUNCHYROLL_PORTAL_URL || process.env.PUBLIC_CRUNCHYROLL_PORTAL_URL || 'https://anime.advpro.app';
-  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
+  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `/${encodeURIComponent(order.tracking_token)}` });
 }
 
 async function latestScreenMessage(order) {
@@ -208,10 +203,7 @@ async function handleMessages(request, response, swapping = false) {
   }
   const checked = await applySeat(order, 'check', fields);
   if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(checked.code)) {
-    const { recorded_violation: recorded, ...details } = checked;
-    if (screen.browserBlocked && recorded) {
-      await registerSecurityStrike(db, order, 'BROWSER_LOGIN_BLOCKED', { portal: 'crunchyroll', client_agent: screen.clientAgent, evidence_source_ref: 'crunchyroll-mail:' + row.id, ip: clientIp(request) }).catch(() => null);
-    }
+    const { recorded_violation: _recorded, ...details } = checked;
     const message = screen.browserBlocked ? browserLoginBlockedResponse.message
       : 'تم حجب الموافقة. مقعدك مخصص لـ (' + checked.approved_screen + ') حسب اختيارك.';
     return response.status(403).json({ ...details, message });

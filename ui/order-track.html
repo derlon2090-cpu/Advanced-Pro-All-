@@ -267,7 +267,8 @@
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
-    if (!location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
+    const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,128})\/?$/);
+    if (!directOrderMatch && !location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
     const { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
     const { expiryError, mountRenewalCard, watchSubscriptionExpiry } = await import('/lib/subscription-renewal-client.js');
@@ -283,7 +284,7 @@
     const portal = document.getElementById('portal');
     if (!portal) return;
     document.body.classList.add('order-track-ready');
-    let token = location.pathname.split('/').filter(Boolean)[1] || '';
+    let token = directOrderMatch?.[1] || location.pathname.split('/').filter(Boolean)[1] || '';
     let statusRefreshTimer;
     let compensationMismatchLogged=false;const logCompensationMismatch=()=>{if(compensationMismatchLogged||!location.pathname.startsWith('/compensate/'))return;compensationMismatchLogged=true;fetch('/api/public/compensate/'+encodeURIComponent(token),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reason:'other'})}).catch(()=>{})};
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -342,11 +343,17 @@
           ? { cls: '', title: 'مشمول بالضمان — متبقي ' + warrantyRemaining + ' يوم', text: 'يشمل الضمان التعويض عند التوقف غير الناتج عن مخالفة شروط المنتج.' }
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
       const points = String(order.acknowledgment_text || 'يرجى الالتزام بشروط استخدام المنتج وعدم مشاركة بياناته.').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-      const crunchyUrl = actions.crunchyrollPortalUrl || '';
+      const servicePortalBase = actions.crunchyrollPortalUrl || actions.chatgptPortalUrl || '';
       const productName = String(order.product_name || 'اشتراك رقمي');
-      const isCrunchyroll = /crunchyroll|كرانشي/i.test(productName);
-      const crunchyAction = isCrunchyroll && crunchyUrl ? '<a class="crunchy-action" href="' + escapeHtml(crunchyUrl) + '">الانتقال لبوابة دخول كرانشي رول واستلام رمز الموافقة</a>' : '';
-      const accountCard = order.account_email ? '<section class="account-card"><h2>بيانات الاشتراك</h2><div class="account-line"><div><span>البريد الإلكتروني</span><strong>' + escapeHtml(order.account_email) + '</strong></div>' + copyButton(order.account_email, 'نسخ البريد', 'account_email_copied') + '</div>'+(order.account_password?'<div class="account-line" style="margin-top:8px"><div><span>كلمة المرور المحدّثة</span><strong>'+escapeHtml(order.account_password)+'</strong></div>'+copyButton(order.account_password,'نسخ كلمة المرور')+'</div>':'')+'</section>' : '';
+      const servicePortalUrl = servicePortalBase ? servicePortalBase.replace(/\/$/, '') + '/' + encodeURIComponent(token) : '';
+      const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لطلب كود الدخول / الموافقة ↗</a>' : '';
+      const credentialRows = [
+        order.account_email && ['البريد الإلكتروني', order.account_email, 'نسخ البريد', 'account_email_copied'],
+        order.account_password && ['كلمة المرور', order.account_password, 'نسخ كلمة المرور', ''],
+        order.profile_name && ['اسم الملف الشخصي', order.profile_name, 'نسخ اسم الملف', ''],
+        order.profile_pin && ['الرمز السري', order.profile_pin, 'نسخ الرمز', ''],
+      ].filter(Boolean);
+      const accountCard = credentialRows.length ? '<section class="account-card"><h2>بيانات الاشتراك</h2>'+credentialRows.map(([label,value,copyLabel,activity])=>'<div class="account-line" style="margin-top:8px"><div><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'+copyButton(value,copyLabel,activity)+'</div>').join('')+'</section>' : '';
       const trustedDevice=order.trusted_device||{},trustedName=String(trustedDevice.name||'جهازك الحالي'),trustedIcon=/iphone|android|mobile/i.test(trustedName)?'▯':/ipad|tablet/i.test(trustedName)?'▭':'▣';
       const trustedDeviceCard = '<section class="trusted-device-card"><div class="trusted-device-head"><span class="trusted-device-title"><i class="trusted-device-icon">'+trustedIcon+'</i> الجهاز الموثّق</span><span class="trusted-device-count">1 / 1 موثّق ✓</span></div><div class="trusted-device-copy"><strong>'+escapeHtml(trustedName)+'</strong><small>ID: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small></div></section>';
       const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
@@ -376,7 +383,7 @@
           ? '<section class="glass-card delivery-card expired"><span class="delivery-icon">■</span><div class="delivery-copy"><h2>حالة التسليم</h2><strong>اكتملت مدة الاشتراك</strong><small>يمكنك استخدام خيار التجديد السريع أدناه لاستعادة الخدمة.</small></div></section>'
           : '<section class="glass-card delivery-card pending"><span class="delivery-icon">◷</span><div class="delivery-copy"><h2>الوقت المتوقع للتسليم والتفعيل</h2><strong>'+escapeHtml(deliveryEstimate)+'</strong><small>'+(order.created_at?'استلمنا طلبك في '+dateTime(order.created_at)+' — ':'')+'نتحقق من اكتمال التفعيل تلقائيًا كل 30 ثانية.</small></div></section>';
       const policyCard = '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>';
-      const identityCard = '<section class="glass-card identity-card"><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم ⧉')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+accountCard+(crunchyAction?'<div class="order-actions">'+crunchyAction+'</div>':'')+'</section>';
+      const identityCard = '<section class="glass-card identity-card"><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم ⧉')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+accountCard+(servicePortalAction?'<div class="order-actions">'+servicePortalAction+'</div>':'')+'</section>';
       const infoGrid = '<div class="order-info-grid">'+trustedDeviceCard+deliveryCard+'</div>';
       const statusCard = '<section class="glass-card status-card"><div class="status-head"><div><h2>الوقت المتبقي والضمان</h2><span>'+timingSummary+'</span></div><strong>'+(state.active?'متبقي '+remaining+' يوم':state.expired?'انتهت مدة الاشتراك':'بانتظار بدء الاشتراك')+'</strong></div><div class="progress" aria-label="نسبة المدة المتبقية"><i style="width:'+remainingProgress.toFixed(1)+'%"></i></div><section class="time-grid"><div class="time-cell"><span>بداية السريان</span><strong>'+(state.active?date(order.starts_at):'عند اكتمال التنفيذ')+'</strong></div><div class="time-cell"><span>تاريخ الانتهاء</span><strong>'+(state.active||state.expired?date(order.expires_at):'يُحسب بعد التنفيذ')+'</strong></div><div class="time-cell"><span>المدة الكلية</span><strong>'+escapeHtml(order.duration_days||30)+' يوم</strong></div></section><section class="warranty-card '+warranty.cls+'"><h2>✦ '+warranty.title+'</h2><p>'+warranty.text+'</p></section>'+policyCard+renewalCard+'</section>';
       const regularCards = identityCard+infoGrid+statusCard+upsellCard+referralCard+reminderCard+reviewCard;

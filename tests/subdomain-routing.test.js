@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { blockAdminOutsideOfficialHost, isAdminHost, requestHost } from '../lib/host-routing.js';
+import { servePortalPage } from '../lib/portal-page.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const hostOf = route => route.has?.find(condition => condition.type === 'host')?.value;
@@ -10,6 +11,7 @@ test('official hosts route to isolated portal documents', async () => {
   const config = JSON.parse(await read('vercel.json'));
   const expected = new Map([
     ['waleed.advpro.app', '/api/admin/session?_route=admin-page'],
+    ['my.advpro.app', '/api/public/lookup?_route=portal-page&portal=hub'],
     ['anime.advpro.app', '/api/public/lookup?_route=portal-page&portal=anime'],
     ['gpt.advpro.app', '/api/public/lookup?_route=portal-page&portal=gpt'],
     ['warranty.advpro.app', '/api/public/lookup?_route=portal-page&portal=warranty'],
@@ -21,12 +23,57 @@ test('official hosts route to isolated portal documents', async () => {
   assert.ok(config.redirects.some(route => hostOf(route) === 'www.advpro.app' && route.statusCode === 301 && route.destination === 'https://advpro.app/:path*'));
 });
 
+test('direct main-domain order URL returns a complete document with root-relative assets and no redirect', async () => {
+  const token = '15006bf0e8fea832fbefef3e3401f93aae5e600a2fc328dd';
+  const headers = new Map();
+  const result = { statusCode: 0, body: '', status(code) { this.statusCode = code; return this; }, setHeader(name, value) { headers.set(name.toLowerCase(), value); return this; }, send(body) { this.body = body; return this; } };
+  await servePortalPage({ url: `/${token}`, headers: { host: 'advpro.app' } }, result, 'home');
+  assert.equal(result.statusCode, 200);
+  assert.equal(headers.get('location'), undefined);
+  assert.match(result.body, /<script type="module" src="\/lib\/order-progress\.js"><\/script>/);
+  assert.match(result.body, /href="\/assets\/bawaba-favicon\.png"/);
+  assert.match(result.body, /directOrderMatch/);
+  for (const [, attribute, target] of result.body.matchAll(/\b(href|src)="([^"]+)"/g)) {
+    if (!/\.(?:css|js|png|jpe?g|svg|ico)(?:[?#]|$)/i.test(target)) continue;
+    if (/^(?:https?:|#|data:|mailto:|tel:)/.test(target)) continue;
+    assert.ok(target.startsWith('/'), `${attribute} must be root-relative: ${target}`);
+  }
+});
+
+test('loyalty portal is canonical on my.advpro.app and legacy paths redirect permanently', async () => {
+  const config = JSON.parse(await read('vercel.json'));
+  assert.ok(config.rewrites.some(route => route.source === '/' && hostOf(route) === 'my.advpro.app' && route.destination.includes('portal=hub')));
+  assert.ok(!config.rewrites.some(route => route.source === '/my'));
+  for (const source of ['/my', '/my/:path*', '/loyalty', '/loyalty/:path*']) {
+    assert.ok(config.redirects.some(route => route.source === source && hostOf(route) === 'advpro.app' && route.destination === 'https://my.advpro.app' && route.statusCode === 301), source);
+  }
+  const [shell, admin, loyalty, badge] = await Promise.all([
+    read('ui/single-order-home-shell.html'), read('ui/admin-dashboard.html'), read('lib/customer-loyalty.js'), read('lib/salla-loyalty-badge.js'),
+  ]);
+  for (const source of [shell, admin, loyalty, badge]) {
+    assert.match(source, /https:\/\/my\.advpro\.app/);
+    assert.doesNotMatch(source, /https:\/\/advpro\.app\/my/);
+  }
+});
+
 test('legacy portal paths redirect permanently to their official subdomains', async () => {
   const config = JSON.parse(await read('vercel.json'));
   const destinations = { crunchyroll: 'anime', chatgpt: 'gpt', compensate: 'warranty' };
   for (const [service, host] of Object.entries(destinations)) {
     assert.ok(config.redirects.some(route => route.source === `/${service}` && route.destination === `https://${host}.advpro.app/` && route.statusCode === 301));
     assert.ok(config.redirects.some(route => route.source === `/${service}/:path*` && route.destination === `https://${host}.advpro.app/:path*` && route.statusCode === 301));
+  }
+});
+
+test('successful lookups stay on the portal host that the customer opened', async () => {
+  const sources = await Promise.all([
+    read('api/public/lookup.js'),
+    read('api/public/crunchyroll.js'),
+    read('api/public/chatgpt.js'),
+  ]);
+  for (const source of sources) {
+    assert.match(source, /redirectTo:\s*`\/\$\{encodeURIComponent\((?:found|order)\.tracking_token\)\}`/);
+    assert.doesNotMatch(source, /redirectTo:\s*`https:\/\/(?:anime|gpt|warranty)\.advpro\.app/);
   }
 });
 

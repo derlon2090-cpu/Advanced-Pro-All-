@@ -8,7 +8,7 @@ import { isChatgptOrder, portalForOrder, wrongProductMessage } from '../../lib/s
 import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
-import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
+import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { revealInboundPayload } from '../../lib/inbound-verification.js';
 
 const buckets = new Map();
@@ -55,8 +55,7 @@ async function handleAccess(request, response) {
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  const portal = process.env.GPT_PORTAL_URL || process.env.CHATGPT_PORTAL_URL || process.env.PUBLIC_CHATGPT_PORTAL_URL || 'https://gpt.advpro.app';
-  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `${portal.replace(/\/$/, '')}/${encodeURIComponent(order.tracking_token)}` });
+  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `/${encodeURIComponent(order.tracking_token)}` });
 }
 
 async function handleTotp(request, response) {
@@ -82,7 +81,7 @@ async function handleTotp(request, response) {
   if (activeCooldown(order)) return sendCooldown(response, order);
   if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   const binding = inspectBinding(request, order);
-  if (!binding.ok) return strikeAndRespond({ db, response, order, reason:'DEVICE_MISMATCH', metadata:{ portal:'chatgpt', code:binding.code || null, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null }, fallback:()=>bindingError(response, order, binding.code) });
+  if (!binding.ok) return bindingError(response, order, binding.code);
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });
   const assignment = order.account_assignments?.find(item => !item.released_at);
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
@@ -94,7 +93,7 @@ async function handleTotp(request, response) {
     const [alert] = await alerts.json();
     if (alert) {
       await db('audit_logs', { method: 'POST', body: JSON.stringify({ actor_type: 'system', action: 'chatgpt_totp_browser_blocked', entity_type: 'order', entity_id: order.id, metadata: { source_alert_id: alert.id, client_agent: alert.metadata?.client_agent || null } }) }).catch(() => null);
-      return strikeAndRespond({ db, response, order, reason:'BROWSER_LOGIN_BLOCKED', metadata:{ portal:'chatgpt', source_alert_id:alert.id, client_agent:alert.metadata?.client_agent||null, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null }, fallback:()=>response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' }) });
+      return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' });
     }
   }
   if (account?.mailbox_alias) {

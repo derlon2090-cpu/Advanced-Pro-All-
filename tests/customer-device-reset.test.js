@@ -46,10 +46,10 @@ function withTestEnv(t, extra = {}) {
   }
 }
 
-test('canonical fingerprints survive iOS and Safari updates while identifying browser family', () => {
+test('canonical fingerprints survive browser-version and timezone updates without using location as identity', () => {
   assert.equal(canonicalDeviceCore(safari('18_1', '18.1'), hardware), canonicalDeviceCore(ua, hardware));
   assert.notEqual(canonicalDeviceCore(ua.replace('Version/18.2', 'CriOS/131.0'), hardware), canonicalDeviceCore(ua, hardware));
-  assert.notEqual(canonicalDeviceCore(ua, { ...hardware, timeZone: 'UTC' }), canonicalDeviceCore(ua, hardware));
+  assert.equal(canonicalDeviceCore(ua, { ...hardware, timeZone: 'UTC' }), canonicalDeviceCore(ua, hardware));
 });
 
 test('embedded browser verification is refused before any database or cookie write', async t => {
@@ -120,10 +120,16 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
       entity_type text, entity_id uuid, action_tab text, action_ref_id uuid, is_read boolean,
       read_at timestamptz, updated_at timestamptz
     );
+    create table public_lookup_limits (
+      ip_hash text primary key, failed_attempts integer not null default 0,
+      blocked_until timestamptz, updated_at timestamptz not null default now()
+    );
   `);
-  for (const filename of ['029_strict_browser_binding_and_reauth.sql', '034_customer_device_reset.sql',
+  for (const filename of ['029_strict_browser_binding_and_reauth.sql', '032_security_cooldown_enumeration_health.sql', '034_customer_device_reset.sql',
     '037_customer_evidence_and_deep_hardening.sql', '20261129000600_customer_device_transfer_evidence.sql',
-    '20261129000700_allow_pending_assignment_device_transfer.sql']) {
+    '20261129000700_allow_pending_assignment_device_transfer.sql',
+    '20261201000100_unified_order_device_reset_audit.sql',
+    '20261201000200_fair_device_and_enumeration_policy.sql']) {
     await db.exec(await readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8'));
   }
   await db.query(`
@@ -174,9 +180,9 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   const headers = { host: 'anime.advpro.app', 'user-agent': ua, 'x-vercel-ip-country': 'SA', 'x-forwarded-for': '192.0.2.1' };
   const challenge = async () => (await verifyDevice({ method: 'POST', headers, body: { token: trackingToken, action: 'challenge' } }, responseStub())).data.challenge;
   const reset = body => resetDevice({ method: 'POST', headers, body: { ...dna, ...body } }, responseStub());
-  const verify = async (extraHeaders = {}, bindAnchor = undefined) => verifyDevice({
+  const verify = async (extraHeaders = {}, bindAnchor = undefined, deviceDna = dna) => verifyDevice({
     method: 'POST', headers: { ...headers, ...extraHeaders },
-    body: { ...dna, token: trackingToken, challenge: await challenge(), bindAnchor },
+    body: { ...deviceDna, token: trackingToken, challenge: await challenge(), bindAnchor },
   }, responseStub());
   const assertMismatch = (response, used, deviceName) => {
     assert.equal(response.code, 403);
@@ -236,16 +242,40 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     assertMismatch(await verify({ host, cookie: bindingCookieName(orderId) + '=' + oldToken }, oldToken), 1, order.locked_device_name);
   }
   await lookupFromNewBrowser(1, order.locked_device_name);
-  assert.equal((await db.query('select action from audit_logs')).rows[0].action, 'customer_device_reset');
+  const otherHardware = { ...hardware, screen: '1024x768', timeZone: 'UTC' };
+  const otherSignals = { ...physicalSignals, screen: hash('screen:' + otherHardware.screen) };
+  const otherDna = {
+    hardware: otherHardware,
+    physicalSignals: otherSignals,
+    physicalCoreDna: hash(Object.keys(otherSignals).sort().map(key => otherSignals[key]).join('|')),
+    browserDna: hash(canonicalDeviceCore(ua, otherHardware)),
+  };
+  assertMismatch(await verify({}, undefined, otherDna), 1, order.locked_device_name);
+  const { rows: [audit] } = await db.query('select action, metadata from audit_logs');
+  assert.equal(audit.action, 'customer_device_reset');
+  assert.equal(audit.metadata.order_number, '80');
+  assert.equal(audit.metadata.portal, 'anime');
+  assert.equal(audit.metadata.previous_device_fingerprint, hash('old-device'));
+  assert.equal(audit.metadata.new_device_fingerprint, dna.physicalCoreDna);
+  assert.equal(audit.metadata.reset_used, true);
+  assert.ok(audit.metadata.reset_at);
   assert.equal((await db.query("select count(*)::int as count from device_access_events where decision='customer_device_reset'")).rows[0].count, 1);
   const evidence = await db.query("select event_type, event_title_ar, is_violation from customer_evidence_logs where event_type='DEVICE_RESET_USED' and source_ref like 'device_access_events:%'");
   assert.deepEqual(evidence.rows, [{ event_type: 'DEVICE_RESET_USED', event_title_ar: 'استخدام فرصة نقل الجهاز الوحيدة 1/1', is_violation: false }]);
   const blockedEvidence = await db.query("select ip_address from customer_evidence_logs where event_type='DEVICE_MISMATCH_BLOCKED' limit 1");
   assert.equal(blockedEvidence.rows[0].ip_address, '192.0.2.1');
+  const mismatchEvidence = await db.query("select is_violation, count(*)::int as count from customer_evidence_logs where event_type='DEVICE_MISMATCH_BLOCKED' group by is_violation");
+  assert.ok(mismatchEvidence.rows.some(row => row.is_violation === false && row.count > 0));
+  assert.ok(mismatchEvidence.rows.some(row => row.is_violation === true && row.count > 0));
+  const ignoredStrike = await db.query("select * from record_order_security_strike($1,'BROWSER_LOGIN_BLOCKED','{}'::jsonb)", [orderId]);
+  assert.equal(ignoredStrike.rows[0].recorded, false);
+  const validStrike = await db.query("select * from record_order_security_strike($1,'DEVICE_MISMATCH','{\"hardware_mismatch\":true,\"reset_used\":true}'::jsonb)", [orderId]);
+  assert.equal(validStrike.rows[0].recorded, true);
   assert.ok((await db.query('select closed_at from service_reauth_sessions')).rows[0].closed_at);
   await db.query('select admin_reset_order_device($1, true)', [orderId]);
   assert.equal((await db.query('select customer_device_resets_used from orders')).rows[0].customer_device_resets_used, 0);
 
+  headers['x-forwarded-for'] = '192.0.2.2';
   await db.query("update orders set customer_phone=null, locked_device_fingerprint_hash=$1, device_bind_token_hash=$2 where id=$3", [
     hash('old-device'), hash(oldToken), orderId,
   ]);

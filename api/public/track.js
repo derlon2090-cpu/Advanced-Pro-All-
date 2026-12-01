@@ -107,7 +107,14 @@ export default async function handler(request, response) {
   const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && reauthActive && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
-  const credentials = () => canRevealCredentials() ? { account_email: assignedAccount?.mailbox_alias || null, account_password: decryptPassword(assignedAccount?.encrypted_connection?.password) } : { account_email: null, account_password: null };
+  const connection = assignedAccount?.encrypted_connection || {};
+  const credentialValue = value => typeof value === 'string' ? value.slice(0, 160) : decryptPassword(value);
+  const credentials = () => canRevealCredentials() ? {
+    account_email: assignedAccount?.mailbox_alias || null,
+    account_password: decryptPassword(connection.password),
+    profile_name: credentialValue(connection.profile_name || connection.profileName),
+    profile_pin: credentialValue(connection.profile_pin || connection.profilePin),
+  } : { account_email: null, account_password: null, profile_name: null, profile_pin: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
     if (!deviceVerified) return bindingError(response, order);
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json(credentials());
@@ -174,7 +181,7 @@ export default async function handler(request, response) {
     order.acknowledged_at = updated?.acknowledged_at || acknowledgedAt;
   }
 
-  const { account_email: accountEmail, account_password: accountPassword } = credentials();
+  const { account_email: accountEmail, account_password: accountPassword, profile_name: profileName, profile_pin: profilePin } = credentials();
   const [reviewResponse, referralResponse] = await Promise.all([
     order.acknowledged_at && deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
     deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
@@ -222,6 +229,8 @@ export default async function handler(request, response) {
   delete order.registered_country_code;
   order.account_email = accountEmail;
   order.account_password = accountPassword;
+  order.profile_name = profileName;
+  order.profile_pin = profilePin;
   order.account_mode = accountMode;
   order.password_change_allowed = accountMode==='private' && order.service_type==='crunchyroll' && assignedAccount?.credential_scope==='crunchyroll_native';
   order.security_activity = {
