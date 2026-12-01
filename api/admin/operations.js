@@ -164,13 +164,16 @@ export default async function handler(request, response) {
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   const route = request.query?._route;
   if (route === 'inbound-emails' && request.method === 'GET') {
-    const [result, accountsResult] = await Promise.all([
+    const [result, accountsResult, assignmentsResult] = await Promise.all([
       db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=1000'),
-      db('email_accounts?select=mailbox_alias,service_type,is_active,last_received_at&is_active=eq.true&order=mailbox_alias.asc&limit=1000'),
+      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,max_slots,is_active,last_received_at&is_active=eq.true&order=mailbox_alias.asc&limit=1000'),
+      db('account_assignments?select=email_account_id&released_at=is.null&limit=1000'),
     ]);
     if (!result.ok) return response.status(502).json({ message:'تعذر جلب رسائل الرادار.' });
     const messages = (await result.json()).map(row => ({ ...row, encrypted_payload:undefined, ...revealInboundPayload(row) }));
-    const accounts = accountsResult.ok ? await accountsResult.json() : [];
+    const activeSlots = new Map();
+    if (assignmentsResult.ok) for (const assignment of await assignmentsResult.json()) activeSlots.set(assignment.email_account_id, (activeSlots.get(assignment.email_account_id) || 0) + 1);
+    const accounts = accountsResult.ok ? (await accountsResult.json()).map(account => ({ ...account, active_slots:activeSlots.get(account.id) || 0 })) : [];
     return response.status(200).json({ messages, accounts, syncedAt:new Date().toISOString() });
   }
   if (route === 'inbound-email-confirm' && request.method === 'POST') {
@@ -187,6 +190,17 @@ export default async function handler(request, response) {
     });
     if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ حالة التأكيد.' });
     return response.status(200).json({ ok:true, confirmedIds:(await saved.json()).map(row => row.id) });
+  }
+  if (route === 'gmail-account-mode' && request.method === 'POST') {
+    const accountId = String(request.query?.id || ''), accountMode = String(request.body?.accountMode || '');
+    if (!uuid(accountId) || !['private','shared'].includes(accountMode)) return response.status(400).json({ message:'بيانات نوع الحساب غير صالحة.' });
+    const [account] = await readRows(`email_accounts?select=id,account_mode,max_slots&id=eq.${encodeURIComponent(accountId)}&limit=1`);
+    if (!account) return response.status(404).json({ message:'الحساب غير موجود.' });
+    const used = await countRows(`account_assignments?select=id&email_account_id=eq.${encodeURIComponent(accountId)}&released_at=is.null&limit=1`);
+    if (accountMode === 'private' && Number(used || 0) > 1) return response.status(409).json({ message:'لا يمكن تحويل الحساب إلى خاص قبل تحرير المقاعد الزائدة.' });
+    const saved = await db(`email_accounts?id=eq.${encodeURIComponent(accountId)}`, { method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({ account_mode:accountMode, max_slots:accountMode==='shared'?4:1 }) });
+    if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ نوع الحساب.' });
+    return response.status(200).json({ ok:true, account:(await saved.json())[0] });
   }
   if (route === 'loyalty') return handleAdminLoyalty(request, response, db, admin);
   if (route === 'sync-salla-points') return handleSallaPointsSync(request, response, db);

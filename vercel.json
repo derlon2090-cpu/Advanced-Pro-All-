@@ -36,6 +36,7 @@
     { "source": "/api/salla/callback", "destination": "/api/webhooks/salla?_route=oauth-callback" },
     { "source": "/api/webhooks/inbound-email", "destination": "/api/webhooks/email" },
     { "source": "/api/admin/inbound-emails/:id/confirm", "destination": "/api/admin/operations?_route=inbound-email-confirm&id=:id" },
+    { "source": "/api/admin/gmail-accounts/:id/mode", "destination": "/api/admin/operations?_route=gmail-account-mode&id=:id" },
     { "source": "/api/admin/inbound-emails", "destination": "/api/admin/operations?_route=inbound-emails" },
     { "source": "/api/public/customer/hub", "destination": "/api/public/lookup?_route=hub" },
     { "source": "/api/public/customer/claim-referral", "destination": "/api/public/lookup?_route=claim-referral" },
