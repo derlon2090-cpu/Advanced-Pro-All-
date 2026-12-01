@@ -169,6 +169,21 @@ export default async function handler(request, response) {
     const messages = (await result.json()).map(row => ({ ...row, encrypted_payload:undefined, ...revealInboundPayload(row) }));
     return response.status(200).json({ messages, syncedAt:new Date().toISOString() });
   }
+  if (route === 'inbound-email-confirm' && request.method === 'POST') {
+    const messageId = String(request.query?.id || '');
+    if (!uuid(messageId)) return response.status(400).json({ message:'معرّف رسالة التأكيد غير صالح.' });
+    const found = await db(`inbound_verification_messages?select=id,source_gmail,target_account_email,message_type&id=eq.${encodeURIComponent(messageId)}&limit=1`);
+    const [message] = found.ok ? await found.json() : [];
+    if (!message || message.message_type !== 'forwarding_confirmation') return response.status(404).json({ message:'رسالة التأكيد غير موجودة.' });
+    const field = message.source_gmail ? 'source_gmail' : 'target_account_email';
+    const value = message.source_gmail || message.target_account_email;
+    const saved = await db(`inbound_verification_messages?${field}=eq.${encodeURIComponent(value)}&message_type=eq.forwarding_confirmation`, {
+      method:'PATCH', headers:{Prefer:'return=representation'},
+      body:JSON.stringify({ auto_confirm_status:'confirmed', confirmed_at:new Date().toISOString() }),
+    });
+    if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ حالة التأكيد.' });
+    return response.status(200).json({ ok:true, confirmedIds:(await saved.json()).map(row => row.id) });
+  }
   if (route === 'loyalty') return handleAdminLoyalty(request, response, db, admin);
   if (route === 'sync-salla-points') return handleSallaPointsSync(request, response, db);
   if (route === 'order-action') return handleAdminOrderAction(request, response, db);
