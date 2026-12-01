@@ -163,6 +163,12 @@ export default async function handler(request, response) {
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   const route = request.query?._route;
+  if (route === 'inbound-emails' && request.method === 'GET') {
+    const result = await db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200');
+    if (!result.ok) return response.status(502).json({ message:'تعذر جلب رسائل الرادار.' });
+    const messages = (await result.json()).map(row => ({ ...row, encrypted_payload:undefined, ...revealInboundPayload(row) }));
+    return response.status(200).json({ messages, syncedAt:new Date().toISOString() });
+  }
   if (route === 'loyalty') return handleAdminLoyalty(request, response, db, admin);
   if (route === 'sync-salla-points') return handleSallaPointsSync(request, response, db);
   if (route === 'order-action') return handleAdminOrderAction(request, response, db);

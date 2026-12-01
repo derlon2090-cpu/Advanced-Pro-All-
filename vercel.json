@@ -18,6 +18,10 @@
   }],
   "redirects": [
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.advpro.app" }], "destination": "https://advpro.app/:path*", "statusCode": 301 },
+    { "source": "/my", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
+    { "source": "/my/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
+    { "source": "/loyalty", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
+    { "source": "/loyalty/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
     { "source": "/crunchyroll/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://anime.advpro.app/:path*", "statusCode": 301 },
     { "source": "/crunchyroll", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://anime.advpro.app/", "statusCode": 301 },
     { "source": "/chatgpt/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://gpt.advpro.app/:path*", "statusCode": 301 },
@@ -31,6 +35,7 @@
   "rewrites": [
     { "source": "/api/salla/callback", "destination": "/api/webhooks/salla?_route=oauth-callback" },
     { "source": "/api/webhooks/inbound-email", "destination": "/api/webhooks/email" },
+    { "source": "/api/admin/inbound-emails", "destination": "/api/admin/operations?_route=inbound-emails" },
     { "source": "/api/public/customer/hub", "destination": "/api/public/lookup?_route=hub" },
     { "source": "/api/public/customer/claim-referral", "destination": "/api/public/lookup?_route=claim-referral" },
     { "source": "/api/public/customer/rate-order", "destination": "/api/public/lookup?_route=rate-order" },
@@ -38,7 +43,6 @@
     { "source": "/api/public/customer/storefront-points", "destination": "/api/public/lookup?_route=storefront-points" },
     { "source": "/api/admin/products/sync-salla-points", "destination": "/api/admin/operations?_route=sync-salla-points" },
     { "source": "/api/admin/loyalty", "destination": "/api/admin/operations?_route=loyalty" },
-    { "source": "/my", "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
     { "source": "/", "has": [{ "type": "host", "value": "my.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
     { "source": "/api/public/orders/lookup", "destination": "/api/public/lookup" },
     { "source": "/api/public/warranty/lookup", "destination": "/api/public/lookup" },
