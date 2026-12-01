@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-products.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
+import { exchangeSallaAuthorizationCode } from '../../lib/salla-oauth.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -61,6 +62,22 @@ function signatureValid(request, body) {
 }
 
 export default async function handler(request, response) {
+  if (request.method === 'GET' && request.query?._route === 'oauth-callback') {
+    const code = String(request.query?.code || '');
+    if (!code || code.length > 2048) return json(response, 400, { error:'Missing authorization code' });
+    if (process.env.SALLA_OAUTH_STATE) {
+      const supplied = Buffer.from(String(request.query?.state || '')), expected = Buffer.from(process.env.SALLA_OAUTH_STATE);
+      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return json(response, 403, { error:'Invalid OAuth state' });
+    }
+    try {
+      await exchangeSallaAuthorizationCode(code, process.env.SALLA_REDIRECT_URI || 'https://advpro.app/api/salla/callback');
+      response.setHeader('Cache-Control', 'no-store');
+      return response.redirect(302, 'https://waleed.advpro.app/?salla=connected');
+    } catch (error) {
+      console.error('Salla OAuth callback failed', String(error.message || error));
+      return json(response, 502, { error:'تعذر إكمال ربط سلة. تحقق من إعدادات التطبيق وحاول مجددًا.' });
+    }
+  }
   if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed' });
   if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return json(response, 503, { error: 'Server is not configured' });
   if (!process.env.SALLA_WEBHOOK_SECRET) return json(response, 503, { error: 'Webhook secret is not configured' });

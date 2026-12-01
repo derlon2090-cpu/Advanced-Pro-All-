@@ -3,9 +3,14 @@ import PostalMime from "postal-mime";
 import { encryptSensitivePayload } from "../../lib/account-credentials.js";
 import { classifyOfficialAppClient } from "../../lib/official-app-policy.js";
 import { parseCrunchyrollScreen } from "../../lib/crunchyroll-seat.js";
+import { inboundCandidates, storeInboundVerification } from "../../lib/inbound-verification.js";
 
 const databaseUrl = () => process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const normalizeAddress = value => String(value || "").trim().toLowerCase().replace(/^.*<([^>]+)>.*$/, "$1");
+const db = (path, options = {}) => fetch(`${databaseUrl()}/rest/v1/${path}`, {
+  ...options,
+  headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'content-type': 'application/json', ...(options.headers || {}) },
+});
 async function resolveAccount(candidates) {
   const url = databaseUrl(), key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
@@ -90,11 +95,12 @@ async function storeCrunchyrollMessage({ messageId, accountId, subject, textBody
 
 export default async function handler(request, response) {
   if (request.method !== "POST") return response.status(405).json({ error: "Method not allowed" });
-  const expected = process.env.INBOUND_EMAIL_SECRET;
+  const expected = process.env.INBOUND_EMAIL_WEBHOOK_SECRET || process.env.INBOUND_EMAIL_SECRET;
   const auth = request.headers.authorization || "";
-  if (!expected || auth !== `Bearer ${expected}`) return response.status(401).json({ error: "Unauthorized" });
+  const inboundHeader = request.headers['x-inbound-secret'] || '';
+  if (!expected || (auth !== `Bearer ${expected}` && inboundHeader !== expected)) return response.status(401).json({ error: "Unauthorized" });
 
-  const { messageId, to, envelopeTo, forwardedTo, from, subject, textBody } = request.body || {};
+  const { messageId, to, envelopeTo, deliveredTo, xForwardedFor, forwardedTo, from, subject, textBody } = request.body || {};
   if (!messageId || !to || !from) return response.status(400).json({ error: "Missing email envelope data" });
 
   // Raw mail is not retained. For trusted Crunchyroll senders only, the short
@@ -109,11 +115,17 @@ export default async function handler(request, response) {
   const isVerification = /verification code|security code|one.time code|رمز التحقق|رمز التأكيد/.test(inspected);
   const isLogin = /new (login|device)|login verification|verify|sign-in|تأكيد دخول|جهاز جديد/.test(inspected);
   const category = blocked ? "critical_blocked" : isVerification ? "verification_code" : isLogin ? "approved_login" : "unmatched_email";
-  const candidates = [...new Set([to, envelopeTo, ...(Array.isArray(forwardedTo) ? forwardedTo : [])].map(normalizeAddress).filter(value => value.includes('@')))];
+  const candidates = inboundCandidates({ xForwardedFor, to, deliveredTo, envelopeTo, forwardedTo });
   const account = await resolveAccount(candidates);
   const recipient = account?.mailbox_alias || candidates[0] || normalizeAddress(to);
   const senderDomain = normalizeAddress(from).split("@").pop()?.toLowerCase() || null;
   await logDelivery({ messageId, recipient, accountId: account?.id, senderDomain, category });
+  let inboundVerification = null;
+  try {
+    inboundVerification = await storeInboundVerification(db, { messageId, targetAccountEmail: recipient, from, subject, textBody });
+  } catch (error) {
+    console.error('Inbound verification processing failed', String(error.message || error));
+  }
   const trustedCrunchyrollSender = /(^|\.)crunchyroll\.com$/i.test(senderDomain || '');
   const trustedChatgptSender = /(^|\.)(openai\.com|chatgpt\.com)$/i.test(senderDomain || '');
   if (account?.id && (isLogin || isVerification || unusualSignin) && ((serviceType === 'crunchyroll' && trustedCrunchyrollSender) || (serviceType === 'chatgpt' && trustedChatgptSender))) {
@@ -144,6 +156,8 @@ export default async function handler(request, response) {
     category,
     securityEvent: securityEvent ? { recorded: true, reviewCandidateFound: Boolean(securityEvent.suspected_order_id) } : null,
     customerVisible,
+    inboundStored: Boolean(inboundVerification),
+    forwardingAutoConfirm: inboundVerification?.messageType === 'forwarding_confirmation' ? inboundVerification.autoConfirmStatus : null,
     bodyInspectedChars: Math.min(String(textBody || "").length, 4000)
   };
   return response.status(202).json(payload);

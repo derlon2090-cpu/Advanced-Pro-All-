@@ -9,6 +9,7 @@ import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLoo
 import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown, strikeAndRespond } from '../../lib/security-strikes.js';
+import { revealInboundPayload } from '../../lib/inbound-verification.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -64,7 +65,7 @@ async function handleTotp(request, response) {
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const params = new URLSearchParams({
-    select: 'id,service_type,security_strikes,acknowledged_at,account_assignments(email_account_id,released_at,email_accounts(account_mode,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,service_type,security_strikes,acknowledged_at,account_assignments(email_account_id,released_at,email_accounts(account_mode,mailbox_alias,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -94,6 +95,17 @@ async function handleTotp(request, response) {
     if (alert) {
       await db('audit_logs', { method: 'POST', body: JSON.stringify({ actor_type: 'system', action: 'chatgpt_totp_browser_blocked', entity_type: 'order', entity_id: order.id, metadata: { source_alert_id: alert.id, client_agent: alert.metadata?.client_agent || null } }) }).catch(() => null);
       return strikeAndRespond({ db, response, order, reason:'BROWSER_LOGIN_BLOCKED', metadata:{ portal:'chatgpt', source_alert_id:alert.id, client_agent:alert.metadata?.client_agent||null, ip:clientIp(request), country:request.headers['x-vercel-ip-country']||null }, fallback:()=>response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' }) });
+    }
+  }
+  if (account?.mailbox_alias) {
+    const recent = new Date(Date.now() - 10 * 60_000).toISOString();
+    const inbox = await db('inbound_verification_messages?' + new URLSearchParams({ select:'id,encrypted_payload,received_at', target_account_email:'eq.' + account.mailbox_alias, service_type:'eq.chatgpt', message_type:'eq.verification_code', received_at:'gte.' + recent, order:'received_at.desc', limit:'1' }));
+    if (inbox.ok) {
+      const [message] = await inbox.json(), inbound = revealInboundPayload(message);
+      if (/^\d{4,9}$/.test(inbound.code || '')) {
+        if (!await allowVerification({ db, response, order, account, deliveryId:message.id, countRepeat:true })) return;
+        return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required:true, code:inbound.code, seconds_remaining:60, period:60, source:'inbound_email', received_at:message.received_at });
+      }
     }
   }
   if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, code: null, seconds_remaining: 30, period: 30 });

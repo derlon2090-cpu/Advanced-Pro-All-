@@ -17,6 +17,8 @@ import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js
 import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
+import { attemptGoogleForwardingConfirmation, revealInboundPayload } from '../../lib/inbound-verification.js';
+import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 
 async function db(path, options = {}) {
@@ -335,9 +337,12 @@ export default async function handler(request, response) {
       violation_count: dossierTimeline(order, orderHistory?.get(order.id)).violationCount,
     }));
     const enrichedCompensations = compensationRows.map(item => ({ ...item, customer_reputation: reputations[item.order_id] }));
+    const inboundResult = await db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200');
+    const inboundVerificationMessages = inboundResult.ok ? (await inboundResult.json()).map(row => ({ ...row, encrypted_payload: undefined, ...revealInboundPayload(row) })) : [];
+    const sallaConnection = await sallaConnectionStatus().catch(() => ({ connected:false, source:'unavailable' }));
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
@@ -372,7 +377,8 @@ export default async function handler(request, response) {
     } else if (action === 'test_system_health') {
       const checkedAt = new Date().toISOString();
       const databaseCheck = await db('stores?select=id&limit=1').then(result=>({ ok:result.ok, detail:result.ok?'متصل':'تعذر الاتصال' })).catch(()=>({ ok:false, detail:'تعذر الاتصال' }));
-      const sallaCheck = !process.env.SALLA_ACCESS_TOKEN ? { ok:false, configured:false, detail:'الرمز غير مضبوط' } : await fetch('https://api.salla.dev/admin/v2/orders?per_page=1&page=1',{ headers:{ authorization:`Bearer ${process.env.SALLA_ACCESS_TOKEN}`, accept:'application/json' } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'الرمز صالح':`رفض API (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال' }));
+      const sallaToken = await getSallaAccessToken().catch(()=>null);
+      const sallaCheck = !sallaToken ? { ok:false, configured:false, detail:'لم يكتمل ربط OAuth' } : await fetch('https://api.salla.dev/admin/v2/orders?per_page=1&page=1',{ headers:{ authorization:`Bearer ${sallaToken}`, accept:'application/json' } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'اتصال OAuth صالح':`رفض API (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال' }));
       const resendCheck = !process.env.RESEND_API_KEY ? { ok:false, configured:false, detail:'مفتاح الإرسال غير مضبوط' } : await fetch('https://api.resend.com/domains',{ headers:{ authorization:`Bearer ${process.env.RESEND_API_KEY}` } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'الإرسال متصل':`رفض Resend (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال بخدمة الإرسال' }));
       const imapResult = await db('email_accounts?select=mailbox_alias,encrypted_connection&service_type=eq.crunchyroll&archived_at=is.null&limit=1');
       const [imapAccount] = imapResult.ok ? await imapResult.json() : [];
@@ -382,6 +388,16 @@ export default async function handler(request, response) {
       const allOk = Object.values(checks).every(item=>item.ok);
       await db('admin_notifications?on_conflict=dedupe_key',{ method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify({ dedupe_key:`health-test:${checkedAt.slice(0,13)}`, severity:allOk?'success':'warning', title:allOk?'فحص الأنظمة ناجح':'فحص الأنظمة يحتاج مراجعة', message:Object.entries(checks).map(([name,item])=>`${name}: ${item.detail}`).join('\n'), source:'manual-health-check', read_at:null, updated_at:checkedAt }) }).catch(()=>null);
       return response.status(200).json({ ok:allOk, checkedAt, checks });
+    } else if (action === 'confirm_gmail_forwarding') {
+      const messageId = String(request.body?.messageId || '');
+      if (!uuid(messageId)) return response.status(400).json({ message:'معرّف رسالة التأكيد غير صالح.' });
+      const found = await db(`inbound_verification_messages?select=id,encrypted_payload,message_type&id=eq.${encodeURIComponent(messageId)}&limit=1`);
+      const [message] = found.ok ? await found.json() : [];
+      if (!message || message.message_type !== 'forwarding_confirmation') return response.status(404).json({ message:'رسالة التأكيد غير موجودة.' });
+      const confirmationUrl = revealInboundPayload(message).confirmationUrl;
+      const confirmation = await attemptGoogleForwardingConfirmation(confirmationUrl);
+      await db(`inbound_verification_messages?id=eq.${encodeURIComponent(messageId)}`, { method:'PATCH', body:JSON.stringify({ auto_confirm_status:confirmation.status, auto_confirm_http_status:confirmation.httpStatus, confirmed_at:confirmation.status==='confirmed'?new Date().toISOString():null }) });
+      return response.status(200).json({ ok:confirmation.status==='confirmed', status:confirmation.status, httpStatus:confirmation.httpStatus });
     } else if (action === 'create_manual_order') {
       const clean = {
         orderNumber: String(manualOrder?.order_number || '').trim().slice(0, 80),
@@ -626,12 +642,17 @@ export default async function handler(request, response) {
       }
       return response.status(200).json({ok:true,notified,excluded:rows.length-notified});
     } else if (action === 'bulk_import') {
-      const entries = String(bulk?.entries || '').split(/\r?\n/).map(line => {
-        const [email = '', password = '', secret = ''] = line.split(/[,;|\t]/).map(value => value.trim());
-        return { email: email.toLowerCase(), password, secret };
-      }).filter(item => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(item.email));
+      const uniqueEntries = new Map();
+      for (const rawLine of String(bulk?.entries || '').split(/\r?\n/).slice(0, 1000)) {
+        const line = rawLine.trim(), match = line.match(/^([^@\s:;,|\t]+@[^@\s:;,|\t]+\.[^@\s:;,|\t]+)(?:\s*[:;,|\t]\s*([^;,|\t]*))?(?:\s*[;,|\t]\s*(.*))?$/);
+        if (!match) continue;
+        const entry = { email:match[1].toLowerCase(), password:String(match[2]||'').trim(), secret:String(match[3]||'').trim() };
+        if (!uniqueEntries.has(entry.email)) uniqueEntries.set(entry.email, entry);
+      }
+      const entries = [...uniqueEntries.values()];
       const aliases = entries.map(item => item.email);
       if (!bulk?.storeId || !aliases.length) return response.status(400).json({ message: 'أدخل بريدًا صالحًا واحدًا على الأقل.' });
+      if (!['crunchyroll','chatgpt','general_subscription'].includes(bulk.serviceType)) return response.status(400).json({ message:'نوع الخدمة غير صالح.' });
       if (bulk.serviceType !== 'chatgpt' && entries.some(item => item.secret)) return response.status(400).json({ message: 'مفتاح 2FA متاح لحسابات ChatGPT فقط.' });
       result = await db('rpc/bulk_import_email_accounts', { method: 'POST', body: JSON.stringify({ p_store_id: bulk.storeId, p_service_type: bulk.serviceType, p_max_slots: Number(bulk.maxSlots) || 1, p_aliases: aliases }) });
       if (result.ok) {
