@@ -137,6 +137,12 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(shell, /id="clearOrderNumber"/);
   assert.doesNotMatch(shell, /النظام يعمل بكفاءة/);
   assert.match(shell, /عرض بيانات الاشتراك ←/);
+  assert.match(shell, /<section class="split-top">\s*<nav class="account-nav"/);
+  assert.match(shell, /class="account-vip" href="\/my"/);
+  assert.doesNotMatch(shell, /style="text-align:end;margin:0 0 12px"/);
+  assert.match(source, /\.account-vip\s*\{/);
+  assert.match(source, /background: rgba\(5, 10, 24, \.86\)/);
+  assert.match(source, /top: calc\(12px \+ env\(safe-area-inset-top, 0px\)\); left: 12px/);
 });
 
 test('home accepts the first submit while settings and browser modules are still loading', async () => {

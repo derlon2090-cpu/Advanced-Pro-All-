@@ -6,10 +6,11 @@
   html.current-home .shell { max-width: none; padding: 0; }
   .split-home-ready .top, .split-home-ready > .footer, .split-home-ready .shell > .footer { display: none !important; }
   .split-home-ready .shell { max-width: none; padding: 0; }
-  .single-home { min-height: 100vh; background: #071a35; color: #f8fafc; overflow: hidden; }
+  .single-home { min-height: 100vh; margin: 0; background: #071a35; color: #f8fafc; overflow: hidden; }
   .split-top {
     position: relative;
     min-height: 45vh;
+    margin: 0;
     padding: clamp(58px, 8vh, 92px) 20px 155px;
     display: flex;
     justify-content: center;
@@ -25,6 +26,51 @@
     background-image: radial-gradient(rgba(255, 255, 255, .16) 1.5px, transparent 1.5px);
     background-size: 24px 24px;
   }
+  .account-nav {
+    position: absolute;
+    top: max(18px, env(safe-area-inset-top, 0px));
+    left: 20px;
+    z-index: 20;
+    margin: 0;
+  }
+  .account-vip {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 46px;
+    padding: 10px 15px;
+    border: 1px solid rgba(251, 191, 36, .62);
+    border-radius: 999px;
+    color: #fff;
+    background: rgba(5, 10, 24, .86);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .08), 0 0 16px rgba(251, 191, 36, .12);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    text-decoration: none;
+    font-size: .92rem;
+    font-weight: 900;
+    white-space: nowrap;
+    transform: translateY(0);
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease, background .2s ease;
+  }
+  .account-vip-icon {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    fill: rgba(251, 191, 36, .2);
+    stroke: #fbbf24;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, .45));
+  }
+  .account-vip:hover {
+    border-color: rgba(253, 224, 71, .92);
+    background: rgba(5, 10, 24, .94);
+    box-shadow: 0 11px 25px rgba(0, 0, 0, .28), inset 0 1px rgba(255, 255, 255, .1), 0 0 22px rgba(251, 191, 36, .28);
+    transform: translateY(-1px);
+  }
+  .account-vip:focus-visible { outline: 3px solid #fff7ed; outline-offset: 3px; }
   .split-copy { position: relative; z-index: 1; max-width: 760px; }
   .split-title {
     margin: 20px 0 10px;
@@ -125,12 +171,18 @@
   .security-note i { color: #fb923c; font-style: normal; }
   @media (max-width: 650px) {
     .lookup-pair { grid-template-columns: 1fr; }
-    .split-top { min-height: clamp(280px, 37vh, 370px); padding: calc(38px + env(safe-area-inset-top, 0px)) 16px 96px; }
+    .split-top { min-height: clamp(320px, 42vh, 390px); padding: calc(88px + env(safe-area-inset-top, 0px)) 16px 96px; }
+    .account-nav { top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; }
+    .account-vip { min-height: 42px; padding: 8px 12px; font-size: .86rem; }
+    .account-vip-icon { width: 18px; height: 18px; flex-basis: 18px; }
     .split-title { font-size: 2.35rem; }
     .split-bottom { min-height: 57vh; padding-inline: 14px; }
     .floating-wrap { transform: translateY(-36px); }
     .single-card { padding: 19px 16px; border-radius: 20px; }
     .single-input { padding-inline: 48px 88px; font-size: 1.05rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .account-vip { transition: none; }
   }
 </style>
 <script>
