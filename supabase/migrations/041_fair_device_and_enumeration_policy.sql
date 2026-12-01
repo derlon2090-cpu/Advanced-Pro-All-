@@ -1,5 +1,11 @@
 begin;
 
+-- Keep this policy migration self-contained when older installations recorded
+-- the security migration manually rather than through Supabase history.
+alter table public.public_lookup_limits
+  add column if not exists window_started_at timestamptz,
+  add column if not exists distinct_order_hashes jsonb not null default '[]'::jsonb;
+
 -- Mobile-network IP and geolocation changes are observation-only. Reclassify
 -- any historical automatic strikes that explicitly used those signals.
 with geo_strikes as (
