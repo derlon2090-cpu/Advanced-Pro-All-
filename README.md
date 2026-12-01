@@ -106,6 +106,6 @@ Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret and su
 
 ## Salla OAuth and the central inbound inbox
 
-Apply `032_inbound_email_webhooks.sql` before deploying this version. Configure `SALLA_CLIENT_ID`, `SALLA_CLIENT_SECRET`, `SALLA_REDIRECT_URI=https://advpro.app/api/salla/callback`, and a stable random `SALLA_OAUTH_STATE`. The callback encrypts the access and single-use refresh tokens with `ENCRYPTION_KEY`; the daily protected cron refreshes them within 48 hours of expiry. `SALLA_ACCESS_TOKEN` remains an optional emergency override.
+Apply `038_inbound_email_webhooks.sql` before deploying this version. Configure `SALLA_CLIENT_ID`, `SALLA_CLIENT_SECRET`, `SALLA_REDIRECT_URI=https://advpro.app/api/salla/callback`, and a stable random `SALLA_OAUTH_STATE`. The callback encrypts the access and single-use refresh tokens with `ENCRYPTION_KEY`; the daily protected cron refreshes them within 48 hours of expiry. `SALLA_ACCESS_TOKEN` remains an optional emergency override.
 
 For Cloudflare Email Routing, set `VERCEL_APP_URL=https://advpro.app` and the same random `INBOUND_EMAIL_WEBHOOK_SECRET` in Cloudflare and Vercel. The Worker posts to `/api/webhooks/inbound-email` with `x-inbound-secret`. The legacy `INBOUND_EMAIL_SECRET` name is still accepted during rollout. Verification codes and Gmail forwarding links are encrypted at rest and expire after 24 hours.
