@@ -15,6 +15,9 @@ test('Turnstile client protects entry requests without intercepting authenticate
   assert.doesNotMatch(client, /TOKEN_REFRESH_MS|تعذر تجديد التحقق الأمني تلقائيًا/);
   assert.match(client, /turnstile-status[^]*Cloudflare — جارٍ تجهيز التحقق الآمن/);
   assert.match(client, /start\(\);\s*if \(!window\.turnstile\)/);
+  assert.match(client, /const RECOVERY_MS = 5000/);
+  assert.match(client, /record\.status\.textContent = 'إعادة محاولة التحقق ↻'/);
+  assert.match(client, /script\.onerror = \(\) => records\.forEach\(showRetry\)/);
 });
 
 test('portal build starts the official Turnstile script before the shared client', async () => {
