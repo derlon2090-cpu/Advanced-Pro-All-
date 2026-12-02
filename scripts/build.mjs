@@ -57,7 +57,7 @@ const progressBoot = "document.documentElement.dataset.orderProgress=location.ha
 const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,128}\\/?$/.test(location.pathname))${progressBoot}</script>`;
 const portalThemeColor = "#ea580c";
 const turnstileSiteKey = String(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').replace(/[^a-zA-Z0-9_-]/g, '');
-const withTurnstile = html => html.includes('name="turnstile-site-key"') ? html : html.replace('</head>', `<meta name="turnstile-site-key" content="${turnstileSiteKey}"><script type="module" src="/lib/turnstile-client.js"></script></head>`);
+const withTurnstile = html => html.includes('name="turnstile-site-key"') ? html : html.replace('</head>', `<link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin><link rel="dns-prefetch" href="//challenges.cloudflare.com"><meta name="turnstile-site-key" content="${turnstileSiteKey}"><script id="advanced-pro-turnstile-api" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script><script type="module" src="/lib/turnstile-client.js"></script></head>`);
 const withOrderProgress = (html, boot = "") => withTurnstile(html)
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; } @media (max-width: 760px) { html:root { background-color: ${portalThemeColor}; } }</style></head>`)
