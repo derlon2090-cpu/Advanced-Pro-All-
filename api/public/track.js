@@ -134,7 +134,23 @@ export default async function handler(request, response) {
   } : { account_email: null, account_password: null, profile_name: null, profile_pin: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
     if (!deviceVerified) return bindingError(response, order);
-    return response.status(200).setHeader('Cache-Control', 'private, no-store').json(credentials());
+    return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل لعرض بيانات الدخول.' });
+  }
+  if (request.method === 'POST' && request.query?._route === 'reveal-credentials') {
+    if (!deviceVerified) return bindingError(response, order);
+    if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });
+    const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
+    if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
+    const verification = await database('rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
+    if (!verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });
+    const proof = await verification.json().catch(() => null);
+    if (proof?.status === 'locked') {
+      const retryAfter = Math.max(1, Number(proof.retry_after) || 1800);
+      return response.status(423).setHeader('Retry-After', String(retryAfter)).json({ code:'PHONE_LAST4_LOCKED', retryAfter, message:'تم قفل التحقق لهذا الطلب لمدة 30 دقيقة بعد 5 محاولات فاشلة.' });
+    }
+    if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
+    if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({ ...credentials(), expiresIn:60 });
   }
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
   let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
@@ -198,7 +214,7 @@ export default async function handler(request, response) {
     order.acknowledged_at = updated?.acknowledged_at || acknowledgedAt;
   }
 
-  const { account_email: accountEmail, account_password: accountPassword, profile_name: profileName, profile_pin: profilePin } = credentials();
+  const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
   const [reviewResponse, referralResponse] = await Promise.all([
     order.acknowledged_at && deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
     deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
@@ -249,6 +265,7 @@ export default async function handler(request, response) {
   order.profile_name = profileName;
   order.profile_pin = profilePin;
   order.account_mode = accountMode;
+  order.credentials_available = Boolean(canRevealCredentials() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
   order.password_change_allowed = accountMode==='private' && order.service_type==='crunchyroll' && assignedAccount?.credential_scope==='crunchyroll_native';
   order.security_activity = {
     activatedAt: order.starts_at || order.created_at,

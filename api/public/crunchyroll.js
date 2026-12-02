@@ -2,7 +2,7 @@ import { seatCategories } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
-import { decryptPassword, decryptSensitivePayload } from '../../lib/account-credentials.js';
+import { decryptSensitivePayload } from '../../lib/account-credentials.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
 import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
@@ -122,16 +122,6 @@ async function handleStartReauth(request, response, selecting) {
   const isPrivate = accountFor(activeAssignment(order))?.account_mode === 'private';
   const payload = { ok: true, ...result, accountMode: isPrivate ? 'private' : 'shared', unlimitedReauth: isPrivate,
     watermark: '#' + order.order_number + ' • ' + String(order.locked_device_fingerprint_hash || '').slice(0, 6).toUpperCase() };
-  if (selecting) {
-    const params = new URLSearchParams({ select: 'email_accounts!inner(mailbox_alias,encrypted_connection)',
-      order_id: 'eq.' + order.id, email_account_id: 'eq.' + activeAssignment(order).email_account_id, released_at: 'is.null',
-      'email_accounts.is_active': 'eq.true', 'email_accounts.archived_at': 'is.null', limit: '1' });
-    const credentials = await db('account_assignments?' + params);
-    const [assignment] = credentials.ok ? await credentials.json() : [];
-    const account = accountFor(assignment);
-    payload.account_email = account?.mailbox_alias || null;
-    payload.account_password = decryptPassword(account?.encrypted_connection?.password);
-  }
   return response.status(selecting ? 200 : 201).json(payload);
 }
 

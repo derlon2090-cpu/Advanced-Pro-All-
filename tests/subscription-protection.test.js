@@ -162,31 +162,37 @@ test('reclaiming an expired shared seat alerts once and counts only valid subscr
   assert.deepEqual(alerts.rows, [{ category: 'inventory', severity: 'warning', entity_id: sharedAccount }]);
 });
 
-test('credential refresh only exposes the current password to the verified device', async context => {
+test('credential reveal requires phone last four digits and a verified device', async context => {
   configure(context);
   const { rawToken, tokenHash } = createBinding();
   const account = { mailbox_alias: 'shared@example.test', encrypted_connection: {} };
-  context.mock.method(globalThis, 'fetch', async input => {
+  context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const { pathname } = new URL(input);
     if (pathname.endsWith('/system_settings')) return Response.json([]);
+    if (pathname.endsWith('/verify_order_phone_last4')) {
+      const body = JSON.parse(options.body);
+      return Response.json(body.p_last4 === '4567' ? { status:'verified' } : { status:'invalid', attempts_remaining:4 });
+    }
     if (pathname.endsWith('/orders')) return Response.json([{
       id: order, order_number: '12345', product_name: 'ChatGPT Plus', service_type: 'chatgpt',
-      status: 'delivered', acknowledged_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z',
+      status: 'delivered', acknowledged_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', customer_phone:'0501234567',
       device_bind_token_hash: tokenHash, account_assignments: [{ email_accounts: account }],
     }]);
     assert.fail('Unexpected request during credential refresh ' + pathname);
   });
-  async function refresh(headers) {
+  async function refresh(headers, phoneLast4) {
     const response = responseStub();
-    await track({ method: 'GET', headers: { host: 'gpt.advpro.app', ...headers }, query: { token, view: 'credentials' } }, response);
+    await track({ method: phoneLast4 ? 'POST' : 'GET', headers: { host: 'gpt.advpro.app', origin:'https://gpt.advpro.app', ...headers }, query: phoneLast4 ? { token, _route:'reveal-credentials' } : { token, view:'credentials' }, body: phoneLast4 ? { phoneLast4 } : {} }, response);
     return response;
   }
   const verified = { cookie: bindingCookieName(order) + '=' + rawToken, 'x-device-bind-anchor': rawToken };
   account.encrypted_connection.password = encryptPassword('first-password');
-  assert.equal((await refresh(verified)).body.account_password, 'first-password');
+  assert.equal((await refresh(verified)).body.code, 'PHONE_LAST4_REQUIRED');
+  assert.equal((await refresh(verified,'0000')).body.code, 'PHONE_LAST4_INVALID');
+  assert.equal((await refresh(verified,'4567')).body.account_password, 'first-password');
   account.encrypted_connection.password = encryptPassword('rotated-password');
-  assert.equal((await refresh(verified)).body.account_password, 'rotated-password');
-  const denied = await refresh({});
+  assert.equal((await refresh(verified,'4567')).body.account_password, 'rotated-password');
+  const denied = await refresh({},'4567');
   assert.equal(denied.statusCode, 403);
   assert.equal(denied.body.code, 'DEVICE_MISMATCH');
   assert.equal(denied.body.can_reset_device, false);

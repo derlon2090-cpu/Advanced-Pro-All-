@@ -134,7 +134,8 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
   const selected=await request('select-device',choice);
   assert.equal(selected.code,200);
-  assert.equal(selected.body.account_password,'seat-password');
+  assert.equal(selected.body.account_password,undefined);
+  assert.equal(selected.body.account_email,undefined);
   assert.equal(selected.body.seat.category,'tv');
   assert.equal((await request('select-device',choice)).code,200);
 

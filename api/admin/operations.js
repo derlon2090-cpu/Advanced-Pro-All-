@@ -260,7 +260,7 @@ export default async function handler(request, response) {
     }
     if (request.method === 'GET') {
       const [items, unread] = await Promise.all([
-        db('admin_notifications?select=id,category,severity,title,message,source,action_tab,action_ref_id,is_read,read_at,created_at&order=id.desc&limit=100'),
+        db('admin_notifications?select=id,category,severity,title,message,source,entity_type,entity_id,action_tab,action_ref_id,is_read,read_at,created_at&order=id.desc&limit=100'),
         db('admin_notifications?select=id&is_read=eq.false&limit=1', { headers:{ Prefer:'count=exact' } }),
       ]);
       if (!items.ok || !unread.ok) return response.status(502).json({ message:'تعذر تحميل مركز التنبيهات.' });
@@ -415,6 +415,23 @@ export default async function handler(request, response) {
       const unlockedPayload = unlocked.ok ? await unlocked.json() : false;
       if (!unlocked.ok || unlockedPayload !== true) return response.status(502).json({ message:'تعذر فك التجميد الأمني.' });
       return response.status(200).json({ ok:true });
+    } else if (action === 'reset_phone_verification_lock') {
+      if (!/^[0-9a-f-]{36}$/i.test(String(orderId || ''))) return response.status(400).json({ message:'معرّف الطلب غير صالح.' });
+      const found = await db(`orders?select=id,order_number,customer_phone&id=eq.${encodeURIComponent(orderId)}&limit=1`);
+      const [order] = found.ok ? await found.json() : [];
+      if (!order) return response.status(404).json({ message:'لم يتم العثور على الطلب.' });
+      const digits = String(order.customer_phone || '').replace(/[^0-9٠-٩۰-۹]/g,'').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16));
+      if (digits.length < 4) return response.status(409).json({ message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب.' });
+      const cleared = await db(`order_phone_verification_locks?order_id=eq.${encodeURIComponent(order.id)}`, { method:'DELETE', headers:{ Prefer:'return=minimal' } });
+      if (!cleared.ok) return response.status(502).json({ message:'تعذر إعادة ضبط قفل التحقق.' });
+      const updatedAt = new Date().toISOString();
+      await db('admin_notifications?on_conflict=dedupe_key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify({
+        dedupe_key:`phone-last4-admin-reset:${order.id}:${updatedAt.slice(0,16)}`, category:'security', severity:'info',
+        title:'أُعيد ضبط قفل تحقق الجوال', message:`الطلب #${String(order.order_number || '').replace(/^#/,'')}`,
+        source:'phone-verification-admin', entity_type:'order', entity_id:order.id, action_tab:'orders', action_ref_id:order.id,
+        is_read:true, read_at:updatedAt, updated_at:updatedAt,
+      }) }).catch(() => null);
+      return response.status(200).json({ ok:true, phoneLast4:digits.slice(-4) });
     } else if (action === 'test_system_health') {
       const checkedAt = new Date().toISOString();
       const databaseCheck = await db('stores?select=id&limit=1').then(result=>({ ok:result.ok, detail:result.ok?'متصل':'تعذر الاتصال' })).catch(()=>({ ok:false, detail:'تعذر الاتصال' }));

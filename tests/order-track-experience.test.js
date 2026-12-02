@@ -145,6 +145,41 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(source, /top: calc\(12px \+ env\(safe-area-inset-top, 0px\)\); left: 12px/);
 });
 
+test('account credentials require the registered phone last four digits and disappear after one minute', async () => {
+  const [trackApi, revealClient, chatgpt, crunchyroll, migration, admin, dashboard] = await Promise.all([
+    readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
+    readFile(new URL('../lib/credential-reveal-client.js', import.meta.url), 'utf8'),
+    readFile(new URL('../ui/chatgpt-portal.html', import.meta.url), 'utf8'),
+    readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/migrations/20261202000000_phone_last4_command_center.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../api/admin/operations.js', import.meta.url), 'utf8'),
+    readFile(new URL('../ui/admin-dashboard.html', import.meta.url), 'utf8'),
+  ]);
+  assert.match(trackApi, /_route === 'reveal-credentials'/);
+  assert.match(trackApi, /rpc\/verify_order_phone_last4/);
+  assert.match(trackApi, /PHONE_LAST4_LOCKED/);
+  assert.match(trackApi, /const accountEmail = null, accountPassword = null/);
+  assert.match(revealClient, /setTimeout\(conceal, 60_000\)/);
+  assert.match(revealClient, /data-credential-countdown/);
+  for (const portal of [chatgpt, crunchyroll]) {
+    assert.match(portal, /data-credential-unlock/);
+    assert.match(portal, /inputmode="numeric"/);
+    assert.match(portal, /maxlength="4"/);
+    assert.match(portal, /آخر 4 أرقام من رقم جوالك المسجل في طلب سلة/);
+    assert.match(portal, /mountCredentialReveal/);
+  }
+  assert.match(migration, /failed_attempts\+1/);
+  assert.match(migration, /interval '30 minutes'/);
+  assert.match(migration, /قفل تحقق أمني بعد 5 محاولات فاشلة/);
+  assert.match(migration, /notify_admin_new_order/);
+  assert.match(migration, /notify_admin_new_review/);
+  assert.match(admin, /reset_phone_verification_lock/);
+  assert.match(dashboard, /تنبيهات أمنية 🔴/);
+  assert.match(dashboard, /تحتاج إجراء 🟡/);
+  assert.match(dashboard, /طلبات وتقييمات 🟢/);
+  assert.match(dashboard, /عرض آخر 4 أرقام \/ إعادة ضبط قفل التحقق/);
+});
+
 test('home accepts the first submit while settings and browser modules are still loading', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -269,6 +304,20 @@ test('main lookup keeps order details on advpro and exposes service portals only
   assert.match(tracking, /الانتقال لبوابة الخدمة لطلب كود الدخول \/ الموافقة ↗/);
   assert.match(tracking, /directOrderMatch/);
   assert.doesNotMatch(tracking, /location\.(?:assign|replace|href)\s*=?.*https:\/\/(?:anime|gpt)\.advpro\.app/);
+});
+
+test('lookup handoff is short lived without relying on a volatile edge IP', async () => {
+  const source = await readFile(new URL('../lib/lookup-ticket.js', import.meta.url), 'utf8');
+  assert.match(source, /`2\|\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 300\}`/);
+  assert.match(source, /const validLegacyAddress = current \|\| boundAddress === addressTag\(request\)/);
+  assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
+});
+
+test('Turnstile sits directly below order fields without a custom surrounding card', async () => {
+  const source = await readFile(new URL('../lib/turnstile-client.js', import.meta.url), 'utf8');
+  assert.match(source, /orderField\.insertAdjacentElement\('afterend', root\)/);
+  assert.match(source, /size: 'flexible'/);
+  assert.doesNotMatch(source, /turnstile-guard-frame|turnstile-guard-loading|turnstile-guard-shield/);
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
