@@ -47,6 +47,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
+    if (url.pathname.endsWith('/admin_trusted_devices')) return Response.json(owner ? [{ platform_hash: owner.platform }] : []);
     if (url.pathname.endsWith('/check_admin_owner_device')) {
       if (!owner) return Response.json(body.p_is_windows && body.p_device_hash ? 'unclaimed' : 'denied');
       return Response.json(body.p_is_windows && body.p_device_hash === owner.device && body.p_platform_hash === owner.platform ? 'trusted' : 'denied');
@@ -96,6 +97,16 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   const recoveryCookies = [].concat(recovered.headers.get('set-cookie'));
   assert.ok(recoveryCookies.some(value => /^admin_trusted_device=/.test(value)));
   assert.ok(recoveryCookies.some(value => /^__Host-admin_session=/.test(value)));
+
+  const recoveryEntry = responseStub();
+  await session({ method: 'GET', headers: requestHeaders(windows), query: { _route: 'admin-page' } }, recoveryEntry);
+  assert.equal(recoveryEntry.statusCode, 200);
+  assert.match(recoveryEntry.body, /دخول المشرفين/);
+  const recoveryBrowser = cookieParts(recoveryEntry).find(value => value.startsWith('admin_trusted_device='));
+  const reclaimed = responseStub();
+  await login({ method: 'POST', headers: requestHeaders(windows, recoveryBrowser), body: { email: 'owner@example.com', password: 'correct', turnstileToken: 'test-token' } }, reclaimed);
+  assert.equal(reclaimed.statusCode, 200);
+  assert.ok([].concat(reclaimed.headers.get('set-cookie')).some(value => /^__Host-admin_session=/.test(value)));
 
   const iphone = responseStub();
   await session({ method: 'GET', headers: requestHeaders('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/605.1'), query: { _route: 'admin-page' } }, iphone);

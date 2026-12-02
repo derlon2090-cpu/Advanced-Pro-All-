@@ -8,7 +8,7 @@ export default async function handler(request, response) {
   if (request.method !== "POST") return response.status(405).json({ message: "الطريقة غير مسموحة." });
   if (isCrossOriginAdminRequest(request)) return response.status(403).json({ message: "طلب غير مسموح." });
   if (!await requireTurnstile(request, response)) return;
-  const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey });
+  const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey, allowOwnerRecovery:true });
   if (!identity) return;
   if (!configured()) return response.status(503).json({ message: "لم تُضبط بيانات Supabase أو قائمة المشرفين بعد." });
   const { email, password } = request.body || {};
@@ -41,7 +41,7 @@ export default async function handler(request, response) {
       return response.status(401).json({ message: "تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.", attemptsRemaining: attempt.attempts_remaining });
     }
     if(!identity.p_is_windows)return response.status(404).json({error:{code:'NOT_FOUND',message:'Not Found'}});
-    const claimed=await adminSecurityRpc('claim_admin_owner_device',{p_device_hash:identity.p_device_hash,p_platform_hash:identity.p_platform_hash,p_force:identity.bootstrap===true});
+    const claimed=await adminSecurityRpc('claim_admin_owner_device',{p_device_hash:identity.p_device_hash,p_platform_hash:identity.p_platform_hash,p_force:identity.bootstrap===true||identity.owner_state==='recovery'});
     if(!claimed)return response.status(404).json({error:{code:'NOT_FOUND',message:'Not Found'}});
     setSession(response, {email:body.user.email,deviceHash:identity.p_device_hash});
     return response.status(200).json({ ok: true });

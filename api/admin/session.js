@@ -9,7 +9,7 @@ export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   const page = request.query?._route === 'admin-page' && ['GET', 'HEAD'].includes(request.method);
   const existingSession=verifyAdminSession(request);
-  const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, recoveryDeviceHash:existingSession?.device_id });
+  const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, recoveryDeviceHash:existingSession?.device_id, allowOwnerRecovery:page });
   if (!identity) return;
   if (page) {
     if(identity.owner_state==='trusted'){
