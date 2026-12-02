@@ -264,6 +264,47 @@
     .reminder-form{grid-template-columns:1fr}
     .reminder-form button{width:100%}
   }
+  /* Premium navy cards and lightweight micro-interactions */
+  .glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{
+    position:relative;overflow:hidden;border-color:rgba(51,65,85,.8)!important;background:linear-gradient(145deg,#0d1322,#0a1120)!important;
+    transition:transform .3s ease,border-color .3s ease,box-shadow .3s ease;
+  }
+  .glass-card::before,.trusted-device-card::before,.reminder-card::before,.review-card::before,.referral-card::before,.upsell-card::before{
+    content:"";position:absolute;z-index:0;inset:0 12% auto;height:1px;background:linear-gradient(90deg,transparent,rgba(249,115,22,.82),transparent);pointer-events:none;
+  }
+  .glass-card::after,.trusted-device-card::after,.reminder-card::after,.review-card::after,.referral-card::after,.upsell-card::after{
+    content:"";position:absolute;z-index:0;width:150px;height:150px;inset:auto -76px -84px auto;border:1px solid rgba(249,115,22,.08);border-radius:50%;box-shadow:0 0 0 28px rgba(249,115,22,.025);pointer-events:none;
+  }
+  .glass-card>*,.trusted-device-card>*,.reminder-card>*,.review-card>*,.referral-card>*,.upsell-card>*{position:relative;z-index:1}
+  .glass-card:hover,.trusted-device-card:hover,.reminder-card:hover,.review-card:hover,.referral-card:hover,.upsell-card:hover,.ap-security-log:hover{
+    transform:translateY(-2px);border-color:rgba(249,115,22,.4)!important;box-shadow:0 20px 52px rgba(2,6,23,.46),0 0 28px rgba(234,88,12,.08);
+  }
+  .track-stack>*{animation:fadeInUp .3s cubic-bezier(.16,1,.3,1) both}
+  .track-stack>:nth-child(2){animation-delay:50ms}.track-stack>:nth-child(3){animation-delay:100ms}.track-stack>:nth-child(4){animation-delay:150ms}.track-stack>:nth-child(5){animation-delay:200ms}.track-stack>:nth-child(6){animation-delay:250ms}.track-stack>:nth-child(7){animation-delay:300ms}
+  .order-info-grid>*:nth-child(2),.loyalty-grid>*:nth-child(2){animation:fadeInUp .3s 50ms cubic-bezier(.16,1,.3,1) both}
+  @keyframes fadeInUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .state-badge i{animation:livePulse 1.8s ease-out infinite}
+  @keyframes livePulse{0%,100%{box-shadow:0 0 0 0 currentColor}50%{box-shadow:0 0 0 7px transparent}}
+  .crunchy-action{position:relative;isolation:isolate;overflow:hidden}
+  .crunchy-action::after{content:"";position:absolute;z-index:-1;inset:-100% auto -100% -35%;width:25%;transform:rotate(18deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.34),transparent);animation:serviceShimmer 3.2s ease-in-out infinite}
+  @keyframes serviceShimmer{0%,55%{left:-35%}85%,100%{left:125%}}
+  .loyalty-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch}
+  .loyalty-grid>.referral-card,.loyalty-grid>.reminder-card{height:100%;margin:0}
+  .order-info-grid>.status-card,.order-info-grid>.trusted-device-card{height:100%;margin:0}
+  .order-info-grid .status-card{padding:18px}
+  .order-info-grid .status-card .time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .order-info-grid .status-card .time-cell:last-child{grid-column:1/-1}
+  .order-info-grid .status-card .warranty-card{padding:14px}
+  .delivery-card.pending{margin:0}
+  .review-star{transition:color .16s ease,transform .16s ease,text-shadow .16s ease}
+  .review-star:hover,.review-star.is-preview,.review-star.on{color:#fbbf24!important;transform:scale(1.1);text-shadow:0 0 16px rgba(251,191,36,.42)}
+  .review-star:nth-child(2){transition-delay:25ms}.review-star:nth-child(3){transition-delay:50ms}.review-star:nth-child(4){transition-delay:75ms}.review-star:nth-child(5){transition-delay:100ms}
+  .review-suggestion[open]>div,.policy-details[open]>.policy-body,.ap-security-log[open]>.ap-security-grid{animation:accordionIn .24s ease both}
+  @keyframes accordionIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  .compensation-link-line a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:52px;padding:13px 18px;border:1px solid rgba(249,115,22,.34);border-radius:14px;color:#fed7aa;background:#0d1322;text-decoration:none;font-weight:900;transition:.25s}
+  .compensation-link-line a:hover{border-color:rgba(249,115,22,.66);background:#7c2d122e;color:#fff}
+  @media(max-width:650px){.loyalty-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-cell:last-child{grid-column:auto}}
+  @media(prefers-reduced-motion:reduce){.track-stack>*,.order-info-grid>*,.loyalty-grid>*,.state-badge i,.crunchy-action::after{animation:none!important}.glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{transition:none}}
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
@@ -293,7 +334,7 @@
     const date = value => value ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }).format(new Date(value)) : '—';
     const dateTime = value => value ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' }).format(new Date(value)) : '—';
     const daysLeft = value => value ? Math.max(0, Math.ceil((new Date(value) - Date.now()) / 86400000)) : 0;
-    const copyButton = (value, label = 'نسخ', activity = '') => '<button class="copy-button" type="button" data-copy="' + escapeHtml(value) + '" data-copy-label="' + escapeHtml(label) + '"' + (activity ? ' data-copy-activity="' + escapeHtml(activity) + '"' : '') + ' aria-label="نسخ ' + escapeHtml(label) + '">⧉ ' + escapeHtml(label) + '</button>';
+    const copyButton = (value, label = 'نسخ', activity = '') => '<button class="copy-button" type="button" data-copy="' + escapeHtml(value) + '" data-copy-label="' + escapeHtml(label) + '"' + (activity ? ' data-copy-activity="' + escapeHtml(activity) + '"' : '') + ' aria-label="' + escapeHtml(label) + '">' + escapeHtml(label) + ' ⧉</button>';
     const bindCopyButtons = () => document.querySelectorAll('[data-copy]').forEach(button => {
       button.onclick = async () => {
         const value = button.dataset.copy || '';
@@ -302,7 +343,7 @@
           else { const field = document.createElement('textarea'); field.value = value; field.style.position = 'fixed'; field.style.opacity = '0'; document.body.append(field); field.select(); document.execCommand('copy'); field.remove(); }
           navigator.vibrate?.(25);
           if (button.dataset.copyActivity) fetch('/api/public/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, activity: button.dataset.copyActivity }), keepalive: true }).catch(() => {});
-          const original = button.innerHTML; button.classList.add('copied'); button.textContent = '✓ تم النسخ';
+          const original = button.innerHTML; button.classList.add('copied'); button.textContent = 'تم النسخ ✓';
           setTimeout(() => { button.classList.remove('copied'); button.innerHTML = original; }, 2000);
         } catch { button.textContent = 'تعذر النسخ'; }
       };
@@ -310,7 +351,9 @@
     const statusInfo = order => {
       const value = String(order.salla_status || order.status || '').toLowerCase();
       if (value === 'expired' || (order.expires_at && new Date(order.expires_at) <= new Date())) return { label:'حالة الطلب: منتهي', detail:'اكتملت مدة الاشتراك ويمكنك تجديده الآن', cls:'expired', active:false, expired:true };
-      if (['delivered','follow_up_complete','completed','active','تم التنفيذ'].includes(value)) return { label:'حالة الطلب: سارٍ ✓', detail:'تم تفعيل اشتراكك بنجاح ويعمل بكفاءة', cls:'active', active:true, expired:false };
+      const positiveDays = Number(order.days_remaining ?? order.remaining_days ?? 0) > 0;
+      const activeDates = Boolean(order.activated_at || order.starts_at || (order.expires_at && new Date(order.expires_at) > new Date()));
+      if (activeDates || positiveDays || ['delivered','follow_up_complete','completed','active','تم التنفيذ'].includes(value)) return { label:'حالة الطلب: سارٍ ✓', detail:'تم تفعيل اشتراكك بنجاح ويعمل بكفاءة', cls:'active', active:true, expired:false };
       return { label:'حالة الطلب: تحت المراجعة والتجهيز ⏳', detail:'طلبك محفوظ ويجري تجهيزه للتفعيل', cls:'pending', active:false, expired:false };
     };
     portal.addEventListener('click', event => {
@@ -334,7 +377,8 @@
       stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);
       const state = statusInfo(order), statusLabel=state.label, statusClass=state.cls;
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
-      const started = order.starts_at ? new Date(order.starts_at).getTime() : Date.now();
+      const activationDate = order.activated_at || order.starts_at || '';
+      const started = activationDate ? new Date(activationDate).getTime() : Date.now();
       const ending = order.expires_at ? new Date(order.expires_at).getTime() : started;
       const elapsedProgress = ending > started ? Math.max(0, Math.min(100, ((Date.now() - started) / (ending - started)) * 100)) : 0;
       const remainingProgress = state.active ? Math.max(0,100-elapsedProgress) : state.expired ? 0 : 100;
@@ -344,14 +388,15 @@
         : warrantyActive
           ? { cls: '', title: 'مشمول بالضمان — متبقي ' + warrantyRemaining + ' يوم', text: 'يشمل الضمان التعويض عند التوقف غير الناتج عن مخالفة شروط المنتج.' }
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
-      const points = String(order.acknowledgment_text || 'يرجى الالتزام بشروط استخدام المنتج وعدم مشاركة بياناته.').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      const points = String(order.acknowledgment_text || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && x !== '-');
       const servicePortalBase = actions.crunchyrollPortalUrl || actions.chatgptPortalUrl || '';
       const productName = String(order.product_name || 'اشتراك رقمي');
       const servicePortalUrl = servicePortalBase ? servicePortalBase.replace(/\/$/, '') + '/' + encodeURIComponent(token) : '';
       const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لطلب كود الدخول / الموافقة ↗</a>' : '';
       const accountCard = order.credentials_available ? '<section class="account-card"><h2>بيانات الحساب</h2><div id="credentialGate" class="credential-unlock"><strong>🔒 عرض بيانات الحساب لمدة دقيقة</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة.</p><form class="credential-unlock-form" data-credential-unlock><label for="accountPhoneLast4">آخر 4 أرقام من الجوال</label><input id="accountPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" placeholder="••••" required><button type="submit">تحقق وأظهر البيانات</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div><div id="credentialFields" hidden><small class="credential-countdown" data-credential-countdown></small></div></section>' : '';
       const trustedDevice=order.trusted_device||{},trustedName=String(trustedDevice.name||'جهازك الحالي'),trustedIcon=/iphone|android|mobile/i.test(trustedName)?'▯':/ipad|tablet/i.test(trustedName)?'▭':'▣';
-      const trustedDeviceCard = '<section class="trusted-device-card"><div class="trusted-device-head"><span class="trusted-device-title"><i class="trusted-device-icon">'+trustedIcon+'</i> الجهاز الموثّق</span><span class="trusted-device-count">1 / 1 موثّق ✓</span></div><div class="trusted-device-copy"><strong>'+escapeHtml(trustedName)+'</strong><small>ID: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small></div></section>';
+      const transferRemaining = Math.max(0, Math.min(1, Number(order.security_activity?.deviceTransferRemaining ?? trustedDevice.deviceTransferRemaining ?? 0) || 0));
+      const trustedDeviceCard = '<section class="trusted-device-card"><div class="trusted-device-head"><span class="trusted-device-title"><i class="trusted-device-icon">'+trustedIcon+'</i> الجهاز الموثّق</span><span class="trusted-device-count">فرصة النقل '+transferRemaining+' / 1</span></div><div class="trusted-device-copy"><strong>'+escapeHtml(trustedName)+'</strong><small>البصمة: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small></div></section>';
       const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
       const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 48*60*60*1000);
       const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent"><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 48 ساعة' : 'انتهى اشتراكك') + '</h2><p>جدّد الآن لتفادي انقطاع الخدمة.</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">تجديد الاشتراك الآن ←</a></section>' : '';
@@ -373,18 +418,17 @@
         : '<section class="review-card"><h2>تقييم تجربتك واقتراحات التطوير</h2><p>رأيك يصل مباشرة إلى فريق الجودة ويرتبط بطلبك بأمان.</p><form id="reviewForm"><div class="review-stars" role="radiogroup" aria-label="تقييم الخدمة">'+stars+'</div><p id="reviewRatingLabel" class="review-rating-label">اختر عدد النجوم</p><label>اكتب رأيك أو ملاحظتك حول الخدمة<textarea id="reviewComment" maxlength="2000" placeholder="اكتب تجربتك هنا (اختياري)"></textarea></label><details class="review-suggestion"><summary>هل لديك اقتراح لتطوير البوابة؟</summary><div><label>تصنيف الاقتراح<select id="suggestionCategory"><option value="">اختر التصنيف</option><option value="activation_speed">سرعة التفعيل</option><option value="portal_ux">سهولة البوابة</option><option value="new_feature">إضافة ميزة جديدة</option><option value="support">الدعم الفني</option><option value="other">أخرى</option></select></label><label>تفاصيل الاقتراح<textarea id="suggestionText" maxlength="2000" placeholder="ما الذي تحب أن نطوره؟"></textarea></label></div></details><button class="review-submit" type="submit">إرسال التقييم بأمان</button><p id="reviewMessage" class="review-message" role="status"></p></form><div id="reviewResult" hidden></div></section>';
       const timingSummary = state.active ? 'اشتراكك سارٍ حاليًا — متبقي '+remaining+' يوم' : state.expired ? 'اكتملت مدة الاشتراك — يمكنك التجديد الآن' : 'مدة اشتراكك محفوظة بالكامل ولن تُحتسب إلا لحظة التنفيذ';
       const deliveryEstimate = String(payload.defaultDeliveryEstimate || 'فوري خلال 5 – 18 ساعة').trim();
-      const deliveryCard = state.active
-        ? '<section class="glass-card delivery-card"><span class="delivery-icon">✓</span><div class="delivery-copy"><h2>حالة التسليم</h2><strong>تم التسليم والتفعيل بنجاح ✓</strong><small>تم التفعيل في '+dateTime(order.starts_at)+'</small></div></section>'
-        : state.expired
-          ? '<section class="glass-card delivery-card expired"><span class="delivery-icon">■</span><div class="delivery-copy"><h2>حالة التسليم</h2><strong>اكتملت مدة الاشتراك</strong><small>يمكنك استخدام خيار التجديد السريع أدناه لاستعادة الخدمة.</small></div></section>'
-          : '<section class="glass-card delivery-card pending"><span class="delivery-icon">◷</span><div class="delivery-copy"><h2>الوقت المتوقع للتسليم والتفعيل</h2><strong>'+escapeHtml(deliveryEstimate)+'</strong><small>'+(order.created_at?'استلمنا طلبك في '+dateTime(order.created_at)+' — ':'')+'نتحقق من اكتمال التفعيل تلقائيًا كل 30 ثانية.</small></div></section>';
-      const policyCard = '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>';
-      const identityCard = '<section class="glass-card identity-card"><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم ⧉')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+accountCard+(servicePortalAction?'<div class="order-actions">'+servicePortalAction+'</div>':'')+'</section>';
-      const infoGrid = '<div class="order-info-grid">'+trustedDeviceCard+deliveryCard+'</div>';
-      const statusCard = '<section class="glass-card status-card"><div class="status-head"><div><h2>الوقت المتبقي والضمان</h2><span>'+timingSummary+'</span></div><strong>'+(state.active?'متبقي '+remaining+' يوم':state.expired?'انتهت مدة الاشتراك':'بانتظار بدء الاشتراك')+'</strong></div><div class="progress" aria-label="نسبة المدة المتبقية"><i style="width:'+remainingProgress.toFixed(1)+'%"></i></div><section class="time-grid"><div class="time-cell"><span>بداية السريان</span><strong>'+(state.active?date(order.starts_at):'عند اكتمال التنفيذ')+'</strong></div><div class="time-cell"><span>تاريخ الانتهاء</span><strong>'+(state.active||state.expired?date(order.expires_at):'يُحسب بعد التنفيذ')+'</strong></div><div class="time-cell"><span>المدة الكلية</span><strong>'+escapeHtml(order.duration_days||30)+' يوم</strong></div></section><section class="warranty-card '+warranty.cls+'"><h2>✦ '+warranty.title+'</h2><p>'+warranty.text+'</p></section>'+policyCard+renewalCard+'</section>';
-      const regularCards = identityCard+infoGrid+statusCard+upsellCard+referralCard+reminderCard+reviewCard;
-      const compensationCards = identityCard+infoGrid+statusCard+compensationCard;
-      portal.innerHTML = '<main class="order-portal"><section class="track-hero"><header class="order-brand"><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></header><div class="track-hero-copy"><span class="order-number">بوابة الطلب الآمنة</span><h1>تفاصيل اشتراكك</h1></div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+(directCompensation?compensationCards:regularCards)+'</div>'+(!directCompensation?'<p class="compensation-link-line">واجهت مشكلة في الحساب؟ <a href="https://warranty.advpro.app/'+encodeURIComponent(token)+'">عندك مشكلة؟</a></p>':'')+'</div></section></main>';
+      const deliveryCard = !state.active && !state.expired
+        ? '<section class="glass-card delivery-card pending"><span class="delivery-icon">◷</span><div class="delivery-copy"><h2>الوقت المتوقع للتسليم والتفعيل</h2><strong>'+escapeHtml(deliveryEstimate)+'</strong><small>'+(order.created_at?'استلمنا طلبك في '+dateTime(order.created_at)+' — ':'')+'نتحقق من اكتمال التفعيل تلقائيًا كل 30 ثانية.</small></div></section>'
+        : '';
+      const policyCard = points.length ? '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>' : '';
+      const identityCard = '<section class="glass-card identity-card"><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+accountCard+(servicePortalAction?'<div class="order-actions">'+servicePortalAction+'</div>':'')+'</section>';
+      const statusCard = '<section class="glass-card status-card"><div class="status-head"><div><h2>الوقت المتبقي والضمان</h2><span>'+timingSummary+'</span></div><strong>'+(state.active?'متبقي '+remaining+' يوم':state.expired?'انتهت مدة الاشتراك':'بانتظار بدء الاشتراك')+'</strong></div><div class="progress" aria-label="نسبة المدة المتبقية"><i style="width:'+remainingProgress.toFixed(1)+'%"></i></div><section class="time-grid"><div class="time-cell"><span>بداية السريان</span><strong>'+(state.active?date(activationDate):'عند اكتمال التنفيذ')+'</strong></div><div class="time-cell"><span>تاريخ الانتهاء</span><strong>'+(state.active||state.expired?date(order.expires_at):'يُحسب بعد التنفيذ')+'</strong></div><div class="time-cell"><span>المدة الكلية</span><strong>'+escapeHtml(order.duration_days||30)+' يوم</strong></div></section><section class="warranty-card '+warranty.cls+'"><h2>✦ '+warranty.title+'</h2><p>'+warranty.text+'</p></section>'+policyCard+renewalCard+'</section>';
+      const infoGrid = '<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>';
+      const loyaltyGrid = referralCard || reminderCard ? '<div class="loyalty-grid">'+referralCard+reminderCard+'</div>' : '';
+      const regularCards = identityCard+infoGrid+deliveryCard+upsellCard+loyaltyGrid+reviewCard;
+      const compensationCards = identityCard+infoGrid+deliveryCard+compensationCard;
+      portal.innerHTML = '<main class="order-portal"><section class="track-hero"><header class="order-brand"><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></header><div class="track-hero-copy"><span class="order-number">متابعة موثّقة وآمنة</span><h1>بوابة الطلب</h1></div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+(directCompensation?compensationCards:regularCards)+'</div>'+(!directCompensation?'<p class="compensation-link-line"><a href="https://warranty.advpro.app/'+encodeURIComponent(token)+'">واجهت مشكلة في اشتراكك؟ تواصل مع الدعم الفني</a></p>':'')+'</div></section></main>';
       bindCopyButtons();
       stopCredentialReveal();
       const credentialGate=document.getElementById('credentialGate'),credentialFields=document.getElementById('credentialFields');
@@ -417,7 +461,11 @@
         let selectedRating = 0;
         const labels = ['', 'يحتاج تحسينًا كبيرًا', 'دون التوقعات', 'جيد ويحتاج تحسين', 'جيد جدًا', 'ممتاز جدًا'];
         const starButtons = Array.from(reviewForm.querySelectorAll('[data-rating]'));
-        starButtons.forEach(button => button.onclick = () => { selectedRating = Number(button.dataset.rating); starButtons.forEach(star => star.classList.toggle('on', Number(star.dataset.rating) <= selectedRating)); document.getElementById('reviewRatingLabel').textContent = labels[selectedRating]; });
+        starButtons.forEach(button => {
+          button.onmouseenter = () => { const preview = Number(button.dataset.rating); starButtons.forEach(star => star.classList.toggle('is-preview', Number(star.dataset.rating) <= preview)); };
+          button.onmouseleave = () => starButtons.forEach(star => star.classList.remove('is-preview'));
+          button.onclick = () => { selectedRating = Number(button.dataset.rating); starButtons.forEach(star => star.classList.toggle('on', Number(star.dataset.rating) <= selectedRating)); document.getElementById('reviewRatingLabel').textContent = labels[selectedRating]; };
+        });
         reviewForm.onsubmit = async event => {
           event.preventDefault(); const message = document.getElementById('reviewMessage'), submit = reviewForm.querySelector('[type="submit"]');
           if (!message || !submit) return;

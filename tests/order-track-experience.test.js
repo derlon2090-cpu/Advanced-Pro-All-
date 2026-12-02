@@ -11,7 +11,6 @@ test('order tracking uses the split brand layout and explicit lifecycle labels',
   assert.match(source, /حالة الطلب: تحت المراجعة والتجهيز ⏳/);
   assert.match(source, /حالة الطلب: منتهي/);
   assert.match(source, /الوقت المتوقع للتسليم والتفعيل/);
-  assert.match(source, /تم التسليم والتفعيل بنجاح ✓/);
   assert.match(source, /defaultDeliveryEstimate/);
   assert.match(source, /setTimeout\(async \(\) => \{\s+try \{\s+const payload = await loadOrder\(displayedToken\);\s+if \(token === displayedToken\) render\(payload\)/);
   assert.match(source, /بداية السريان/);
@@ -20,6 +19,23 @@ test('order tracking uses the split brand layout and explicit lifecycle labels',
   assert.match(source, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(source, /referral-title-row/);
   assert.doesNotMatch(source, /أصدقاء مكتملين/);
+});
+
+test('order details use the unified active-state rules and premium card hierarchy', async () => {
+  const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
+  assert.match(source, /order\.activated_at \|\| order\.starts_at/);
+  assert.match(source, /order\.days_remaining \?\? order\.remaining_days/);
+  assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
+  assert.match(source, /const policyCard = points\.length \?/);
+  assert.match(source, /const loyaltyGrid = referralCard \|\| reminderCard/);
+  assert.match(source, /واجهت مشكلة في اشتراكك؟ تواصل مع الدعم الفني/);
+  assert.match(source, /نسخ الرقم'\)/);
+  assert.match(source, /تم النسخ ✓/);
+  assert.doesNotMatch(source, /نسخ الرقم ⧉'\)/);
+  assert.equal((source.match(/>تفاصيل اشتراكك</g) || []).length, 1);
+  assert.match(source, /@keyframes fadeInUp/);
+  assert.match(source, /@keyframes serviceShimmer/);
+  assert.match(source, /prefers-reduced-motion:reduce/);
 });
 
 test('order tracking verifies automatically and opens details behind the verified session', async () => {

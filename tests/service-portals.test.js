@@ -31,8 +31,9 @@ test('customer portals display the verified device and hide pending credentials'
   ]);
   for (const source of [crunchyroll, chatgpt, track]) {
     assert.match(source, /الجهاز الموثّق/);
-    assert.match(source, /1 \/ 1 موثّق/);
   }
+  for (const source of [crunchyroll, chatgpt]) assert.match(source, /1 \/ 1 موثّق/);
+  assert.match(track, /فرصة النقل ['"]?\+transferRemaining\+['"]? \/ 1/);
   assert.match(crunchyroll, /deliveryPending/);
   assert.match(chatgpt, /pendingDelivery/);
   assert.match(api, /trusted_device/);
