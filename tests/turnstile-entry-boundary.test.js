@@ -13,6 +13,16 @@ test('Turnstile client protects entry requests without intercepting authenticate
   assert.doesNotMatch(client, /api\/public\/verify-device/);
   assert.doesNotMatch(client, /api\/public\/track\/\(\?:\[\^\/\]\+\)/);
   assert.doesNotMatch(client, /TOKEN_REFRESH_MS|تعذر تجديد التحقق الأمني تلقائيًا/);
+  assert.match(client, /turnstile-status[^]*Cloudflare — جارٍ تجهيز التحقق الآمن/);
+  assert.match(client, /start\(\);\s*if \(!window\.turnstile\)/);
+});
+
+test('portal build starts the official Turnstile script before the shared client', async () => {
+  const build = await source('../scripts/build.mjs');
+  const api = build.indexOf('challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
+  const client = build.indexOf('/lib/turnstile-client.js');
+  assert.ok(api !== -1 && client !== -1 && api < client);
+  assert.match(build, /fetchpriority="high"/);
 });
 
 test('portal backends require Turnstile only at the first entry boundary', async () => {
