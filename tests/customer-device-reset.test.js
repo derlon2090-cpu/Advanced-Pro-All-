@@ -129,7 +129,8 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     '037_customer_evidence_and_deep_hardening.sql', '20261129000600_customer_device_transfer_evidence.sql',
     '20261129000700_allow_pending_assignment_device_transfer.sql',
     '040_unified_order_device_reset_audit.sql',
-    '041_fair_device_and_enumeration_policy.sql']) {
+    '041_fair_device_and_enumeration_policy.sql',
+    '20261202010000_verification_input_device_transfer.sql']) {
     await db.exec(await readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8'));
   }
   await db.query(`
@@ -138,7 +139,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     values ($1, '80', $2, 'pending_assignment', 'paid', now() + interval '1 day', '+966 50 000 ١٢٣٤', $3, 'Old device', $4)
   `, [orderId, trackingToken, hash('old-device'), hash(oldToken)]);
   await db.query("insert into service_reauth_sessions (order_id,service_type) values ($1,'crunchyroll')", [orderId]);
-  const { rows: [acl] } = await db.query("select has_function_privilege('anon', 'customer_reset_order_device(uuid,text,text,boolean,text,jsonb)', 'execute') as allowed");
+  const { rows: [acl] } = await db.query("select has_function_privilege('anon', 'customer_reset_order_device(uuid,text,text,text,jsonb)', 'execute') as allowed");
   assert.equal(acl.allowed, false);
 
   const nonces = new Set();
@@ -171,8 +172,8 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     }
     assert.equal(resource, 'customer_reset_order_device');
     const args = JSON.parse(options.body);
-    const { rows } = await db.query('select customer_reset_order_device($1,$2,$3,$4,$5,$6::jsonb) as result', [
-      args.p_order_id, args.p_tracking_token, args.p_owner_proof, args.p_transfer_authorized, args.p_previous_binding, JSON.stringify(args.p_device),
+    const { rows } = await db.query('select customer_reset_order_device($1,$2,$3,$4,$5::jsonb) as result', [
+      args.p_order_id, args.p_tracking_token, args.p_verification_input, args.p_previous_binding, JSON.stringify(args.p_device),
     ]);
     return Response.json(rows[0].result);
   });
@@ -209,18 +210,21 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   assertMismatch(await verify(), 0, 'Old device');
   await db.query("update orders set payment_status='pending' where id=$1", [orderId]);
   assert.equal((await verify()).data.can_reset_device, false);
-  assert.equal((await reset({ order_number: '80', ownerProof: '1234' })).data.code, 'DEVICE_RESET_UNAVAILABLE');
+  assert.equal((await reset({ order_number: '80', verificationInput: '1234' })).data.code, 'DEVICE_RESET_UNAVAILABLE');
   await db.query("update orders set payment_status='paid' where id=$1", [orderId]);
-  const rejected = await reset({ order_number: '80', ownerProof: '4321' });
+  const rejectedEmail = await reset({ order_number: '80', verificationInput: 'customer@example.test' });
+  assert.equal(rejectedEmail.code, 400);
+  assert.equal(rejectedEmail.data.code, 'VERIFICATION_INPUT_REQUIRED');
+  const rejected = await reset({ order_number: '80', verificationInput: '4321' });
   assert.equal(rejected.code, 403);
   assert.equal(rejected.data.code, 'DEVICE_RESET_OWNERSHIP');
   assert.equal(rejected.headers['Set-Cookie'], undefined);
-  assert.equal((await reset({ order_number: '80', ownerProof: '+966 55 111 1234' })).data.code, 'DEVICE_RESET_OWNERSHIP');
+  assert.equal((await reset({ order_number: '80', verificationInput: '5678' })).data.code, 'DEVICE_RESET_OWNERSHIP');
 
   const firstChallenge = await challenge();
   const secondChallenge = await challenge();
   const attempts = await Promise.all([firstChallenge, secondChallenge].map(challenge => reset({
-    tracking_token: trackingToken, challenge, ownerProof: '+966 50 000 ۱۲۳۴', handoff: true,
+    tracking_token: trackingToken, challenge, verificationInput: '۱۲۳۴', handoff: true,
   })));
   assert.deepEqual(attempts.map(item => item.code).sort(), [200, 409]);
   const success = attempts.find(item => item.code === 200);
@@ -280,13 +284,11 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     hash('old-device'), hash(oldToken), orderId,
   ]);
   const missingProof = await reset({ order_number: '80' });
-  assert.equal(missingProof.data.code, 'DEVICE_RESET_TRANSFER_REQUIRED');
-  const code = await verifyDevice({
-    method: 'POST',
-    headers: { ...headers, cookie: bindingCookieName(orderId) + '=' + oldToken },
-    body: { token: trackingToken, action: 'transfer-code', bindAnchor: oldToken },
+  assert.equal(missingProof.code, 400);
+  assert.equal(missingProof.data.code, 'VERIFICATION_INPUT_REQUIRED');
+  const legacyTransfer = await verifyDevice({
+    method: 'POST', headers,
+    body: { token: trackingToken, action: 'transfer-code' },
   }, responseStub());
-  assert.equal(code.code, 200);
-  const noContactTransfer = await reset({ order_number: '80', transferCode: code.data.transferCode });
-  assert.equal(noContactTransfer.code, 200);
+  assert.equal(legacyTransfer.code, 400);
 });
