@@ -82,6 +82,21 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.equal(refreshed.body.email, 'owner@example.com');
   assert.equal(userLookups, 0, 'F5 validation must not depend on Supabase Auth or server memory');
 
+  const trustedOnly = cookieParts(first).find(value => value.startsWith('admin_trusted_device='));
+  const direct = responseStub();
+  await session({ method: 'GET', headers: requestHeaders(windows, trustedOnly), query: { _route: 'admin-page' } }, direct);
+  assert.equal(direct.statusCode, 200);
+  assert.match(direct.body, /id="dashboard"/);
+  assert.ok([].concat(direct.headers.get('set-cookie')).some(value => /^__Host-admin_session=/.test(value)));
+
+  const sessionOnly = cookieParts(first).find(value => value.startsWith('__Host-admin_session='));
+  const recovered = responseStub();
+  await session({ method: 'GET', headers: requestHeaders(windows, sessionOnly), query: { _route: 'admin-page' } }, recovered);
+  assert.equal(recovered.statusCode, 200);
+  const recoveryCookies = [].concat(recovered.headers.get('set-cookie'));
+  assert.ok(recoveryCookies.some(value => /^admin_trusted_device=/.test(value)));
+  assert.ok(recoveryCookies.some(value => /^__Host-admin_session=/.test(value)));
+
   const iphone = responseStub();
   await session({ method: 'GET', headers: requestHeaders('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/605.1'), query: { _route: 'admin-page' } }, iphone);
   assert.equal(iphone.statusCode, 404);
