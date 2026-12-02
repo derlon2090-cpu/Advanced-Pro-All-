@@ -146,9 +146,10 @@ test('home verifies on the lookup page before opening the details document', asy
 });
 
 test('account credentials require the registered phone last four digits and disappear after one minute', async () => {
-  const [trackApi, revealClient, chatgpt, crunchyroll, migration, admin, dashboard] = await Promise.all([
+  const [trackApi, revealClient, accountPortal, chatgpt, crunchyroll, migration, admin, dashboard] = await Promise.all([
     readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
     readFile(new URL('../lib/credential-reveal-client.js', import.meta.url), 'utf8'),
+    readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8'),
     readFile(new URL('../ui/chatgpt-portal.html', import.meta.url), 'utf8'),
     readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/migrations/20261202000000_phone_last4_command_center.sql', import.meta.url), 'utf8'),
@@ -161,7 +162,7 @@ test('account credentials require the registered phone last four digits and disa
   assert.match(trackApi, /const accountEmail = null, accountPassword = null/);
   assert.match(revealClient, /setTimeout\(conceal, 60_000\)/);
   assert.match(revealClient, /data-credential-countdown/);
-  for (const portal of [chatgpt, crunchyroll]) {
+  for (const portal of [accountPortal, chatgpt, crunchyroll]) {
     assert.match(portal, /data-credential-unlock/);
     assert.match(portal, /inputmode="numeric"/);
     assert.match(portal, /maxlength="4"/);
@@ -317,6 +318,10 @@ test('Turnstile sits directly below order fields without a custom surrounding ca
   const source = await readFile(new URL('../lib/turnstile-client.js', import.meta.url), 'utf8');
   assert.match(source, /orderField\.insertAdjacentElement\('afterend', root\)/);
   assert.match(source, /size: 'flexible'/);
+  assert.match(source, /execution: 'execute'/);
+  assert.match(source, /requestQueue: Promise\.resolve\(\)/);
+  assert.match(source, /await previous/);
+  assert.match(source, /window\.turnstile\?\.execute\(record\.widgetId\)/);
   assert.doesNotMatch(source, /turnstile-guard-frame|turnstile-guard-loading|turnstile-guard-shield/);
 });
 
