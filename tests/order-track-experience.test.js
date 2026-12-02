@@ -261,7 +261,10 @@ test('main lookup keeps order details on advpro and exposes service portals only
     readFile(new URL('../api/public/lookup.js', import.meta.url), 'utf8'),
     readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8'),
   ]);
-  assert.match(lookup, /redirectTo:\s*`\/\$\{encodeURIComponent\(found\.tracking_token\)\}`/);
+  assert.match(lookup, /issueLookupTicket\(request, found\.tracking_token\)/);
+  assert.match(lookup, /redirectTo:\s*`\/\$\{encodeURIComponent\(lookupTicket\)\}`/);
+  assert.match(lookup, /verificationRequired:\s*true/);
+  assert.doesNotMatch(lookup, /trackingToken:\s*found\.tracking_token/);
   assert.doesNotMatch(lookup, /portalForOrder|redirectTo:\s*['"`]https:\/\/(?:anime|gpt)\.advpro\.app/);
   assert.match(tracking, /الانتقال لبوابة الخدمة لطلب كود الدخول \/ الموافقة ↗/);
   assert.match(tracking, /directOrderMatch/);

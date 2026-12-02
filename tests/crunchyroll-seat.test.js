@@ -55,7 +55,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.exec(await readFile(new URL('20261129000300_crunchyroll_seat_lock.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
-    ENCRYPTION_KEY:'test-credentials', INBOUND_EMAIL_SECRET:'test-inbound' })) {
+    CREDENTIALS_ENCRYPTION_KEY:'test-credentials', INBOUND_EMAIL_SECRET:'test-inbound' })) {
     previousEnv[key] = process.env[key]; process.env[key] = value;
   }
   context.after(() => {

@@ -56,7 +56,9 @@ const currentTrackBoot = "<script>if(location.pathname.startsWith('/track/')||lo
 const progressBoot = "document.documentElement.dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'";
 const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,128}\\/?$/.test(location.pathname))${progressBoot}</script>`;
 const portalThemeColor = "#ea580c";
-const withOrderProgress = (html, boot = "") => html
+const turnstileSiteKey = String(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').replace(/[^a-zA-Z0-9_-]/g, '');
+const withTurnstile = html => html.includes('name="turnstile-site-key"') ? html : html.replace('</head>', `<meta name="turnstile-site-key" content="${turnstileSiteKey}"><script type="module" src="/lib/turnstile-client.js"></script></head>`);
+const withOrderProgress = (html, boot = "") => withTurnstile(html)
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; } @media (max-width: 760px) { html:root { background-color: ${portalThemeColor}; } }</style></head>`)
   .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script></head>')
@@ -65,7 +67,7 @@ const withOrderProgress = (html, boot = "") => html
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
 const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/bawaba-favicon.png">';
 await mkdir(publicDir, { recursive: true });
-await cp(resolve(root, 'ui/customer-hub.html'), resolve(publicDir, 'customer-hub.html'));
+await writeFile(resolve(publicDir, 'customer-hub.html'), withTurnstile(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 await cp(resolve(root, "lib"), resolve(publicDir, "lib"), { recursive: true });
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
@@ -86,10 +88,10 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname.startsWith('/admin')", "true")
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
-const finishPage = (source, boot, injected = additions) => source
+const finishPage = (source, boot, injected = additions) => withTurnstile(source
   .replace("</head>", browserIcon + boot + palette + "</head>")
   .replace("</body>", injected + "</body>")
-  .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa");
+  .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot)), "utf8");
 await writeFile(resolve(dist, "admin.html"), finishPage(adminPage, "", adminAdditions), "utf8");
 await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot), trackSearchBoot), "utf8");

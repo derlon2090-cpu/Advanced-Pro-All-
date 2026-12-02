@@ -11,13 +11,17 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   let resetMigrationAvailable = true;
   const previousUrl = process.env.SUPABASE_URL;
   const previousSecret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const previousBindingSecret = process.env.DEVICE_BINDING_SECRET;
   process.env.SUPABASE_URL = 'https://db.example.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'fixture-test-secret';
+  process.env.DEVICE_BINDING_SECRET = 'fixture-device-binding-secret';
   t.after(() => {
     if (previousUrl === undefined) delete process.env.SUPABASE_URL;
     else process.env.SUPABASE_URL = previousUrl;
     if (previousSecret === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     else process.env.SUPABASE_SERVICE_ROLE_KEY = previousSecret;
+    if (previousBindingSecret === undefined) delete process.env.DEVICE_BINDING_SECRET;
+    else process.env.DEVICE_BINDING_SECRET = previousBindingSecret;
   });
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const requestUrl = new URL(url);

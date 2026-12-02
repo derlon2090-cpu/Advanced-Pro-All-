@@ -36,7 +36,7 @@ function responseStub() {
 }
 
 function withTestEnv(t, extra = {}) {
-  for (const [name, value] of Object.entries({ SUPABASE_URL: 'https://database.example', SUPABASE_SERVICE_ROLE_KEY: 'test-secret', ...extra })) {
+  for (const [name, value] of Object.entries({ SUPABASE_URL: 'https://database.example', SUPABASE_SERVICE_ROLE_KEY: 'test-secret', DEVICE_BINDING_SECRET: 'test-device-binding-secret', ADMIN_SESSION_SECRET: 'test-admin-session-secret', ...extra })) {
     const previous = process.env[name];
     process.env[name] = value;
     t.after(() => {
@@ -128,8 +128,8 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   for (const filename of ['029_strict_browser_binding_and_reauth.sql', '032_security_cooldown_enumeration_health.sql', '034_customer_device_reset.sql',
     '037_customer_evidence_and_deep_hardening.sql', '20261129000600_customer_device_transfer_evidence.sql',
     '20261129000700_allow_pending_assignment_device_transfer.sql',
-    '20261201000100_unified_order_device_reset_audit.sql',
-    '20261201000200_fair_device_and_enumeration_policy.sql']) {
+    '040_unified_order_device_reset_audit.sql',
+    '041_fair_device_and_enumeration_policy.sql']) {
     await db.exec(await readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8'));
   }
   await db.query(`

@@ -124,7 +124,7 @@ test('administrative lifecycle releases inventory, masks portals and records act
   assert.match(events[8].event_details_ar, /طلب العميل/);
   assert.ok(events.every(event => event.created_at instanceof Date));
 
-  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'fixture', ENCRYPTION_KEY: 'fixture' })) {
+  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'fixture', CREDENTIALS_ENCRYPTION_KEY: 'fixture', DEVICE_BINDING_SECRET: 'fixture-device-binding' })) {
     const previous = process.env[key];
     process.env[key] = value;
     context.after(() => previous === undefined ? delete process.env[key] : (process.env[key] = previous));

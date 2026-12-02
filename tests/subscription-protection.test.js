@@ -27,7 +27,7 @@ function responseStub() {
 }
 
 function configure(context) {
-  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'test-only', ENCRYPTION_KEY: 'test-encryption' })) {
+  for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'test-only', CREDENTIALS_ENCRYPTION_KEY: 'test-encryption', DEVICE_BINDING_SECRET: 'test-device-binding' })) {
     const previous = process.env[key];
     process.env[key] = value;
     context.after(() => previous === undefined ? delete process.env[key] : (process.env[key] = previous));

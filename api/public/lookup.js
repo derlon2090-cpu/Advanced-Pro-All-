@@ -9,13 +9,15 @@ import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
 import { handleStorefrontPoints } from '../../lib/salla-loyalty-badge.js';
 import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
+import { requireTurnstile } from '../../lib/turnstile.js';
+import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return fetch(`${url}/rest/v1/${path}`, { ...options, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
 };
-const ipHash = request => createHmac('sha256', process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY).update(ip(request)).digest('hex');
+const ipHash = request => createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(ip(request)).digest('hex');
 
 async function limitState(hash) {
   const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until,updated_at&ip_hash=eq.${hash}&limit=1`);
@@ -25,7 +27,7 @@ async function limitState(hash) {
   return state;
 }
 async function recordFailure(hash, current) {
-  const failures = Number(current.failed_attempts || 0) + 1, blockedUntil = failures > 10 ? new Date(Date.now() + 30 * 60_000).toISOString() : null;
+  const failures = Number(current.failed_attempts || 0) + 1, blockedUntil = failures >= 5 ? new Date(Date.now() + 30 * 60_000).toISOString() : null;
   await database('public_lookup_limits?on_conflict=ip_hash', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ ip_hash: hash, failed_attempts: failures, blocked_until: blockedUntil, updated_at: new Date().toISOString() }) });
   return { failures, blockedUntil };
 }
@@ -41,15 +43,18 @@ export default async function handler(request, response) {
   if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
   if (['hub','claim-referral','rate-order','redeem-points'].includes(request.query?._route)) {
     if (await blockForMaintenance(request, response)) return;
+    if (['claim-referral','rate-order','redeem-points'].includes(request.query?._route) && !await requireTurnstile(request, response)) return;
     return handleCustomerLoyalty(request, response, database, request.query._route);
   }
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (!await requireTurnstile(request, response)) return;
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
-  if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return unavailable();
+  const privateLookupFailure = () => response.status(404).json({ message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
+  if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
 
   const hash = ipHash(request);
@@ -60,7 +65,7 @@ export default async function handler(request, response) {
     if (state.blocked_until) {
       const seconds = Math.ceil((new Date(state.blocked_until) - Date.now()) / 1000);
       if (seconds > 0) {
-        return response.status(429).setHeader('Retry-After', String(seconds)).json({ message: 'تم إيقاف الاستعلام مؤقتًا بعد محاولات غير صحيحة متتالية. حاول بعد قليل.' });
+        return privateLookupFailure();
       }
       state = { failed_attempts: 0 };
     }
@@ -74,13 +79,8 @@ export default async function handler(request, response) {
     if (!result.ok) return unavailable();
     [found] = await result.json();
     if (!found) {
-      const failure = await recordFailure(hash, state);
-      return response.status(404).json({
-        message: failure.blockedUntil
-          ? 'رقم الطلب غير مسجل في البوابة. تم إيقاف الاستعلام مؤقتًا لكثرة المحاولات غير الصحيحة.'
-          : 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.',
-        attemptsRemaining: Math.max(0, 11 - failure.failures),
-      });
+      await recordFailure(hash, state);
+      return privateLookupFailure();
     }
   } catch {
     return unavailable();
@@ -94,8 +94,12 @@ export default async function handler(request, response) {
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: hash, updated_at: new Date().toISOString() }) }).catch(() => null);
   // Keep every customer inside the portal they deliberately opened. A relative
   // destination prevents cross-portal handoffs while preserving the current host.
+  // A lookup only confirms that a customer can continue verification. Never
+  // disclose a reusable portal bearer token before the bound device proves it.
+  const lookupTicket = issueLookupTicket(request, found.tracking_token);
   return sendDeviceCheckedLookup(request, response, found, {
-    trackingToken: found.tracking_token,
-    redirectTo: `/${encodeURIComponent(found.tracking_token)}`,
+    trackingToken: lookupTicket,
+    redirectTo: `/${encodeURIComponent(lookupTicket)}`,
+    verificationRequired: true,
   });
 }

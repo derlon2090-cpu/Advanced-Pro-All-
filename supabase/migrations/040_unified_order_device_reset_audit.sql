@@ -37,7 +37,10 @@ begin
   v_phone := regexp_replace(translate(coalesce(v_order.customer_phone, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '[^0-9]', '', 'g');
   if v_email is not null or length(v_phone) >= 4 then
     if not (coalesce(v_email is not null and lower(v_email) = lower(p_owner_proof), false)
-      or coalesce(length(v_phone) >= 4 and right(v_phone, 4) = p_owner_proof, false)) then
+      or coalesce(
+        length(regexp_replace(translate(v_phone, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '\D', '', 'g')) >= 7
+        and regexp_replace(translate(v_phone, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '\D', '', 'g') =
+            regexp_replace(translate(p_owner_proof, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '\D', '', 'g'), false)) then
       insert into public.customer_device_reset_attempts as attempts (order_id, window_started_at, failures)
         values (p_order_id, v_now, 1)
       on conflict (order_id) do update set

@@ -4,11 +4,11 @@ import { readFile, readdir } from 'node:fs/promises';
 import { decryptPassword, encryptPassword } from '../lib/account-credentials.js';
 
 test('shared account passwords are encrypted and decryptable only with the server key', () => {
-  const previous=process.env.ENCRYPTION_KEY;process.env.ENCRYPTION_KEY='test-key-not-for-production';
+  const previous=process.env.CREDENTIALS_ENCRYPTION_KEY;process.env.CREDENTIALS_ENCRYPTION_KEY='test-key-not-for-production';
   const payload=encryptPassword('Strong-Pass-123');
   assert.notEqual(payload.ciphertext,'Strong-Pass-123');
   assert.equal(decryptPassword(payload),'Strong-Pass-123');
-  if(previous===undefined)delete process.env.ENCRYPTION_KEY;else process.env.ENCRYPTION_KEY=previous;
+  if(previous===undefined)delete process.env.CREDENTIALS_ENCRYPTION_KEY;else process.env.CREDENTIALS_ENCRYPTION_KEY=previous;
 });
 
 test('growth migration includes referral reward and evidence deduplication safeguards', async()=>{

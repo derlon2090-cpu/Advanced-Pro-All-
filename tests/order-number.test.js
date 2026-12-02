@@ -16,6 +16,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
   const environment = {
     SUPABASE_URL: 'https://database.example',
     SUPABASE_SERVICE_ROLE_KEY: 'test-key',
+    DEVICE_BINDING_SECRET: 'test-device-binding-secret',
     SALLA_ACCESS_TOKEN: 'unused-test-token',
   };
   for (const [name, value] of Object.entries(environment)) {
@@ -59,7 +60,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
   assert.equal(calls.length, 0);
   const [missingStatus, missing] = await submit();
   assert.equal(missingStatus, 404);
-  assert.match(missing.message, /غير مسجل/);
+  assert.match(missing.message, /تعذر إكمال الاستعلام/);
   assert.equal(calls.some(url => url.origin !== environment.SUPABASE_URL), false);
   assert.equal(failures, 1);
 
@@ -70,8 +71,10 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
   rows[0].tracking_token = 'registered-tracking-token';
   const [readyStatus, ready] = await submit();
   assert.equal(readyStatus, 200);
-  assert.equal(ready.trackingToken, rows[0].tracking_token);
-  assert.equal(ready.redirectTo, '/registered-tracking-token');
+  assert.match(ready.trackingToken, /^lt_[A-Za-z0-9_-]+$/);
+  assert.equal(ready.redirectTo, '/' + ready.trackingToken);
+  assert.notEqual(ready.trackingToken, rows[0].tracking_token);
+  assert.equal(ready.verificationRequired, true);
 
   databaseStatus = 502;
   assert.equal((await submit())[0], 503);

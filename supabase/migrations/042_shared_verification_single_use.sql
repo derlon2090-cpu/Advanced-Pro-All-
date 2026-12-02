@@ -1,6 +1,19 @@
 -- Shared accounts issue at most one verification request per 15-minute window.
 -- Password and email changes remain unavailable to shared customer accounts.
 
+-- This migration predates the subscription-protection migration. Keep the
+-- state table available here so a clean migration chain never compiles the
+-- function below against a relation that has not been created yet.
+create table if not exists public.order_verification_bursts (
+  order_id uuid primary key references public.orders(id) on delete cascade,
+  attempts timestamptz[] not null default '{}',
+  cooldown_until timestamptz,
+  last_delivery_id text,
+  updated_at timestamptz not null default now()
+);
+alter table public.order_verification_bursts enable row level security;
+revoke all on public.order_verification_bursts from public, anon, authenticated;
+
 create or replace function public.check_order_verification_burst(
   p_order_id uuid, p_delivery_id text default null, p_count_repeat boolean default true
 )

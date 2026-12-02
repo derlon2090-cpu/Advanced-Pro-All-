@@ -1,13 +1,15 @@
 import { allowedAdmin, configured, setSession, supabaseConfig } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
 import { adminSecurityRpc, adminSecurityUnavailable, describeAdminLogin, guardAdminRequest, isCrossOriginAdminRequest, rejectBannedAdmin } from "../../lib/admin-security.js";
+import { requireTurnstile } from '../../lib/turnstile.js';
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
-  const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey });
-  if (!identity) return;
   if (request.method !== "POST") return response.status(405).json({ message: "الطريقة غير مسموحة." });
   if (isCrossOriginAdminRequest(request)) return response.status(403).json({ message: "طلب غير مسموح." });
+  if (!await requireTurnstile(request, response)) return;
+  const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey });
+  if (!identity) return;
   if (!configured()) return response.status(503).json({ message: "لم تُضبط بيانات Supabase أو قائمة المشرفين بعد." });
   const { email, password } = request.body || {};
   if (typeof email !== "string" || email.length > 254 || !email.trim() ||

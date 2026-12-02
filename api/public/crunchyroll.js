@@ -10,6 +10,7 @@ import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
+import { requireTurnstile } from '../../lib/turnstile.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -99,6 +100,7 @@ function sendSeatError(response, result) {
 
 async function handleStartReauth(request, response, selecting) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (!await requireTurnstile(request, response)) return;
   const allowedStart = selecting ? allowed(request, 8) : allowed(request, 1, 8000);
   if (!allowedStart) {
     return response.status(429).setHeader('Retry-After', selecting ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
@@ -135,6 +137,7 @@ async function handleStartReauth(request, response, selecting) {
 
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (!await requireTurnstile(request, response)) return;
   if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
@@ -179,6 +182,7 @@ async function latestScreenMessage(order) {
 
 async function handleMessages(request, response, swapping = false) {
   if (request.method !== (swapping ? 'POST' : 'GET')) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (swapping && !await requireTurnstile(request, response)) return;
   const allowedRefresh = swapping ? allowed(request, 8) : allowed(request, 1, 8000);
   if (!allowedRefresh) {
     return response.status(429).setHeader('Retry-After', swapping ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });

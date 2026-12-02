@@ -9,6 +9,8 @@ import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { seatStatus } from '../../lib/crunchyroll-seat.js';
 import { bindingError, detailsBinding, deviceResetStatus } from '../../lib/device-binding.js';
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
+import { requestHost } from '../../lib/host-routing.js';
+import { requireTurnstile } from '../../lib/turnstile.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -26,7 +28,8 @@ const database = (path, options = {}) => {
   });
 };
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : '';
-const deviceSecret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const deviceSecret = () => process.env.DEVICE_BINDING_SECRET;
+const legacyDeviceSecrets = () => [process.env.DEVICE_DNA_SECRET, process.env.ENCRYPTION_KEY].filter(Boolean);
 const deviceSession = (request, orderId) => {
   const cookie = String(request.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('ap_device='));
   if (!cookie || !deviceSecret()) return false;
@@ -34,8 +37,11 @@ const deviceSession = (request, orderId) => {
   if (parts.length !== 4) return false;
   const [sessionOrderId, physicalHash, expires, supplied] = parts;
   if (sessionOrderId !== orderId || !/^[a-f0-9]{64}$/.test(physicalHash) || Number(expires) <= Math.floor(Date.now() / 1000)) return false;
-  const expected = createHmac('sha256', deviceSecret()).update(`${sessionOrderId}.${physicalHash}.${expires}`).digest('hex');
-  return supplied.length === expected.length && timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)) ? { physicalHash } : null;
+  const valid = [deviceSecret(), ...legacyDeviceSecrets()].filter(Boolean).some(secret => {
+    const expected = createHmac('sha256', secret).update(`${sessionOrderId}.${physicalHash}.${expires}`).digest('hex');
+    return supplied.length === expected.length && timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  });
+  return valid ? { physicalHash } : null;
 };
 const publicUrl = value => {
   try {
@@ -45,11 +51,20 @@ const publicUrl = value => {
 };
 const portalUrl = value => /^\/[a-zA-Z0-9/_-]*$/.test(String(value || '')) ? String(value) : publicUrl(value);
 const maskEmail = value => { const [name, domain] = String(value || '').split('@'); return name && domain ? `${name.slice(0, 1)}***@${domain}` : null; };
+const sameOriginWrite = request => {
+  const source = String(request.headers?.origin || request.headers?.referer || '');
+  const host = requestHost(request);
+  if (!source || !host) return false;
+  try { return new URL(source).host.toLowerCase() === host; } catch { return false; }
+};
 
 export default async function handler(request, response) {
   if (await blockForMaintenance(request, response)) return;
   if (request.query?._route === 'activity') return activityHandler(request, response);
-  if (request.query?._route === 'verify-device') return verifyDeviceHandler(request, response);
+  if (request.query?._route === 'verify-device') {
+    if (request.body?.action === 'verify' && !await requireTurnstile(request, response)) return;
+    return verifyDeviceHandler(request, response);
+  }
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
   if (request.query?._route === 'update-private-password') return updatePrivatePassword(request, response, database);
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
@@ -92,6 +107,8 @@ export default async function handler(request, response) {
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified) return bindingError(response, order, strictBinding.code);
+  if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
+  if (request.method === 'POST' && !await requireTurnstile(request, response)) return;
 
   const assignment = order.account_assignments?.find(item => !item.released_at);
   const assignedAccountRaw=assignment?.email_accounts;

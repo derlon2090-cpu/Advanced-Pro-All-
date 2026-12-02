@@ -28,7 +28,8 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   const values = {
     SUPABASE_URL: 'https://database.example', SUPABASE_ANON_KEY: 'test-anon',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-secret',
-    ADMIN_BROWSER_SECRET: 'test-browser-secret-that-is-long-enough',
+    DEVICE_BINDING_SECRET: 'test-device-binding-secret-that-is-long-enough',
+    TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
     ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
     ADMIN_OWNER_BOOTSTRAP_KEY: 'test-bootstrap-key-that-is-long-enough',
     ADMIN_EMAILS: 'owner@example.com', VERCEL_ENV: 'production',
@@ -42,6 +43,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   let owner = null, denied = 0, userLookups = 0;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
+    if (url.hostname === 'challenges.cloudflare.com') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
@@ -67,7 +69,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
 
   const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0';
   const first = responseStub();
-  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct' } }, first);
+  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct', turnstileToken: 'test-token' } }, first);
   assert.equal(first.statusCode, 200);
   const issued = [].concat(first.headers.get('set-cookie'));
   assert.ok(issued.some(value => /^admin_trusted_device=/.test(value) && /Max-Age=31536000/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));

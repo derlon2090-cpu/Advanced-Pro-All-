@@ -50,7 +50,7 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
 test('automatic strikes are limited to confirmed device abuse after reset and brute-force enumeration', async () => {
   const [migration, fairPolicy, verifier, chatgpt, crunchyroll, compensation] = await Promise.all([
     read('supabase/migrations/032_security_cooldown_enumeration_health.sql'),
-    read('supabase/migrations/20261201000200_fair_device_and_enumeration_policy.sql'),
+    read('supabase/migrations/041_fair_device_and_enumeration_policy.sql'),
     read('lib/verify-device-api.js'), read('api/public/chatgpt.js'),
     read('api/public/crunchyroll.js'), read('api/public/compensate.js'),
   ]);
@@ -69,7 +69,7 @@ test('automatic strikes are limited to confirmed device abuse after reset and br
 
 test('enumeration shield blocks only after more than ten guesses inside five minutes', async () => {
   const [migration, guard, home, anime, gpt] = await Promise.all([
-    read('supabase/migrations/20261201000200_fair_device_and_enumeration_policy.sql'),
+    read('supabase/migrations/041_fair_device_and_enumeration_policy.sql'),
     read('lib/order-enumeration.js'), read('ui/single-order-home.html'),
     read('api/public/crunchyroll.js'), read('api/public/chatgpt.js'),
   ]);

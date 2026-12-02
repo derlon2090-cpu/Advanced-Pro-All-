@@ -3,6 +3,7 @@ import { enforceAdminHost } from "../../lib/host-routing.js";
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { guardAdminRequest } from '../../lib/admin-security.js';
+import { setHtmlSecurityHeaders } from '../../lib/security-headers.js';
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
@@ -10,7 +11,7 @@ export default async function handler(request, response) {
   if (!await guardAdminRequest(request, response, { page, issueBrowser: page })) return;
   if (page) {
     const html = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
-    return response.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+    return setHtmlSecurityHeaders(response).status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   }
   if (request.query?._route === 'not-found') return response.status(404).json({ message: 'Not Found' });
   if (request.method !== "GET") return response.status(405).json({ message: "الطريقة غير مسموحة." });
