@@ -272,6 +272,11 @@ test('main lookup keeps order details on advpro and exposes service portals only
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
+  const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
+  const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
+  assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
+  assert.match(homeShell, /جمع معلومات الجهاز لأغراض أمنية/);
+  assert.doesNotMatch(homeShell, /حماية ذكية غير مرئية/);
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
     assert.equal(html.match(/id="orderProgress"/g)?.length, 1, name);

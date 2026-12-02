@@ -148,6 +148,7 @@ html.current-track[data-order-progress] #portal { display: none; }
 .service-page .hero-switch-order:focus-visible { outline: 2px solid #fff7ed; outline-offset: 3px; }
 
 .clean-footer { margin-top: 17px; text-align: center; }
+html[data-order-progress="details"] .clean-footer { display: none; }
 .support-line {
   display: inline-flex;
   align-items: center;
