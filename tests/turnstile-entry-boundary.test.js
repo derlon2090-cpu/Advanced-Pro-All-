@@ -14,10 +14,13 @@ test('Turnstile client protects entry requests without intercepting authenticate
   assert.doesNotMatch(client, /api\/public\/track\/\(\?:\[\^\/\]\+\)/);
   assert.doesNotMatch(client, /TOKEN_REFRESH_MS|تعذر تجديد التحقق الأمني تلقائيًا/);
   assert.match(client, /turnstile-status[^]*Cloudflare — جارٍ تجهيز التحقق الآمن/);
-  assert.match(client, /start\(\);\s*if \(!window\.turnstile\)/);
+  assert.match(client, /start\(\);[^]*if \(!window\.turnstile\)/);
   assert.match(client, /const RECOVERY_MS = 5000/);
   assert.match(client, /record\.status\.textContent = 'إعادة محاولة التحقق ↻'/);
   assert.match(client, /script\.onerror = \(\) => records\.forEach\(showRetry\)/);
+  assert.match(client, /\/api\/public\/pre-auth/);
+  assert.match(client, /PREAUTHORIZED/);
+  assert.match(client, /advanced-pro-turnstile-ready/);
 });
 
 test('portal build starts the official Turnstile script before the shared client', async () => {
@@ -26,6 +29,7 @@ test('portal build starts the official Turnstile script before the shared client
   const client = build.indexOf('/lib/turnstile-client.js');
   assert.ok(api !== -1 && client !== -1 && api < client);
   assert.match(build, /fetchpriority="high"/);
+  assert.match(build, /onload=onAdvancedProTurnstileLoad/);
 });
 
 test('portal backends require Turnstile only at the first entry boundary', async () => {
@@ -37,8 +41,9 @@ test('portal backends require Turnstile only at the first entry boundary', async
   ]);
 
   assert.doesNotMatch(track, /requireTurnstile/);
-  assert.equal((chatgpt.match(/requireTurnstile\(request, response\)/g) || []).length, 1);
-  assert.equal((crunchyroll.match(/requireTurnstile\(request, response\)/g) || []).length, 1);
+  assert.equal((chatgpt.match(/requireTurnstileOrPreauth\(request, response\)/g) || []).length, 1);
+  assert.equal((crunchyroll.match(/requireTurnstileOrPreauth\(request, response\)/g) || []).length, 1);
   assert.match(lookup, /isFirstHubLogin/);
+  assert.match(lookup, /handleTurnstilePreauth/);
   assert.doesNotMatch(lookup, /\['claim-referral','rate-order','redeem-points'\]\.includes\([^\n]+requireTurnstile/);
 });

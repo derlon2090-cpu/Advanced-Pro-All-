@@ -45,6 +45,7 @@
     { "source": "/api/public/customer/rate-order", "destination": "/api/public/lookup?_route=rate-order" },
     { "source": "/api/public/customer/redeem-points", "destination": "/api/public/lookup?_route=redeem-points" },
     { "source": "/api/public/customer/storefront-points", "destination": "/api/public/lookup?_route=storefront-points" },
+    { "source": "/api/public/pre-auth", "destination": "/api/public/lookup?_route=pre-auth" },
     { "source": "/api/admin/products/sync-salla-points", "destination": "/api/admin/operations?_route=sync-salla-points" },
     { "source": "/api/admin/loyalty", "destination": "/api/admin/operations?_route=loyalty" },
     { "source": "/", "has": [{ "type": "host", "value": "my.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
