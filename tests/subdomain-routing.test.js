@@ -29,6 +29,8 @@ test('direct main-domain order URL returns a complete document with root-relativ
   const result = { statusCode: 0, body: '', status(code) { this.statusCode = code; return this; }, setHeader(name, value) { headers.set(name.toLowerCase(), value); return this; }, send(body) { this.body = body; return this; } };
   await servePortalPage({ url: `/${token}`, headers: { host: 'advpro.app' } }, result, 'home');
   assert.equal(result.statusCode, 200);
+  assert.match(headers.get('cache-control'), /s-maxage=15/);
+  assert.doesNotMatch(headers.get('cache-control'), /no-store/);
   assert.equal(headers.get('location'), undefined);
   assert.match(result.body, /<script type="module" src="\/lib\/order-progress\.js"><\/script>/);
   assert.match(result.body, /href="\/assets\/bawaba-favicon\.png"/);
