@@ -100,7 +100,6 @@ function sendSeatError(response, result) {
 
 async function handleStartReauth(request, response, selecting) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireTurnstile(request, response)) return;
   const allowedStart = selecting ? allowed(request, 8) : allowed(request, 1, 8000);
   if (!allowedStart) {
     return response.status(429).setHeader('Retry-After', selecting ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
@@ -172,7 +171,6 @@ async function latestScreenMessage(order) {
 
 async function handleMessages(request, response, swapping = false) {
   if (request.method !== (swapping ? 'POST' : 'GET')) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (swapping && !await requireTurnstile(request, response)) return;
   const allowedRefresh = swapping ? allowed(request, 8) : allowed(request, 1, 8000);
   if (!allowedRefresh) {
     return response.status(429).setHeader('Retry-After', swapping ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });

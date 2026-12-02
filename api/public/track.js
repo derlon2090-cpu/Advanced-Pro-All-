@@ -10,7 +10,6 @@ import { seatStatus } from '../../lib/crunchyroll-seat.js';
 import { bindingError, detailsBinding, deviceResetStatus } from '../../lib/device-binding.js';
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
 import { requestHost } from '../../lib/host-routing.js';
-import { requireTurnstile } from '../../lib/turnstile.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -62,7 +61,6 @@ export default async function handler(request, response) {
   if (await blockForMaintenance(request, response)) return;
   if (request.query?._route === 'activity') return activityHandler(request, response);
   if (request.query?._route === 'verify-device') {
-    if (request.body?.action === 'verify' && !await requireTurnstile(request, response)) return;
     return verifyDeviceHandler(request, response);
   }
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
@@ -108,7 +106,6 @@ export default async function handler(request, response) {
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified) return bindingError(response, order, strictBinding.code);
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
-  if (request.method === 'POST' && !await requireTurnstile(request, response)) return;
 
   const assignment = order.account_assignments?.find(item => !item.released_at);
   const assignedAccountRaw=assignment?.email_accounts;

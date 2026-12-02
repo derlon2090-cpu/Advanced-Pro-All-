@@ -43,7 +43,8 @@ export default async function handler(request, response) {
   if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
   if (['hub','claim-referral','rate-order','redeem-points'].includes(request.query?._route)) {
     if (await blockForMaintenance(request, response)) return;
-    if (['claim-referral','rate-order','redeem-points'].includes(request.query?._route) && !await requireTurnstile(request, response)) return;
+    const isFirstHubLogin = request.query?._route === 'hub' && !/^Bearer\s+\S+/i.test(String(request.headers.authorization || ''));
+    if (isFirstHubLogin && !await requireTurnstile(request, response)) return;
     return handleCustomerLoyalty(request, response, database, request.query._route);
   }
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);

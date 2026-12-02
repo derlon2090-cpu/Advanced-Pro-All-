@@ -62,7 +62,6 @@ async function handleAccess(request, response) {
 
 async function handleTotp(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireTurnstile(request, response)) return;
   if (request.query?._route === 'totp' && !allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الرمز، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
