@@ -676,7 +676,7 @@ document.addEventListener('DOMContentLoaded',function(){
       <label class="ap-field">رقم الطلب<input name="orderNumber" class="ap-input" required maxlength="80"></label>
       <label class="ap-field">اسم العميل<input name="customerName" class="ap-input" maxlength="120"></label>
       <label class="ap-field">رقم الجوال<input name="customerPhone" class="ap-input" inputmode="tel" maxlength="20"></label>
-      <label class="ap-field">البريد الإلكتروني<input name="customerEmail" class="ap-input" type="email" maxlength="254"></label>
+      <label class="ap-field">البريد الإلكتروني (اختياري)<input name="customerEmail" class="ap-input" type="email" maxlength="254"></label>
       <label class="ap-field">المنتج<input name="productName" class="ap-input" required maxlength="180"></label>
       <label class="ap-field">منتج مرتبط للولاء<select name="sallaProductId" class="ap-select"><option value="">منتج غير مربوط (50 نقطة)</option>${(state.data.mappings||[]).map(item=>'<option value="'+esc(item.salla_product_id)+'">'+esc(item.product_title||item.salla_product_id)+' · '+Number(item.loyalty_points??50)+' نقطة</option>').join('')}</select></label>
       <label class="ap-field">الخدمة<select name="serviceType" class="ap-select"><option value="crunchyroll">Crunchyroll</option><option value="chatgpt">ChatGPT</option><option value="general_subscription">اشتراك رقمي عام</option></select></label>
@@ -714,7 +714,7 @@ document.addEventListener('DOMContentLoaded',function(){
       var d=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
         action:'create_manual_order',manualOrder:{
           order_number:f.orderNumber.value,customer_name:f.customerName.value,customer_phone:f.customerPhone.value,
-          customer_email:f.customerEmail.value,product_name:f.productName.value,service_type:f.serviceType.value,sallaProductId:f.sallaProductId.value,
+          customer_email:f.customerEmail.value.trim()||null,product_name:f.productName.value,service_type:f.serviceType.value,sallaProductId:f.sallaProductId.value,
           status:f.initialStatus.value,account_mode:f.accountMode.value,admin_note:f.adminNote.value,starts_at:start,
           duration_days:f.durationPreset.value==='custom'?f.durationDays.value:f.durationPreset.value,
           has_warranty:f.hasWarranty.checked,warranty_days:f.warrantyDays.value,
@@ -729,9 +729,12 @@ document.addEventListener('DOMContentLoaded',function(){
         catch(error){toast(error.message,true)}
       };
       r.append(document.createElement('br'),copy);
+      var back=document.createElement('button');
+      back.type='button';back.className='ap-btn small';back.textContent='العودة للطلبات';back.onclick=closeModal;
+      r.append(' ',back);
       setSaving(b,false,'تم الإنشاء ✓');
       toast(message);
-      await reloadData();
+      reloadData({preserveModal:true}).catch(function(error){toast('تم إنشاء الطلب، لكن تعذر تحديث القائمة: '+error.message,true)});
     }catch(error){r.textContent=error.message;setSaving(b,false,'حفظ وإنشاء الطلب',true)}
   }
   const statusLabel=order=>({
@@ -1171,7 +1174,7 @@ document.addEventListener('DOMContentLoaded',function(){
   function showNotifications(){openModal('🔔 مركز التنبيهات <span class="ap-notification-title-count">'+Number(state.data.unreadNotifications||0)+'</span>','');renderNotificationDrawer('all')}
   function openModal(title,html){document.getElementById('apModalTitle').innerHTML=title;document.getElementById('apModalBody').innerHTML=html;document.getElementById('apModal').classList.add('open')}
   function closeModal(){document.getElementById('apModal')&&document.getElementById('apModal').classList.remove('open')}
-  async function reloadData(){
+  async function reloadData(options={}){
     if(document.getElementById('apCopyDelivery'))return;
     const data=await api('/api/admin/operations');
     const dashboard=host();
@@ -1181,6 +1184,12 @@ document.addEventListener('DOMContentLoaded',function(){
       data.accounts=[...(data.accounts||[]),...(focused.accounts||[])];
     }
     state.data=data;
+    if(options.preserveModal){
+      var count=dashboard.querySelector('[data-tab="orders"] .ap-count');
+      if(count)count.textContent=(data.orders||[]).length;
+      if(state.tab==='orders')renderPanel();
+      return;
+    }
     renderShell(dashboard);
   }
   setInterval(()=>{if(host()&&state.data)refreshTabKpis(true)},30000);
