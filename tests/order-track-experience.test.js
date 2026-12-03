@@ -332,7 +332,7 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
 
 test('reCAPTCHA uses the corner badge and refreshes after each protected request', async () => {
   const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
-  assert.match(source, /record\.control\.insertAdjacentElement\('beforebegin', slot\)/);
+  assert.match(source, /document\.body\.appendChild\(slot\)/);
   assert.match(source, /size: 'invisible', badge: 'bottomright'/);
   assert.match(source, /finally \{ reset\(\); lastScope = null; \}/);
   assert.doesNotMatch(source, /size: 'normal'/);
