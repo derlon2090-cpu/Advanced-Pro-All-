@@ -121,6 +121,14 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   const blockedChallenge = await request({ action: 'challenge' }, '');
   assert.equal(blockedChallenge.code, 403);
   assert.equal(blockedChallenge.data.code, 'SECURITY_COOLDOWN');
+  const repairChallenge = await request({ action: 'challenge', bindAnchor: first.data.bindAnchor }, '');
+  assert.equal(repairChallenge.code, 200);
+  const repaired = await request({ ...dna, action: 'verify', bindAnchor: first.data.bindAnchor,
+    challenge: repairChallenge.data.challenge }, '');
+  assert.equal(repaired.code, 200);
+  assert.equal(repaired.data.state, 'trusted_strict_browser');
+  assert.ok(repaired.headers['Set-Cookie']);
+  assert.equal(order.cooldown_until, null);
   order.cooldown_until = null;
 
   const secondBrowser = await verify(dna, '', 'anime.advpro.app');

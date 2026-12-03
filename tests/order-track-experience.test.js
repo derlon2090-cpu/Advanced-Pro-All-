@@ -419,6 +419,11 @@ test('reCAPTCHA badge survives details rendering and a return to lookup', async 
   assert.equal(resets, 1);
 });
 
+test('device challenge carries the stored anchor for cookie recovery', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  assert.match(source, /const bindAnchor = await getBindAnchor\(token\);\s+const \{ response, data \} = await post\(\{ action: 'challenge', bindAnchor \}\)/);
+});
+
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
