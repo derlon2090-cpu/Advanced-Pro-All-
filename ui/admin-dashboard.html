@@ -759,12 +759,13 @@ document.addEventListener('DOMContentLoaded',function(){
       ['cancel','إلغاء الطلب وتحرير المقعد ✕',cancelled],
       ['reset_device_lock','فك قفل الجهاز ('+Number(order.customer_device_resets_used??0)+'/1)',false],
       ['reset_stream_screen','فك قفل شاشة البث',false],
+      ['grant_tv_self_reset','منح تصفير شاشة إضافي',blocked||Number(order.crunchyroll_tv_reset_count||0)<1],
       ['clear_strikes','تصفير المخالفات',false],
       ['extend_7','تمديد +7 أيام',cancelled],
       ['extend_30','تمديد +30 يومًا',cancelled],
       ['extend_custom','اختيار تاريخ انتهاء',cancelled],
       ['reassign_account',account(order)?'نقل لحساب آخر':'تسكين في حساب',blocked],
-    ].filter(([action])=>action!=='reset_stream_screen'||order.service_type==='crunchyroll');
+    ].filter(([action])=>!['reset_stream_screen','grant_tv_self_reset'].includes(action)||order.service_type==='crunchyroll');
     const buttons=items=>items.map(([action,label,disabled])=>`<button type="button" class="ap-btn ${action==='cancel'?'danger':''}" data-order-action="${action}" ${disabled?'disabled':''}>${label}</button>`).join('');
     openModal('إدارة الطلب #'+esc(order.order_number),`
       <p class="ap-note">${esc(statusLabel(order))} · ${esc(order.expires_at?'الانتهاء '+fmt(order.expires_at):'صلاحية مفتوحة')}</p>
@@ -776,7 +777,7 @@ document.addEventListener('DOMContentLoaded',function(){
     body.querySelectorAll('[data-order-action]').forEach(button=>{
       button.onclick=()=>{
         const action=button.dataset.orderAction,reason=document.getElementById('apOrderReason').value;
-        if(['activate','cancel','expire','extend_custom','reassign_account'].includes(action)){
+        if(['activate','cancel','expire','extend_custom','reassign_account','grant_tv_self_reset'].includes(action)){
           showOrderActionConfirmation(order,action,reason);
           return;
         }
@@ -788,7 +789,7 @@ document.addEventListener('DOMContentLoaded',function(){
 
   function showOrderActionConfirmation(order,action,reason){
     const activating=action==='activate',moving=action==='reassign_account',selecting=activating||moving,custom=action==='extend_custom';
-    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون'};
+    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون',grant_tv_self_reset:'منح فرصة تصفير شاشة إضافية'};
     const now=Date.now();
     const choices=selecting?(state.data.accounts||[]).filter(item=>
       (!moving||item.id!==account(order)?.id)&&item.store_id===order.store_id&&item.service_type===order.service_type&&
@@ -802,10 +803,11 @@ document.addEventListener('DOMContentLoaded',function(){
       return '<option value="'+esc(item.id)+'">'+esc(item.mailbox_alias)+' — '+mode+' — '+(current?'المقعد الحالي':free+' متاح من '+Number(item.max_slots))+'</option>';
     }).join('')+'</select></label><p class="ap-note wide">'+(order.service_type==='crunchyroll'?'يُخصص أول ملف متاح من الملفات 1–4 تلقائيًا، ويظهر اسمه ورقمه السري للعميل بعد التفعيل.':'يُحجز المقعد المختار عند تأكيد الإجراء.')+'</p>':'<p class="ap-note wide">لا توجد حسابات سليمة بمقاعد متاحة لهذه الخدمة. أضف حسابًا إلى المخزون أو حرر مقعدًا ثم أعد المحاولة.</p>';
     else if(custom)fields='<label class="ap-field wide">آخر يوم للاشتراك بتوقيت الرياض<input type="date" class="ap-input" name="expiresAt" required></label>';
+    else if(action==='grant_tv_self_reset')fields='<p class="ap-note wide">ستُمنح فرصة تصفير إضافية للشاشة الموثّقة نفسها. يبقى المقعد والحساب كما هما، ويُحفظ السبب في سجل التدقيق.</p>';
     else fields='<p class="ap-note wide">سيُغلق الوصول إلى بيانات الدخول والأكواد ويُحرر المقعد فورًا.</p>';
     openModal(titles[action],`<form id="apOrderActionForm" class="ap-form">
       ${fields}
-      <label class="ap-field wide">سبب الإجراء (اختياري)<textarea name="reason" class="ap-textarea" maxlength="1000">${esc(reason)}</textarea></label>
+      <label class="ap-field wide">سبب الإجراء ${action==='grant_tv_self_reset'?'(مطلوب)':'(اختياري)'}<textarea name="reason" class="ap-textarea" maxlength="1000" ${action==='grant_tv_self_reset'?'required minlength="5"':''}>${esc(reason)}</textarea></label>
       <div class="ap-form-actions wide"><button type="button" id="apOrderActionBack" class="ap-btn">رجوع</button>
       <button type="submit" class="ap-btn ${action==='cancel'?'danger':'primary'}" ${selecting&&!choices.length?'disabled':''}>${activating?'تفعيل الآن':'تأكيد'}</button></div>
       <p class="ap-result wide" id="apOrderActionResult" role="status"></p></form>`);
@@ -893,7 +895,7 @@ document.addEventListener('DOMContentLoaded',function(){
       clear.onclick=()=>{state.accountFocusId='';renderAccounts()};
       p.querySelector('.ap-section-head').append(clear);
     }
-    var healthHead=p.querySelector('thead th:nth-child(4)');if(healthHead)healthHead.textContent='صحة الحساب الحيّة';p.querySelectorAll('tbody tr').forEach(function(row,index){var a=accounts[index],cell=row.children[3];if(!a||!cell)return;var cls=a.health_status==='excellent'?'good':a.health_status==='watch'?'orange':'bad';const imapButton=selectedKpi('accounts')==='imap'?'<button type="button" class="ap-btn small" data-recheck-imap="'+esc(a.id)+'">إعادة فحص الآن ↻</button>':'';cell.innerHTML='<span class="ap-badge '+cls+'">'+esc(a.health_label||'غير محسوب')+'</span><span class="ap-health-meta">'+Number(a.reauth_attempts_24h||0)+' محاولات دخول / 24 ساعة</span>'+imapButton});p.querySelectorAll('[data-recheck-imap]').forEach(button=>{button.onclick=()=>recheckImap(button)});document.getElementById('apBulkSend').onclick=bulkImport;document.getElementById('apArchive').onclick=archiveExpired;p.querySelectorAll('[data-rotate]').forEach(function(b){b.onclick=function(){showRotation(b.dataset.rotate)};var account=accounts.find(function(row){return row.id===b.dataset.rotate});if(!account||account.account_mode!=='shared'||!account.is_active||account.archived_at||['google_identity','service_account'].includes(account.credential_scope))return;var button=document.createElement('button');button.className='ap-btn small';button.type='button';button.dataset.sharedRotation=account.id;button.textContent='توليد كلمة مرور جديدة وتحديثها للعملاء السارين ↻';button.onclick=function(){generateSharedRotation(account.id,button)};b.after(button)});
+    var healthHead=p.querySelector('thead th:nth-child(4)');if(healthHead)healthHead.textContent='صحة الحساب الحيّة';p.querySelectorAll('tbody tr').forEach(function(row,index){var a=accounts[index],cell=row.children[3];if(!a||!cell)return;var cls=a.health_status==='excellent'?'good':a.health_status==='watch'?'orange':'bad';const imapButton=selectedKpi('accounts')==='imap'?'<button type="button" class="ap-btn small" data-recheck-imap="'+esc(a.id)+'">إعادة فحص الآن ↻</button>':'';cell.innerHTML='<span class="ap-badge '+cls+'">'+esc(a.health_label||'غير محسوب')+'</span><span class="ap-health-meta">'+Number(a.active_reauth_sessions||0)+' نافذة دخول نشطة</span>'+imapButton});p.querySelectorAll('[data-recheck-imap]').forEach(button=>{button.onclick=()=>recheckImap(button)});document.getElementById('apBulkSend').onclick=bulkImport;document.getElementById('apArchive').onclick=archiveExpired;p.querySelectorAll('[data-rotate]').forEach(function(b){b.onclick=function(){showRotation(b.dataset.rotate)};var account=accounts.find(function(row){return row.id===b.dataset.rotate});if(!account||account.account_mode!=='shared'||!account.is_active||account.archived_at||['google_identity','service_account'].includes(account.credential_scope))return;var button=document.createElement('button');button.className='ap-btn small';button.type='button';button.dataset.sharedRotation=account.id;button.textContent='توليد كلمة مرور جديدة وتحديثها للعملاء السارين ↻';button.onclick=function(){generateSharedRotation(account.id,button)};b.after(button)});
   }
   async function generateSharedRotation(id,trigger){
     setSaving(trigger,true,'جارِ التوليد…');

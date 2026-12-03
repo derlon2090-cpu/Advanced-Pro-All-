@@ -26,6 +26,23 @@ function response() {
   };
 }
 
+test('admin TV reset grant requires a reason and reaches the dedicated RPC', async () => {
+  const request = { method:'POST',query:{ orderNumber:'90001' },
+    body:{ action:'grant_tv_self_reset',orderId,reason:'خرج العميل من شاشته الموثّقة' } };
+  const calls=[];
+  const granted=await handleAdminOrderAction(request,response(),async (path,options)=>{
+    calls.push([path,JSON.parse(options.body)]);
+    return { ok:true,json:async()=>({ code:'OK' }) };
+  });
+  assert.equal(granted.statusCode,200);
+  assert.deepEqual(calls,[['rpc/admin_grant_crunchyroll_tv_reset',
+    { p_order_id:orderId,p_reason:request.body.reason }]]);
+  const missing=await handleAdminOrderAction({ ...request,body:{...request.body,reason:''} },response(),async()=>{
+    assert.fail('RPC must not run without an admin reason');
+  });
+  assert.equal(missing.statusCode,400);
+});
+
 test('activation uses the established lifecycle RPC when the new function is missing from the schema cache', async () => {
   const calls = [];
   const result = await handleAdminOrderAction({ method: 'POST', query: { orderNumber: '90001' },

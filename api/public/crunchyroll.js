@@ -237,8 +237,7 @@ async function latestScreenMessage(order, allowMismatch = false) {
   for (const row of await result.json()) {
     const payload=decryptSensitivePayload(row.encrypted_payload), screen=payload?.screen;
     if (!screen?.login || screen.browserBlocked) continue;
-    if (order.crunchyroll_tv_reset_expected_fingerprint && screen.fingerprint!==order.crunchyroll_tv_reset_expected_fingerprint) continue;
-    if (shared && !allowMismatch && (screen.category!==order.bound_stream_device_type ||
+    if (shared && !allowMismatch && !order.crunchyroll_tv_reset_expected_fingerprint && (screen.category!==order.bound_stream_device_type ||
       (order.bound_stream_device_fingerprint && screen.fingerprint!==order.bound_stream_device_fingerprint))) continue;
     return { row,payload };
   }
@@ -261,6 +260,21 @@ async function handleMessages(request, response, swapping = false) {
   const screen = payload.screen;
   const fields = { p_message_id: row.id, p_name: screen.name || screen.clientAgent,
     p_category: screen.category, p_fingerprint: screen.fingerprint, p_browser: screen.browserBlocked };
+  if (!swapping && order.crunchyroll_tv_reset_expected_fingerprint) {
+    const checkedReset = await db('rpc/crunchyroll_tv_reset_screen_check', { method:'POST', body:JSON.stringify({
+      p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
+      p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,
+      p_message_id:row.id,p_fingerprint:screen.fingerprint,p_name:screen.name,p_category:screen.category,
+    }) }).catch(() => null);
+    if (!checkedReset?.ok) return response.status(503).json({ message:'تعذر التحقق من شاشة إعادة الدخول حاليًا.' });
+    const resetState=await checkedReset.json();
+    if (resetState.code==='SCREEN_UNVERIFIED') return response.status(200).json({ messages:[],featured:null });
+    if (resetState.code==='EXACT_SCREEN_MISMATCH') {
+      const { recorded_violation: _recorded, ...details }=resetState;
+      return response.status(403).json({ ...details,message:'رُفضت الموافقة لأن اسم الشاشة وموقعها لا يطابقان الشاشة الموثّقة قبل التصفير.' });
+    }
+    if (resetState.code!=='MATCH') return sendSeatError(response,resetState);
+  }
   if (swapping) {
     const proof = String(body.owner_proof || '').trim().slice(0, 254);
     if (body.attempt_id !== row.id) return sendSeatError(response, { code: 'MAIL_CHANGED' });

@@ -89,6 +89,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.exec(await readFile(new URL('20261203010000_crunchyroll_approval_ten_minutes.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261203040000_crunchyroll_fair_approval_recovery.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261203050000_crunchyroll_tv_self_reset.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261203060000_crunchyroll_tv_reset_guard_and_admin_grant.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -165,6 +166,13 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
         [args.p_order_id,args.p_account_id,args.p_token,args.p_binding_hash,args.p_last4,args.p_consent_text]);
       return Response.json(rows[0].result);
     }
+    if (table === 'crunchyroll_tv_reset_screen_check') {
+      const args=JSON.parse(options.body);
+      const { rows }=await pg.query('select crunchyroll_tv_reset_screen_check($1,$2,$3,$4,$5,$6,$7,$8) result',
+        [args.p_order_id,args.p_account_id,args.p_token,args.p_binding_hash,args.p_message_id,
+          args.p_fingerprint,args.p_name,args.p_category]);
+      return Response.json(rows[0].result);
+    }
     if (table === 'check_order_verification_burst') return Response.json(0);
     assert.fail('Unexpected REST call: ' + url.pathname);
   });
@@ -178,8 +186,8 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
       query:{_route:route,token}, body:{token,...body} },response);
     return response;
   }
-  async function sendMail(device) {
-    const id=randomUUID(), screen=parse(device);
+  async function sendMail(device,location) {
+    const id=randomUUID(), screen=parse(device,location);
     await pg.query('insert into crunchyroll_mailbox_messages(id,email_account_id,encrypted_payload) values($1,$2,$3)',
       [id,accountId,encryptSensitivePayload({screen,code:'654321',approvalUrl:'https://www.crunchyroll.com/activate?ticket=secret'})]);
     return id;
@@ -292,6 +300,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
 
   await pg.query("update orders set bound_stream_device_type='tv',bound_stream_device_fingerprint=$2 where id=$1",
     [orderId,parse('Samsung Tizen TV').fingerprint]);
+  const seatAssignments=(await pg.query('select count(*)::int n from account_assignments where email_account_id=$1 and released_at is null',[accountId])).rows[0].n;
   const resetRequest=(requestHeaders=headers,phoneLast4='4567')=>request('tv-self-reset',{accepted:true,phoneLast4},requestHeaders);
   assert.equal((await resetRequest({...headers,'x-device-bind-anchor':'untrusted',cookie:bindingCookieName(orderId)+'=untrusted'})).code,403);
   assert.equal((await resetRequest(headers,'0000')).body.code,'PHONE_LAST4_INVALID');
@@ -304,11 +313,32 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal(resetOrder.crunchyroll_tv_reset_count,1);
   assert.equal(resetOrder.bound_stream_device_fingerprint,null);
   assert.equal(resetOrder.crunchyroll_tv_reset_expected_fingerprint,parse('Samsung Tizen TV').fingerprint);
+  assert.equal((await pg.query('select count(*)::int n from account_assignments where email_account_id=$1 and released_at is null',[accountId])).rows[0].n,seatAssignments);
+  assert.equal((await pg.query('select count(*)::int n from service_reauth_sessions where order_id=$1 and closed_at is null',[orderId])).rows[0].n,1);
   assert.equal((await pg.query("select count(*)::int n from audit_logs where action='tv_seat_self_reset' and entity_id=$1",[orderId])).rows[0].n,1);
   await assert.rejects(pg.query("delete from audit_logs where action='tv_seat_self_reset'"),/immutable/);
   await assert.rejects(pg.query('update orders set bound_stream_device_fingerprint=$2 where id=$1',
     [orderId,parse('LG WebOS TV').fingerprint]),/TV_RESET_SCREEN_MISMATCH/);
-  await pg.query('update orders set bound_stream_device_fingerprint=$2 where id=$1',
-    [orderId,parse('Samsung Tizen TV').fingerprint]);
+  await sendMail('LG WebOS TV');
+  assert.deepEqual((await request('messages')).body.messages,[]);
+  assert.equal((await pg.query("select count(*)::int n from customer_evidence_logs where order_id=$1 and source_ref like 'crunchyroll-tv-reset-mail:%'",[orderId])).rows[0].n,0);
+  account.account_mode='private';
+  await pg.query("update email_accounts set account_mode='private' where id=$1",[accountId]);
+  await sendMail('LG WebOS TV');
+  assertBlocked(await request('messages'),'EXACT_SCREEN_MISMATCH');
+  assertBlocked(await request('messages'),'EXACT_SCREEN_MISMATCH');
+  assert.equal((await pg.query("select count(*)::int n from customer_evidence_logs where order_id=$1 and event_type='EXACT_SCREEN_MISMATCH' and source_ref like 'crunchyroll-tv-reset-mail:%'",[orderId])).rows[0].n,1);
+  await sendMail('Samsung Tizen TV','Jeddah, Saudi Arabia');
+  assertBlocked(await request('messages'),'EXACT_SCREEN_MISMATCH');
+  await sendMail('Samsung Tizen TV');
+  assert.equal((await request('messages')).body.featured.code,'654321');
   assert.equal((await pg.query('select crunchyroll_tv_reset_expected_fingerprint from orders where id=$1',[orderId])).rows[0].crunchyroll_tv_reset_expected_fingerprint,null);
+  const grant=await pg.query('select admin_grant_crunchyroll_tv_reset($1,$2) result',[orderId,'راجع الدعم خروج الشاشة نفسها']);
+  assert.equal(grant.rows[0].result.code,'OK');
+  assert.equal((await pg.query('select crunchyroll_tv_reset_count from orders where id=$1',[orderId])).rows[0].crunchyroll_tv_reset_count,0);
+  assert.equal((await pg.query("select count(*)::int n from audit_logs where action='crunchyroll_tv_reset_granted' and entity_id=$1",[orderId])).rows[0].n,1);
+  assert.equal((await resetRequest()).code,200);
+  assert.equal((await resetRequest()).body.code,'TV_RESET_USED');
+  assert.equal((await pg.query('select count(*)::int n from account_assignments where email_account_id=$1 and released_at is null',[accountId])).rows[0].n,seatAssignments);
+  assert.equal((await pg.query('select count(*)::int n from service_reauth_sessions where order_id=$1 and closed_at is null',[orderId])).rows[0].n,1);
 });

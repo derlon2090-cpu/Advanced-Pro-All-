@@ -95,6 +95,7 @@
     .details-footer details p{text-align:right;line-height:1.8;font-size:.8rem}
     .dashboard>.ap-security-log:not([open]){display:none}
     .tv-reset-intro{display:block;color:#cbd5e1;line-height:1.8;margin:12px 0}.tv-reset-action{width:100%;margin-top:8px}.tv-reset-form{margin-top:14px;padding:14px;border:1px solid #fb923c55;border-radius:13px;background:#071426;text-align:right}.tv-reset-form label{display:block;color:#e2e8f0;line-height:1.8}.tv-reset-form input[type="text"]{display:block;width:100%;max-width:220px;margin:8px 0 12px;padding:11px;border:1px solid #ffffff30;border-radius:10px;background:#050a18;color:#fff;direction:ltr;text-align:center;letter-spacing:.28em}.tv-reset-form .primary{width:100%;margin-top:12px;min-height:46px}.tv-reset-form .message{display:block;margin-top:10px}.tv-reset-status{display:block;color:#fdba74;font-weight:800;margin-top:10px}
+    .tv-reset-panel{scroll-margin-top:24px;padding:20px 24px!important}.tv-reset-overview{display:flex;align-items:center;justify-content:space-between;gap:20px}.tv-reset-overview h2{margin:0;color:#f8fafc;font-size:1.05rem}.tv-reset-overview .tv-reset-intro{margin:6px 0 0;color:#cbd5e1;font-size:.82rem}.tv-reset-panel .tv-reset-action{width:auto;min-width:235px;margin:0;border-color:#fb923c88;color:#fdba74;background:#9a34122b}.tv-reset-panel .tv-reset-status{margin:9px 0 0;color:#cbd5e1;font-size:.82rem;line-height:1.7}.tv-reset-panel .tv-reset-form{max-width:620px}.tv-reset-panel .tv-reset-action:disabled{opacity:.7}@media(max-width:650px){.tv-reset-overview{align-items:stretch;flex-direction:column}.tv-reset-panel .tv-reset-action{width:100%}}
     @media(min-width:640px){.details-footer{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(min-width:1024px){.details-columns{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px}}
     @media(max-width:820px){.vault-head,.activation-head{flex-direction:column}.vault-lock-badge,.one-shot-badge{white-space:normal}.seat-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -144,7 +145,8 @@
   <p id="screenSwapUsed" hidden>تم استهلاك فرصة تغيير الشاشة الوحيدة (1/1) لهذا الطلب. سجّل الدخول من شاشتك المعتمدة.</p>
 </div><div id="featured" class="featured"><div><span id="featureLabel" class="feature-label">رمز التحقق المستخرج تلقائيًا</span><strong id="featureCode" class="feature-code"></strong></div><div class="feature-actions"><button id="featureAction" class="primary">اعتماد جهازي الآن بنقرة واحدة ✓</button></div></div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         </div>
-        <footer class="details-footer"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">سجل أمان اشتراكي ▾</a><details class="smart-help"><summary>هل تم تسجيل خروجك من الحساب؟</summary><span id="tvResetSeat" class="tv-reset-intro">شاشتك المعتمدة · تغيير الشاشة 1/1</span><button id="showTvReset" class="soft tv-reset-action" type="button" disabled>تصفير الشاشة (متاح 1/1)</button><form id="tvResetForm" class="tv-reset-form" hidden><label>آخر 4 أرقام من الجوال المسجّل<input id="tvResetLast4" name="phoneLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9٠-٩۰-۹]{4}" autocomplete="off" required></label><label class="strict-consent"><input id="tvResetConsent" type="checkbox" required><span>أقرّ بأنني سُجّلت خروجي من نفس شاشتي الشخصية، وأعلم أن التصفير متاح لمرة واحدة فقط وأن استخدامه لمشاركة الحساب يؤدي لإيقاف الاشتراك دون استرداد.</span></label><button class="primary" type="submit">تأكيد التصفير وفتح نافذة الدخول</button><span id="tvResetMessage" class="message" role="status"></span></form><span id="tvResetStatus" class="tv-reset-status" role="status"></span></details><a id="helpLink" href="#">بوابة الضمان ↗</a></footer>
+        <section id="tvResetPanel" class="card decor-card tv-reset-panel" aria-labelledby="tvResetHeading"><div class="tv-reset-overview"><div><h2 id="tvResetHeading">هل تم تسجيل خروجك من الحساب؟</h2><p id="tvResetSeat" class="tv-reset-intro">شاشتك المعتمدة · تغيير الشاشة 1/1</p></div><button id="showTvReset" class="soft tv-reset-action" type="button" disabled>تصفير الشاشة (1/1)</button></div><p id="tvResetStatus" class="tv-reset-status" role="status"></p><div id="tvVerificationHelp" class="tv-reset-form" hidden><p>لضمان إعادة الدخول إلى شاشة التلفاز نفسها، يلزم أولًا وصول رسالة Crunchyroll مطابقة وتوثيق بصمة الشاشة. فتح هذا القسم لا يستهلك فرصة التصفير.</p><button id="retryTvVerification" class="soft" type="button" hidden>لم تصل الرسالة؟ استعادة فرصة توثيق الشاشة ↻</button></div><form id="tvResetForm" class="tv-reset-form" hidden><label>آخر 4 أرقام من الجوال المسجّل<input id="tvResetLast4" name="phoneLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9٠-٩۰-۹]{4}" autocomplete="off" required></label><label class="strict-consent"><input id="tvResetConsent" type="checkbox" required><span>أقرّ بأنني سُجّلت خروجي من نفس شاشتي الشخصية، وأعلم أن التصفير متاح لمرة واحدة فقط وأن استخدامه لمشاركة الحساب يؤدي لإيقاف الاشتراك دون استرداد.</span></label><button class="primary" type="submit">تأكيد التصفير وفتح نافذة الدخول</button><span id="tvResetMessage" class="message" role="status"></span></form></section>
+        <footer class="details-footer"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">سجل أمان اشتراكي ▾</a><a href="#tvResetPanel">هل تم تسجيل خروجك من الحساب؟</a><a id="helpLink" href="#">بوابة الضمان ↗</a></footer>
       </div>
     </section>
     <!--lookup-footer-->
@@ -341,11 +343,15 @@
       $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
       renderSeat(seat);
-      const tvUsed=Number(seat?.tv_reset_used||0)>=1, tvEligible=seat?.available&&seat?.category==='tv'&&seat?.verified&&!cooldown;
+      const tvUsed=Number(seat?.tv_reset_used||0)>=1, tvEligible=Boolean(seat?.available&&seat?.category==='tv'&&seat?.verified&&!cooldown&&!tvUsed);
+      const tvNeedsVerification=Boolean(seat?.available&&seat?.category==='tv'&&!seat?.verified&&!cooldown&&!tvUsed);
       $('tvResetSeat').textContent=seat?.category?[seatNames[seat.category],seat.name].filter(Boolean).join(' · ')+' · تغيير الشاشة '+seat.swaps_remaining+'/1':'حدّد شاشة المشاهدة أولًا.';
-      $('showTvReset').disabled=!tvEligible||tvUsed;
-      $('showTvReset').textContent=tvUsed?'تم استهلاك التصفير الذاتي (1/1) — تواصل مع الدعم':tvEligible?'تصفير الشاشة (متاح 1/1)':'يتاح التصفير بعد توثيق شاشة التلفاز';
-      if(tvUsed)$('tvResetForm').hidden=true;
+      $('showTvReset').disabled=!tvEligible&&!tvNeedsVerification;
+      $('showTvReset').textContent=tvUsed?'تم استهلاك التصفير الذاتي (1/1)':tvEligible?'تصفير الشاشة (متاح 1/1)':'تصفير الشاشة (1/1)';
+      $('tvResetStatus').textContent=tvUsed?'استُخدمت فرصة التصفير الوحيدة لهذا الطلب. تواصل مع الدعم إذا احتجت مساعدة.':cooldown?'التحقق معلّق مؤقتًا بسبب قفل الأمان.':!seat?.available?'يتاح التصفير بعد تجهيز حساب كرانشي رول.':seat.category!=='tv'?'التصفير الذاتي مخصص لشاشة التلفاز الذكية الموثّقة.':!seat.verified?'شاشة التلفاز مختارة، لكنها لم تُوثّق برسالة دخول مطابقة بعد. لا يمكن تصفير شاشة لم يثبت ربطها بهذا الطلب.': 'يمكنك تصفير شاشتك الموثّقة مرة واحدة بعد التحقق من الجوال والإقرار.';
+      if(!tvEligible)$('tvResetForm').hidden=true;
+      if(!tvNeedsVerification)$('tvVerificationHelp').hidden=true;
+      $('retryTvVerification').hidden=!tvNeedsVerification||!consumed;
       $('currentDeviceMode').disabled=consumed||cooldown||!seat?.available;
       $('otherDeviceMode').disabled=consumed||cooldown||!seat?.available||Boolean(seat?.category);
       $('otherDeviceMode').querySelector('small').textContent=seat?.category?'نقل الجهاز المتاح من تنبيه اختلاف الشاشة':'اختر جهاز المشاهدة الآخر';
@@ -495,7 +501,13 @@
       updateDeviceConfirmButton();
     };
     $('approvalConsent')?.addEventListener('change',updateApprovalButton);
-    $('showTvReset').onclick=()=>{$('tvResetForm').hidden=!$('tvResetForm').hidden;$('tvResetMessage').textContent='';if(!$('tvResetForm').hidden)$('tvResetLast4').focus()};
+    $('showTvReset').onclick=()=>{
+      const seat=orderData?.order?.streaming_seat;
+      if(seat?.category==='tv'&&!seat?.verified){$('tvVerificationHelp').hidden=!$('tvVerificationHelp').hidden;return;}
+      $('tvResetForm').hidden=!$('tvResetForm').hidden;
+      $('tvResetMessage').textContent='';
+      if(!$('tvResetForm').hidden)$('tvResetLast4').focus();
+    };
     $('tvResetForm').onsubmit=async event=>{
       event.preventDefault();
       const form=event.currentTarget,button=form.querySelector('button[type="submit"]'),message=$('tvResetMessage');
@@ -512,8 +524,7 @@
       }catch(error){message.textContent=error.message;if(error.data?.code==='TV_RESET_USED'){const payload=await fetchOrder();renderDashboard(payload)}}
       finally{button.disabled=false}
     };
-    $('recoverApproval').onclick=async()=>{
-      const button=$('recoverApproval'),status=$('recoveryStatus');
+    async function recoverApproval(button,status){
       button.disabled=true;status.textContent='جارٍ التحقق من البريد واستعادة الفرصة…';
       try{
         const result=await seatRequest('recover-approval',{});
@@ -525,8 +536,11 @@
         clearApproval();
         $('messages').innerHTML='<div class="empty">استُعيدت فرصة الموافقة. افتح بيانات الحساب، واعتمد الجهاز والإقرار لبدء نافذة جديدة.</div>';
         $('inboxStatus').textContent='فرصة جديدة متاحة · يلزم التحقق مجددًا';
+        $('tvResetStatus').textContent='استُعيدت فرصة توثيق الشاشة. افتح بيانات الحساب، ثم اعتمد جهاز المشاهدة وابدأ نافذة الموافقة.';
       }catch(error){status.textContent=error.message;button.disabled=false;}
-    };
+    }
+    $('recoverApproval').onclick=()=>recoverApproval($('recoverApproval'),$('recoveryStatus'));
+    $('retryTvVerification').onclick=()=>recoverApproval($('retryTvVerification'),$('tvResetStatus'));
     $('startReauth').onclick=async()=>{
       const button=$('startReauth'),message=$('reauthMessage');
       if(button.disabled||!$('approvalConsent')?.checked)return;

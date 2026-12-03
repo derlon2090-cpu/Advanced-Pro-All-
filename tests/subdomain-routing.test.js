@@ -23,6 +23,16 @@ test('official hosts route to isolated portal documents', async () => {
   assert.ok(config.redirects.some(route => hostOf(route) === 'www.advpro.app' && route.statusCode === 301 && route.destination === 'https://advpro.app/:path*'));
 });
 
+test('Crunchyroll recovery and TV reset actions reach their API handlers', async () => {
+  const config = JSON.parse(await read('vercel.json'));
+  const handler = await read('api/public/crunchyroll.js');
+  for (const route of ['recovery-status', 'recover-approval', 'tv-self-reset']) {
+    assert.ok(config.rewrites.some(rewrite => rewrite.source === `/api/public/crunchyroll/${route}` &&
+      rewrite.destination === `/api/public/crunchyroll?_route=${route}`), `${route} must reach the API`);
+    assert.ok(handler.includes(`request.query?._route === '${route}'`));
+  }
+});
+
 test('direct main-domain order URL returns a complete document with root-relative assets and no redirect', async () => {
   const token = '15006bf0e8fea832fbefef3e3401f93aae5e600a2fc328dd';
   const headers = new Map();
