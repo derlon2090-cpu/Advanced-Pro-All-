@@ -1,3 +1,5 @@
+import { normalizeLoyaltyOrder, normalizeLoyaltyPhone } from './loyalty-login-input.js';
+
 const sessionKey = 'advpro_client_hub_session';
 const referralKey = 'advpro_referral';
 const incomingUrl = new URL(location.href);
@@ -31,18 +33,6 @@ function setSession(value) {
   } catch {}
 }
 
-function normalizeLoginPhone(value) {
-  const digits = String(value || '').replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
-    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/\D/g, '');
-  return /^(00966|966|0)?5\d{8}$/.test(digits) ? '966' + digits.slice(-9) : '';
-}
-
-function normalizeLoginOrder(value) {
-  const digits = String(value || '').replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
-    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/[\s#＃]/g, '');
-  return /^\d{1,30}$/.test(digits) ? digits : '';
-}
-
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -61,7 +51,7 @@ async function api(route, values) {
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && requestSession && session === requestSession) clearAccount();
+    if (route !== 'hub' && response.status === 401 && requestSession && session === requestSession) clearAccount();
     throw Object.assign(new Error(data.message || 'تعذر تنفيذ الطلب.'), { code: data.code });
   }
   return data;
@@ -342,8 +332,8 @@ $('login-form').onsubmit = async event => {
   $('notice').textContent = 'جارٍ التحقق…';
   try {
     const values = Object.fromEntries(new FormData(form));
-    values.phone = normalizeLoginPhone(values.phone);
-    values.order_number = normalizeLoginOrder(values.order_number);
+    values.phone = normalizeLoyaltyPhone(values.phone);
+    values.order_number = normalizeLoyaltyOrder(values.order_number);
     if (!values.phone) throw new Error('أدخل رقم جوال سعودي صحيحًا مسجلًا في الطلب.');
     if (!values.order_number) throw new Error('أدخل رقم الطلب بالأرقام، مع أو بدون علامة #.');
     await refresh(values);
@@ -354,9 +344,6 @@ $('login-form').onsubmit = async event => {
 };
 if (session) {
   $('login').hidden = true;
-  refresh().catch(error => {
-    clearAccount();
-    $('notice').textContent = error.message;
-  });
+  refresh().catch(() => { if (refreshRequestId === 1) clearAccount(); });
 }
 else refresh().catch(() => {});

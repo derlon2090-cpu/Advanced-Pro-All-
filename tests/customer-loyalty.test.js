@@ -5,15 +5,20 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { compensationEligibility, handleCustomerLoyalty, normalizeLoyaltyPhone } from '../lib/customer-loyalty.js';
+import { normalizeLoyaltyOrder } from '../lib/loyalty-login-input.js';
 import { syncProductLoyaltyPointsToSalla } from '../lib/salla-loyalty-badge.js';
 
 const directory = new URL('../supabase/migrations/', import.meta.url);
 const phone = '966512345678';
 
 test('loyalty phone normalization accepts local and international Saudi formats', () => {
-  for (const mobile of ['0512345678', '512345678', '966512345678', '+966512345678']) {
+  for (const mobile of ['0512345678', '512345678', '966512345678', '+966512345678', '+٩٦٦ (٠٥١) ٢٣٤-٥٦٧٨']) {
     assert.equal(normalizeLoyaltyPhone(mobile), phone);
   }
+  assert.equal(normalizeLoyaltyPhone('33'), null);
+  assert.equal(normalizeLoyaltyOrder(' # ٣ ۳ '), '33');
+  assert.equal(normalizeLoyaltyOrder('33#'), '33');
+  assert.equal(normalizeLoyaltyOrder('33x'), null);
 });
 
 const response = () => ({
