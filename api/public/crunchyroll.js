@@ -46,7 +46,7 @@ async function findOrderByToken(token) {
   return result.ok ? (await result.json())[0] || null : null;
 }
 
-const activeAssignment = order => order.account_assignments?.find(item => !item.released_at);
+const activeAssignment = order => (Array.isArray(order.account_assignments) ? order.account_assignments : order.account_assignments ? [order.account_assignments] : []).find(item => !item.released_at);
 const accountFor = assignment => Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
 
 async function verifiedSeatOrder(request, response, token, endpoint) {
