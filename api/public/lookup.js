@@ -9,7 +9,7 @@ import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
 import { handleStorefrontPoints } from '../../lib/salla-loyalty-badge.js';
 import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
-import { handleTurnstilePreauth, requireTurnstileOrPreauth } from '../../lib/turnstile-preauth.js';
+import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -35,7 +35,7 @@ async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
-  if (request.query?._route === 'pre-auth') return handleTurnstilePreauth(request, response);
+  if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
   if (request.query?._route === 'not-found') {
     return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>');
@@ -44,14 +44,15 @@ export default async function handler(request, response) {
   if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
   if (['hub','claim-referral','rate-order','redeem-points'].includes(request.query?._route)) {
     if (await blockForMaintenance(request, response)) return;
-    const isFirstHubLogin = request.query?._route === 'hub' && !/^Bearer\s+\S+/i.test(String(request.headers.authorization || ''));
-    if (isFirstHubLogin && !await requireTurnstileOrPreauth(request, response)) return;
+    const isFirstHubLogin = request.query?._route === 'hub' && ['phone', 'customer_phone', 'order_number']
+      .some(key => Object.hasOwn(request.body || {}, key));
+    if (isFirstHubLogin && !await requireRecaptchaOrPreauth(request, response)) return;
     return handleCustomerLoyalty(request, response, database, request.query._route);
   }
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireTurnstileOrPreauth(request, response)) return;
+  if (!await requireRecaptchaOrPreauth(request, response)) return;
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });

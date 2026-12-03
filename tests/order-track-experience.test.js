@@ -330,15 +330,12 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
   assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
 });
 
-test('Turnstile sits directly below order fields without a custom surrounding card', async () => {
-  const source = await readFile(new URL('../lib/turnstile-client.js', import.meta.url), 'utf8');
-  assert.match(source, /orderField\.insertAdjacentElement\('afterend', root\)/);
-  assert.match(source, /size: 'flexible'/);
-  assert.match(source, /execution: 'execute'/);
-  assert.match(source, /requestQueue: Promise\.resolve\(\)/);
-  assert.match(source, /await previous/);
-  assert.match(source, /window\.turnstile\?\.execute\(record\.widgetId\)/);
-  assert.doesNotMatch(source, /turnstile-guard-frame|turnstile-guard-loading|turnstile-guard-shield/);
+test('reCAPTCHA renders in the entry form and refreshes after each protected request', async () => {
+  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  assert.match(source, /record\.control\.insertAdjacentElement\('beforebegin', slot\)/);
+  assert.match(source, /size: record\.admin \? 'invisible' : 'normal'/);
+  assert.match(source, /finally \{ reset\(\); lastScope = null; \}/);
+  assert.match(source, /أكمل التحقق البشري ثم حاول مجددًا/);
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {

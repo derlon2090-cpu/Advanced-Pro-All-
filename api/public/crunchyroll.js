@@ -10,7 +10,7 @@ import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
-import { requireTurnstileOrPreauth } from '../../lib/turnstile-preauth.js';
+import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -126,7 +126,7 @@ async function handleStartReauth(request, response, selecting) {
 
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireTurnstileOrPreauth(request, response)) return;
+  if (!await requireRecaptchaOrPreauth(request, response)) return;
   if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });

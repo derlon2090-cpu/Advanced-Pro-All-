@@ -46,7 +46,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     ADMIN_EMAILS: 'owner@example.com',
     ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
     DEVICE_BINDING_SECRET: 'test-device-binding-secret-that-is-long-enough',
-    TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
+    RECAPTCHA_SECRET_KEY: 'test-recaptcha-secret',
     VERCEL_ENV: 'production',
   })) {
     const previous = process.env[key];
@@ -60,7 +60,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   let authCalls = 0;
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
-    if (url.hostname === 'challenges.cloudflare.com') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
+    if (url.hostname === 'www.google.com') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
     const body = options?.body ? JSON.parse(options.body) : {};
     assert.equal(url.origin, 'https://database.example');
     if (url.pathname === '/auth/v1/token') {
@@ -103,7 +103,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     'x-vercel-ip-country': 'SA',
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
   };
-  const credentials = { email: 'owner@example.com', password: 'incorrect', turnstileToken: 'test-token' };
+  const credentials = { email: 'owner@example.com', password: 'incorrect', recaptchaToken: 'test-token' };
   async function submit(overrides = {}) {
     const response = responseStub();
     await login({ method: 'POST', headers, body: credentials, ...overrides }, response);
