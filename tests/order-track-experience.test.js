@@ -27,8 +27,12 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source, /order\.days_remaining \?\? order\.remaining_days/);
   assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
   assert.match(source, /const policyCard = points\.length \?/);
-  assert.match(source, /const loyaltyGrid = referralCard \|\| reminderCard/);
-  assert.match(source, /واجهت مشكلة في اشتراكك؟ تواصل مع الدعم الفني/);
+  assert.match(source, /const infoGrid = .*statusCard.*order-side-stack.*trustedDeviceCard\+reminderCard/);
+  assert.match(source, /const loyaltyGrid = .*referralCard\+reviewCard/);
+  assert.match(source, /const quickActions = .*quick-action-dock/);
+  assert.match(source, /تواصل مع الدعم الفني/);
+  assert.match(source, /progress-ring/);
+  assert.match(source, /reviewExtra.*hidden/);
   assert.match(source, /نسخ الرقم'\)/);
   assert.match(source, /تم النسخ ✓/);
   assert.doesNotMatch(source, /نسخ الرقم ⧉'\)/);
@@ -42,7 +46,7 @@ test('order tracking verifies automatically and opens details behind the verifie
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
   assert.match(source, /await previewOrder\(token\);\s+await showOrder\(\)/);
   assert.match(source, /const resumed = await resumeOrderDetails\(token, orderEndpoint\(token\)\);\s+if \(resumed\) \{\s+await loadVerifiedOrder\(false/);
-  assert.match(source, /if \(!await verifyOrderDevice\([\s\S]*?\)\) return;\s+await loadVerifiedOrder\(true\)/);
+  assert.match(source, /const verifiedToken = await verifyOrderDevice\([\s\S]*?\);\s+if \(!verifiedToken\) return;\s+token = verifiedToken;\s+await loadVerifiedOrder\(true\)/);
   assert.doesNotMatch(source, /ackCheckbox|stageAckCheckbox|confirmOrderFound|journey-stepper|journey-step/);
   assert.match(source, /confirmed \? await revealVerified\(loadOrder\)/);
   assert.match(source, /retryOrderDetails/);
