@@ -27,8 +27,12 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source, /order\.days_remaining \?\? order\.remaining_days/);
   assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
   assert.match(source, /const policyCard = points\.length \?/);
-  assert.match(source, /const loyaltyGrid = referralCard \|\| reminderCard/);
-  assert.match(source, /واجهت مشكلة في اشتراكك؟ تواصل مع الدعم الفني/);
+  assert.match(source, /const infoGrid = .*statusCard.*order-side-stack.*trustedDeviceCard\+reminderCard/);
+  assert.match(source, /const loyaltyGrid = .*referralCard\+reviewCard/);
+  assert.match(source, /const quickActions = .*quick-action-dock/);
+  assert.match(source, /تواصل مع الدعم الفني/);
+  assert.match(source, /progress-ring/);
+  assert.match(source, /reviewExtra.*hidden/);
   assert.match(source, /نسخ الرقم'\)/);
   assert.match(source, /تم النسخ ✓/);
   assert.doesNotMatch(source, /نسخ الرقم ⧉'\)/);
@@ -42,7 +46,7 @@ test('order tracking verifies automatically and opens details behind the verifie
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
   assert.match(source, /await previewOrder\(token\);\s+await showOrder\(\)/);
   assert.match(source, /const resumed = await resumeOrderDetails\(token, orderEndpoint\(token\)\);\s+if \(resumed\) \{\s+await loadVerifiedOrder\(false/);
-  assert.match(source, /if \(!await verifyOrderDevice\([\s\S]*?\)\) return;\s+await loadVerifiedOrder\(true\)/);
+  assert.match(source, /const verifiedToken = await verifyOrderDevice\([\s\S]*?\);\s+if \(!verifiedToken\) return;\s+token = verifiedToken;\s+await loadVerifiedOrder\(true\)/);
   assert.doesNotMatch(source, /ackCheckbox|stageAckCheckbox|confirmOrderFound|journey-stepper|journey-step/);
   assert.match(source, /confirmed \? await revealVerified\(loadOrder\)/);
   assert.match(source, /retryOrderDetails/);
@@ -66,6 +70,7 @@ test('device verification still requires server approval when the progress card 
   const dataset = { orderProgress: 'search' };
   let allowed = true;
   const requests = [];
+  const savedAnchors = [];
   const verify = runInNewContext(
     source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nverifyOrderDevice;',
     {
@@ -76,19 +81,67 @@ test('device verification still requires server approval when the progress card 
       isInAppBrowser: () => false,
       collectDeviceDna: async () => ({ deviceName: 'Test device' }),
       getBindAnchor: async () => null,
+      saveBindAnchor: async (...args) => savedAnchors.push(args),
+      AbortSignal,
+      setTimeout,
+      clearTimeout,
       fetch: async (url, options) => {
         const { action } = JSON.parse(options.body);
         requests.push([url, action]);
         if (action === 'challenge') return { ok: true, json: async () => ({ challenge: 'test-challenge' }) };
-        return { ok: allowed, status: allowed ? 200 : 403, json: async () => ({ allowed, message: 'Device mismatch' }) };
+        return { ok: allowed, status: allowed ? 200 : 403, json: async () => ({ allowed, trackingToken: 'canonical-token-123456', bindAnchor: 'saved-device-anchor', message: 'Device mismatch' }) };
       },
     },
   );
-  assert.equal(await verify({ token: 'test-token' }), true);
+  assert.equal(await verify({ token: 'test-token' }), 'canonical-token-123456');
+  assert.deepEqual(savedAnchors, [['canonical-token-123456', 'saved-device-anchor']]);
   assert.equal(dataset.orderProgress, undefined);
   allowed = false;
   await assert.rejects(verify({ token: 'test-token' }), /Device mismatch/);
   assert.deepEqual(requests.map(([, action]) => action), ['challenge', 'verify', 'challenge', 'verify']);
+});
+
+test('order handoff uses an existing device binding and recovers from a failed proof request', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const proof = '1234567890.' + 'a'.repeat(64);
+  const requests = [], saved = [];
+  let anchor = 'bound-anchor';
+  let responseFor = () => ({ ok: true, status: 200, json: async () => ({ order: { device_verified: true } }) });
+  const resume = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nresumeOrderDetails;',
+    {
+      document: { documentElement: { dataset: {} }, getElementById: () => null },
+      navigator: { userAgent: 'Chrome' },
+      window: { addEventListener() {} },
+      location: { href: 'https://advpro.app/track/example#open=' + proof, hash: '#open=' + proof },
+      history: { state: null, replaceState() {} },
+      URL,
+      AbortSignal,
+      officialHosts: {},
+      isInAppBrowser: () => false,
+      getBindAnchor: async () => anchor,
+      saveBindAnchor: async (...args) => saved.push(args),
+      expiryError: (data, fallback) => Object.assign(new Error(data.message || fallback), { data }),
+      fetch: async (url, options) => { requests.push(options.headers); return responseFor(url, options); },
+    },
+  );
+  const endpoint = '/api/public/track?token=canonical-token-123456';
+  assert.equal((await resume('canonical-token-123456', endpoint)).order.device_verified, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]['x-device-bind-anchor'], 'bound-anchor');
+  assert.equal(requests[0]['x-order-details-proof'], undefined);
+
+  requests.length = 0;
+  anchor = '';
+  responseFor = () => ({ ok: false, status: 500, json: async () => { throw new Error('HTML response'); } });
+  assert.equal(await resume('canonical-token-123456', endpoint), null);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]['x-order-details-proof'], proof);
+
+  requests.length = 0;
+  responseFor = () => ({ ok: true, status: 200, headers: { get: () => 'recovered-anchor' }, json: async () => ({ order: { device_verified: true } }) });
+  assert.equal((await resume('canonical-token-123456', endpoint)).order.device_verified, true);
+  assert.deepEqual(saved, [['canonical-token-123456', 'recovered-anchor']]);
 });
 
 test('the shared card offers a transfer only when the verifier reports an unused opportunity', async () => {
@@ -112,6 +165,7 @@ test('the shared card offers a transfer only when the verifier reports an unused
       window: { addEventListener() {} },
       officialHosts: {},
       isInAppBrowser: () => false,
+      AbortSignal,
       fetch: async (url, options) => {
         posts.push([url, JSON.parse(options.body)]);
         return { ok: true, json: async () => url.endsWith('/verify-device') ? { challenge: 'fresh-challenge' } : { allowed: true } };
@@ -161,7 +215,7 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(source, /top: calc\(12px \+ env\(safe-area-inset-top, 0px\)\); left: 12px/);
 });
 
-test('account credentials require the registered phone last four digits and disappear after one minute', async () => {
+test('account credentials require the registered phone last four digits and follow the approved session window', async () => {
   const [trackApi, revealClient, accountPortal, chatgpt, crunchyroll, migration, admin, dashboard] = await Promise.all([
     readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
     readFile(new URL('../lib/credential-reveal-client.js', import.meta.url), 'utf8'),
@@ -176,7 +230,8 @@ test('account credentials require the registered phone last four digits and disa
   assert.match(trackApi, /rpc\/verify_order_phone_last4/);
   assert.match(trackApi, /PHONE_LAST4_LOCKED/);
   assert.match(trackApi, /const accountEmail = null, accountPassword = null/);
-  assert.match(revealClient, /setTimeout\(conceal, 60_000\)/);
+  assert.match(revealClient, /setTimeout\(conceal, visibleFor\)/);
+  assert.match(trackApi, /sessionSeconds/);
   assert.match(revealClient, /data-credential-countdown/);
   for (const portal of [accountPortal, chatgpt, crunchyroll]) {
     assert.match(portal, /data-credential-unlock/);
@@ -330,22 +385,21 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
   assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
 });
 
-test('Turnstile sits directly below order fields without a custom surrounding card', async () => {
-  const source = await readFile(new URL('../lib/turnstile-client.js', import.meta.url), 'utf8');
-  assert.match(source, /orderField\.insertAdjacentElement\('afterend', root\)/);
-  assert.match(source, /size: 'flexible'/);
-  assert.match(source, /execution: 'execute'/);
-  assert.match(source, /requestQueue: Promise\.resolve\(\)/);
-  assert.match(source, /await previous/);
-  assert.match(source, /window\.turnstile\?\.execute\(record\.widgetId\)/);
-  assert.doesNotMatch(source, /turnstile-guard-frame|turnstile-guard-loading|turnstile-guard-shield/);
+test('reCAPTCHA runs invisibly and keeps only the official side badge', async () => {
+  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  assert.match(source, /size: 'invisible'/);
+  assert.match(source, /badge: 'bottomright'/);
+  assert.match(source, /window\.onAdvancedProRecaptchaLoad = \(\) => finish\(\)/);
+  assert.match(source, /detailsVisible\(\) && !detailsBadgeRequested/);
+  assert.match(source, /window\.addEventListener\('pageshow', \(\) => \{ reset\(\); scan\(\); \}\)/);
+  assert.doesNotMatch(source, /grecaptcha-badge|ap-lookup-steps|ap-consent|personalUseConsent/);
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
   assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
-  assert.match(homeShell, /جمع معلومات الجهاز لأغراض أمنية/);
+  assert.match(homeShell, /class="security-note portal-health"[\s\S]*?جميع الخوادم ورادار الرموز يعملان بكفاءة[\s\S]*?استجابة خلال 10 ثوانٍ/);
   assert.doesNotMatch(homeShell, /حماية ذكية غير مرئية/);
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');

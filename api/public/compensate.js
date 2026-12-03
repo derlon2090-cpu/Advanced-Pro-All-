@@ -48,7 +48,6 @@ export default async function handler(request, response) {
   if (!deviceAllowed) {
     if (request.method === 'POST') await Promise.allSettled([
         db('mail_security_events', { method: 'POST', body: JSON.stringify({ provider_message_id: `compensation-device-${randomUUID()}`, event_type: 'compensation_wrong_device', suspected_order_id: order.id, attribution_basis: 'unverified_device_attempt' }) }),
-        db('compensation_requests', { method: 'POST', body: JSON.stringify({ order_id: order.id, reason: 'other', customer_note: 'محاولة تقديم طلب تعويض من جهاز غير معتمد.', status: 'rejected', review_mode: 'manual_review', strikes_at_request: Number(order.security_strikes || 0), device_mismatch_blocked: true, customer_email: order.reminder_email || order.customer_email || null, reviewed_at: new Date().toISOString() }) }),
       ]);
     return bindingError(response, order, binding.code);
   }

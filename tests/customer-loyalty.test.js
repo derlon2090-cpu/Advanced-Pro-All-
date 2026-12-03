@@ -4,11 +4,17 @@ import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { compensationEligibility, handleCustomerLoyalty } from '../lib/customer-loyalty.js';
+import { compensationEligibility, handleCustomerLoyalty, normalizeLoyaltyPhone } from '../lib/customer-loyalty.js';
 import { syncProductLoyaltyPointsToSalla } from '../lib/salla-loyalty-badge.js';
 
 const directory = new URL('../supabase/migrations/', import.meta.url);
 const phone = '966512345678';
+
+test('loyalty phone normalization accepts local and international Saudi formats', () => {
+  for (const mobile of ['0512345678', '512345678', '966512345678', '+966512345678']) {
+    assert.equal(normalizeLoyaltyPhone(mobile), phone);
+  }
+});
 
 const response = () => ({
   headers: {},
@@ -66,11 +72,13 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     else process.env.SALLA_ACCESS_TOKEN = previousToken;
   });
   const call = (route, body, session, ip = '192.0.2.1') => handleCustomerLoyalty({
-    method: 'POST', body, headers: { 'x-vercel-forwarded-for': ip, ...(session && { authorization: 'Bearer ' + session }) },
+    method: 'POST', body, headers: { 'x-vercel-forwarded-for': ip, ...(session && { cookie: session }) },
   }, response(), db, route);
-  for (const mobile of ['0512345678','+966512345678']) {
-    const login = await call('hub', { phone: mobile, order_number: '#٢٢' });
+  for (const mobile of ['0512345678', '+966512345678']) {
+    const login = await call('hub', { phone: mobile, order_number: ' # ٢٢ ' }, 'advpro_loyalty_session=invalid');
     assert.equal(login.statusCode, 200);
+    assert.match(login.headers['Set-Cookie'], /^advpro_loyalty_session=/);
+    assert.match(login.headers['Set-Cookie'], /Path=\/; Domain=\.advpro\.app; Max-Age=604800; HttpOnly; Secure; SameSite=Lax/);
     assert.equal(login.body.customer_name, 'عميل تجريبي');
     assert.equal(login.body.orders.length, 2);
     assert.equal(login.body.eligibility.status, 'eligible');
@@ -78,9 +86,19 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     assert.ok(login.body.referral.url.startsWith('https://my.advpro.app/?ref='));
   }
   assert.equal((await call('hub', { phone, order_number: '24' })).statusCode, 401);
-  const { body: { session } } = await call('hub', { phone, order_number: '23' });
+  const loginResponse = await call('hub', { phone, order_number: '23' });
+  const session = loginResponse.headers['Set-Cookie'].split(';')[0];
+  assert.equal(loginResponse.body.session, undefined);
   assert.equal((await call('hub', {}, session)).body.total_points, 330);
+  const legacy = await handleCustomerLoyalty({ method: 'POST', body: {}, headers: {
+    'x-vercel-forwarded-for': '192.0.2.1', authorization: 'Bearer ' + session.split('=')[1],
+  } }, response(), db, 'hub');
+  assert.equal(legacy.statusCode, 200);
+  assert.match(legacy.headers['Set-Cookie'], /^advpro_loyalty_session=/);
   assert.equal((await call('hub', {}, session + 'x')).statusCode, 401);
+  const loggedOut = await call('hub', { logout: true }, session);
+  assert.equal(loggedOut.statusCode, 200);
+  assert.match(loggedOut.headers['Set-Cookie'], /Max-Age=0/);
   assert.equal((await call('rate-order', { order_id: order, rating: 5 }, session)).statusCode, 200);
   assert.equal((await call('rate-order', { order_id: order, rating: 3 }, session)).statusCode, 409);
   assert.equal((await call('hub', {}, session)).body.total_points, 355);
@@ -166,7 +184,7 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   assert.equal(friendLogin.statusCode, 200);
   assert.ok(friend);
   for (const expected of [true, false]) {
-    const claim = await call('claim-referral', invite, friendLogin.body.session, '192.0.2.8');
+    const claim = await call('claim-referral', invite, friendLogin.headers['Set-Cookie'].split(';')[0], '192.0.2.8');
     assert.equal(claim.statusCode, 200);
     assert.equal(claim.body.rewarded, expected);
   }

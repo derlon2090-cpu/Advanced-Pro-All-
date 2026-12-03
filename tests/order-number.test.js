@@ -4,6 +4,7 @@ import { normalizeOrderNumber } from '../lib/order-number.js';
 import lookup from '../api/public/lookup.js';
 import chatgpt from '../api/public/chatgpt.js';
 import crunchyroll from '../api/public/crunchyroll.js';
+import { preauthCookie } from './helpers/preauth-cookie.js';
 
 test('normalizeOrderNumber accepts hashes, Arabic digits, and pasted order text', () => {
   assert.equal(normalizeOrderNumber('#123456'), '123456');
@@ -52,7 +53,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
       setHeader() { return this; },
       json(data) { return data; },
     };
-    const result = await handler({ method: 'POST', headers: {}, query: { _route: 'access' }, body: { orderNumber } }, response);
+    const result = await handler({ method: 'POST', headers: { host:'advpro.app', cookie:preauthCookie() }, query: { _route: 'access' }, body: { orderNumber } }, response);
     return [response.statusCode, result];
   }
 
@@ -94,7 +95,8 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     rows[0].tracking_token = 'registered-tracking-token';
     const [verifiedCode, matchingOrder] = await submit(undefined, handler);
     assert.equal(verifiedCode, 200);
-    assert.equal(matchingOrder.token, rows[0].tracking_token);
-    assert.match(matchingOrder.redirectTo, /\/registered-tracking-token$/);
+    assert.match(matchingOrder.token, /^lt_[A-Za-z0-9_-]+$/);
+    assert.notEqual(matchingOrder.token, rows[0].tracking_token);
+    assert.equal(matchingOrder.redirectTo, '/' + matchingOrder.token);
   }
 });

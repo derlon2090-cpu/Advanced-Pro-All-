@@ -74,7 +74,7 @@ test('successful lookups stay on the portal host that the customer opened', asyn
     read('api/public/chatgpt.js'),
   ]);
   for (const source of sources) {
-    assert.match(source, /redirectTo:\s*`\/\$\{encodeURIComponent\((?:(?:found|order)\.tracking_token|lookupTicket)\)\}`/);
+    assert.match(source, /redirectTo:\s*`\/\$\{encodeURIComponent\((?:lookupTicket|ticket)\)\}`/);
     assert.doesNotMatch(source, /redirectTo:\s*`https:\/\/(?:anime|gpt|warranty)\.advpro\.app/);
   }
 });

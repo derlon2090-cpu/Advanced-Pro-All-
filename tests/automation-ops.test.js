@@ -58,7 +58,7 @@ test('automatic strikes are limited to confirmed device abuse after reset and br
   assert.match(migration, /interval '12 hours'/);
   assert.match(migration, /record_order_security_strike/);
   assert.match(migration, /admin_unlock_order_cooldown/);
-  assert.match(verifier, /DEVICE_MISMATCH/);
+  assert.match(verifier, /bindingError\(response, order\)/);
   assert.match(fairPolicy, /DEVICE_MISMATCH','ORDER_ENUMERATION_ATTACK/);
   assert.match(fairPolicy, /v_reset_used < 1/);
   assert.doesNotMatch(chatgpt, /strikeAndRespond/);

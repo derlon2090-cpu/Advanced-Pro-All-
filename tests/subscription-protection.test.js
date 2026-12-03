@@ -10,6 +10,7 @@ import track from '../api/public/track.js';
 import compensate from '../api/public/compensate.js';
 import { bindingCookieName, createBinding } from '../lib/device-binding.js';
 import { destructiveMigrationLines } from '../scripts/migration-guard.mjs';
+import { preauthCookie } from './helpers/preauth-cookie.js';
 
 const migration = filename => readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8');
 const order = '11111111-1111-4111-8111-111111111111';
@@ -69,6 +70,10 @@ test('shared ChatGPT verification blocks the third attempt and alerts once, priv
       device_bind_token_hash: tokenHash,
       account_assignments: [{ email_account_id: sharedAccount, email_accounts: { account_mode: accountMode, totp_secret: 'JBSWY3DPEHPK3PXP' } }],
     }]);
+    if (pathname.endsWith('/chatgpt_verification_window')) {
+      assert.equal(JSON.parse(options.body).p_start, true);
+      return Response.json({ code:'OK', started_at:new Date().toISOString(), expires_at:new Date(Date.now()+600000).toISOString() });
+    }
     if (pathname.endsWith('/check_order_verification_burst')) {
       burstCalls++;
       const body = JSON.parse(options.body);
@@ -82,7 +87,7 @@ test('shared ChatGPT verification blocks the third attempt and alerts once, priv
   async function issue() {
     const response = responseStub();
     await chatgpt({
-      method: 'POST', query: { _route: 'code', token }, body: { officialAppConfirmed: true },
+      method: 'POST', query: { _route: 'code', token }, body: { officialAppConfirmed: true, startVerification:true },
       headers: { host: 'gpt.advpro.app', cookie: bindingCookieName(order) + '=' + rawToken, 'x-device-bind-anchor': rawToken },
     }, response);
     return response;
@@ -135,7 +140,7 @@ test('expired responses use an allowlist across order, service, verification and
   ];
   for (const [handler, method, query] of cases) {
     const response = responseStub();
-    await handler({ method, headers: { host: 'advpro.app' }, query: { token, ...query }, body: { orderNumber: '12345' } }, response);
+    await handler({ method, headers: { host: 'advpro.app', cookie: preauthCookie() }, query: { token, ...query }, body: { orderNumber: '12345' } }, response);
     assert.equal(response.statusCode, 410);
     assert.deepEqual(response.body, {
       code: 'SUBSCRIPTION_EXPIRED', order_number: '12345', product_title: 'ChatGPT Plus',

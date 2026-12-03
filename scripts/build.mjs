@@ -8,8 +8,9 @@ await validateMigrations();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = resolve(root, "dist");
 const publicDir = resolve(root, "public");
-await rm(dist, { recursive: true, force: true });
-await rm(publicDir, { recursive: true, force: true });
+const removeGenerated = path => rm(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+await removeGenerated(dist);
+await removeGenerated(publicDir);
 await mkdir(resolve(dist, "server"), { recursive: true });
 await mkdir(resolve(dist, "server/lib"), { recursive: true });
 await mkdir(resolve(dist, "lib"), { recursive: true });
@@ -62,9 +63,9 @@ const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(loca
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
 const portalThemeColor = "#071a35";
-const turnstileSiteKey = String(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').replace(/[^a-zA-Z0-9_-]/g, '');
-const withTurnstile = html => html.includes('name="turnstile-site-key"') ? html : html.replace('</head>', `<link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin><link rel="dns-prefetch" href="//challenges.cloudflare.com"><meta name="turnstile-site-key" content="${turnstileSiteKey}"><script>window.onAdvancedProTurnstileLoad=function(){window.dispatchEvent(new Event('advanced-pro-turnstile-ready'))}</script><script id="advanced-pro-turnstile-api" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onAdvancedProTurnstileLoad" async defer fetchpriority="high"></script><script type="module" src="/lib/turnstile-client.js"></script></head>`);
-const withOrderProgress = (html, boot = "") => withTurnstile(html)
+const recaptchaSiteKey = String(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '').replace(/[^a-zA-Z0-9_-]/g, '');
+const withRecaptcha = html => html.includes('name="recaptcha-site-key"') ? html : html.replace('</head>', `<link rel="preconnect" href="https://www.google.com" crossorigin><link rel="preconnect" href="https://www.gstatic.com" crossorigin><meta name="recaptcha-site-key" content="${recaptchaSiteKey}"><script src="https://www.google.com/recaptcha/api.js?onload=onAdvancedProRecaptchaLoad&render=explicit&hl=ar" async defer></script><script type="module" src="/lib/recaptcha-client.js"></script></head>`);
+const withOrderProgress = (html, boot = "") => withRecaptcha(html)
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)
   .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script></head>')
@@ -73,7 +74,7 @@ const withOrderProgress = (html, boot = "") => withTurnstile(html)
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
 const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/bawaba-favicon.png">';
 await mkdir(publicDir, { recursive: true });
-await writeFile(resolve(publicDir, 'customer-hub.html'), withTurnstile(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
+await writeFile(resolve(publicDir, 'customer-hub.html'), withRecaptcha(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 await cp(resolve(root, "lib"), resolve(publicDir, "lib"), { recursive: true });
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
@@ -94,7 +95,7 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname.startsWith('/admin')", "true")
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
-const finishPage = (source, boot, injected = additions) => withTurnstile(source
+const finishPage = (source, boot, injected = additions) => withRecaptcha(source
   .replace("</head>", browserIcon + boot + palette + "</head>")
   .replace("</body>", injected + "</body>")
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));

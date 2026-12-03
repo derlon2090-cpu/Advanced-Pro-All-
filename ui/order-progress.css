@@ -173,3 +173,77 @@ html[data-order-progress="details"] .clean-footer { display: none; }
 .footer-mark img { width: 34px; height: 34px; object-fit: contain; display: block; }
 .copyright { margin-top: 13px; color: #64748b; font-size: .72rem; }
 .service-shell .clean-footer { margin: 17px auto 32px; padding-inline: 14px; }
+
+/* Shared order-number entry across the service portals. */
+.service-page .hero {
+  min-height: 45vh;
+  padding-bottom: 155px;
+}
+.service-page .stage { width: min(738px, calc(100% - 28px)); margin-top: -36px; }
+.service-page .stage > [data-order-entry] {
+  width: 100%;
+  max-width: 738px;
+  min-height: 392px;
+  padding: 35px;
+  border: 1px solid #2c4169;
+  border-radius: 30px;
+  background: linear-gradient(145deg, #101b34, #0c162b);
+  box-shadow: 0 24px 58px #02081799, inset 0 1px #ffffff0a;
+}
+.service-page [data-order-entry] > :is(.panel-head, .section-title) { margin: 0 0 10px; }
+.service-page [data-order-entry] .panel-head { display: block; text-align: center; }
+.service-page [data-order-entry] .panel-head h2,
+.service-page [data-order-entry] > .section-title { color: #f8fafc; font-size: 1.3rem; font-weight: 900; text-align: center; }
+.service-page [data-order-entry] .panel-head h2 b,
+.service-page [data-order-entry] > .section-title b { color: #fb923c; margin-left: 6px; }
+.service-page [data-order-entry] :is(.panel-head p, .panel-head .badge, .note, .hint) { display: none; }
+.service-page [data-order-entry] :is(.order-form, .field-row) { display: grid; grid-template-columns: 1fr; gap: 0; }
+.service-page [data-order-entry] :is(.field-shell, .field-row) { position: relative; min-width: 0; }
+.service-page [data-order-entry] :is(.field-shell input, .order-input) {
+  width: 100%; height: 74px; padding: 0 20px 0 112px;
+  border: 1px solid #45608d; border-radius: 18px; background: #09142b;
+  color: #fff; font-size: 1.35rem; font-weight: 800; text-align: center;
+  direction: rtl; font-variant-numeric: tabular-nums;
+}
+.service-page [data-order-entry] :is(.field-shell input, .order-input)::placeholder { color: #64748b; opacity: 1; }
+.service-page [data-order-entry] .paste {
+  position: absolute; top: 50%; left: 9px; z-index: 1;
+  min-width: 94px; height: 52px; padding: 0 12px;
+  border: 1px solid #ffffff1f; border-radius: 12px;
+  background: #0f2747cc; color: #cbd5e1;
+  font-size: .9rem; font-weight: 900; transform: translateY(-50%);
+}
+.service-page [data-order-entry] :is(.primary, .btn.orange) {
+  display: block; width: 100%; min-height: 70px; margin-top: 32px;
+  border: 0; border-radius: 16px;
+  background: linear-gradient(135deg, #c2410c, #ea580c 52%, #f97316);
+  color: #fff; font-size: 1.15rem; font-weight: 900;
+  box-shadow: 0 14px 32px #c2410c57;
+}
+.service-page [data-order-entry] > .message { text-align: center; }
+.portal-health, .single-home .portal-health {
+  display: flex; width: 100%; min-height: 52px; justify-content: center; align-items: center;
+  gap: 10px; margin: 14px auto 0; padding: 10px 16px;
+  border: 1px solid #10b98133; border-radius: 13px;
+  background: #020617a6; color: #d1fae5; font-size: .84rem; line-height: 1.5; text-align: center;
+}
+.portal-health .radar-indicator { position: relative; display: inline-grid; flex: 0 0 14px; place-items: center; width: 14px; height: 14px; }
+.portal-health .radar-indicator::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: #34d399; animation: portalRadar 1.8s ease-out infinite; }
+.portal-health .radar-indicator i { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 9px #34d39999; }
+.portal-health .health-copy { min-width: 0; }
+.portal-health .latency-badge { display: inline-block; flex: 0 0 auto; padding: 3px 10px; border: 1px solid #10b98140; border-radius: 999px; background: #10b9811a; color: #a7f3d0; font-size: .75rem; white-space: nowrap; }
+@keyframes portalRadar { 0% { transform: scale(.65); opacity: .7; } 75%,100% { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .portal-health .radar-indicator::before { animation: none; opacity: .4; } }
+@media (max-width: 520px) { .portal-health, .single-home .portal-health { flex-wrap: wrap; gap: 6px 9px; padding-inline: 10px; } }
+.single-home .order-input-wrap::before, .single-home .order-input-wrap::after,
+.service-page [data-order-entry] .field-shell::before, .service-page [data-order-entry] .field-shell::after { content: none; }
+html[data-order-progress="details"] .anime-page .stage { width: min(1120px, calc(100% - 28px)); }
+html[data-order-progress="details"] .gpt-page .stage { width: min(930px, calc(100% - 28px)); }
+html[data-order-progress="details"] .warranty-page .stage { width: min(1050px, calc(100% - 28px)); }
+@media (max-width: 650px) {
+  .service-page .hero { min-height: clamp(320px, 42vh, 390px); padding-bottom: 96px; }
+  .service-page .stage { width: calc(100% - 28px); margin-top: -36px; }
+  .service-page .stage > [data-order-entry] { min-height: 0; padding: 24px 18px; border-radius: 22px; }
+  .service-page [data-order-entry] :is(.field-shell input, .order-input) { font-size: 1.05rem; }
+  .service-page [data-order-entry] :is(.primary, .btn.orange) { margin-top: 20px; }
+}

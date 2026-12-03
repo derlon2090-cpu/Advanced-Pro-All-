@@ -44,6 +44,20 @@ test('the shared cookie verifies across all portals and repairs missing or stale
       Object.assign(order, patch);
       return Response.json([order]);
     }
+    if (table === 'claim_order_first_device' && method === 'POST') {
+      const claim = JSON.parse(options.body);
+      if (claim.p_phone_last4 !== '1234') return Response.json({code:'PHONE_LAST4_INVALID',attempts_remaining:4});
+      if (order.device_bind_token_hash) return Response.json({code:'ALREADY_BOUND'});
+      bindingWrites++;
+      Object.assign(order, {
+        device_bind_token_hash:claim.p_device.token_hash,
+        locked_device_fingerprint_hash:claim.p_device.physical_hash,
+        locked_browser_fingerprint_hash:claim.p_device.browser_hash,
+        locked_device_name:claim.p_device.name,
+        trusted_browser_hashes:[claim.p_device.browser_hash],
+      });
+      return Response.json({code:'OK'});
+    }
     if (table === 'device_verification_nonces' && method === 'POST') return Response.json([]);
     if (table === 'device_verification_nonces' && method === 'PATCH') {
       const nonce = requestUrl.searchParams.get('nonce_hash');
@@ -72,7 +86,11 @@ test('the shared cookie verifies across all portals and repairs missing or stale
     return request({ ...signals, action:'verify', challenge:challenge.data.challenge }, cookie, host);
   };
 
-  const first = await verify({ ...dna, handoff: true });
+  const unauthenticated = await verify({ ...dna, handoff: true });
+  assert.equal(unauthenticated.code, 403);
+  assert.equal(unauthenticated.data.code, 'FIRST_BIND_PHONE_REQUIRED');
+  assert.equal(order.device_bind_token_hash, null);
+  const first = await verify({ ...dna, phoneLast4:'1234', handoff: true });
   assert.equal(first.code, 200);
   assert.equal(first.data.state, 'registered');
   assert.equal(order.locked_device_fingerprint_hash, physical);
@@ -109,7 +127,7 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   const secondBrowser = await verify(dna, '', 'anime.advpro.app');
   assert.equal(secondBrowser.code, 403);
   assert.equal(secondBrowser.data.code, 'DEVICE_MISMATCH');
-  assert.equal(secondBrowser.data.trustedDevice, order.locked_device_name);
+  assert.equal(secondBrowser.data.trustedDevice, 'الجهاز والمتصفح الموثّقان');
   assert.equal(secondBrowser.headers['Set-Cookie'], undefined);
   const changedSignal = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, cookie, 'warranty.advpro.app');
   assert.equal(changedSignal.code, 200);

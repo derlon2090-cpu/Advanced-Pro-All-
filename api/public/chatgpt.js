@@ -10,7 +10,8 @@ import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { revealInboundPayload } from '../../lib/inbound-verification.js';
-import { requireTurnstileOrPreauth } from '../../lib/turnstile-preauth.js';
+import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 
 const buckets = new Map();
 const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
@@ -40,11 +41,11 @@ const deviceSession = (request, orderId) => {
 
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireTurnstileOrPreauth(request, response)) return;
   if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
+  if (!await requireRecaptchaOrPreauth(request, response)) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({ select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
   const result = await db(`orders?${query}`);
@@ -57,7 +58,8 @@ async function handleAccess(request, response) {
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `/${encodeURIComponent(order.tracking_token)}` });
+  const ticket = issueLookupTicket(request, order.tracking_token);
+  return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
 }
 
 async function handleTotp(request, response) {
@@ -88,6 +90,7 @@ async function handleTotp(request, response) {
   const assignment = order.account_assignments?.find(item => !item.released_at);
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
   const accountId = assignment?.email_account_id;
+  if (!accountId) return response.status(409).json({ code: 'ACCOUNT_PREPARING', message: 'الحساب قيد التجهيز. حاول مجددًا بعد قليل.' });
   if (accountId) {
     const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     const alerts = await db(`audit_logs?select=id,metadata,created_at&entity_type=eq.email_account&entity_id=eq.${encodeURIComponent(accountId)}&action=eq.app_only_browser_login_detected&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=1`);
@@ -98,12 +101,19 @@ async function handleTotp(request, response) {
       return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' });
     }
   }
+  const windowReply = await db('rpc/chatgpt_verification_window', { method: 'POST', body: JSON.stringify({
+    p_order_id: order.id, p_account_id: accountId, p_tracking_token: token,
+    p_binding_hash: order.device_bind_token_hash, p_start: request.body?.startVerification === true,
+  }) }).catch(() => null);
+  if (!windowReply?.ok) return response.status(503).json({ code: 'VERIFICATION_UNAVAILABLE', message: 'تعذر بدء نافذة التحقق مؤقتًا.' });
+  const verificationWindow = await windowReply.json().catch(() => null);
+  if (verificationWindow?.code === 'BUSY') return response.status(409).json({ code: 'VERIFICATION_BUSY', message: 'توجد نافذة تحقق نشطة لطلب آخر على هذا الحساب. حاول بعد انتهاء النافذة.' });
+  if (verificationWindow?.code !== 'OK') return response.status(409).json({ code: verificationWindow?.code || 'VERIFICATION_UNAVAILABLE', message: 'اضغط طلب الرمز لبدء نافذة تحقق جديدة.' });
   if (account?.mailbox_alias) {
-    const recent = new Date(Date.now() - 10 * 60_000).toISOString();
-    const inbox = await db('inbound_verification_messages?' + new URLSearchParams({ select:'id,encrypted_payload,received_at', target_account_email:'eq.' + account.mailbox_alias, service_type:'eq.chatgpt', message_type:'eq.verification_code', received_at:'gte.' + recent, order:'received_at.desc', limit:'1' }));
+    const inbox = await db('inbound_verification_messages?' + new URLSearchParams({ select:'id,encrypted_payload,received_at', target_account_email:'eq.' + account.mailbox_alias, service_type:'eq.chatgpt', message_type:'eq.verification_code', received_at:'gte.' + verificationWindow.started_at, order:'received_at.desc', limit:'1' }));
     if (inbox.ok) {
       const [message] = await inbox.json(), inbound = revealInboundPayload(message);
-      if (/^\d{4,9}$/.test(inbound.code || '')) {
+      if (message && Date.parse(message.received_at) < Date.parse(verificationWindow.expires_at) && /^\d{4,9}$/.test(inbound.code || '')) {
         if (!await allowVerification({ db, response, order, account, deliveryId:message.id, countRepeat:true })) return;
         return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required:true, code:inbound.code, seconds_remaining:60, period:60, source:'inbound_email', received_at:message.received_at });
       }
