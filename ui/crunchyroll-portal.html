@@ -82,8 +82,10 @@
     .credential-unlock-form .strict-consent span{min-width:0}
     .seat-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
     #approvalAction{margin-top:16px}#approvalAction .strict-consent{margin-top:0}#approvalAction .primary{width:100%}.approval-explain{display:block;margin:11px 2px 0;color:#cbd5e1;line-height:1.7}
-    .seat-mode{min-width:0;text-align:right;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#071426;color:#f8fafc;line-height:1.6}
+    .seat-mode{min-width:0;text-align:right;padding:14px;border:1px solid #ffffff25;border-radius:14px;background:#071426;color:#f8fafc;line-height:1.6;display:flex;align-items:flex-start;gap:11px}
+    .seat-mode-icon{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#f9731624;color:#fdba74;font-size:1.1rem}.seat-mode-copy{min-width:0;display:block}.seat-mode-copy strong{display:block}.seat-device-proof{display:inline-block;margin-top:7px;padding:3px 8px;border-radius:999px;background:#14532d55;color:#bbf7d0;font-size:.72rem;font-style:normal}
     .seat-mode[aria-pressed="true"]{border-color:#f97316;background:#9a341233}
+    .seat-mode:disabled{opacity:.55;cursor:not-allowed}
     .seat-mode small{display:block;color:#cbd5e1}
     .details-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0}
     .details-footer>*{min-width:0;width:100%;padding:13px!important;border:1px solid #ffffff18;border-radius:13px!important;background:#0d1322;color:#cbd5e1;text-align:center;text-decoration:none;font-size:.83rem}
@@ -119,7 +121,7 @@
 
         <section class="card decor-card activation-card">
           <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
-          <div id="seatModeOptions" class="seat-mode-options" hidden><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong id="primaryDeviceLabel">جهازي الحالي</strong><small id="primaryDeviceDescription">اعتماد هذا الجهاز للمشاهدة</small></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>جهاز آخر</strong><small>اختر جهاز المشاهدة الآخر</small></button></div>
+          <div id="seatModeOptions" class="seat-mode-options" hidden><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">▣</span><span class="seat-mode-copy"><strong>جهازي الحالي</strong><small id="primaryDeviceDescription">جارِ تحديد الجهاز الموثّق…</small><em class="seat-device-proof">موثّق في البوابة ✓</em></span></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">▣</span><span class="seat-mode-copy"><strong>جهاز آخر</strong><small>اختر جهاز المشاهدة الآخر</small></span></button></div>
           <div class="client-guard"><strong>⚠ استخدم تطبيق Crunchyroll الرسمي فقط</strong>لا تفتح رابط الدخول داخل متصفح واتساب أو فيسبوك؛ محاولة المتصفح تحجب الموافقة تلقائيًا.</div>
           <section id="seatSelector" class="seat-selector-panel" hidden>
             <h3>جهاز المشاهدة · مقعد 1 / 1</h3><p>اختر جهازًا واحدًا لمشاهدة كرانشي رول.</p>
@@ -247,12 +249,10 @@
     function renderSeat(seat) {
       const selected = Boolean(seat?.category);
       const name = $('streamSeatName'), status = $('streamSeatStatus'), hint = $('mailMatchHint');
-      $('primaryDeviceLabel').textContent=selected?'الجهاز الموثّق ✓':'جهازي الحالي';
-      $('primaryDeviceDescription').textContent=selected?[seatNames[seat.category],seat.name].filter(Boolean).join(' · '):'اعتماد هذا الجهاز للمشاهدة';
       if (name) name.textContent = selected ? [seatNames[seat.category], seat.name].filter(Boolean).join(' · ') : 'بانتظار اختيار جهاز المشاهدة';
       if (status) status.textContent = selected
         ? (seat.verified ? 'تم التحقق من وصف الجهاز ✓' : 'بانتظار أول رسالة مطابقة') + ' · تغيير الشاشة ' + seat.swaps_remaining + '/1' : '';
-      if (hint) hint.textContent = selected ? 'الجهاز الموثّق جاهز للاعتماد.' : '';
+      if (hint) hint.textContent = selected ? 'جهاز المشاهدة المعتمد: '+[seatNames[seat.category],seat.name].filter(Boolean).join(' · ') : '';
     }
     function renderApprovalState(approval={}) {
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
@@ -283,7 +283,7 @@
       const active=days>0||hasAccount||['active','delivered','fulfilled','completed'].includes(String(order.status||'').toLowerCase());
       const selecting=seat?.available && !seat.category && !cooldown && !consumed;
       const selector = $('seatSelector'), pending = $('deliveryPending');
-      if (selector) selector.hidden = !selecting;
+      if (selector) selector.hidden = !selecting || selectedSeatMode!=='other';
       $('reauthGate').hidden=!seat?.category;
       $('approvalAction').hidden=consumed||cooldown||!seat?.available;
       $('credentialGate').hidden=!active||cooldown;
@@ -298,6 +298,7 @@
       if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : 'الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.';
       const device=order.trusted_device||{},name=String(device.name||'جهازك الحالي'),displayName=name.includes('•')?name:name+' • '+currentBrowser();
       $('trustedDevice').textContent=deviceIcon(displayName)+' '+displayName;
+      $('primaryDeviceDescription').textContent=displayName;
       const transfersRemaining=Math.max(0,Math.min(1,Number(order.security_activity?.deviceTransferRemaining??(1-Number(device.deviceReset?.used||0)))));
       $('deviceFingerprint').textContent='فرصة النقل: '+transfersRemaining+' / 1';
       $('daysRemaining').textContent=days+' يوم';
@@ -305,8 +306,10 @@
       $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
       renderSeat(seat);
+      $('otherDeviceMode').disabled=Boolean(seat?.category);
+      $('otherDeviceMode').querySelector('small').textContent=seat?.category?'نقل الجهاز المتاح من تنبيه اختلاف الشاشة':'اختر جهاز المشاهدة الآخر';
       $('seatModeOptions').hidden=consumed||cooldown||!seat?.available;
-      $('seatCategories').hidden=selecting && selectedSeatMode==='current';
+      $('seatCategories').hidden=selecting && selectedSeatMode!=='other';
       renderApprovalState(approval);
       show('dashboard');
       if(consumed&&Date.parse(approval.expiresAt)>Date.now())watchSeatWindow({expiresAt:approval.expiresAt});
@@ -420,18 +423,19 @@
       } else {
         selectedSeatMode=chosenMode;
         $('reauthMessage').textContent='';
-        $('seatMessage').textContent=chosenMode==='current'?'ستظهر رسائل الموافقة المطابقة لنظام جهازك فقط.':
+        $('seatMessage').textContent=chosenMode==='current'?'تم تحديد جهازك الحالي تلقائيًا: '+(seatNames[currentCategory]||'جهاز غير مدعوم')+'.':
           chosenMode==='trusted'?'تم اختيار جهاز المشاهدة الموثّق.':
           seat?.category?'ستظهر رسائل الجهاز المختار سابقًا.':'اختر فئة جهاز المشاهدة.';
       }
       $('currentDeviceMode').setAttribute('aria-pressed',String(['current','trusted'].includes(selectedSeatMode)));
       $('otherDeviceMode').setAttribute('aria-pressed',String(selectedSeatMode==='other'));
+      $('seatSelector').hidden=Boolean(seat?.category)||chosenMode!=='other';
       category.hidden=chosenMode==='current';
       for(const input of category.querySelectorAll('input[name="category"]'))input.checked=chosenMode==='current'&&input.value===currentCategory;
       updateSeatSubmit();
     };
     $('currentDeviceMode').onclick=()=>selectSeatMode('current');$('otherDeviceMode').onclick=()=>selectSeatMode('other');
-    $('seatForm')?.addEventListener('change',updateSeatSubmit);updateSeatSubmit();
+    $('seatForm')?.addEventListener('change',()=>{const choice=$('seatForm').querySelector('input[name="category"]:checked');if(selectedSeatMode==='other'&&choice)$('seatMessage').textContent='تم تحديد '+seatNames[choice.value]+' · اضغط «اعتماد الجهاز» بعد فتح البيانات والإقرار.';updateSeatSubmit()});updateSeatSubmit();
     $('approvalConsent')?.addEventListener('change',updateApprovalButton);
     $('startReauth').onclick=async()=>{
       const button=$('startReauth'),message=$('reauthMessage');
