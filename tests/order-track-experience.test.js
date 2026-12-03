@@ -70,6 +70,7 @@ test('device verification still requires server approval when the progress card 
   const dataset = { orderProgress: 'search' };
   let allowed = true;
   const requests = [];
+  const savedAnchors = [];
   const verify = runInNewContext(
     source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nverifyOrderDevice;',
     {
@@ -80,15 +81,17 @@ test('device verification still requires server approval when the progress card 
       isInAppBrowser: () => false,
       collectDeviceDna: async () => ({ deviceName: 'Test device' }),
       getBindAnchor: async () => null,
+      saveBindAnchor: async (...args) => savedAnchors.push(args),
       fetch: async (url, options) => {
         const { action } = JSON.parse(options.body);
         requests.push([url, action]);
         if (action === 'challenge') return { ok: true, json: async () => ({ challenge: 'test-challenge' }) };
-        return { ok: allowed, status: allowed ? 200 : 403, json: async () => ({ allowed, message: 'Device mismatch' }) };
+        return { ok: allowed, status: allowed ? 200 : 403, json: async () => ({ allowed, trackingToken: 'canonical-token-123456', bindAnchor: 'saved-device-anchor', message: 'Device mismatch' }) };
       },
     },
   );
-  assert.equal(await verify({ token: 'test-token' }), true);
+  assert.equal(await verify({ token: 'test-token' }), 'canonical-token-123456');
+  assert.deepEqual(savedAnchors, [['canonical-token-123456', 'saved-device-anchor']]);
   assert.equal(dataset.orderProgress, undefined);
   allowed = false;
   await assert.rejects(verify({ token: 'test-token' }), /Device mismatch/);
