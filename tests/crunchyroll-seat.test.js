@@ -150,6 +150,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.query("insert into audit_logs(actor_type,action,entity_type,entity_id,metadata) values('customer','crunchyroll_vault_consent','order',$1,$2)",
     [orderId,{device_binding_hash:bindingHash}]);
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.code,'SEAT_SELECTION_REQUIRED');
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,400);
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
   assert.equal((await request('select-device',{...choice,device_mode:'current'}, {...headers,'user-agent':'Mozilla/5.0 (Linux; Android 15)'})).body.code,'CURRENT_DEVICE_MISMATCH');
   const selected=await request('select-device',choice);
@@ -177,6 +178,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal(firstApproved.body.featured.code,'654321');
   assert.equal(firstApproved.body.featured.approvalUrl,'https://www.crunchyroll.com/verify?ticket=secret');
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.code,'APPROVAL_ALREADY_CONSUMED');
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).body.code,'APPROVAL_ALREADY_CONSUMED');
   await sendMail('Samsung Tizen TV');
   assert.equal((await request('messages')).body.featured.code,'654321');
   await sendMail('LG WebOS TV');

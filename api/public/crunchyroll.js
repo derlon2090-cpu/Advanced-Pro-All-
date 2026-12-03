@@ -124,7 +124,9 @@ async function handleStartReauth(request, response, selecting) {
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(body.token), selecting ? 'select-device' : 'start-reauth');
   if (!order) return;
-  if (body.accepted !== true || !['current','other'].includes(body.device_mode) || (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
+  if (body.accepted !== true || !['current','other','trusted'].includes(body.device_mode) ||
+      (body.device_mode === 'trusted' && (selecting || !order.bound_stream_device_type)) ||
+      (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
       !Object.hasOwn(seatCategories, body.device_category)))) {
     return response.status(400).json({ code:'APPROVAL_CONSENT_REQUIRED', message: 'اختر جهاز المشاهدة وأكّد الإقرار النهائي لهذا الطلب.' });
   }
