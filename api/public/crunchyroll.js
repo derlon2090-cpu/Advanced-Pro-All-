@@ -25,6 +25,7 @@ const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) 
 const secret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const cleanText = (value, max = 800) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const approvalConsentText = 'أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار، وأعلم أن نافذة استقبال رسالة الموافقة تُفتح لمحاولة واحدة فقط (1/1) لمدة 10 دقائق.';
+const tvResetConsentText = 'أقرّ بأنني سُجّلت خروجي من نفس شاشتي الشخصية، وأعلم أن التصفير متاح لمرة واحدة فقط وأن استخدامه لمشاركة الحساب يؤدي لإيقاف الاشتراك دون استرداد.';
 const safeApprovalUrl = value => {
   try {
     const url = new URL(String(value || ''));
@@ -34,7 +35,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,crunchyroll_tv_reset_expected_fingerprint,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -166,6 +167,33 @@ async function handleApprovalRecovery(request, response, recover) {
   return response.status(200).json({ eligible:state.code==='RECOVERY_AVAILABLE',code:state.code });
 }
 
+async function handleTvSelfReset(request, response) {
+  if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  if (!allowed(request, 5)) return response.status(429).json({ message:'طلبات كثيرة، حاول بعد قليل.' });
+  if (!await requireRecaptchaOrPreauth(request,response)) return;
+  const body=request.body||{};
+  const order=await verifiedSeatOrder(request,response,cleanToken(body.token),'tv-self-reset');
+  if (!order) return;
+  if (body.accepted!==true) return response.status(400).json({code:'TV_RESET_CONSENT_REQUIRED',message:'أكّد إقرار تصفير الشاشة أولًا.'});
+  const last4=String(body.phoneLast4||'').replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)%16)).replace(/\D/g,'');
+  if (!/^[0-9]{4}$/.test(last4)) return response.status(400).json({code:'PHONE_LAST4_REQUIRED',message:'أدخل آخر 4 أرقام من الجوال المسجّل.'});
+  const result=await db('rpc/crunchyroll_tv_self_reset',{method:'POST',body:JSON.stringify({
+    p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
+    p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,
+    p_last4:last4,p_consent_text:tvResetConsentText,
+  })}).catch(()=>null);
+  if (!result?.ok) return response.status(503).json({message:'تعذر تصفير الشاشة حاليًا. حاول لاحقًا.'});
+  const state=await result.json();
+  if (state.code==='OK') return response.status(200).json({ok:true,...state,message:'صُفّرت شاشتك المعتمدة وبدأت نافذة إعادة الدخول لمدة 10 دقائق.'});
+  const errors={TV_RESET_USED:[409,'تم استهلاك التصفير الذاتي (1/1) — تواصل مع الدعم.'],
+    TV_SCREEN_NOT_VERIFIED:[409,'يلزم توثيق شاشة تلفاز أولًا قبل التصفير.'],
+    PHONE_LAST4_INVALID:[401,'الأرقام لا تطابق جوال الطلب.'],
+    PHONE_LAST4_LOCKED:[423,'تم قفل التحقق لمدة 30 دقيقة بعد 5 محاولات فاشلة.'],
+    PHONE_LAST4_UNAVAILABLE:[409,'رقم الجوال غير متاح لهذا الطلب. تواصل مع الدعم.']};
+  const [status,message]=errors[state.code]||seatErrors[state.code]||[403,'تعذر اعتماد التصفير لهذا الطلب.'];
+  return response.status(status).json({...state,message});
+}
+
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   if (!await requireRecaptchaOrPreauth(request, response)) return;
@@ -209,6 +237,7 @@ async function latestScreenMessage(order, allowMismatch = false) {
   for (const row of await result.json()) {
     const payload=decryptSensitivePayload(row.encrypted_payload), screen=payload?.screen;
     if (!screen?.login || screen.browserBlocked) continue;
+    if (order.crunchyroll_tv_reset_expected_fingerprint && screen.fingerprint!==order.crunchyroll_tv_reset_expected_fingerprint) continue;
     if (shared && !allowMismatch && (screen.category!==order.bound_stream_device_type ||
       (order.bound_stream_device_fingerprint && screen.fingerprint!==order.bound_stream_device_fingerprint))) continue;
     return { row,payload };
@@ -271,6 +300,7 @@ export default async function handler(request, response) {
   if (request.query?._route === 'select-device') return handleStartReauth(request, response, true);
   if (request.query?._route === 'recovery-status') return handleApprovalRecovery(request,response,false);
   if (request.query?._route === 'recover-approval') return handleApprovalRecovery(request,response,true);
+  if (request.query?._route === 'tv-self-reset') return handleTvSelfReset(request,response);
   if (request.query?._route === 'swap-screen') return handleMessages(request, response, true);
   if (request.query?._route === 'messages') return handleMessages(request, response);
   if (request.query?._route === 'start-reauth') return handleStartReauth(request, response, false);
