@@ -202,8 +202,10 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(shell, /id="clearOrderNumber"/);
   assert.doesNotMatch(shell, /النظام يعمل بكفاءة/);
   assert.match(shell, /عرض بيانات الاشتراك ←/);
-  assert.match(shell, /<section class="split-top">\s*<nav class="account-nav"/);
-  assert.match(shell, /class="account-vip" href="https:\/\/my\.advpro\.app"/);
+  assert.match(shell, /<section class="split-top">\s*<div class="account-nav"/);
+  assert.match(shell, /class="account-vip"[\s\S]*?حسابي ونقاطي[\s\S]*?قريبًا/);
+  assert.doesNotMatch(shell, /<a class="account-vip"|href="https:\/\/my\.advpro\.app"/);
+  assert.match(shell, /<rect x="5" y="10" width="14" height="11" rx="2"\/>/);
   assert.doesNotMatch(shell, /style="text-align:end;margin:0 0 12px"/);
   assert.match(source, /\.account-vip\s*\{/);
   assert.match(source, /background: rgba\(5, 10, 24, \.86\)/);
