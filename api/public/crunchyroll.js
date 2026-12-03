@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { seatCategories } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
@@ -32,6 +33,11 @@ const safeApprovalUrl = value => {
     return url.protocol === 'https:' && /(^|\.)crunchyroll\.com$/i.test(url.hostname) ? url.toString() : null;
   } catch { return null; }
 };
+const rejectedMessage = (order, messageId) => ({
+  key: createHash('sha256').update(order.id + ':' + messageId).digest('hex').slice(0, 20),
+  reason: order.bound_stream_device_fingerprint || order.crunchyroll_tv_reset_expected_fingerprint
+    ? 'device_or_location' : 'device',
+});
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
@@ -240,14 +246,20 @@ async function latestScreenMessage(order, allowMismatch = false) {
   const result = await db('crunchyroll_mailbox_messages?' + query);
   if (!result.ok) return { code: 'SEAT_TEMPORARY_ERROR' };
   const shared=accountFor(activeAssignment(order))?.account_mode!=='private';
+  let ignoredMessageId=null;
   for (const row of await result.json()) {
     const payload=decryptSensitivePayload(row.encrypted_payload), screen=payload?.screen;
-    if (!screen?.login || screen.browserBlocked) continue;
-    if (shared && !allowMismatch && !order.crunchyroll_tv_reset_expected_fingerprint && (screen.category!==order.bound_stream_device_type ||
-      (order.bound_stream_device_fingerprint && screen.fingerprint!==order.bound_stream_device_fingerprint))) continue;
+    if (!screen?.login) continue;
+    if (screen.browserBlocked) { ignoredMessageId ??= row.id; continue; }
+    if (shared && !allowMismatch && (screen.category!==order.bound_stream_device_type ||
+      ((order.crunchyroll_tv_reset_expected_fingerprint || order.bound_stream_device_fingerprint) &&
+        screen.fingerprint!==(order.crunchyroll_tv_reset_expected_fingerprint || order.bound_stream_device_fingerprint)))) {
+      ignoredMessageId ??= row.id;
+      continue;
+    }
     return { row,payload };
   }
-  return {};
+  return { ignoredMessageId };
 }
 
 async function handleMessages(request, response, swapping = false) {
@@ -260,9 +272,11 @@ async function handleMessages(request, response, swapping = false) {
   const order = await verifiedSeatOrder(request, response, cleanToken(swapping ? body.token : request.query?.token), swapping ? 'swap-screen' : 'messages');
   if (!order) return;
   if (!order.bound_stream_device_type) return sendSeatError(response, { code: 'SEAT_SELECTION_REQUIRED' });
-  const { code, row, payload } = await latestScreenMessage(order, swapping);
+  const { code, row, payload, ignoredMessageId } = await latestScreenMessage(order, swapping);
   if (code) return sendSeatError(response, { code });
-  if (!row) return swapping ? sendSeatError(response, { code: 'SCREEN_SWAP_UNAVAILABLE' }) : response.status(200).json({ messages: [], featured: null });
+  if (!row) return swapping ? sendSeatError(response, { code: 'SCREEN_SWAP_UNAVAILABLE' }) : response.status(200).json({
+    messages: [], featured: null, rejected: ignoredMessageId ? rejectedMessage(order,ignoredMessageId) : null,
+  });
   const screen = payload.screen;
   const fields = { p_message_id: row.id, p_name: screen.name || screen.clientAgent,
     p_category: screen.category, p_fingerprint: screen.fingerprint, p_browser: screen.browserBlocked };
@@ -274,7 +288,9 @@ async function handleMessages(request, response, swapping = false) {
     }) }).catch(() => null);
     if (!checkedReset?.ok) return response.status(503).json({ message:'تعذر التحقق من شاشة إعادة الدخول حاليًا.' });
     const resetState=await checkedReset.json();
-    if (resetState.code==='SCREEN_UNVERIFIED') return response.status(200).json({ messages:[],featured:null });
+    if (resetState.code==='SCREEN_UNVERIFIED') return response.status(200).json({
+      messages:[],featured:null,rejected:rejectedMessage(order,row.id),
+    });
     if (resetState.code==='EXACT_SCREEN_MISMATCH') {
       const { recorded_violation: _recorded, ...details }=resetState;
       return response.status(403).json({ ...details,message:'رُفضت الموافقة لأن اسم الشاشة وموقعها لا يطابقان الشاشة الموثّقة قبل التصفير.' });
@@ -290,6 +306,9 @@ async function handleMessages(request, response, swapping = false) {
     return result.code === 'OK' ? response.status(200).json({ ok: true }) : sendSeatError(response, result);
   }
   const checked = await applySeat(order, 'check', fields);
+  if (checked.code==='SCREEN_UNVERIFIED') return response.status(200).json({
+    messages:[],featured:null,rejected:rejectedMessage(order,row.id),
+  });
   if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(checked.code)) {
     const { recorded_violation: _recorded, ...details } = checked;
     const message = screen.browserBlocked ? browserLoginBlockedResponse.message

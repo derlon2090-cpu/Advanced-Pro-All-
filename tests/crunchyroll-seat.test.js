@@ -240,7 +240,11 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,201);
 
   await sendMail('Android App');
-  assert.deepEqual((await request('messages')).body.messages,[]);
+  const ignoredFirst=await request('messages');
+  assert.deepEqual(ignoredFirst.body.messages,[]);
+  assert.equal(ignoredFirst.body.rejected.reason,'device');
+  assert.equal((await request('messages')).body.rejected.key,ignoredFirst.body.rejected.key);
+  assert.doesNotMatch(JSON.stringify(ignoredFirst.body), /Android App|654321|ticket=secret|approvalUrl/);
   assert.equal((await pg.query('select count(*)::int n from customer_evidence_logs where is_violation')).rows[0].n,0);
   account.account_mode='private';
 
@@ -336,7 +340,10 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await assert.rejects(pg.query('update orders set bound_stream_device_fingerprint=$2 where id=$1',
     [orderId,parse('LG WebOS TV').fingerprint]),/TV_RESET_SCREEN_MISMATCH/);
   await sendMail('LG WebOS TV');
-  assert.deepEqual((await request('messages')).body.messages,[]);
+  const ignoredReset=await request('messages');
+  assert.deepEqual(ignoredReset.body.messages,[]);
+  assert.equal(ignoredReset.body.rejected.reason,'device_or_location');
+  assert.doesNotMatch(JSON.stringify(ignoredReset.body), /LG WebOS TV|654321|ticket=secret|approvalUrl/);
   assert.equal((await pg.query("select count(*)::int n from customer_evidence_logs where order_id=$1 and source_ref like 'crunchyroll-tv-reset-mail:%'",[orderId])).rows[0].n,0);
   account.account_mode='private';
   await pg.query("update email_accounts set account_mode='private' where id=$1",[accountId]);
