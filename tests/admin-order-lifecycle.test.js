@@ -9,11 +9,12 @@ import chatgpt from '../api/public/chatgpt.js';
 import crunchyroll from '../api/public/crunchyroll.js';
 
 const migrations = new URL('../supabase/migrations/', import.meta.url);
-const migration = '20261129213000_admin_order_lifecycle.sql';
+const migration = '20261203020000_admin_activate_with_account.sql';
 const orderId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const secondOrder = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const firstAccount = 'cccccccc-cccc-4ccc-accc-cccccccccccc';
 const secondAccount = 'dddddddd-dddd-4ddd-addd-dddddddddddd';
+const sharedAccount = 'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee';
 const token = 'tracking_token_lifecycle_123456789';
 
 function response() {
@@ -55,11 +56,16 @@ test('administrative lifecycle releases inventory, masks portals and records act
       method: 'POST', query: { orderNumber: options.orderNumber || '12345' },
       body: { action: name, ...options },
     }, response(), async (path, request) => {
-      assert.equal(path, 'rpc/admin_order_lifecycle_action');
       const params = JSON.parse(request.body);
-      const { rows } = await pg.query('select public.admin_order_lifecycle_action($1,$2,$3,$4,$5,$6,$7) as result', [
-        params.p_order_number, params.p_action, params.p_order_id, params.p_reason, params.p_days, params.p_expires_at, params.p_account_id,
-      ]);
+      const activating = name === 'activate_with_account';
+      assert.equal(path, activating ? 'rpc/admin_activate_order_with_account' : 'rpc/admin_order_lifecycle_action');
+      const { rows } = activating
+        ? await pg.query('select public.admin_activate_order_with_account($1,$2,$3,$4) as result', [
+          params.p_order_number, params.p_order_id, params.p_account_id, params.p_reason,
+        ])
+        : await pg.query('select public.admin_order_lifecycle_action($1,$2,$3,$4,$5,$6,$7) as result', [
+          params.p_order_number, params.p_action, params.p_order_id, params.p_reason, params.p_days, params.p_expires_at, params.p_account_id,
+        ]);
       return { ok: true, json: async () => rows[0].result };
     });
     assert.notEqual(result.statusCode, 502);
@@ -78,6 +84,17 @@ test('administrative lifecycle releases inventory, masks portals and records act
   assert.equal(manualOrder.status, 'suspended');
   assert.equal(manualOrder.duration_days, 90);
   assert.match(manualOrder.event_details_ar, /ملاحظة إدارية/);
+
+  await pg.query(`insert into email_accounts (id, store_id, mailbox_alias, service_type, encrypted_connection, account_mode, max_slots)
+    select $1, id, 'profiles@example.com', 'crunchyroll', '{}', 'shared', 4 from stores`, [sharedAccount]);
+  assert.equal((await action('activate_with_account', { orderNumber: '90001' })).statusCode, 400);
+  assert.equal((await action('activate_with_account', { orderNumber: '90001', accountId: firstAccount })).body.code, 'ACCOUNT_UNAVAILABLE');
+  const activated = await action('activate_with_account', { orderNumber: '90001', accountId: sharedAccount, reason: 'تأكيد الدفع' });
+  assert.equal(activated.body.status, 'active');
+  assert.equal(activated.body.profile_number, 1);
+  const { rows: [assignedManual] } = await pg.query(`select o.status, o.requested_account_mode, aa.email_account_id, aa.profile_number
+    from orders o join account_assignments aa on aa.order_id=o.id where o.id=$1`, [manual.result.id]);
+  assert.deepEqual(assignedManual, { status: 'active', requested_account_mode: 'shared', email_account_id: sharedAccount, profile_number: 1 });
 
   assert.equal((await action('reassign_account', { accountId: secondAccount })).body.code, 'ACCOUNT_UNAVAILABLE');
   assert.equal((await action('suspend')).body.status, 'suspended');
@@ -111,7 +128,7 @@ test('administrative lifecycle releases inventory, masks portals and records act
   assert.equal((await action('cancel')).body.released, false);
   assert.equal((await action('activate')).body.code, 'ORDER_CANCELLED');
   assert.equal((await pg.query('select assigned from assign_order_to_available_account($1)', [orderId])).rows[0].assigned, false);
-  assert.equal((await pg.query('select * from account_assignments where released_at is null')).rows.length, 0);
+  assert.equal((await pg.query('select * from account_assignments where released_at is null')).rows.length, 1);
   await pg.query('update orders set expires_at=now()-interval \'1 day\' where id=$1', [orderId]);
   await pg.query('select * from reconcile_account_assignments()');
   await pg.query("select * from revoke_salla_order('salla1','refunded')");
