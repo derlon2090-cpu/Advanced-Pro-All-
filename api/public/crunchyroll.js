@@ -76,15 +76,18 @@ async function applySeat(order, action, fields = {}) {
 }
 
 async function consumeApproval(order, selecting, fields = {}) {
-  const data = await db('rpc/consume_crunchyroll_approval_once', { method: 'POST', body: JSON.stringify({
+  const resetPending = !selecting && Boolean(order.crunchyroll_tv_reset_expected_fingerprint);
+  const data = await db(resetPending ? 'rpc/consume_crunchyroll_tv_reset_approval' : 'rpc/consume_crunchyroll_approval_once', { method: 'POST', body: JSON.stringify({
     p_order_id: order.id,
     p_account_id: activeAssignment(order).email_account_id,
     p_token: order.tracking_token,
     p_binding_hash: order.device_bind_token_hash,
     p_consent_text: approvalConsentText,
-    p_category: selecting ? fields.p_category : null,
-    p_name: selecting ? fields.p_name : null,
-    p_select_device: selecting,
+    ...(!resetPending ? {
+      p_category: selecting ? fields.p_category : null,
+      p_name: selecting ? fields.p_name : null,
+      p_select_device: selecting,
+    } : {}),
   }) });
   return data.ok ? data.json() : { code: 'SEAT_TEMPORARY_ERROR' };
 }
@@ -104,6 +107,7 @@ const seatErrors = {
   SCREEN_OWNER_PROOF_INVALID: [403, 'البريد أو آخر أربعة أرقام لا تطابق بيانات الطلب.'],
   SCREEN_SWAP_RATE_LIMIT: [429, 'تم بلوغ حد التحقق من ملكية الطلب. حاول لاحقًا.'],
   APPROVAL_CONSENT_REQUIRED: [400, 'يجب تأكيد الإقرار النهائي قبل إرسال الموافقة.'],
+  TV_RESET_TRUSTED_DEVICE_REQUIRED: [403, 'بعد تصفير الشاشة، اعتمد جهاز المشاهدة الموثّق نفسه لبدء الموافقة.'],
   APPROVAL_ALREADY_CONSUMED: [409, 'تم استهلاك فرصة الموافقة (1/1) — لا يمكن إعادة الإرسال.'],
 };
 
@@ -127,6 +131,8 @@ async function handleStartReauth(request, response, selecting) {
       !Object.hasOwn(seatCategories, body.device_category)))) {
     return response.status(400).json({ code:'APPROVAL_CONSENT_REQUIRED', message: 'اختر جهاز المشاهدة وأكّد الإقرار النهائي لهذا الطلب.' });
   }
+  if (order.crunchyroll_tv_reset_expected_fingerprint && body.device_mode !== 'trusted')
+    return sendSeatError(response, { code:'TV_RESET_TRUSTED_DEVICE_REQUIRED' });
   const verifiedSince = new Date(Date.now() - 10 * 60_000).toISOString();
   const vaultParams = new URLSearchParams({ select:'metadata', entity_type:'eq.order', entity_id:`eq.${order.id}`,
     action:'eq.crunchyroll_vault_consent', created_at:`gte.${verifiedSince}`, order:'created_at.desc', limit:'1' });
@@ -184,7 +190,7 @@ async function handleTvSelfReset(request, response) {
   })}).catch(()=>null);
   if (!result?.ok) return response.status(503).json({message:'تعذر تصفير الشاشة حاليًا. حاول لاحقًا.'});
   const state=await result.json();
-  if (state.code==='OK') return response.status(200).json({ok:true,...state,message:'صُفّرت شاشتك المعتمدة وبدأت نافذة إعادة الدخول لمدة 10 دقائق.'});
+  if (state.code==='OK') return response.status(200).json({ok:true,...state,message:'صُفّرت شاشتك المعتمدة. اعتمد جهاز المشاهدة الموثّق ثم ابدأ نافذة الموافقة لاستقبال الرسالة.'});
   const errors={TV_RESET_USED:[409,'تم استهلاك التصفير الذاتي (1/1) — تواصل مع الدعم.'],
     TV_SCREEN_NOT_VERIFIED:[409,'يلزم توثيق شاشة تلفاز أولًا قبل التصفير.'],
     PHONE_LAST4_INVALID:[401,'الأرقام لا تطابق جوال الطلب.'],
