@@ -345,7 +345,7 @@ test('all public portals serve a shared loader and order details require explici
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
   assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
-  assert.match(homeShell, /جمع معلومات الجهاز لأغراض أمنية/);
+  assert.match(homeShell, /class="security-note portal-health"[\s\S]*?جميع الخوادم ورادار الرموز يعملان بكفاءة[\s\S]*?استجابة خلال 10 ثوانٍ/);
   assert.doesNotMatch(homeShell, /حماية ذكية غير مرئية/);
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');

@@ -20,13 +20,27 @@ let session;
 try { session = localStorage.getItem(sessionKey); } catch {}
 let pendingRequest;
 let redeeming = false;
+let refreshRequestId = 0;
 
 function setSession(value) {
   session = value;
   try {
-    if (value) localStorage.setItem(sessionKey, value);
-    else localStorage.removeItem(sessionKey);
+    // The server now owns the HttpOnly session cookie. Remove legacy browser tokens
+    // after the first successful authenticated request.
+    localStorage.removeItem(sessionKey);
   } catch {}
+}
+
+function normalizeLoginPhone(value) {
+  const digits = String(value || '').replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/\D/g, '');
+  return /^(00966|966|0)?5\d{8}$/.test(digits) ? '966' + digits.slice(-9) : '';
+}
+
+function normalizeLoginOrder(value) {
+  const digits = String(value || '').replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/[\s#＃]/g, '');
+  return /^\d{1,30}$/.test(digits) ? digits : '';
 }
 
 function element(tag, text, className) {
@@ -37,14 +51,17 @@ function element(tag, text, className) {
 }
 
 async function api(route, values) {
+  const freshLogin = route === 'hub' && values && ('phone' in values || 'order_number' in values);
+  const requestSession = session;
   const response = await fetch('/api/public/customer/' + route, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(session && { authorization: 'Bearer ' + session }) },
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', ...(!freshLogin && session && session !== 'cookie' && { authorization: 'Bearer ' + session }) },
     body: JSON.stringify(values || {}),
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && session) clearAccount();
+    if (response.status === 401 && requestSession && session === requestSession) clearAccount();
     throw Object.assign(new Error(data.message || 'تعذر تنفيذ الطلب.'), { code: data.code });
   }
   return data;
@@ -253,10 +270,11 @@ async function confirmReferral() {
 }
 
 async function refresh(values) {
+  const requestId = ++refreshRequestId;
   const previous = session;
   const data = await api('hub', values);
-  if (previous !== session) return;
-  if (data.session) setSession(data.session);
+  if (requestId !== refreshRequestId || previous !== session) return;
+  setSession('cookie');
   void confirmReferral();
   $('login').hidden = true;
   $('logout').hidden = false;
@@ -307,14 +325,30 @@ async function refresh(values) {
   }) : [element('li', 'لا توجد حركات نقاط بعد.')]));
 }
 
-$('logout').onclick = () => { clearAccount(); $('notice').textContent = 'تم تسجيل الخروج.'; };
+$('logout').onclick = async () => {
+  try {
+    const response = await fetch('/api/public/customer/hub', { method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ logout: true }) });
+    if (!response.ok) throw new Error();
+    clearAccount();
+    $('notice').textContent = 'تم تسجيل الخروج.';
+  } catch { $('notice').textContent = 'تعذر تسجيل الخروج الآن. حاول مجددًا.'; }
+};
 $('login-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector('button');
   button.disabled = true;
   $('notice').textContent = 'جارٍ التحقق…';
-  try { await refresh(Object.fromEntries(new FormData(form))); form.reset(); $('notice').textContent = ''; }
+  try {
+    const values = Object.fromEntries(new FormData(form));
+    values.phone = normalizeLoginPhone(values.phone);
+    values.order_number = normalizeLoginOrder(values.order_number);
+    if (!values.phone) throw new Error('أدخل رقم جوال سعودي صحيحًا مسجلًا في الطلب.');
+    if (!values.order_number) throw new Error('أدخل رقم الطلب بالأرقام، مع أو بدون علامة #.');
+    await refresh(values);
+    form.reset(); $('notice').textContent = '';
+  }
   catch (error) { $('notice').textContent = error.message; }
   finally { button.disabled = false; }
 };
@@ -325,3 +359,4 @@ if (session) {
     $('notice').textContent = error.message;
   });
 }
+else refresh().catch(() => {});

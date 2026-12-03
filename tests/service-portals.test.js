@@ -30,7 +30,7 @@ test('customer portals display the verified device and hide pending credentials'
     readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
   ]);
   for (const source of [crunchyroll, chatgpt, track]) {
-    assert.match(source, /الجهاز الموثّق/);
+    assert.match(source, /(?:الجهاز الموثّق|جهاز التحكم بالبوابة|جهاز التحكم الموثّق)/);
   }
   for (const source of [crunchyroll, chatgpt]) assert.match(source, /1 \/ 1 موثّق/);
   assert.match(track, /فرصة النقل ['"]?\+transferRemaining\+['"]? \/ 1/);
