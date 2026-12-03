@@ -35,9 +35,9 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
     create role authenticated;
     create role service_role;
     create table customers(id uuid primary key, name text, email text);
-    create table orders(id uuid primary key, customer_id uuid, order_number text, product_name text, service_type text, payment_status text,
+    create table orders(id uuid primary key, store_id uuid, customer_id uuid, order_number text, product_name text, service_type text, payment_status text,
       status text, tracking_token text, acknowledged_at timestamptz, expires_at timestamptz, cooldown_until timestamptz,
-      device_bind_token_hash text, customer_phone text, customer_email text);
+      device_bind_token_hash text, customer_phone text, customer_email text, updated_at timestamptz default now());
     create table email_accounts(id uuid primary key, service_type text, account_mode text, max_slots integer,
       is_active boolean, archived_at timestamptz);
     create table account_assignments(order_id uuid primary key, email_account_id uuid, released_at timestamptz);
@@ -48,11 +48,15 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
     create table admin_notifications(dedupe_key text primary key, category text, severity text, title text, message text,
       source text, entity_type text, entity_id uuid, action_tab text, action_ref_id text,
       is_read boolean default false, read_at timestamptz, updated_at timestamptz);
+    create table audit_logs(id bigint generated always as identity, store_id uuid, actor_type text, action text,
+      entity_type text, entity_id uuid, metadata jsonb, created_at timestamptz default now());
   `);
   const migrations = new URL('../supabase/migrations/', import.meta.url);
   const evidenceMigration = await readFile(new URL('037_customer_evidence_and_deep_hardening.sql', migrations), 'utf8');
   await pg.exec(evidenceMigration.slice(0, evidenceMigration.indexOf('create or replace function public.capture_device_evidence')));
   await pg.exec(await readFile(new URL('20261129000300_crunchyroll_seat_lock.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261202020000_crunchyroll_approval_once.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261203010000_crunchyroll_approval_ten_minutes.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -105,6 +109,13 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
           args.p_name??null,args.p_fingerprint??null,args.p_message_id??null,args.p_owner_proof??null,args.p_browser??false]);
       return Response.json(rows[0].result);
     }
+    if (table === 'consume_crunchyroll_approval_once') {
+      const args = JSON.parse(options.body);
+      const { rows } = await pg.query('select consume_crunchyroll_approval_once($1,$2,$3,$4,$5,$6,$7,$8) result',
+        [args.p_order_id,args.p_account_id,args.p_token,args.p_binding_hash,args.p_consent_text,args.p_category??null,
+          args.p_name??null,args.p_select_device??false]);
+      return Response.json(rows[0].result);
+    }
     if (table === 'check_order_verification_burst') return Response.json(0);
     assert.fail('Unexpected REST call: ' + url.pathname);
   });
@@ -130,14 +141,16 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
     assert.doesNotMatch(JSON.stringify(response.body), /654321|ticket=secret|approvalUrl/);
   }
   const choice={order_number:'22',device_category:'tv',device_label:'غرفة المعيشة',accepted:true};
-  assert.equal((await request('start-reauth')).body.code,'SEAT_SELECTION_REQUIRED');
+  assert.equal((await request('start-reauth',{accepted:true})).body.code,'SEAT_SELECTION_REQUIRED');
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
+  assert.equal((await request('select-device',{...choice,device_mode:'current'}, {...headers,'user-agent':'Mozilla/5.0 (Linux; Android 15)'})).body.code,'CURRENT_DEVICE_MISMATCH');
   const selected=await request('select-device',choice);
   assert.equal(selected.code,200);
+  assert.equal(Date.parse(selected.body.expiresAt)-Date.parse(selected.body.consumedAt),600_000);
   assert.equal(selected.body.account_password,undefined);
   assert.equal(selected.body.account_email,undefined);
   assert.equal(selected.body.seat.category,'tv');
-  assert.equal((await request('select-device',choice)).code,200);
+  assert.equal((await request('select-device',choice)).body.code,'APPROVAL_ALREADY_CONSUMED');
 
   for (const device of ['Android App','iPhone 15 Pro']) {
     await sendMail(device);
@@ -155,8 +168,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   const firstApproved = await request('messages');
   assert.equal(firstApproved.body.featured.code,'654321');
   assert.equal(firstApproved.body.featured.approvalUrl,'https://www.crunchyroll.com/verify?ticket=secret');
-  await pg.query('update service_reauth_sessions set closed_at=now() where order_id=$1',[orderId]);
-  assert.equal((await request('start-reauth')).code,201);
+  assert.equal((await request('start-reauth',{accepted:true})).body.code,'APPROVAL_ALREADY_CONSUMED');
   await sendMail('Samsung Tizen TV');
   assert.equal((await request('messages')).body.featured.code,'654321');
   await sendMail('LG WebOS TV');

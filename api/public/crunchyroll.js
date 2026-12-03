@@ -28,6 +28,7 @@ const db = (path, options = {}) => {
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : null;
 const secret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const cleanText = (value, max = 800) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const approvalConsentText = 'أقرّ بأنني جاهز للدخول الآن، وأعلم أن الموافقة تُرسل لمحاولة واحدة فقط (1/1) ولن يُعاد إرسالها مهما كان السبب، وأن صلاحية نافذة الاستقبال 10 دقائق فقط.';
 const safeApprovalUrl = value => {
   try {
     const url = new URL(String(value || ''));
@@ -37,7 +38,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,service_type,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -77,6 +78,20 @@ async function applySeat(order, action, fields = {}) {
   return data.ok ? data.json() : { code: 'SEAT_TEMPORARY_ERROR' };
 }
 
+async function consumeApproval(order, selecting, fields = {}) {
+  const data = await db('rpc/consume_crunchyroll_approval_once', { method: 'POST', body: JSON.stringify({
+    p_order_id: order.id,
+    p_account_id: activeAssignment(order).email_account_id,
+    p_token: order.tracking_token,
+    p_binding_hash: order.device_bind_token_hash,
+    p_consent_text: approvalConsentText,
+    p_category: selecting ? fields.p_category : null,
+    p_name: selecting ? fields.p_name : null,
+    p_select_device: selecting,
+  }) });
+  return data.ok ? data.json() : { code: 'SEAT_TEMPORARY_ERROR' };
+}
+
 const seatErrors = {
   SEAT_UNAVAILABLE: [403, 'المقعد غير متاح حاليًا لهذا الطلب.'],
   SEAT_SELECTION_REQUIRED: [409, 'حدّد جهاز المشاهدة لمقعدك أولًا.'],
@@ -91,6 +106,8 @@ const seatErrors = {
   SCREEN_SWAP_UNAVAILABLE: [409, 'تعذّر نقل المقعد إلى هذه الشاشة. ابدأ محاولة جديدة.'],
   SCREEN_OWNER_PROOF_INVALID: [403, 'البريد أو آخر أربعة أرقام لا تطابق بيانات الطلب.'],
   SCREEN_SWAP_RATE_LIMIT: [429, 'تم بلوغ حد التحقق من ملكية الطلب. حاول لاحقًا.'],
+  APPROVAL_CONSENT_REQUIRED: [400, 'يجب تأكيد الإقرار النهائي قبل إرسال الموافقة.'],
+  APPROVAL_ALREADY_CONSUMED: [409, 'تم استهلاك فرصة الموافقة (1/1) — لا يمكن إعادة الإرسال.'],
 };
 
 function sendSeatError(response, result) {
@@ -107,16 +124,22 @@ async function handleStartReauth(request, response, selecting) {
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(body.token), selecting ? 'select-device' : 'start-reauth');
   if (!order) return;
-  if (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
-      !Object.hasOwn(seatCategories, body.device_category) || body.accepted !== true)) {
-    return response.status(400).json({ message: 'اختر جهاز المشاهدة ووافق على الإقرار لهذا الطلب.' });
+  if (body.accepted !== true || (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
+      !Object.hasOwn(seatCategories, body.device_category)))) {
+    return response.status(400).json({ code:'APPROVAL_CONSENT_REQUIRED', message: 'اختر جهاز المشاهدة وأكّد الإقرار النهائي لهذا الطلب.' });
   }
-  const result = await applySeat(order, selecting ? 'select' : 'start', selecting ? {
+  if (selecting && body.device_mode === 'current') {
+    const ua = String(request.headers['user-agent'] || '');
+    const expectedCategory = /iPhone|iPad|iPod|Macintosh/i.test(ua) ? 'apple' : /Android/i.test(ua) ? 'android' : null;
+    const trustedOs = String(order.locked_os_name || '');
+    if (!expectedCategory || body.device_category !== expectedCategory ||
+        (trustedOs && !new RegExp(expectedCategory === 'apple' ? 'ios|ipad|iphone|mac' : 'android', 'i').test(trustedOs))) {
+      return response.status(403).json({ code:'CURRENT_DEVICE_MISMATCH', message:'جهاز الدخول الحالي لا يطابق نظام الجهاز الموثّق. اختر جهازًا آخر أو راجع بيانات الطلب.' });
+    }
+  }
+  const result = await consumeApproval(order, selecting, selecting ? {
     p_category: body.device_category, p_name: cleanText(body.device_label, 100),
   } : {});
-  if (selecting && ['REAUTH_BUSY','REAUTH_LIMIT'].includes(result.code)) {
-    return response.status(200).json({ ok: true, seat: result.seat, reauth: result.code, message: seatErrors[result.code][1] });
-  }
   if (result.code !== 'OK') return sendSeatError(response, result);
   const isPrivate = accountFor(activeAssignment(order))?.account_mode === 'private';
   const payload = { ok: true, ...result, accountMode: isPrivate ? 'private' : 'shared', unlimitedReauth: isPrivate,

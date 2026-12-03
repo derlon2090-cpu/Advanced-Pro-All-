@@ -227,7 +227,8 @@ test('account credentials require the registered phone last four digits and disa
   assert.match(trackApi, /rpc\/verify_order_phone_last4/);
   assert.match(trackApi, /PHONE_LAST4_LOCKED/);
   assert.match(trackApi, /const accountEmail = null, accountPassword = null/);
-  assert.match(revealClient, /setTimeout\(conceal, 60_000\)/);
+  assert.match(revealClient, /const visibleFor = remaining \* 1000/);
+  assert.match(revealClient, /setTimeout\(conceal, visibleFor\)/);
   assert.match(revealClient, /data-credential-countdown/);
   for (const portal of [accountPortal, chatgpt, crunchyroll]) {
     assert.match(portal, /data-credential-unlock/);
