@@ -63,14 +63,16 @@
     .anime-page.order-details-open .hero{min-height:0;padding:28px 20px 54px}
     .anime-page.order-details-open .hero h1{font-size:clamp(1.6rem,3vw,2.3rem);margin:0 0 10px}
     .anime-page.order-details-open .hero p{display:none}
-    .anime-page.order-details-open .stage{margin-top:-28px}
-    .anime-page.order-details-open .dashboard{gap:20px;min-width:0}
+    .service-page.anime-page.order-details-open .stage{width:min(1200px,calc(100% - 32px));max-width:none;margin:-28px auto 58px;padding:0}
+    .anime-page{overflow-x:hidden}.anime-page.order-details-open .dashboard{gap:20px;min-width:0}
+    .anime-page.order-details-open #dashboard{width:100%;max-width:none;min-width:0}
     .dashboard-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;min-width:0;overflow:hidden}
     .dashboard-head>div{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0}
     .summary-item{display:inline-flex;align-items:center;gap:5px;min-width:0;color:#cbd5e1;font-size:.84rem;overflow-wrap:anywhere}
     .summary-item strong{padding:0;background:none;color:#f8fafc;font-size:.84rem;font-weight:800}
     .summary-item .good-text{color:#86efac}
-    .details-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;min-width:0}
+    .dashboard-head #dashboardStatus.is-pending{color:#fdba74;background:#9a341233}
+    .details-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start;min-width:0}
     .details-columns>*,.vault-card,.activation-card{min-width:0;width:100%}
     .decor-card{background:#0d1322!important;border:1px solid #ffffff1a!important;border-radius:20px;transition:border-color .2s ease,transform .2s ease}
     .decor-card:hover{border-color:#f9731659!important;transform:translateY(-2px)}
@@ -82,12 +84,15 @@
     .seat-mode{min-width:0;text-align:right;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#071426;color:#f8fafc;line-height:1.6}
     .seat-mode[aria-pressed="true"]{border-color:#f97316;background:#9a341233}
     .seat-mode small{display:block;color:#cbd5e1}
-    .details-footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0}
+    .details-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0}
     .details-footer>*{min-width:0;width:100%;padding:13px!important;border:1px solid #ffffff18;border-radius:13px!important;background:#0d1322;color:#cbd5e1;text-align:center;text-decoration:none;font-size:.83rem}
     .details-footer summary{cursor:pointer;list-style:none}.details-footer summary::-webkit-details-marker{display:none}
     .details-footer details p{text-align:right;line-height:1.8;font-size:.8rem}
-    @media(max-width:820px){.details-columns{grid-template-columns:1fr}.vault-head,.activation-head{flex-direction:column}.vault-lock-badge,.one-shot-badge{white-space:normal}.seat-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:600px){.details-footer{grid-template-columns:1fr}.seat-mode-options,.seat-choices{grid-template-columns:1fr}.dashboard-head .soft{width:100%}.anime-page.order-details-open .hero{padding:28px 14px 48px}}
+    .dashboard>.ap-security-log:not([open]){display:none}
+    @media(min-width:640px){.details-footer{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(min-width:1024px){.details-columns{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px}}
+    @media(max-width:820px){.vault-head,.activation-head{flex-direction:column}.vault-lock-badge,.one-shot-badge{white-space:normal}.seat-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:600px){.seat-choices{grid-template-columns:1fr}.dashboard-head .soft{width:100%}.service-page.anime-page.order-details-open .stage{width:calc(100% - 24px)}.anime-page.order-details-open .hero{padding:28px 14px 48px}}
   </style>
 </head>
 <body class="service-page anime-page">
@@ -102,7 +107,7 @@
         <p id="accessMessage" class="message" role="status"></p><div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
       </div>
       <div id="dashboard" class="dashboard" hidden>
-        <div class="dashboard-head"><div><span id="dashboardOrder">طلب #—</span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item" id="deviceFingerprint">فرصة النقل 0/1</span><span class="summary-item" id="dashboardHeadTransfer"></span></div><button id="quickGuide" class="soft" type="button">طريقة الدخول السريعة؟</button></div>
+        <div class="dashboard-head"><div><span id="dashboardOrder">طلب #—</span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item" id="deviceFingerprint">فرصة النقل: 0 / 1</span></div><button id="quickGuide" class="soft" type="button">طريقة الدخول السريعة؟</button></div>
         <div class="details-columns">
         <section class="card decor-card vault-card">
           <div class="vault-head"><div><h2>خزنة بيانات حساب Crunchyroll</h2><p id="orderLabel">بيانات الدخول محمية ولا تظهر إلا بعد مطابقة رقم الجوال.</p></div><span class="vault-lock-badge">🔒 محمي برقم الواتساب المسجل</span></div>
@@ -113,7 +118,7 @@
 
         <section class="card decor-card activation-card">
           <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">إرسال محمي 1 / 1</span></div>
-          <div class="seat-mode-options"><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>الدخول عبر جهازي الحالي</strong><small>مطابقة نظام الجهاز الموثّق ورسالة الدخول</small></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>الدخول عبر جهاز آخر</strong><small>تلفاز، جهاز ألعاب، أو جهاز لوحي</small></button></div>
+          <div id="seatModeOptions" class="seat-mode-options" hidden><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>الدخول عبر جهازي الحالي</strong><small>مطابقة نظام الجهاز الموثّق ورسالة الدخول</small></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>الدخول عبر جهاز آخر</strong><small>تلفاز، جهاز ألعاب، أو جهاز لوحي</small></button></div>
           <div class="client-guard"><strong>⚠ استخدم تطبيق Crunchyroll الرسمي فقط</strong>لا تفتح رابط الدخول داخل متصفح واتساب أو فيسبوك؛ محاولة المتصفح تحجب الموافقة تلقائيًا.</div>
           <section id="seatSelector" class="seat-selector-panel" hidden>
             <h3>جهاز المشاهدة · مقعد 1 / 1</h3><p>اختر جهازًا واحدًا لمشاهدة كرانشي رول.</p>
@@ -132,7 +137,7 @@
   <p id="screenSwapUsed" hidden>تم استهلاك فرصة تغيير الشاشة الوحيدة (1/1) لهذا الطلب. سجّل الدخول من شاشتك المعتمدة.</p>
 </div><div id="featured" class="featured"><div><span id="featureLabel" class="feature-label">رمز التحقق المستخرج تلقائيًا</span><strong id="featureCode" class="feature-code"></strong></div><div class="feature-actions"><button id="featureAction" class="primary">اعتماد جهازي الآن بنقرة واحدة ✓</button></div></div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">أرسل الموافقة لبدء المراقبة الحية</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         </div>
-        <footer class="details-footer"><a href="#securityLog" id="securityLogLink">سجل أمان اشتراكي ▾</a><details class="smart-help"><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات الدخول، ثم راقب رسالة الموافقة خلال النافذة المتاحة.</p></details><a id="helpLink" href="#">بوابة الضمان ↗</a></footer>
+        <footer class="details-footer"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">سجل أمان اشتراكي ▾</a><details class="smart-help"><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات الدخول، ثم راقب رسالة الموافقة خلال النافذة المتاحة.</p></details><a id="helpLink" href="#">بوابة الضمان ↗</a></footer>
       </div>
     </section>
     <!--lookup-footer-->
@@ -142,7 +147,7 @@
     import { isAdministrativeOrderBlock, expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
     import { formatCredentials, openOfficialApp } from '/lib/official-app-launch.js';
-    import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
+    import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { isCrunchyrollOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
@@ -220,7 +225,13 @@
         expiredView = false;
         renderDashboard(payload);
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);
-        const securityLog=$('dashboard').querySelector('.ap-security-log');if(securityLog)securityLog.id='securityLog';
+        const securityLog=$('dashboard').querySelector('.ap-security-log');
+        if(securityLog){
+          securityLog.id='securityLog';
+          securityLog.querySelector('summary')?.remove();
+          [...securityLog.querySelectorAll('.ap-security-grid>div')]
+            .find(item=>item.querySelector('small')?.textContent==='فرصة نقل الجهاز')?.remove();
+        }
       } catch (error) {
         if (showExpired(error.data)) return;
         show('entry');
@@ -237,7 +248,7 @@
       const name = $('streamSeatName'), status = $('streamSeatStatus'), hint = $('mailMatchHint');
       if (name) name.textContent = selected ? [seatNames[seat.category], seat.name].filter(Boolean).join(' · ') : 'بانتظار اختيار جهاز المشاهدة';
       if (status) status.textContent = selected
-        ? (seat.verified ? 'تم التحقق من وصف الجهاز ✓' : 'بانتظار أول رسالة مطابقة') + ' · فرصة النقل ' + seat.swaps_remaining + '/1' : '';
+        ? (seat.verified ? 'تم التحقق من وصف الجهاز ✓' : 'بانتظار أول رسالة مطابقة') + ' · تغيير الشاشة ' + seat.swaps_remaining + '/1' : '';
       if (hint) hint.textContent = selected ? 'تُفحص الرسائل الواردة خلال محاولة الدخول للشاشة المختارة.' : 'اختر جهاز المشاهدة لفتح نافذة الموافقة.';
     }
     function renderApprovalState(approval={}) {
@@ -259,16 +270,16 @@
       $('orderLabel').textContent=order.product_name||'Crunchyroll';
       $('dashboardOrder').textContent='طلب #' + order.order_number;
       const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;
-      $('dashboardStatus').textContent='سارٍ ✓';
       const ready=Boolean(order.credentials_available), cooldown=Boolean(order.security_cooldown_until), approval=order.approval_once||{};
       const hasAccount=Boolean(seat?.available||order.reauth_required||ready), consumed=Boolean(approval.consumed);
+      const active=days>0||hasAccount||['active','delivered','fulfilled','completed'].includes(String(order.status||'').toLowerCase());
       const selecting=seat?.available && !seat.category && !cooldown && !consumed;
       const selector = $('seatSelector'), pending = $('deliveryPending');
       if (selector) selector.hidden = !selecting;
       $('reauthGate').hidden=consumed||cooldown||selecting||!seat?.available||!seat.category;
-      $('credentialGate').hidden=!ready;
+      $('credentialGate').hidden=!active||cooldown;
       $('credentialFields').hidden=true;
-      if (pending) pending.hidden = hasAccount;
+      if (pending) pending.hidden = active&&!cooldown;
       $('accountEmail').textContent='—';
       $('startReauth').disabled=!$('approvalConsent')?.checked;
       $('refreshButton').disabled=true;
@@ -278,21 +289,20 @@
       if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : 'الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.';
       const device=order.trusted_device||{},name=String(device.name||'جهازك الحالي'),displayName=name.includes('•')?name:name+' • '+currentBrowser();
       $('trustedDevice').textContent=deviceIcon(displayName)+' '+displayName;
-      $('deviceFingerprint').textContent='فرصة النقل '+Number(device.deviceReset?.used||0)+'/1';
+      const transfersRemaining=Math.max(0,Math.min(1,Number(order.security_activity?.deviceTransferRemaining??(1-Number(device.deviceReset?.used||0)))));
+      $('deviceFingerprint').textContent='فرصة النقل: '+transfersRemaining+' / 1';
       $('daysRemaining').textContent=days+' يوم';
-      const active=!['pending','pending_assignment','processing'].includes(String(order.status||'').toLowerCase())&&hasAccount;
       $('dashboardStatus').textContent=active?'سارٍ ✓':'قيد التجهيز';
+      $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
-      mountDeviceTransfer($('dashboardHeadTransfer'),token,device.deviceReset);
       renderSeat(seat);
-      $('currentDeviceMode').hidden=!selecting;
-      $('otherDeviceMode').hidden=!selecting;
+      $('seatModeOptions').hidden=!selecting;
       $('seatCategories').hidden=selecting && selectedSeatMode==='current';
       renderApprovalState(approval);
       show('dashboard');
       if(consumed&&Date.parse(approval.expiresAt)>Date.now())watchSeatWindow({expiresAt:approval.expiresAt});
       stopCredentialReveal();
-      if(ready)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onReveal:updateCredentials,onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
+      if(active&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onReveal:updateCredentials,onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
     }
 
     const maskPassword=()=>{clearTimeout(passwordMaskTimer);$('accountPassword').textContent='••••••••';$('togglePassword').textContent='إظهار 15 ثانية'};
@@ -462,7 +472,7 @@
     $('openOfficialApp').onclick = () => openOfficialApp('crunchyroll');
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
     const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';selectedSeatMode=null;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();screenAttempt=null;$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
-    $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('dashboard').querySelector('.ap-security-log');if(log){log.open=true;log.scrollIntoView({behavior:'smooth',block:'start'})}});
+    $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('securityLog');if(log){log.open=!log.open;event.currentTarget.setAttribute('aria-expanded',String(log.open));if(log.open)log.scrollIntoView({behavior:'smooth',block:'start'})}});
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
     const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()
   </script>
