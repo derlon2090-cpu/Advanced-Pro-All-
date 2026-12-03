@@ -11,15 +11,11 @@ import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { allowScopedRate } from '../../lib/fair-rate-limit.js';
 
 const buckets = new Map();
-const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
-const allowed = (request, limit, windowMs = 60_000) => {
-  const now = Date.now(), key = `${clientIp(request)}:${request.query?._route || 'portal'}`;
-  const recent = (buckets.get(key) || []).filter(time => now - time < windowMs);
-  if (recent.length >= limit) { buckets.set(key, recent); return false; }
-  recent.push(now); buckets.set(key, recent); return true;
-};
+const allowed = (request, limit, windowMs = 60_000) => allowScopedRate(buckets,request,
+  {scope:request.query?._route||'portal',limit,windowMs,globalLimit:120});
 const config = () => ({ url: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY });
 const db = (path, options = {}) => {
   const { url, key } = config();
@@ -38,7 +34,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -151,6 +147,25 @@ async function handleStartReauth(request, response, selecting) {
   return response.status(selecting ? 200 : 201).json(payload);
 }
 
+async function handleApprovalRecovery(request, response, recover) {
+  if (request.method !== (recover ? 'POST' : 'GET')) return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  if (!allowed(request, recover ? 3 : 8)) return response.status(429).json({ message:'طلبات كثيرة، حاول بعد قليل.' });
+  const token=cleanToken(recover ? request.body?.token : request.query?.token);
+  const order=await verifiedSeatOrder(request,response,token,'approval-recovery');
+  if (!order) return;
+  const result=await db('rpc/crunchyroll_approval_recovery',{method:'POST',body:JSON.stringify({
+    p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
+    p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,p_recover:recover,
+  })}).catch(()=>null);
+  if (!result?.ok) return response.status(503).json({ message:'تعذر فحص استرجاع الموافقة حاليًا.' });
+  const state=await result.json();
+  if (recover && state.code==='OK') return response.status(200).json({ ok:true,message:'استعدنا فرصة واحدة. افتح بيانات الحساب وأكّد الإقرار ثم ابدأ النافذة الجديدة.' });
+  if (recover) return response.status(409).json({ code:state.code,message:state.code==='EMAIL_RECEIVED'
+    ?'وصلت رسالة إلى بريد الحساب خلال النافذة؛ لا يمكن إعادة المحاولة تلقائيًا.':
+      'لا تتوفر فرصة استرجاع لهذه المحاولة.' });
+  return response.status(200).json({ eligible:state.code==='RECOVERY_AVAILABLE',code:state.code });
+}
+
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   if (!await requireRecaptchaOrPreauth(request, response)) return;
@@ -178,7 +193,7 @@ async function handleAccess(request, response) {
   return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `/${encodeURIComponent(order.tracking_token)}` });
 }
 
-async function latestScreenMessage(order) {
+async function latestScreenMessage(order, allowMismatch = false) {
   const accountId = activeAssignment(order).email_account_id, now = new Date().toISOString();
   const sessionParams = new URLSearchParams({ select: 'started_at', order_id: 'eq.' + order.id, email_account_id: 'eq.' + accountId,
     service_type: 'eq.crunchyroll', expires_at: 'gt.' + now, closed_at: 'is.null', order: 'started_at.desc', limit: '1' });
@@ -187,13 +202,18 @@ async function latestScreenMessage(order) {
   const [session] = await sessions.json();
   if (!session) return { code: 'REAUTH_REQUIRED' };
   const query = new URLSearchParams({ select: 'id,received_at,encrypted_payload', email_account_id: 'eq.' + accountId,
-    received_at: 'gte.' + session.started_at, expires_at: 'gt.' + now, order: 'received_at.desc,id.desc', limit: '1' });
+    received_at: 'gte.' + session.started_at, expires_at: 'gt.' + now, order: 'received_at.desc,id.desc', limit: '20' });
   const result = await db('crunchyroll_mailbox_messages?' + query);
   if (!result.ok) return { code: 'SEAT_TEMPORARY_ERROR' };
-  const [row] = await result.json();
-  if (!row) return {};
-  const payload = decryptSensitivePayload(row.encrypted_payload);
-  return payload?.screen?.login ? { row, payload } : { code: 'SCREEN_UNVERIFIED' };
+  const shared=accountFor(activeAssignment(order))?.account_mode!=='private';
+  for (const row of await result.json()) {
+    const payload=decryptSensitivePayload(row.encrypted_payload), screen=payload?.screen;
+    if (!screen?.login || screen.browserBlocked) continue;
+    if (shared && !allowMismatch && (screen.category!==order.bound_stream_device_type ||
+      (order.bound_stream_device_fingerprint && screen.fingerprint!==order.bound_stream_device_fingerprint))) continue;
+    return { row,payload };
+  }
+  return {};
 }
 
 async function handleMessages(request, response, swapping = false) {
@@ -206,7 +226,7 @@ async function handleMessages(request, response, swapping = false) {
   const order = await verifiedSeatOrder(request, response, cleanToken(swapping ? body.token : request.query?.token), swapping ? 'swap-screen' : 'messages');
   if (!order) return;
   if (!order.bound_stream_device_type) return sendSeatError(response, { code: 'SEAT_SELECTION_REQUIRED' });
-  const { code, row, payload } = await latestScreenMessage(order);
+  const { code, row, payload } = await latestScreenMessage(order, swapping);
   if (code) return sendSeatError(response, { code });
   if (!row) return swapping ? sendSeatError(response, { code: 'SCREEN_SWAP_UNAVAILABLE' }) : response.status(200).json({ messages: [], featured: null });
   const screen = payload.screen;
@@ -249,6 +269,8 @@ export default async function handler(request, response) {
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.query?._route === 'select-device') return handleStartReauth(request, response, true);
+  if (request.query?._route === 'recovery-status') return handleApprovalRecovery(request,response,false);
+  if (request.query?._route === 'recover-approval') return handleApprovalRecovery(request,response,true);
   if (request.query?._route === 'swap-screen') return handleMessages(request, response, true);
   if (request.query?._route === 'messages') return handleMessages(request, response);
   if (request.query?._route === 'start-reauth') return handleStartReauth(request, response, false);

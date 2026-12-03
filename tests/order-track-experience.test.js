@@ -174,10 +174,12 @@ test('the shared card offers a transfer only when the verifier reports an unused
   assert.equal(form.hidden, false);
   assert.equal(used.hidden, true);
   fields.get('[data-transfer-proof]').value = '9944';
+  fields.get('[data-transfer-confirm]').checked = true;
   await form.onsubmit({ preventDefault() {} });
   assert.equal((await transfer).allowed, true);
   assert.equal(posts[1][0], '/api/public/orders/reset-device');
   assert.equal(posts[1][1].verificationInput, '9944');
+  assert.equal(posts[1][1].transferConfirmed, true);
   assert.equal(posts[1][1].challenge, 'fresh-challenge');
   const exhausted = requestMismatchAction({ ...mismatch, resets_used: 1, can_reset_device: false }, context);
   assert.equal(form.hidden, true);

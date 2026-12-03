@@ -37,10 +37,9 @@ test('latest referral reward issues a unique coupon without extending subscripti
   assert.doesNotMatch(sql,/interval\s+'\d+\s+days?'/i);
 });
 
-test('wrong-device compensation attempts are rejected and visible to administrators',async()=>{
+test('wrong-device compensation attempts use an independent security event without a customer claim',async()=>{
   const source=await readFile(new URL('../api/public/compensate.js',import.meta.url),'utf8');
-  assert.match(source,/device_mismatch_blocked:\s*true/);
-  assert.match(source,/status:\s*'rejected'/);
+  assert.doesNotMatch(source,/device_mismatch_blocked:\s*true/);
   assert.match(source,/event_type:\s*'compensation_wrong_device'/);
 });
 

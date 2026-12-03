@@ -11,6 +11,7 @@ import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { allowScopedRate } from '../../lib/fair-rate-limit.js';
 
 const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
@@ -18,6 +19,11 @@ const database = (path, options = {}) => {
   return fetch(`${url}/rest/v1/${path}`, { ...options, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
 };
 const ipHash = request => createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(ip(request)).digest('hex');
+const lookupBuckets = new Map();
+const lookupSession = request => String(request.headers?.cookie||'').split(';').map(part=>part.trim())
+  .find(part=>part.startsWith('advpro_public_preauth=')) || String(request.body?.lookupAnchor||'no-session').slice(0,96);
+const failureHash = (request, order) => createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '')
+  .update(JSON.stringify([ip(request),order,lookupSession(request)])).digest('hex');
 
 async function limitState(hash) {
   const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until,updated_at&ip_hash=eq.${hash}&limit=1`);
@@ -55,12 +61,14 @@ export default async function handler(request, response) {
   if (!await requireRecaptchaOrPreauth(request, response)) return;
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
+  if (!allowScopedRate(lookupBuckets,request,{scope:'lookup',limit:30,globalLimit:300}))
+    return response.status(429).json({ message:'طلبات كثيرة، حاول بعد قليل.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
   const privateLookupFailure = () => response.status(404).json({ message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
 
-  const hash = ipHash(request);
+  const hash = failureHash(request,order);
   let state, found;
   try {
     if (await blockForMaintenance(request, response)) return;
@@ -94,7 +102,7 @@ export default async function handler(request, response) {
   if (!found.tracking_token) {
     return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }
-  await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: hash, updated_at: new Date().toISOString() }) }).catch(() => null);
+  await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: ipHash(request), updated_at: new Date().toISOString() }) }).catch(() => null);
   // Keep every customer inside the portal they deliberately opened. A relative
   // destination prevents cross-portal handoffs while preserving the current host.
   // A lookup only confirms that a customer can continue verification. Never

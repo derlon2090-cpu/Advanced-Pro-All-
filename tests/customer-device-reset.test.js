@@ -180,7 +180,8 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
 
   const headers = { host: 'anime.advpro.app', 'user-agent': ua, 'x-vercel-ip-country': 'SA', 'x-forwarded-for': '192.0.2.1' };
   const challenge = async () => (await verifyDevice({ method: 'POST', headers, body: { token: trackingToken, action: 'challenge' } }, responseStub())).data.challenge;
-  const reset = body => resetDevice({ method: 'POST', headers, body: { ...dna, ...body } }, responseStub());
+  const reset = body => resetDevice({ method: 'POST', headers, body: { ...dna, transferConfirmed:true, ...body } }, responseStub());
+  assert.equal((await reset({ order_number:'80', transferConfirmed:false })).data.code,'DEVICE_TRANSFER_CONFIRMATION_REQUIRED');
   const verify = async (extraHeaders = {}, bindAnchor = undefined, deviceDna = dna) => verifyDevice({
     method: 'POST', headers: { ...headers, ...extraHeaders },
     body: { ...deviceDna, token: trackingToken, challenge: await challenge(), bindAnchor },

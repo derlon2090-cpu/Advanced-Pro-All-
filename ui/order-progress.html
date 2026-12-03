@@ -22,6 +22,7 @@
     <p class="verification-detail" data-mismatch-detail>يرجى فتح الرابط من نفس المتصفح الذي فعّلت منه الاشتراك أول مرة.</p>
     <form class="verification-transfer" data-device-transfer hidden>
       <p class="verification-detail">سيصبح هذا المتصفح هو الموثّق لهذا الطلب في جميع البوابات. تبقّت لك فرصة نقل واحدة (1 / 1).</p>
+      <label><input data-transfer-confirm type="checkbox" required> أؤكد نقل توثيق الطلب إلى هذا المتصفح، وأعلم أن ذلك سيستهلك فرصة النقل الوحيدة (1/1). تغيير شبكة الإنترنت وحده لا يحتاج نقلًا.</label>
       <label data-transfer-label for="deviceTransferProof"></label>
       <input id="deviceTransferProof" data-transfer-proof required dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="verification-primary" type="submit">نقل التوثيق إلى جهازي الحالي الآن (1/1) ←</button>
@@ -35,7 +36,7 @@
   <div class="verification-webview" data-verification-view="webview">
     <h2 class="verification-title">افتح الرابط في متصفح Safari أو Chrome الأساسي</h2>
     <p class="verification-detail">لتجنب فقدان توثيق جهازك لاحقًا، يرجى فتح هذا الرابط في متصفحك الأساسي بدل متصفح التطبيق الداخلي.</p>
-    <button class="verification-primary" data-copy-portal type="button">نسخ رابط البوابة ⧉</button>
+    <button class="verification-primary" data-copy-portal type="button">نسخ رابط البوابة لفتحه في Safari / Chrome</button>
     <p class="verification-detail" data-copy-portal-status role="status"></p>
     <input data-copy-portal-fallback readonly hidden dir="ltr" aria-label="رابط البوابة">
   </div>

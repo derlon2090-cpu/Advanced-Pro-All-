@@ -132,7 +132,7 @@
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
           <div id="reauthGate" class="approval-gate" hidden><strong id="streamSeatName">بانتظار اختيار جهاز المشاهدة</strong><small id="streamSeatStatus" class="device-id"></small></div>
           <div id="approvalConsumed" class="approval-lock" hidden>تم استهلاك المحاولة الوحيدة (1/1)</div>
-          <div class="live-inbox"><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستخدام رسالة الموافقة: 10:00</div><div id="mailMatchHint" class="mail-match-hint" hidden></div><div id="screenAlert" class="screen-alert" hidden>
+          <div class="live-inbox"><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستخدام رسالة الموافقة: 10:00</div><div id="recoveryPanel" class="approval-gate" hidden><button id="recoverApproval" class="soft" type="button">لم تصلني الرسالة — إعادة فتح نافذة جديدة</button><span id="recoveryStatus" class="message" role="status"></span></div><div id="mailMatchHint" class="mail-match-hint" hidden></div><div id="screenAlert" class="screen-alert" hidden>
   <strong id="screenAlertTitle" role="alert">تنبيه أمان: لم يتم إرسال الموافقة — شاشة مختلفة</strong>
   <p id="screenAlertText"></p>
   <form id="screenSwap" hidden>
@@ -260,7 +260,8 @@
     function renderApprovalState(approval={}) {
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
       const consumed=Boolean(approval.consumed), lock=$('approvalConsumed'), countdown=$('approvalCountdown');
-      if(lock)lock.hidden=!consumed;
+      $('recoveryPanel').hidden=true;
+      if(lock){lock.hidden=!consumed;if(!consumed)lock.textContent='تم استهلاك المحاولة الوحيدة (1/1)';}
       if(!countdown)return;
       const expires=Date.parse(approval.expiresAt||'');
       const draw=()=>{
@@ -274,9 +275,20 @@
           $('messages').innerHTML='<div class="empty">انتهت مهلة الموافقة لهذه المحاولة.</div>';
           $('refreshButton').disabled=true;
           $('inboxStatus').textContent='انتهت نافذة الموافقة';
+          if(Number(approval.recoveriesUsed||0)<1)checkRecoveryStatus();
         }
       };
       draw();if(consumed&&expires>Date.now())approvalCountdownTimer=setInterval(draw,1000);
+    }
+    async function checkRecoveryStatus(){
+      if(!token||expiredView)return;
+      const activeToken=token;
+      try{
+        const headers=await bindingHeaders(activeToken);
+        const response=await fetch('/api/public/crunchyroll/recovery-status?token='+encodeURIComponent(activeToken),{headers,cache:'no-store'});
+        const result=await response.json();
+        if(token===activeToken&&!expiredView)$('recoveryPanel').hidden=!response.ok||!result.eligible;
+      }catch{$('recoveryPanel').hidden=true}
     }
     function updateApprovalButton() {
       const button=$('startReauth'), approval=orderData?.order?.approval_once||{};
@@ -477,6 +489,21 @@
       updateDeviceConfirmButton();
     };
     $('approvalConsent')?.addEventListener('change',updateApprovalButton);
+    $('recoverApproval').onclick=async()=>{
+      const button=$('recoverApproval'),status=$('recoveryStatus');
+      button.disabled=true;status.textContent='جارٍ التحقق من البريد واستعادة الفرصة…';
+      try{
+        const result=await seatRequest('recover-approval',{});
+        if(!result)return;
+        vaultConfirmedAt=0;deviceChoiceConfirmed=false;selectedSeatMode=null;approvalArrived=false;
+        $('approvalConsent').checked=false;
+        const payload=await fetchOrder();
+        renderDashboard(payload);
+        clearApproval();
+        $('messages').innerHTML='<div class="empty">استُعيدت فرصة الموافقة. افتح بيانات الحساب، واعتمد الجهاز والإقرار لبدء نافذة جديدة.</div>';
+        $('inboxStatus').textContent='فرصة جديدة متاحة · يلزم التحقق مجددًا';
+      }catch(error){status.textContent=error.message;button.disabled=false;}
+    };
     $('startReauth').onclick=async()=>{
       const button=$('startReauth'),message=$('reauthMessage');
       if(button.disabled||!$('approvalConsent')?.checked)return;

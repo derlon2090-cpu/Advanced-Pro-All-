@@ -8,6 +8,16 @@ import inboundEmail from '../api/webhooks/email.js';
 import { encryptPassword, encryptSensitivePayload } from '../lib/account-credentials.js';
 import { bindingCookieName } from '../lib/device-binding.js';
 import { parseCrunchyrollScreen } from '../lib/crunchyroll-seat.js';
+import { allowScopedRate } from '../lib/fair-rate-limit.js';
+
+test('shared NAT keeps separate order sessions while enforcing a global abuse ceiling', () => {
+  const buckets=new Map(), request=(token,anchor)=>({headers:{'x-real-ip':'192.0.2.9','x-device-bind-anchor':anchor},body:{token}});
+  assert.equal(allowScopedRate(buckets,request('order-a','session-a'),{scope:'approval',limit:1,globalLimit:3}),true);
+  assert.equal(allowScopedRate(buckets,request('order-a','session-a'),{scope:'approval',limit:1,globalLimit:3}),false);
+  assert.equal(allowScopedRate(buckets,request('order-b','session-b'),{scope:'approval',limit:1,globalLimit:3}),true);
+  assert.equal(allowScopedRate(buckets,request('order-c','session-c'),{scope:'approval',limit:1,globalLimit:3}),true);
+  assert.equal(allowScopedRate(buckets,request('order-d','session-d'),{scope:'approval',limit:1,globalLimit:3}),false);
+});
 
 const mailSubject = 'Verify your new login';
 const parse = (device, location = 'Riyadh, Saudi Arabia') =>
@@ -57,6 +67,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.exec(await readFile(new URL('20261129000300_crunchyroll_seat_lock.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261202020000_crunchyroll_approval_once.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261203010000_crunchyroll_approval_ten_minutes.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261203040000_crunchyroll_fair_approval_recovery.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -121,6 +132,12 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
           args.p_name??null,args.p_select_device??false]);
       return Response.json(rows[0].result);
     }
+    if (table === 'crunchyroll_approval_recovery') {
+      const args=JSON.parse(options.body);
+      const { rows }=await pg.query('select crunchyroll_approval_recovery($1,$2,$3,$4,$5) result',
+        [args.p_order_id,args.p_account_id,args.p_token,args.p_binding_hash,args.p_recover??false]);
+      return Response.json(rows[0].result);
+    }
     if (table === 'check_order_verification_burst') return Response.json(0);
     assert.fail('Unexpected REST call: ' + url.pathname);
   });
@@ -130,7 +147,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
       status(code) { this.code=code; return this; },
       json(value) { this.body=value; return this; },
     };
-    await crunchyroll({ method:route==='messages'?'GET':'POST', headers:{ ...requestHeaders, 'x-real-ip':'192.0.2.' + (++requestNumber) },
+    await crunchyroll({ method:['messages','recovery-status'].includes(route)?'GET':'POST', headers:{ ...requestHeaders, 'x-real-ip':'192.0.2.' + (++requestNumber) },
       query:{_route:route,token}, body:{token,...body} },response);
     return response;
   }
@@ -149,9 +166,19 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal((await request('select-device',choice)).body.code,'VAULT_VERIFICATION_REQUIRED');
   await pg.query("insert into audit_logs(actor_type,action,entity_type,entity_id,metadata) values('customer','crunchyroll_vault_consent','order',$1,$2)",
     [orderId,{device_binding_hash:bindingHash}]);
+  await assert.rejects(pg.query("update audit_logs set metadata='{}' where action='crunchyroll_vault_consent'"),
+    /immutable/);
+  await assert.rejects(pg.query("delete from audit_logs where action='crunchyroll_vault_consent'"),
+    /immutable/);
+  await pg.query("insert into audit_logs(actor_type,action,entity_type,entity_id,metadata) values('system','other_event','order',$1,'{}')",[orderId]);
+  await pg.query("update audit_logs set metadata='{\"ok\":true}' where action='other_event'");
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.code,'SEAT_SELECTION_REQUIRED');
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,400);
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
+  const embedded=await request('select-device',choice,{...headers,'user-agent':'WhatsApp/2.24 (iPhone) AppleWebKit'});
+  assert.equal(embedded.code,403);
+  assert.equal(embedded.body.code,'IN_APP_BROWSER');
+  assert.equal((await pg.query('select crunchyroll_approval_count from orders where id=$1',[orderId])).rows[0].crunchyroll_approval_count,0);
   const untrusted=await request('select-device',{...choice,device_mode:'current'}, {...headers,
     'x-device-bind-anchor':'untrusted-browser',cookie:bindingCookieName(orderId)+'=untrusted-browser'});
   assert.equal(untrusted.code,403,JSON.stringify(untrusted.body));
@@ -162,8 +189,20 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal(selected.body.account_email,undefined);
   assert.equal(selected.body.seat.category,'tv');
   assert.equal((await request('select-device',choice)).body.code,'APPROVAL_ALREADY_CONSUMED');
+  assert.equal((await request('recovery-status')).body.code,'WINDOW_ACTIVE');
+  await pg.query("update orders set crunchyroll_approval_consumed_at=now()-interval '11 minutes' where id=$1",[orderId]);
+  assert.equal((await request('recovery-status')).body.eligible,true);
+  const concurrentRecovery=await Promise.all([request('recover-approval'),request('recover-approval')]);
+  assert.deepEqual(concurrentRecovery.map(item=>item.code).sort(),[200,409]);
+  assert.equal(concurrentRecovery.find(item=>item.code===409).body.code,'APPROVAL_NOT_CONSUMED');
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,201);
 
-  for (const device of ['Android App','iPhone 15 Pro']) {
+  await sendMail('Android App');
+  assert.deepEqual((await request('messages')).body.messages,[]);
+  assert.equal((await pg.query('select count(*)::int n from customer_evidence_logs where is_violation')).rows[0].n,0);
+  account.account_mode='private';
+
+  for (const device of ['iPhone 15 Pro']) {
     await sendMail(device);
     assertBlocked(await request('messages'),'STREAM_DEVICE_CATEGORY_MISMATCH');
   }
@@ -204,6 +243,15 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal(evidence.filter(row=>row.event_type==='EXACT_SCREEN_MISMATCH'&&row.is_violation).length,3);
   assert.equal(evidence.filter(row=>row.event_type==='STREAM_SCREEN_SWAPPED').length,1);
   assert.equal((await pg.query("select count(*)::int n from admin_notifications where category='security'")).rows[0].n,1);
+
+  await pg.query("update orders set crunchyroll_approval_consumed_at=now()-interval '11 minutes' where id=$1",[orderId]);
+  await pg.query("update crunchyroll_mailbox_messages set received_at=now()-interval '6 minutes' where email_account_id=$1",[accountId]);
+  assert.equal((await request('recovery-status')).body.code,'RECOVERY_ALREADY_USED');
+  await pg.query('update orders set crunchyroll_approval_recoveries_used=0 where id=$1',[orderId]);
+  assert.equal((await request('recovery-status')).body.code,'EMAIL_RECEIVED');
+  assert.equal((await request('recover-approval')).body.code,'EMAIL_RECEIVED');
+  await assert.rejects(pg.query("update audit_logs set metadata='{}'::jsonb where action='crunchyroll_vault_consent'"),/immutable/);
+  account.account_mode='shared';
 
   for (const category of ['tv','android','console']) {
     const id=randomUUID();
