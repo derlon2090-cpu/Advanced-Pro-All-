@@ -81,6 +81,7 @@
     .credential-unlock-form .strict-consent input{width:auto;min-width:auto;flex:0 0 auto;margin-top:5px;padding:0;box-shadow:none!important}
     .credential-unlock-form .strict-consent span{min-width:0}
     .seat-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+    #approvalAction{margin-top:16px}#approvalAction .strict-consent{margin-top:0}#approvalAction .primary{width:100%}.approval-explain{display:block;margin:11px 2px 0;color:#cbd5e1;line-height:1.7}
     .seat-mode{min-width:0;text-align:right;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#071426;color:#f8fafc;line-height:1.6}
     .seat-mode[aria-pressed="true"]{border-color:#f97316;background:#9a341233}
     .seat-mode small{display:block;color:#cbd5e1}
@@ -117,14 +118,14 @@
         </section>
 
         <section class="card decor-card activation-card">
-          <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">إرسال محمي 1 / 1</span></div>
+          <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
           <div id="seatModeOptions" class="seat-mode-options" hidden><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>الدخول عبر جهازي الحالي</strong><small>مطابقة نظام الجهاز الموثّق ورسالة الدخول</small></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><strong>الدخول عبر جهاز آخر</strong><small>تلفاز، جهاز ألعاب، أو جهاز لوحي</small></button></div>
           <div class="client-guard"><strong>⚠ استخدم تطبيق Crunchyroll الرسمي فقط</strong>لا تفتح رابط الدخول داخل متصفح واتساب أو فيسبوك؛ محاولة المتصفح تحجب الموافقة تلقائيًا.</div>
           <section id="seatSelector" class="seat-selector-panel" hidden>
             <h3>جهاز المشاهدة · مقعد 1 / 1</h3><p>اختر جهازًا واحدًا لمشاهدة كرانشي رول.</p>
-            <form id="seatForm"><fieldset id="seatCategories" class="seat-choices" aria-label="فئة جهاز المشاهدة"><label class="seat-choice"><input type="radio" name="category" value="tv" required><span><strong>📺 شاشة تلفاز ذكية</strong><small>Samsung / LG / Android TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="apple"><span><strong>🍎 أجهزة آبل</strong><small>iPhone / iPad / Apple TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="android"><span><strong>📱 جوال / تابلت أندرويد</strong><small>Android</small></span></label><label class="seat-choice"><input type="radio" name="category" value="console"><span><strong>🎮 جهاز ألعاب</strong><small>PlayStation / Xbox</small></span></label></fieldset><label class="seat-label">اسم الجهاز (اختياري)<input name="deviceLabel" maxlength="100" placeholder="مثل غرفة المعيشة"></label><label class="strict-consent"><input type="checkbox" name="accepted" required><span>أقرّ بأنني جاهز للدخول الآن، وأعلم أن الموافقة تُرسل لمحاولة واحدة فقط (1/1) ولن يُعاد إرسالها مهما كان السبب، وأن صلاحية نافذة الاستقبال 10 دقائق فقط.</span></label><button class="primary" type="submit" disabled>بدء نافذة الموافقة (محاولة واحدة 1/1)</button><p id="seatMessage" class="message" role="status"></p></form>
+            <form id="seatForm"><fieldset id="seatCategories" class="seat-choices" aria-label="فئة جهاز المشاهدة"><label class="seat-choice"><input type="radio" name="category" value="tv"><span><strong>📺 شاشة تلفاز ذكية</strong><small>Samsung / LG / Android TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="apple"><span><strong>🍎 أجهزة آبل</strong><small>iPhone / iPad / Apple TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="android"><span><strong>📱 جوال / تابلت أندرويد</strong><small>Android</small></span></label><label class="seat-choice"><input type="radio" name="category" value="console"><span><strong>🎮 جهاز ألعاب</strong><small>PlayStation / Xbox</small></span></label></fieldset><label class="seat-label">اسم الجهاز (اختياري)<input name="deviceLabel" maxlength="100" placeholder="مثل غرفة المعيشة"></label><p id="seatMessage" class="message" role="status"></p></form>
           </section>
-          <div id="reauthGate" class="approval-gate" hidden><strong id="streamSeatName">بانتظار اختيار جهاز المشاهدة</strong><small id="streamSeatStatus" class="device-id"></small><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن، وأعلم أن الموافقة تُرسل لمحاولة واحدة فقط (1/1) ولن يُعاد إرسالها مهما كان السبب، وأن صلاحية نافذة الاستقبال 10 دقائق فقط.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة (محاولة واحدة 1/1)</button><span id="reauthMessage" class="message"></span></div>
+          <div id="reauthGate" class="approval-gate" hidden><strong id="streamSeatName">بانتظار اختيار جهاز المشاهدة</strong><small id="streamSeatStatus" class="device-id"></small></div>
           <div id="approvalConsumed" class="approval-lock" hidden>تم استهلاك المحاولة الوحيدة (1/1)</div><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستقبال الرمز: 10:00</div>
           <div class="live-inbox"><div id="mailMatchHint" class="mail-match-hint"></div><div id="screenAlert" class="screen-alert" hidden>
   <strong id="screenAlertTitle" role="alert">تنبيه أمان: لم يتم إرسال الموافقة — شاشة مختلفة</strong>
@@ -135,7 +136,7 @@
     <span id="swapMessage" class="message" role="status"></span>
   </form>
   <p id="screenSwapUsed" hidden>تم استهلاك فرصة تغيير الشاشة الوحيدة (1/1) لهذا الطلب. سجّل الدخول من شاشتك المعتمدة.</p>
-</div><div id="featured" class="featured"><div><span id="featureLabel" class="feature-label">رمز التحقق المستخرج تلقائيًا</span><strong id="featureCode" class="feature-code"></strong></div><div class="feature-actions"><button id="featureAction" class="primary">اعتماد جهازي الآن بنقرة واحدة ✓</button></div></div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">أرسل الموافقة لبدء المراقبة الحية</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
+</div><div id="featured" class="featured"><div><span id="featureLabel" class="feature-label">رمز التحقق المستخرج تلقائيًا</span><strong id="featureCode" class="feature-code"></strong></div><div class="feature-actions"><button id="featureAction" class="primary">اعتماد جهازي الآن بنقرة واحدة ✓</button></div></div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>فتح نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         </div>
         <footer class="details-footer"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">سجل أمان اشتراكي ▾</a><details class="smart-help"><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات الدخول، ثم راقب رسالة الموافقة خلال النافذة المتاحة.</p></details><a id="helpLink" href="#">بوابة الضمان ↗</a></footer>
       </div>
@@ -155,7 +156,7 @@
     import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';
     import { mountCredentialReveal } from '/lib/credential-reveal-client.js';
     const $=id=>document.getElementById(id);
-    let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,screenAttempt=null,selectedSeatMode=null,stopCredentialReveal=()=>{};
+    let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,screenAttempt=null,selectedSeatMode=null,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{};
     const show=name=>{const details=name==='dashboard';document.documentElement.dataset.orderProgress=details?'details':'search';document.body.classList.toggle('order-details-open',details);['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
     const copy=async(value,button)=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const old=button.textContent;button.textContent='تم النسخ ✓';button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     const relative=date=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(date))/1000));if(sec<60)return 'الآن';if(sec<3600)return `منذ ${Math.floor(sec/60)} دقيقة`;if(sec<86400)return `منذ ${Math.floor(sec/3600)} ساعة`;return new Date(date).toLocaleDateString('ar-SA')};
@@ -249,7 +250,7 @@
       if (name) name.textContent = selected ? [seatNames[seat.category], seat.name].filter(Boolean).join(' · ') : 'بانتظار اختيار جهاز المشاهدة';
       if (status) status.textContent = selected
         ? (seat.verified ? 'تم التحقق من وصف الجهاز ✓' : 'بانتظار أول رسالة مطابقة') + ' · تغيير الشاشة ' + seat.swaps_remaining + '/1' : '';
-      if (hint) hint.textContent = selected ? 'تُفحص الرسائل الواردة خلال محاولة الدخول للشاشة المختارة.' : 'اختر جهاز المشاهدة لفتح نافذة الموافقة.';
+      if (hint) hint.textContent = selected ? 'تُفحص الرسائل الواردة خلال محاولة الدخول للشاشة المختارة.' : 'اختر «جهازي الحالي» أو «جهاز آخر»، ثم افتح بيانات الحساب وأكّد الإقرار.';
     }
     function renderApprovalState(approval={}) {
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
@@ -259,6 +260,11 @@
       const expires=Date.parse(approval.expiresAt||'');
       const draw=()=>{const seconds=Math.max(0,Math.ceil((expires-Date.now())/1000));countdown.hidden=!consumed||!Number.isFinite(expires)||seconds<=0;if(seconds>0)countdown.textContent=`الوقت المتبقي لاستقبال الرمز: ${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;else clearInterval(approvalCountdownTimer)};
       draw();if(consumed&&expires>Date.now())approvalCountdownTimer=setInterval(draw,1000);
+    }
+    function updateApprovalButton() {
+      const button=$('startReauth'), approval=orderData?.order?.approval_once||{};
+      button.disabled=approvalSubmitting||Boolean(approval.consumed)||!selectedSeatMode||!$('approvalConsent').checked||Date.now()-vaultConfirmedAt>=600_000||
+        (Boolean(orderData?.order?.streaming_seat?.available&&!orderData.order.streaming_seat.category)&&!$('seatForm').querySelector('input[name="category"]:checked'));
     }
     function renderDashboard(payload) {
       if (expiredView) return;
@@ -276,12 +282,13 @@
       const selecting=seat?.available && !seat.category && !cooldown && !consumed;
       const selector = $('seatSelector'), pending = $('deliveryPending');
       if (selector) selector.hidden = !selecting;
-      $('reauthGate').hidden=consumed||cooldown||selecting||!seat?.available||!seat.category;
+      $('reauthGate').hidden=!seat?.category;
+      $('approvalAction').hidden=consumed||cooldown||!seat?.available;
       $('credentialGate').hidden=!active||cooldown;
       $('credentialFields').hidden=true;
       if (pending) pending.hidden = active&&!cooldown;
       $('accountEmail').textContent='—';
-      $('startReauth').disabled=!$('approvalConsent')?.checked;
+      updateApprovalButton();
       $('refreshButton').disabled=true;
       maskPassword();
       const pendingTitle = pending?.querySelector('strong'), pendingDetail = pending?.querySelector('small');
@@ -296,13 +303,13 @@
       $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
       renderSeat(seat);
-      $('seatModeOptions').hidden=!selecting;
+      $('seatModeOptions').hidden=consumed||cooldown||!seat?.available;
       $('seatCategories').hidden=selecting && selectedSeatMode==='current';
       renderApprovalState(approval);
       show('dashboard');
       if(consumed&&Date.parse(approval.expiresAt)>Date.now())watchSeatWindow({expiresAt:approval.expiresAt});
       stopCredentialReveal();
-      if(active&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onReveal:updateCredentials,onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
+      if(active&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details);updateApprovalButton()},onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
     }
 
     const maskPassword=()=>{clearTimeout(passwordMaskTimer);$('accountPassword').textContent='••••••••';$('togglePassword').textContent='إظهار 15 ثانية'};
@@ -354,7 +361,14 @@
         screenAttempt=null;
         if (result.seat) { Object.assign(orderData.order.streaming_seat,result.seat); renderSeat(orderData.order.streaming_seat); }
         renderMessages(result);
-        $('inboxStatus').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});
+        if (result.featured || result.messages?.length) {
+          approvalArrived=true;
+          clearInterval(autoTimer);autoTimer=null;
+          clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;
+          $('approvalConsumed').textContent='وصلت رسالة الموافقة ✓ · أُغلقت نافذة الاستقبال للمحاولة الوحيدة';
+          $('approvalCountdown').hidden=true;
+          $('inboxStatus').textContent='وصلت رسالة Crunchyroll · المحاولة مقفلة';
+        } else $('inboxStatus').textContent='بانتظار رسالة Crunchyroll · آخر تحديث '+new Date().toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});
       } catch(error) {
         if (token!==activeToken||showExpired(error.data)||expiredView) return;
         clearApproval();
@@ -365,7 +379,7 @@
           $('screenAlert').hidden=true;
         }
       } finally {
-        if (token===activeToken && !expiredView) { button.disabled=!autoTimer; button.textContent='تحديث الآن ↻'; }
+        if (token===activeToken && !expiredView) { button.disabled=!autoTimer||approvalArrived; button.textContent=approvalArrived?'وصلت الرسالة ✓':'تحديث الآن ↻'; }
       }
     }
     async function seatRequest(route, data) {
@@ -387,48 +401,49 @@
         }
         refreshMessages();
       },8500);
-      $('refreshButton').disabled=false;
+      $('refreshButton').disabled=approvalArrived;
       refreshMessages();
       stopCredentialWatch();
       if (plainPassword) stopCredentialWatch=watchPortalCredentials(token,{reauth:true,onExpired:showExpired,onCredentials:updateCredentials});
     }
-    $('seatForm')?.addEventListener('submit', async event=>{
-      event.preventDefault();
-      const form=event.currentTarget, values=new FormData(form), button=form.querySelector('button');
-      if (!button || !orderData?.order) return;
-      button.disabled=true;
-      $('seatMessage').textContent='';
-      try {
-        let payload=orderData;
-        if(!selectedSeatMode)return;
-        const result=await seatRequest('select-device',{order_number:payload.order.order_number,device_category:values.get('category'),
-          device_mode:selectedSeatMode,device_label:values.get('deviceLabel'),accepted:values.has('accepted')});
-        if (!result) return;
-        payload=await fetchOrder(true);
-        renderDashboard(payload);
-        if (result.expiresAt) watchSeatWindow(result);
-        else $('reauthMessage').textContent=result.message;
-      } catch(error) { if(!showExpired(error.data)) $('seatMessage').textContent=error.message; }
-      finally { updateSeatSubmit(); }
-    });
-    const updateSeatSubmit=()=>{const form=$('seatForm');if(!form||typeof form.querySelector!=='function')return;const button=form.querySelector('button[type="submit"]');if(button)button.disabled=!(selectedSeatMode&&form.querySelector('input[name="category"]:checked')&&form.querySelector('input[name="accepted"]')?.checked)};
-    const selectSeatMode=mode=>{selectedSeatMode=mode;for(const [id,value] of [['currentDeviceMode','current'],['otherDeviceMode','other']])$(id).setAttribute('aria-pressed',String(mode===value));const category=$('seatCategories');category.hidden=mode==='current';if(mode==='current'){const ua=navigator.userAgent;const choice=/iPhone|iPad|iPod|Macintosh/i.test(ua)?'apple':/Android/i.test(ua)?'android':null;for(const input of category.querySelectorAll('input[name="category"]'))input.checked=input.value===choice;if(!choice)$('seatMessage').textContent='لا يمكن تحديد تطبيق على هذا الجهاز. اختر الدخول عبر جهاز آخر.';else $('seatMessage').textContent='ستظهر رسائل الموافقة المطابقة لنظام جهازك فقط.'}else{$('seatMessage').textContent='اختر فئة جهاز المشاهدة.';category.querySelectorAll('input[name="category"]').forEach(input=>input.checked=false)}updateSeatSubmit()};
+    $('seatForm')?.addEventListener('submit',event=>event.preventDefault());
+    const updateSeatSubmit=()=>updateApprovalButton();
+    const selectSeatMode=mode=>{
+      const category=$('seatCategories'), seat=orderData?.order?.streaming_seat;
+      const ua=navigator.userAgent, currentCategory=/iPhone|iPad|iPod|Macintosh/i.test(ua)?'apple':/Android/i.test(ua)?'android':null;
+      if(mode==='current'&&(!currentCategory||(seat?.category&&seat.category!==currentCategory))){
+        selectedSeatMode=null;
+        ($('seatSelector').hidden?$('reauthMessage'):$('seatMessage')).textContent='هذا الجهاز لا يطابق جهاز المشاهدة الموثّق. اختر الدخول عبر جهاز آخر.';
+      } else {
+        selectedSeatMode=mode;
+        $('reauthMessage').textContent='';
+        $('seatMessage').textContent=mode==='current'?'ستظهر رسائل الموافقة المطابقة لنظام جهازك فقط.':
+          seat?.category?'ستظهر رسائل الجهاز المختار سابقًا.':'اختر فئة جهاز المشاهدة.';
+      }
+      for(const [id,value] of [['currentDeviceMode','current'],['otherDeviceMode','other']])$(id).setAttribute('aria-pressed',String(selectedSeatMode===value));
+      category.hidden=mode==='current';
+      for(const input of category.querySelectorAll('input[name="category"]'))input.checked=mode==='current'&&input.value===currentCategory;
+      updateSeatSubmit();
+    };
     $('currentDeviceMode').onclick=()=>selectSeatMode('current');$('otherDeviceMode').onclick=()=>selectSeatMode('other');
     $('seatForm')?.addEventListener('change',updateSeatSubmit);updateSeatSubmit();
-    $('approvalConsent')?.addEventListener('change',event=>{$('startReauth').disabled=!event.currentTarget.checked});
+    $('approvalConsent')?.addEventListener('change',updateApprovalButton);
     $('startReauth').onclick=async()=>{
       const button=$('startReauth'),message=$('reauthMessage');
-      if(!$('approvalConsent')?.checked)return;
-      button.disabled=true; message.textContent='';
+      if(button.disabled||!$('approvalConsent')?.checked)return;
+      approvalSubmitting=true;updateApprovalButton();message.textContent='';
       try {
-        const result=await seatRequest('start-reauth',{accepted:true});
+        const selecting=!orderData?.order?.streaming_seat?.category;
+        const values=new FormData($('seatForm'));
+        const result=await seatRequest(selecting?'select-device':'start-reauth',{accepted:true,device_mode:selectedSeatMode,
+          ...(selecting?{order_number:orderData.order.order_number,device_category:values.get('category'),device_label:values.get('deviceLabel')}: {})});
         if(!result) return;
         const payload=await fetchOrder(true);
         if(expiredView) return;
         renderDashboard(payload);
-        watchSeatWindow(result);
+        $('inboxStatus').textContent='نافذة الاستقبال مفتوحة · سجّل الدخول من تطبيق Crunchyroll الرسمي';
       } catch(error) { if(!showExpired(error.data)) message.textContent=error.message; }
-      finally { button.disabled=Boolean(orderData?.order?.approval_once?.consumed)||!$('approvalConsent')?.checked; }
+      finally { approvalSubmitting=false;updateApprovalButton(); }
     };
     $('screenSwap')?.addEventListener('submit', async event=>{
       event.preventDefault();
@@ -471,7 +486,7 @@
     };
     $('openOfficialApp').onclick = () => openOfficialApp('crunchyroll');
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
-    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';selectedSeatMode=null;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();screenAttempt=null;$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
+    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';selectedSeatMode=null;vaultConfirmedAt=0;approvalArrived=false;approvalSubmitting=false;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();screenAttempt=null;$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
     $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('securityLog');if(log){log.open=!log.open;event.currentTarget.setAttribute('aria-expanded',String(log.open));if(log.open)log.scrollIntoView({behavior:'smooth',block:'start'})}});
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
     const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()

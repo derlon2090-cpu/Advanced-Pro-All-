@@ -28,7 +28,7 @@ const db = (path, options = {}) => {
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : null;
 const secret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const cleanText = (value, max = 800) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const approvalConsentText = 'أقرّ بأنني جاهز للدخول الآن، وأعلم أن الموافقة تُرسل لمحاولة واحدة فقط (1/1) ولن يُعاد إرسالها مهما كان السبب، وأن صلاحية نافذة الاستقبال 10 دقائق فقط.';
+const approvalConsentText = 'أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار، وأعلم أن نافذة استقبال رسالة الموافقة تُفتح لمحاولة واحدة فقط (1/1) لمدة 10 دقائق.';
 const safeApprovalUrl = value => {
   try {
     const url = new URL(String(value || ''));
@@ -38,7 +38,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -124,15 +124,24 @@ async function handleStartReauth(request, response, selecting) {
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(body.token), selecting ? 'select-device' : 'start-reauth');
   if (!order) return;
-  if (body.accepted !== true || (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
+  if (body.accepted !== true || !['current','other'].includes(body.device_mode) || (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
       !Object.hasOwn(seatCategories, body.device_category)))) {
     return response.status(400).json({ code:'APPROVAL_CONSENT_REQUIRED', message: 'اختر جهاز المشاهدة وأكّد الإقرار النهائي لهذا الطلب.' });
   }
-  if (selecting && body.device_mode === 'current') {
+  const verifiedSince = new Date(Date.now() - 10 * 60_000).toISOString();
+  const vaultParams = new URLSearchParams({ select:'metadata', entity_type:'eq.order', entity_id:`eq.${order.id}`,
+    action:'eq.crunchyroll_vault_consent', created_at:`gte.${verifiedSince}`, order:'created_at.desc', limit:'1' });
+  const vaultResponse = await db(`audit_logs?${vaultParams}`).catch(() => null);
+  if (!vaultResponse?.ok) return response.status(503).json({ message:'تعذر التحقق من فتح بيانات الحساب. حاول مجددًا.' });
+  const [vaultProof] = await vaultResponse.json();
+  if (vaultProof?.metadata?.device_binding_hash !== order.device_bind_token_hash) {
+    return response.status(403).json({ code:'VAULT_VERIFICATION_REQUIRED', message:'افتح بيانات الحساب بعد مطابقة رقم الجوال وإقرار الخزنة قبل بدء الموافقة.' });
+  }
+  if (body.device_mode === 'current') {
     const ua = String(request.headers['user-agent'] || '');
     const expectedCategory = /iPhone|iPad|iPod|Macintosh/i.test(ua) ? 'apple' : /Android/i.test(ua) ? 'android' : null;
     const trustedOs = String(order.locked_os_name || '');
-    if (!expectedCategory || body.device_category !== expectedCategory ||
+    if (!expectedCategory || (selecting ? body.device_category : order.bound_stream_device_type) !== expectedCategory ||
         (trustedOs && !new RegExp(expectedCategory === 'apple' ? 'ios|ipad|iphone|mac' : 'android', 'i').test(trustedOs))) {
       return response.status(403).json({ code:'CURRENT_DEVICE_MISMATCH', message:'جهاز الدخول الحالي لا يطابق نظام الجهاز الموثّق. اختر جهازًا آخر أو راجع بيانات الطلب.' });
     }

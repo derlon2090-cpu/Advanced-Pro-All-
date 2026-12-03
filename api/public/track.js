@@ -155,7 +155,7 @@ export default async function handler(request, response) {
     if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
     if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
     if (streaming) {
-      const audit = await database('audit_logs', { method:'POST', body:JSON.stringify({ actor_type:'customer', action:'crunchyroll_vault_consent', entity_type:'order', entity_id:order.id, metadata:{ consent_text:'أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.' } }) }).catch(() => null);
+      const audit = await database('audit_logs', { method:'POST', body:JSON.stringify({ actor_type:'customer', action:'crunchyroll_vault_consent', entity_type:'order', entity_id:order.id, metadata:{ consent_text:'أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.', device_binding_hash:order.device_bind_token_hash } }) }).catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل الإقرار. حاول مجددًا.' });
     }
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(600, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
