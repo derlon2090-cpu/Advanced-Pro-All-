@@ -98,6 +98,48 @@ test('device verification still requires server approval when the progress card 
   assert.deepEqual(requests.map(([, action]) => action), ['challenge', 'verify', 'challenge', 'verify']);
 });
 
+test('order handoff uses an existing device binding and recovers from a failed proof request', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const proof = '1234567890.' + 'a'.repeat(64);
+  const requests = [], saved = [];
+  let anchor = 'bound-anchor';
+  let responseFor = () => ({ ok: true, status: 200, json: async () => ({ order: { device_verified: true } }) });
+  const resume = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nresumeOrderDetails;',
+    {
+      document: { documentElement: { dataset: {} }, getElementById: () => null },
+      navigator: { userAgent: 'Chrome' },
+      window: { addEventListener() {} },
+      location: { href: 'https://advpro.app/track/example#open=' + proof, hash: '#open=' + proof },
+      history: { state: null, replaceState() {} },
+      URL,
+      officialHosts: {},
+      isInAppBrowser: () => false,
+      getBindAnchor: async () => anchor,
+      saveBindAnchor: async (...args) => saved.push(args),
+      expiryError: (data, fallback) => Object.assign(new Error(data.message || fallback), { data }),
+      fetch: async (url, options) => { requests.push(options.headers); return responseFor(url, options); },
+    },
+  );
+  const endpoint = '/api/public/track?token=canonical-token-123456';
+  assert.equal((await resume('canonical-token-123456', endpoint)).order.device_verified, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]['x-device-bind-anchor'], 'bound-anchor');
+  assert.equal(requests[0]['x-order-details-proof'], undefined);
+
+  requests.length = 0;
+  anchor = '';
+  responseFor = () => ({ ok: false, status: 500, json: async () => { throw new Error('HTML response'); } });
+  assert.equal(await resume('canonical-token-123456', endpoint), null);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]['x-order-details-proof'], proof);
+
+  requests.length = 0;
+  responseFor = () => ({ ok: true, status: 200, headers: { get: () => 'recovered-anchor' }, json: async () => ({ order: { device_verified: true } }) });
+  assert.equal((await resume('canonical-token-123456', endpoint)).order.device_verified, true);
+  assert.deepEqual(saved, [['canonical-token-123456', 'recovered-anchor']]);
+});
+
 test('the shared card offers a transfer only when the verifier reports an unused opportunity', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
   const markup = await readFile(new URL('../ui/order-progress.html', import.meta.url), 'utf8');
