@@ -330,12 +330,12 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
   assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
 });
 
-test('reCAPTCHA renders in the entry form and refreshes after each protected request', async () => {
+test('reCAPTCHA uses the corner badge and refreshes after each protected request', async () => {
   const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
   assert.match(source, /record\.control\.insertAdjacentElement\('beforebegin', slot\)/);
-  assert.match(source, /size: record\.admin \? 'invisible' : 'normal'/);
+  assert.match(source, /size: 'invisible', badge: 'bottomright'/);
   assert.match(source, /finally \{ reset\(\); lastScope = null; \}/);
-  assert.match(source, /أكمل التحقق البشري ثم حاول مجددًا/);
+  assert.doesNotMatch(source, /size: 'normal'/);
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
