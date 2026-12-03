@@ -307,10 +307,9 @@
   @media(prefers-reduced-motion:reduce){.track-stack>*,.order-info-grid>*,.loyalty-grid>*,.state-badge i,.crunchy-action::after{animation:none!important}.glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{transition:none}}
   /* Compact order details dashboard */
   .order-details .track-hero{min-height:0;padding:26px 16px 55px;background:#ea580c}
-  .order-details .track-hero:before{opacity:.48;background-size:22px 22px;background-image:radial-gradient(#fff5 1px,transparent 1px)}
+  .order-details .track-hero:before{opacity:1;background-size:24px 24px;background-image:radial-gradient(rgba(255,255,255,.16) 1.5px,transparent 1.5px)}
   .order-details .track-hero-copy{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 auto}
   .order-details .track-hero-copy h1{margin:0;font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.2;text-shadow:0 2px 15px #6f240b42}
-  .order-details .hero-trust{padding:5px 12px;border:1px solid #ffffff45;border-radius:999px;color:#fff7ed;background:#ffffff1a;font-size:.72rem;font-weight:900}
   .order-details .switch-order-button{margin-top:2px;padding:8px 18px;background:#0d1322e6;border-color:#ffffff38;backdrop-filter:none}
   .order-details .track-night{min-height:0;padding:0 16px 36px;background:#070b14}
   .order-details .track-night .order-wrap{max-width:1160px}
@@ -524,7 +523,7 @@
       const quickActions = '<div class="quick-action-dock'+(policyCard?'':' two-actions')+'" id="quickActionDock">'+policyCard+'<a class="support-action" href="https://warranty.advpro.app/'+encodeURIComponent(token)+'">تواصل مع الدعم الفني ↗</a></div>';
       const regularCards = identityCard+accountCard+infoGrid+deliveryCard+upsellCard+loyaltyGrid+quickActions;
       const compensationCards = identityCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
-      portal.innerHTML = '<main class="order-portal'+(directCompensation?'':' order-details')+'"><section class="track-hero"><div class="track-hero-copy"><span class="hero-trust">🛡️ متابعة موثّقة وآمنة</span><h1>بوابة الطلب</h1><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+(directCompensation?compensationCards:regularCards)+'</div></div></section></main>';
+      portal.innerHTML = '<main class="order-portal'+(directCompensation?'':' order-details')+'"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+(directCompensation?compensationCards:regularCards)+'</div></div></section></main>';
       bindCopyButtons();
       stopCredentialReveal();
       const credentialGate=document.getElementById('credentialGate'),credentialFields=document.getElementById('credentialFields');
