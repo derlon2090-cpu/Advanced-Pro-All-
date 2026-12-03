@@ -40,7 +40,7 @@ body.admin-pro-mode .top{border-bottom-color:rgba(255,255,255,.08)}
 <script>
 document.addEventListener('DOMContentLoaded',function(){
   if(!location.pathname.startsWith('/admin')) return;
-  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',dossierSearch:'',dossierFilter:'all',securityTimer:null,securityRefresh:0,kpiRevision:0,tabMetrics:null,dossierRevision:0,filters:{},accountFocusId:"",renewalCopies:null,productScores:null,searchRevision:0};
+  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',dossierSearch:'',dossierFilter:'all',securityTimer:null,securityRefresh:0,kpiRevision:0,tabMetrics:null,dossierRevision:0,filters:{},accountFocusId:"",renewalCopies:null,productScores:null,searchRevision:0,manualOrderSuccess:null};
   var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
   var fmt=function(v){if(!v)return '—';try{return new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium',timeZone:'Asia/Riyadh'}).format(new Date(v))}catch(e){return '—'}};
   var days=function(v){return v?Math.max(0,Math.ceil((new Date(v)-Date.now())/86400000)):0};
@@ -668,6 +668,13 @@ document.addEventListener('DOMContentLoaded',function(){
     var now=Date.now(),filter=selectedKpi('orders'),claimed=new Set((state.data.compensations||[]).map(ticket=>ticket.order_id));
     var p=document.getElementById('apPanel'),rows=(state.data.orders||[]).filter(function(o){if(filter==='expired')return orderExpired(o,now);if(filter==='active')return orderActive(o,now);if(filter==='shared'||filter==='private')return orderActive(o,now)&&orderMode(o)===filter;if(filter==='instant')return ['active','delivered'].includes(o.status)&&o.auto_provisioned_at;if(filter==='unclaimed')return orderActive(o,now)&&!claimed.has(o.id);var statusMatch=!state.orderStatus||o.status===state.orderStatus||(state.orderStatus==='delivered'&&o.status==='active')||(state.orderStatus==='repeat_risk'&&['repeat_flag','high_risk_repeat'].includes(o.customer_reputation&&o.customer_reputation.badge));return statusMatch&&JSON.stringify(o).toLowerCase().includes(state.query.toLowerCase())});
     p.innerHTML='<div class="ap-section-head"><div><h2>الطلبات والعملاء</h2><p>حالة الخدمة والضمان والإقرار ونزاهة الجهاز في مكان واحد.</p></div><button id="apNewOrder" class="ap-btn primary">＋ إضافة طلب يدوي</button></div><div class="ap-filter-row"><div class="ap-tools"><input id="apSearch" class="ap-input" placeholder="ابحث برقم الطلب أو العميل أو الجوال"><select id="apOrderStatus" class="ap-select"><option value="">كل الحالات</option><option value="repeat_risk">العملاء المتكررون بمخالفات</option><option value="delivered">نشط / مسلم</option><option value="pending_assignment">بانتظار التسكين</option><option value="suspended_security">موقوف أمنيًا</option><option value="suspended">مجمّد مؤقتًا</option><option value="cancelled">ملغي</option><option value="expired">منتهي</option></select></div></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>المنتج</th><th>الحساب</th><th>الضمان</th><th>الإقرار</th><th>النزاهة</th><th>الإجراءات</th></tr></thead><tbody>'+((rows.map(orderRow).join(''))||'<tr><td colspan="7" class="ap-empty">لا توجد طلبات مطابقة.</td></tr>')+'</tbody></table></div>';
+    if(state.manualOrderSuccess){
+      var success=document.createElement('div');
+      success.className='ap-card';success.setAttribute('role','status');success.style.marginBottom='14px';
+      success.innerHTML='<strong>'+esc(state.manualOrderSuccess.message)+'</strong> <span class="ap-sub">#'+esc(state.manualOrderSuccess.orderNumber)+'</span> <button type="button" class="ap-btn small" data-copy-manual-delivery>نسخ رسالة التسليم</button>';
+      p.insertBefore(success,p.firstChild);
+      success.querySelector('[data-copy-manual-delivery]').onclick=async function(){try{await navigator.clipboard.writeText(state.manualOrderSuccess.deliveryMessage);toast('تم نسخ رسالة التسليم ✓')}catch(error){toast(error.message,true)}};
+    }
     var s=document.getElementById('apSearch'),f=document.getElementById('apOrderStatus');s.value=state.query;f.value=state.orderStatus;s.oninput=function(){state.filters.orders='';state.query=s.value;renderTabKpis('orders',state);renderOrders();document.getElementById('apSearch').focus()};f.onchange=function(){state.filters.orders='';state.orderStatus=f.value;renderTabKpis('orders',state);renderOrders()};document.getElementById('apNewOrder').onclick=showManualOrder;bindOrderActions(p);
   }
   function showManualOrder(){
@@ -721,18 +728,9 @@ document.addEventListener('DOMContentLoaded',function(){
         }
       })});
       var message=d.assigned?'تم إنشاء الطلب وتسكينه.':d.accountMode==='unassigned'?'تم إنشاء الطلب بدون تسكين.':'تم إنشاء الطلب ولم يتوفر حساب للتسكين.';
-      r.textContent=message;
-      var copy=document.createElement('button');
-      copy.type='button';copy.className='ap-btn small';copy.textContent='نسخ رسالة التسليم الجاهزة للواتساب';
-      copy.onclick=async function(){
-        try{await navigator.clipboard.writeText(d.deliveryMessage);copy.textContent='تم نسخ الرسالة ✓'}
-        catch(error){toast(error.message,true)}
-      };
-      r.append(document.createElement('br'),copy);
-      var back=document.createElement('button');
-      back.type='button';back.className='ap-btn small';back.textContent='العودة للطلبات';back.onclick=closeModal;
-      r.append(' ',back);
-      setSaving(b,false,'تم الإنشاء ✓');
+      state.manualOrderSuccess={message:message,orderNumber:d.orderNumber||f.orderNumber.value,deliveryMessage:d.deliveryMessage};
+      closeModal();
+      if(state.tab==='orders')renderOrders();
       toast(message);
       reloadData({preserveModal:true}).catch(function(error){toast('تم إنشاء الطلب، لكن تعذر تحديث القائمة: '+error.message,true)});
     }catch(error){r.textContent=error.message;setSaving(b,false,'حفظ وإنشاء الطلب',true)}
