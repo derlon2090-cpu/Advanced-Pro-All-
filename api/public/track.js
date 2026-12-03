@@ -127,13 +127,13 @@ export default async function handler(request, response) {
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const connection = assignedAccount?.encrypted_connection || {};
-  const credentialValue = value => typeof value === 'string' ? value.slice(0, 160) : decryptPassword(value);
+  const profileNameValue = value => typeof value === 'string' ? value.slice(0, 160) : decryptPassword(value);
   const profile = streaming ? profileForAssignment(assignment, assignedAccount) : null;
   const credentials = () => canRevealCredentials() ? {
     account_email: assignedAccount?.mailbox_alias || null,
     account_password: decryptPassword(connection.password),
-    profile_name: profile ? String(profile.name) : streaming ? null : credentialValue(connection.profile_name || connection.profileName),
-    profile_pin: profile ? String(profile.pin) : streaming ? null : credentialValue(connection.profile_pin || connection.profilePin),
+    profile_name: profile ? String(profile.name) : streaming ? null : profileNameValue(connection.profile_name || connection.profileName),
+    profile_pin: profile ? String(profile.pin) : streaming ? null : decryptPassword(connection.profile_pin || connection.profilePin),
   } : { account_email: null, account_password: null, profile_name: null, profile_pin: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
     if (!deviceVerified) return bindingError(response, order);

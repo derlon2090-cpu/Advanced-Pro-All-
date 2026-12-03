@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { blockAdminOutsideOfficialHost, isAdminHost, requestHost } from '../lib/host-routing.js';
 import { servePortalPage } from '../lib/portal-page.js';
+import { referencedScriptText } from './helpers/built-scripts.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const hostOf = route => route.has?.find(condition => condition.type === 'host')?.value;
@@ -34,7 +35,7 @@ test('direct main-domain order URL returns a complete document with root-relativ
   assert.equal(headers.get('location'), undefined);
   assert.match(result.body, /<script type="module" src="\/lib\/order-progress\.js"><\/script>/);
   assert.match(result.body, /href="\/assets\/bawaba-favicon\.png"/);
-  assert.match(result.body, /directOrderMatch/);
+  assert.match(await referencedScriptText(result.body), /directOrderMatch/);
   for (const [, attribute, target] of result.body.matchAll(/\b(href|src)="([^"]+)"/g)) {
     if (!/\.(?:css|js|png|jpe?g|svg|ico)(?:[?#]|$)/i.test(target)) continue;
     if (/^(?:https?:|#|data:|mailto:|tel:)/.test(target)) continue;

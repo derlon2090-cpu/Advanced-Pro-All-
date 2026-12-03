@@ -108,6 +108,31 @@ Apply `20261203020000_admin_activate_with_account.sql` after the profile migrati
 
 Apply `20261203030000_admin_pgcrypto_search_path.sql` as well. Supabase may install `pgcrypto` outside `public`, while the order functions pin their `search_path`; this migration locates the extension schema and makes token generation available to activation, lifecycle actions, and automatic assignment. It also reloads the PostgREST schema cache.
 
+### Encrypted profile PINs and ChatGPT TOTP rollout
+
+Apply `20261203050000_secrets_views_and_shared_limits.sql` after the earlier security migrations and before deploying the matching application. It restricts admin views and public `SECURITY DEFINER` functions, adds the shared rate limiter, removes the old Base32-only TOTP constraint, and adds an encrypted-only constraint as `NOT VALID` so existing rows can be migrated. Use the exact `CREDENTIALS_ENCRYPTION_KEY` configured for the production Vercel deployment; do not generate a replacement key. Keep account writes paused between the SQL migration and the data migration, because an existing plaintext TOTP row will fail the new constraint on update.
+
+Run the data migration from a trusted machine with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and that production encryption key in the local environment. The first command only reports counts; the second encrypts existing values and is safe to repeat:
+
+```sh
+node --env-file=.env.local scripts/migrate-credential-secrets.mjs
+node --env-file=.env.local scripts/migrate-credential-secrets.mjs --apply
+```
+
+The four Crunchyroll profile names and PINs stay the same for every account, matching the profiles configured at Crunchyroll. Only their database representation changes to AES-256-GCM ciphertext. These shared PINs are still known values, so their confidentiality cannot be guaranteed by encryption at rest alone.
+
+After the script reports no remaining updates on a second dry run, verify the production counts and validate the TOTP constraint in SQL Editor, then deploy the application:
+
+```sql
+select count(*) filter (where totp_secret is not null and totp_secret not like 'enc:v2:%') as plaintext_totp
+from public.email_accounts;
+select count(*) as plaintext_profile_pins
+from public.email_accounts ea
+cross join lateral jsonb_array_elements(ea.crunchyroll_profiles) profile
+where ea.service_type = 'crunchyroll' and jsonb_typeof(profile->'pin') <> 'object';
+alter table public.email_accounts validate constraint email_accounts_totp_secret_encrypted;
+```
+
 Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret and subscribe the webhook at `/api/webhooks/salla` to paid order updates, cancellations, and refunds. Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and customer read access. The last permission lets the portal match a manual-order customer's mobile to their existing Salla account. Configure the actual storefront URL in the admin settings. Product descriptions sync on save or from the bulk sync button. Paste the admin's Custom JS snippet into the Salla storefront to display points on listing cards as well.
 
 ## Salla OAuth and the central inbound inbox

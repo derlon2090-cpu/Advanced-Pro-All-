@@ -1,4 +1,5 @@
 import { encryptPassword } from '../lib/account-credentials.js';
+import { encryptTotpSecret } from '../lib/credential-secrets.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -63,12 +64,13 @@ test('shared ChatGPT verification blocks the third attempt and alerts once, priv
   let burstCalls = 0;
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const { pathname } = new URL(input);
+    if (pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
     if (pathname.endsWith('/system_settings') || pathname.endsWith('/audit_logs')) return Response.json([]);
     if (pathname.endsWith('/orders')) return Response.json([{
       id: order, order_number: '12345', service_type: 'chatgpt', product_name: 'ChatGPT Plus',
       status: 'delivered', expires_at: '2099-01-01T00:00:00Z', acknowledged_at: new Date().toISOString(),
       device_bind_token_hash: tokenHash,
-      account_assignments: [{ email_account_id: sharedAccount, email_accounts: { account_mode: accountMode, totp_secret: 'JBSWY3DPEHPK3PXP' } }],
+      account_assignments: [{ email_account_id: sharedAccount, email_accounts: { account_mode: accountMode, totp_secret: encryptTotpSecret('JBSWY3DPEHPK3PXP') } }],
     }]);
     if (pathname.endsWith('/chatgpt_verification_window')) {
       assert.equal(JSON.parse(options.body).p_start, true);
@@ -127,6 +129,7 @@ test('expired responses use an allowlist across order, service, verification and
   };
   context.mock.method(globalThis, 'fetch', async input => {
     const { pathname } = new URL(input);
+    if (pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
     if (pathname.endsWith('/orders')) return Response.json([expired]);
     if (pathname.endsWith('/referral_rewards')) return Response.json([{ id: 1 }]);
     if (/\/(system_settings|public_lookup_limits|check_order_enumeration_limit)$/.test(pathname)) return Response.json([]);

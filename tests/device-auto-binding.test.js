@@ -29,6 +29,7 @@ test('the shared cookie verifies across all portals and repairs missing or stale
     const requestUrl = new URL(url);
     const table = requestUrl.pathname.split('/').at(-1);
     const method = options.method || 'GET';
+    if (table === 'take_public_rate_limit') return Response.json(true);
     if (table === 'orders' && method === 'GET') {
       assert.equal(requestUrl.searchParams.get('tracking_token'), 'eq.' + token);
       if (!resetMigrationAvailable && requestUrl.searchParams.get('select').includes('customer_device_resets_used')) {

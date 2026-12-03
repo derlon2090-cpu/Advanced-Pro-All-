@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { normalizeOrderNumber } from '../lib/order-number.js';
+import { headScriptText } from './helpers/built-scripts.js';
 
 test('order tracking uses the split brand layout and explicit lifecycle labels', async () => {
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
@@ -353,8 +354,7 @@ test('built homepage contains only the current lookup design and disables docume
 test('track routes use a dedicated secure loading document without homepage flashes', async () => {
   const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  const boot = html.indexOf("dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'");
-  assert.ok(boot >= 0 && boot < html.search(/<body\b/));
+  assert.match(await headScriptText(html), /dataset\.orderProgress=location\.hash\.startsWith/);
   assert.match(html, /جارٍ التحقق من الطلب وتوثيق الجهاز…/);
   assert.doesNotMatch(html, /جارِ تجهيز تفاصيل طلبك/);
   assert.doesNotMatch(html, /<form id="singleOrderLookup"/);
@@ -451,8 +451,7 @@ test('all public portals serve a shared loader and order details require explici
     assert.doesNotMatch(html, /deviceBindingForm|أوافق على ربط الاشتراك|confirmOrderFound|id="continueToDevice"/);
     assert.equal(html.match(/<body\b/g)?.length, 1, name);
     if (name !== 'home') {
-      const boot = html.indexOf("dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'");
-      assert.ok(boot >= 0 && boot < html.search(/<body\b/), name);
+      assert.match(await headScriptText(html), /dataset\.orderProgress=location\.hash\.startsWith/, name);
     }
   }
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');

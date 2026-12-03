@@ -12,6 +12,8 @@ import { sendRenewalEmail } from '../../lib/renewal-email.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { buildCustomerReputations } from '../../lib/customer-reputation.js';
 import { encryptPassword } from '../../lib/account-credentials.js';
+import { decryptTotpSecret, encryptTotpSecret } from '../../lib/credential-secrets.js';
+import { createCrunchyrollProfiles } from '../../lib/crunchyroll-seat.js';
 import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { enforceAdminHost } from '../../lib/host-routing.js';
@@ -681,7 +683,7 @@ export default async function handler(request, response) {
       if (!candidate && emailAccountId) {
         const found = await db(`email_accounts?select=totp_secret&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);
         if (!found.ok) return response.status(502).json({ message: 'تعذر تحميل إعداد 2FA.' });
-        candidate = (await found.json())[0]?.totp_secret || '';
+        candidate = decryptTotpSecret((await found.json())[0]?.totp_secret) || '';
       }
       try {
         const normalized = normalizeTotpSecret(candidate);
@@ -693,7 +695,10 @@ export default async function handler(request, response) {
       let normalized = null;
       try { normalized = String(totpSecret || '').trim() ? normalizeTotpSecret(totpSecret) : null; }
       catch (error) { return response.status(400).json({ message: error.message }); }
-      result = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.chatgpt`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ totp_secret: normalized }) });
+      let encryptedTotp = null;
+      try { encryptedTotp = normalized ? encryptTotpSecret(normalized) : null; }
+      catch { return response.status(503).json({ message: 'تشفير مفتاح 2FA غير متاح حاليًا.' }); }
+      result = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.chatgpt`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ totp_secret: encryptedTotp }) });
       if (!result.ok) return response.status(502).json({ message: 'تعذر حفظ مفتاح 2FA.' });
       if (!(await result.json()).length) return response.status(404).json({ message: 'حساب ChatGPT غير موجود.' });
       return response.status(200).json({ ok: true, configured: Boolean(normalized) });
@@ -723,6 +728,8 @@ export default async function handler(request, response) {
       if (!bulk?.storeId || !aliases.length) return response.status(400).json({ message: 'أدخل بريدًا صالحًا واحدًا على الأقل.' });
       if (!['crunchyroll','chatgpt','general_subscription'].includes(bulk.serviceType)) return response.status(400).json({ message:'نوع الخدمة غير صالح.' });
       if (bulk.serviceType !== 'chatgpt' && entries.some(item => item.secret)) return response.status(400).json({ message: 'مفتاح 2FA متاح لحسابات ChatGPT فقط.' });
+      if (!process.env.CREDENTIALS_ENCRYPTION_KEY && (bulk.serviceType === 'crunchyroll' || entries.some(item => item.password || item.secret)))
+        return response.status(503).json({ message:'تشفير بيانات الحسابات غير مهيأ.' });
       result = await db('rpc/bulk_import_email_accounts', { method: 'POST', body: JSON.stringify({ p_store_id: bulk.storeId, p_service_type: bulk.serviceType, p_max_slots: Number(bulk.maxSlots) || 1, p_aliases: aliases }) });
       if (result.ok) {
         const report = (await result.json())[0];
@@ -731,6 +738,20 @@ export default async function handler(request, response) {
         const subscriptionExpiresAt=new Date(Date.now()+durationDays*86400000).toISOString();
         const credentialScope=accountMode==='shared'?'managed_external':bulk.serviceType==='crunchyroll'?'crunchyroll_native':bulk?.credentialScope==='google_identity'?'google_identity':bulk?.credentialScope==='service_account'?'service_account':'managed_external';
         for (const alias of aliases) await db(`email_accounts?mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,credential_scope:credentialScope,max_slots:accountMode==='private'?1:4,subscription_expires_at:subscriptionExpiresAt,operational_status:'available',health_failure_reason:null})});
+        if (bulk.serviceType === 'crunchyroll') {
+          for (const alias of aliases) {
+            const found = await db(`email_accounts?select=id,crunchyroll_profiles&mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.crunchyroll&limit=1`);
+            if (!found.ok) return response.status(502).json({ message: 'تعذر تجهيز ملفات Crunchyroll.' });
+            const [account] = await found.json();
+            if (!account) continue;
+            if (Array.isArray(account.crunchyroll_profiles) && account.crunchyroll_profiles.length === 4) continue;
+            let profiles;
+            try { profiles = createCrunchyrollProfiles(); }
+            catch { return response.status(503).json({ message: 'تشفير ملفات Crunchyroll غير متاح.' }); }
+            const saved = await db(`email_accounts?id=eq.${encodeURIComponent(account.id)}`, { method:'PATCH', body:JSON.stringify({ crunchyroll_profiles:profiles }) });
+            if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ ملفات Crunchyroll.' });
+          }
+        }
         let credentialsUpdated = 0;
         for (const entry of entries.filter(item => item.password || item.secret)) {
           const found = await db(`email_accounts?select=id,encrypted_connection&mailbox_alias=eq.${encodeURIComponent(entry.email)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}&limit=1`);
@@ -743,7 +764,7 @@ export default async function handler(request, response) {
             catch { continue; }
           }
           if (entry.secret) {
-            try { update.totp_secret = normalizeTotpSecret(entry.secret); }
+            try { update.totp_secret = encryptTotpSecret(entry.secret); }
             catch { continue; }
           }
           const saved = await db(`email_accounts?id=eq.${encodeURIComponent(account.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(update) });

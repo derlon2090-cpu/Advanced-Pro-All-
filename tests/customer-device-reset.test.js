@@ -147,6 +147,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const target = new URL(url);
     const resource = target.pathname.split('/').at(-1);
+    if (resource === 'take_public_rate_limit') return Response.json(true);
     if (resource === 'orders') {
       if (options.method === 'PATCH') {
         const binding = target.searchParams.get('device_bind_token_hash');

@@ -1,5 +1,6 @@
 import { validateMigrations } from './migration-guard.mjs';
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -106,4 +107,18 @@ await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunch
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
 await writeFile(resolve(publicDir, "404.html"), '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#071a35;color:#f8fafc;font-family:Tahoma,Arial,sans-serif;text-align:center}h1{font-size:4rem;margin:0;color:#ea580c}p{color:#cbd5e1}</style><main><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>', "utf8");
+// Keep executable page code in same-origin files so script-src needs no unsafe-inline.
+const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+for (const file of [...(await readdir(publicDir)).filter(name => name.endsWith('.html')).map(name => resolve(publicDir, name)), resolve(dist, 'admin.html')]) {
+  const html = await readFile(file, 'utf8');
+  let rewritten = html;
+  for (const match of html.matchAll(scriptPattern)) {
+    const [, attributes, code] = match;
+    if (/\bsrc\s*=/.test(attributes) || !code.trim()) continue;
+    const digest = createHash('sha256').update(code).digest('hex');
+    await writeFile(resolve(publicDir, 'assets', `inline-${digest}.js`), code, 'utf8');
+    rewritten = rewritten.replace(match[0], `<script${attributes} src="/assets/inline-${digest}.js"></script>`);
+  }
+  if (rewritten !== html) await writeFile(file, rewritten, 'utf8');
+}
 console.log(`Built ${dist} and ${publicDir}`);

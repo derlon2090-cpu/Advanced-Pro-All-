@@ -2,16 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { profileForAssignment } from '../lib/crunchyroll-seat.js';
+import { createCrunchyrollProfiles, profileForAssignment } from '../lib/crunchyroll-seat.js';
+import { decryptPassword } from '../lib/account-credentials.js';
 
-test('customer receives only the numbered profile assigned to the order', () => {
-  const account = { crunchyroll_profiles: [
-    {name:'1',pin:'1723'}, {name:'2',pin:'4321'}, {name:'3',pin:'9827'}, {name:'4',pin:'3957'},
-  ] };
-  assert.deepEqual(profileForAssignment({profile_number:3}, account), {name:'3',pin:'9827'});
-  assert.equal(profileForAssignment({profile_number:null}, account), null);
-  assert.equal(profileForAssignment({profile_number:5}, account), null);
-  assert.equal(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[...account.crunchyroll_profiles.slice(0,2),{name:'3',pin:'0000'}]}), null);
+test('customer receives only the encrypted numbered profile assigned to the order', () => {
+  const previous = process.env.CREDENTIALS_ENCRYPTION_KEY;
+  process.env.CREDENTIALS_ENCRYPTION_KEY = 'test-profile-key';
+  try {
+    const account = { crunchyroll_profiles:createCrunchyrollProfiles() };
+    assert.deepEqual(account.crunchyroll_profiles.map(profile => decryptPassword(profile.pin)), ['1723','4321','9827','3957']);
+    assert.deepEqual(profileForAssignment({profile_number:3}, account), {name:'3',pin:'9827'});
+    assert.equal(profileForAssignment({profile_number:null}, account), null);
+    assert.equal(profileForAssignment({profile_number:5}, account), null);
+    assert.equal(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[...account.crunchyroll_profiles.slice(0,2),{name:'3',pin:'9827'}]}), null);
+  } finally {
+    if (previous === undefined) delete process.env.CREDENTIALS_ENCRYPTION_KEY;
+    else process.env.CREDENTIALS_ENCRYPTION_KEY = previous;
+  }
 });
 
 test('Crunchyroll seats retain distinct profiles and reuse released numbers', async () => {
