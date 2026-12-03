@@ -63,7 +63,7 @@ async function verifiedSeatOrder(request, response, token, endpoint) {
   }
   if (activeCooldown(order)) { sendCooldown(response, order); return; }
   const binding = inspectBinding(request, order);
-  if (!binding.ok) return bindingError(response, order, binding.code);
+  if (!binding.ok) { bindingError(response, order, binding.code); return; }
   if (!activeAssignment(order)?.email_account_id) {
     response.status(409).json({ code: 'ORDER_PREPARING', message: 'الحساب ما زال قيد التجهيز.' }); return;
   }
@@ -139,15 +139,8 @@ async function handleStartReauth(request, response, selecting) {
   if (vaultProof?.metadata?.device_binding_hash !== order.device_bind_token_hash) {
     return response.status(403).json({ code:'VAULT_VERIFICATION_REQUIRED', message:'افتح بيانات الحساب بعد مطابقة رقم الجوال وإقرار الخزنة قبل بدء الموافقة.' });
   }
-  if (body.device_mode === 'current') {
-    const ua = String(request.headers['user-agent'] || '');
-    const expectedCategory = /iPhone|iPad|iPod|Macintosh/i.test(ua) ? 'apple' : /Android/i.test(ua) ? 'android' : null;
-    const trustedOs = String(order.locked_os_name || '');
-    if (!expectedCategory || (selecting ? body.device_category : order.bound_stream_device_type) !== expectedCategory ||
-        (trustedOs && !new RegExp(expectedCategory === 'apple' ? 'ios|ipad|iphone|mac' : 'android', 'i').test(trustedOs))) {
-      return response.status(403).json({ code:'CURRENT_DEVICE_MISMATCH', message:'جهاز الدخول الحالي لا يطابق نظام الجهاز الموثّق. اختر جهازًا آخر أو راجع بيانات الطلب.' });
-    }
-  }
+  // verifiedSeatOrder has already matched the request to this order's bound portal device.
+  // The viewing screen category is independent: a customer may open the portal on Windows and watch on a TV.
   const result = await consumeApproval(order, selecting, selecting ? {
     p_category: body.device_category, p_name: cleanText(body.device_label, 100),
   } : {});

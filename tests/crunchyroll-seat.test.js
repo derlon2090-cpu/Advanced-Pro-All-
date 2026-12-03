@@ -152,8 +152,10 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.code,'SEAT_SELECTION_REQUIRED');
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,400);
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
-  assert.equal((await request('select-device',{...choice,device_mode:'current'}, {...headers,'user-agent':'Mozilla/5.0 (Linux; Android 15)'})).body.code,'CURRENT_DEVICE_MISMATCH');
-  const selected=await request('select-device',choice);
+  const untrusted=await request('select-device',{...choice,device_mode:'current'}, {...headers,
+    'x-device-bind-anchor':'untrusted-browser',cookie:bindingCookieName(orderId)+'=untrusted-browser'});
+  assert.equal(untrusted.code,403,JSON.stringify(untrusted.body));
+  const selected=await request('select-device',{...choice,device_mode:'current'}, {...headers,'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0'});
   assert.equal(selected.code,200);
   assert.equal(Date.parse(selected.body.expiresAt)-Date.parse(selected.body.consumedAt),600_000);
   assert.equal(selected.body.account_password,undefined);
