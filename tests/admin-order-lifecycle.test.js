@@ -55,6 +55,23 @@ test('schema cache fallback can activate an order already assigned to the select
   assert.equal(result.body.status, 'active');
 });
 
+test('missing SQL dependency falls back and reports the actual failing function if both paths fail', async () => {
+  const request = { method: 'POST', query: { orderNumber: '90001' },
+    body: { action: 'activate_with_account', orderId, accountId: firstAccount } };
+  const succeeded = await handleAdminOrderAction(request, response(), async (path, options) =>
+    path === 'rpc/admin_activate_order_with_account'
+      ? { ok: false, json: async () => ({ code: '42883', message: 'function public.claim_order_inventory_seat(orders, uuid) does not exist' }) }
+      : { ok: true, json: async () => ({ code: 'OK', status: JSON.parse(options.body).p_action === 'activate' ? 'active' : 'suspended' }) });
+  assert.equal(succeeded.statusCode, 200);
+  const failed = await handleAdminOrderAction(request, response(), async path =>
+    path === 'rpc/admin_activate_order_with_account'
+      ? { ok: false, json: async () => ({ code: '42883' }) }
+      : { ok: false, json: async () => ({ code: '42883', message: 'function public.claim_order_inventory_seat(orders, uuid) does not exist' }) });
+  assert.equal(failed.statusCode, 503);
+  assert.equal(failed.body.code, '42883');
+  assert.match(failed.body.message, /claim_order_inventory_seat/);
+});
+
 test('administrative lifecycle releases inventory, masks portals and records actions', async context => {
   const pg = new PGlite({ extensions: { pgcrypto } });
   context.after(() => pg.close());
