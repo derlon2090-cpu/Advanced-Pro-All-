@@ -523,7 +523,7 @@
       const loyaltyGrid = '<div class="loyalty-grid'+(referralCard?'':' solo')+'">'+referralCard+reviewCard+'</div>';
       const quickActions = '<div class="quick-action-dock'+(policyCard?'':' two-actions')+'" id="quickActionDock">'+policyCard+'<a class="support-action" href="https://warranty.advpro.app/'+encodeURIComponent(token)+'">تواصل مع الدعم الفني ↗</a></div>';
       const regularCards = identityCard+accountCard+infoGrid+deliveryCard+upsellCard+loyaltyGrid+quickActions;
-      const compensationCards = identityCard+accountCard+infoGrid+deliveryCard+compensationCard;
+      const compensationCards = identityCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       portal.innerHTML = '<main class="order-portal'+(directCompensation?'':' order-details')+'"><section class="track-hero"><div class="track-hero-copy"><span class="hero-trust">🛡️ متابعة موثّقة وآمنة</span><h1>بوابة الطلب</h1><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+(directCompensation?compensationCards:regularCards)+'</div></div></section></main>';
       bindCopyButtons();
       stopCredentialReveal();
