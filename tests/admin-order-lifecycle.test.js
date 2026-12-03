@@ -26,6 +26,35 @@ function response() {
   };
 }
 
+test('activation uses the established lifecycle RPC when the new function is missing from the schema cache', async () => {
+  const calls = [];
+  const result = await handleAdminOrderAction({ method: 'POST', query: { orderNumber: '90001' },
+    body: { action: 'activate_with_account', orderId, accountId: firstAccount } }, response(), async (path, request) => {
+    calls.push([path, JSON.parse(request.body)]);
+    if (path === 'rpc/admin_activate_order_with_account') return { ok: false, json: async () => ({ code: 'PGRST202' }) };
+    const action = JSON.parse(request.body).p_action;
+    return { ok: true, json: async () => ({ code: 'OK', status: action === 'activate' ? 'active' : 'suspended' }) };
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, 'active');
+  assert.equal(result.body.account_id, firstAccount);
+  assert.deepEqual(calls.map(([path, body]) => [path, body.p_action]), [
+    ['rpc/admin_activate_order_with_account', undefined],
+    ['rpc/admin_order_lifecycle_action', 'reassign_account'],
+    ['rpc/admin_order_lifecycle_action', 'activate'],
+  ]);
+});
+
+test('schema cache fallback can activate an order already assigned to the selected account', async () => {
+  const result = await handleAdminOrderAction({ method: 'POST', query: { orderNumber: '90001' },
+    body: { action: 'activate_with_account', orderId, accountId: firstAccount } }, response(), async (path, request) => {
+    if (path === 'rpc/admin_activate_order_with_account') return { ok: false, json: async () => ({ code: 'PGRST202' }) };
+    return { ok: true, json: async () => ({ code: JSON.parse(request.body).p_action === 'reassign_account' ? 'INVALID_ACCOUNT' : 'OK', status: 'active' }) };
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, 'active');
+});
+
 test('administrative lifecycle releases inventory, masks portals and records actions', async context => {
   const pg = new PGlite({ extensions: { pgcrypto } });
   context.after(() => pg.close());
