@@ -9,7 +9,7 @@ import chatgpt from '../api/public/chatgpt.js';
 import crunchyroll from '../api/public/crunchyroll.js';
 
 const migrations = new URL('../supabase/migrations/', import.meta.url);
-const migration = '20261203020000_admin_activate_with_account.sql';
+const migration = '20261203030000_admin_pgcrypto_search_path.sql';
 const orderId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const secondOrder = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const firstAccount = 'cccccccc-cccc-4ccc-accc-cccccccccccc';
@@ -77,6 +77,7 @@ test('administrative lifecycle releases inventory, masks portals and records act
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const name of (await readdir(migrations)).filter(name => name <= migration && name.endsWith('.sql')).sort()) {
+    if (name === migration) await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     try { await pg.exec(await readFile(new URL(name, migrations), 'utf8')); }
     catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
   }

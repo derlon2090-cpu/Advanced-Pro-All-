@@ -106,6 +106,8 @@ Apply `20261203000000_crunchyroll_profiles.sql` before deploying the Crunchyroll
 
 Apply `20261203020000_admin_activate_with_account.sql` after the profile migration before deploying the admin activation flow. Activation now requires an administrator to select a healthy inventory account with a free seat; the database claims that seat and activates the order in one transaction. If the migration is missing, the API returns a specific database update message to the administrator.
 
+Apply `20261203030000_admin_pgcrypto_search_path.sql` as well. Supabase may install `pgcrypto` outside `public`, while the order functions pin their `search_path`; this migration locates the extension schema and makes token generation available to activation, lifecycle actions, and automatic assignment. It also reloads the PostgREST schema cache.
+
 Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret and subscribe the webhook at `/api/webhooks/salla` to paid order updates, cancellations, and refunds. Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and customer read access. The last permission lets the portal match a manual-order customer's mobile to their existing Salla account. Configure the actual storefront URL in the admin settings. Product descriptions sync on save or from the bulk sync button. Paste the admin's Custom JS snippet into the Salla storefront to display points on listing cards as well.
 
 ## Salla OAuth and the central inbound inbox
