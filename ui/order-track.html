@@ -306,15 +306,15 @@
   @media(max-width:650px){.loyalty-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-cell:last-child{grid-column:auto}}
   @media(prefers-reduced-motion:reduce){.track-stack>*,.order-info-grid>*,.loyalty-grid>*,.state-badge i,.crunchy-action::after{animation:none!important}.glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{transition:none}}
   /* Compact order details dashboard */
-  .order-details .track-hero{min-height:0;padding:16px 16px 22px;background:linear-gradient(180deg,#c2410c 0%,#9a3412 42%,#071a35 100%)}
-  .order-details .track-hero:before{opacity:.55;background-size:19px 19px;background-image:radial-gradient(#fff4 1px,transparent 1px)}
+  .order-details .track-hero{min-height:0;padding:26px 16px 55px;background:#ea580c}
+  .order-details .track-hero:before{opacity:.48;background-size:22px 22px;background-image:radial-gradient(#fff5 1px,transparent 1px)}
   .order-details .track-hero-copy{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 auto}
-  .order-details .track-hero-copy h1{margin:0;font-size:clamp(1.65rem,3vw,2.35rem);line-height:1.2}
-  .order-details .hero-trust{padding:5px 12px;border:1px solid #ffffff45;border-radius:999px;color:#fff7ed;background:#ffffff17;font-size:.72rem;font-weight:900;backdrop-filter:blur(8px)}
-  .order-details .switch-order-button{margin-top:2px;padding:8px 17px;background:#020617a8;border-color:#ffffff38;backdrop-filter:blur(12px)}
-  .order-details .track-night{min-height:0;padding:0 16px 36px;background:#071a35}
+  .order-details .track-hero-copy h1{margin:0;font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.2;text-shadow:0 2px 15px #6f240b42}
+  .order-details .hero-trust{padding:5px 12px;border:1px solid #ffffff45;border-radius:999px;color:#fff7ed;background:#ffffff1a;font-size:.72rem;font-weight:900}
+  .order-details .switch-order-button{margin-top:2px;padding:8px 18px;background:#0d1322e6;border-color:#ffffff38;backdrop-filter:none}
+  .order-details .track-night{min-height:0;padding:0 16px 36px;background:#070b14}
   .order-details .track-night .order-wrap{max-width:1160px}
-  .order-details .track-stack{gap:14px}
+  .order-details .track-stack{position:relative;top:-28px;margin-bottom:-28px;gap:14px}
   .order-details .identity-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:19px 22px}
   .order-details .identity-top{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
   .order-details .identity-top>div:first-child{gap:14px;justify-content:flex-start}
@@ -398,7 +398,7 @@
   .order-details .account-card,.order-details .renewal-card{transition:transform .3s ease,border-color .3s ease}
   .order-details .account-card .card-watermark,.order-details .renewal-card .card-watermark{z-index:0!important}
   @media(max-width:800px){.order-details .order-info-grid{grid-template-columns:1fr}.order-details .order-side-stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.order-details .loyalty-grid{grid-template-columns:1fr 1fr}}
-  @media(max-width:650px){.order-details .track-hero{padding:14px 12px 18px}.order-details .track-night{padding:0 12px 28px}.order-details .identity-card{flex-direction:column;align-items:stretch;padding:17px}.order-details .identity-action{flex:auto;min-width:0}.order-details .identity-action .crunchy-action{min-height:48px}.order-details .identity-badges .state-badge{width:auto;border-radius:999px}.order-details .identity-badges .state-badge small{display:none}.order-details .order-side-stack,.order-details .loyalty-grid,.order-details .loyalty-grid.solo{grid-template-columns:1fr}.order-details .status-card .time-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.order-details .status-card .time-cell{padding:8px 6px}.order-details .time-cell span{font-size:.64rem}.order-details .time-cell strong{font-size:.72rem}.order-details .reminder-form,.order-details .referral-actions{grid-template-columns:minmax(0,1fr) auto}.order-details .reminder-form button{width:auto}.order-details .quick-action-dock,.order-details .quick-action-dock.two-actions{grid-template-columns:1fr}.order-details .quick-action-dock .ap-security-log[open],.order-details .quick-action-dock .policy-details[open]{grid-column:auto}}
+  @media(max-width:650px){.order-details .track-hero{padding:22px 12px 52px}.order-details .switch-order-button{width:auto;padding:8px 14px;font-size:.72rem}.order-details .track-night{padding:0 12px 28px}.order-details .identity-card{flex-direction:column;align-items:stretch;padding:17px}.order-details .identity-action{flex:auto;min-width:0}.order-details .identity-action .crunchy-action{min-height:48px}.order-details .identity-badges .state-badge{width:auto;border-radius:999px}.order-details .identity-badges .state-badge small{display:none}.order-details .order-side-stack,.order-details .loyalty-grid,.order-details .loyalty-grid.solo{grid-template-columns:1fr}.order-details .status-card .time-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.order-details .status-card .time-cell{padding:8px 6px}.order-details .time-cell span{font-size:.64rem}.order-details .time-cell strong{font-size:.72rem}.order-details .reminder-form,.order-details .referral-actions{grid-template-columns:minmax(0,1fr) auto}.order-details .reminder-form button{width:auto}.order-details .quick-action-dock,.order-details .quick-action-dock.two-actions{grid-template-columns:1fr}.order-details .quick-action-dock .ap-security-log[open],.order-details .quick-action-dock .policy-details[open]{grid-column:auto}}
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {

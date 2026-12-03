@@ -9,6 +9,7 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   const order = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', status: 'delivered', locked_device_fingerprint_hash: null, device_bind_token_hash: null, acknowledged_at: null };
   const usedNonces = new Set();
   let bindingWrites = 0;
+  let strikeCalls = 0;
   let resetMigrationAvailable = true;
   const previousUrl = process.env.SUPABASE_URL;
   const previousSecret = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -54,7 +55,7 @@ test('the shared cookie verifies across all portals and repairs missing or stale
       return Response.json([{}]);
     }
     if (table === 'device_access_events') return Response.json([]);
-    if (table === 'record_order_security_strike') return Response.json([]);
+    if (table === 'record_order_security_strike') { strikeCalls++; return Response.json([]); }
     assert.fail('Unexpected test request '+url);
   });
   const ticket = issueLookupTicket({ headers: {} }, token);
@@ -113,6 +114,15 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   resetMigrationAvailable = true;
   assert.equal(order.acknowledged_at, recordedAt);
 
+  order.cooldown_until = new Date(Date.now() + 60 * 60_000).toISOString();
+  assert.equal((await verify(dna, cookie)).code, 200);
+  assert.equal(order.cooldown_until, null);
+  order.cooldown_until = new Date(Date.now() + 60 * 60_000).toISOString();
+  const blockedChallenge = await request({ action: 'challenge' }, '');
+  assert.equal(blockedChallenge.code, 403);
+  assert.equal(blockedChallenge.data.code, 'SECURITY_COOLDOWN');
+  order.cooldown_until = null;
+
   const secondBrowser = await verify(dna, '', 'anime.advpro.app');
   assert.equal(secondBrowser.code, 403);
   assert.equal(secondBrowser.data.code, 'DEVICE_MISMATCH');
@@ -120,9 +130,11 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   assert.equal(secondBrowser.headers['Set-Cookie'], undefined);
   const changedSignal = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, cookie, 'warranty.advpro.app');
   assert.equal(changedSignal.code, 200);
+  order.customer_device_resets_used = 1;
   const secondDevice = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, '', 'warranty.advpro.app');
   assert.equal(secondDevice.code, 403);
   assert.equal(secondDevice.data.code, 'DEVICE_MISMATCH');
+  assert.equal(strikeCalls, 0);
   assert.equal(bindingWrites, 1);
   assert.equal((await request({ action:'transfer' })).code, 400);
   t.mock.method(Date, 'now', () => Number(first.data.proof.split('.')[0]) * 1000);

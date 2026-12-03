@@ -387,6 +387,38 @@ test('reCAPTCHA uses the corner badge and refreshes after each protected request
   assert.doesNotMatch(source, /size: 'normal'/);
 });
 
+test('reCAPTCHA badge survives details rendering and a return to lookup', async () => {
+  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  let details = false, lookup = false, badge = null, mutation, onPageShow, renders = 0, resets = 0;
+  const control = { parentNode: {}, addEventListener() {}, insertAdjacentHTML() {} };
+  const form = { id: 'singleOrderLookup', hidden: false, isConnected: true,
+    getClientRects: () => [1], closest: () => null, querySelector: () => control, addEventListener() {} };
+  const document = {
+    readyState: 'complete',
+    head: { appendChild() {} }, body: { appendChild(node) { badge = node; } },
+    createElement: () => ({ remove() {} }),
+    getElementById: id => id === 'advanced-pro-recaptcha' ? badge : null,
+    querySelector: selector => selector.includes('recaptcha-site-key') ? { content: 'fixture-key' }
+      : selector === '.order-portal.order-details' && details ? {} : null,
+    querySelectorAll: () => lookup ? [form] : [],
+  };
+  const window = { fetch: async () => ({}), addEventListener(name, callback) { if (name === 'pageshow') onPageShow = callback; },
+    grecaptcha: { render: () => { renders++; return 0; }, reset: () => { resets++; } } };
+  runInNewContext(source, { document, window, location: { href: 'https://advpro.app/' },
+    MutationObserver: class { constructor(callback) { mutation = callback; } observe() {} },
+    console, Promise, Map });
+  details = true;
+  mutation();
+  await Promise.resolve();
+  assert.equal(renders, 1);
+  assert.equal(badge.id, 'advanced-pro-recaptcha');
+  details = false; lookup = true;
+  mutation();
+  onPageShow();
+  assert.equal(renders, 1);
+  assert.equal(resets, 1);
+});
+
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
