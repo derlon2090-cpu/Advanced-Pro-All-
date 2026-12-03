@@ -52,7 +52,8 @@ test('loyalty portal is canonical on my.advpro.app and legacy paths redirect per
   const [shell, admin, loyalty, badge] = await Promise.all([
     read('ui/single-order-home-shell.html'), read('ui/admin-dashboard.html'), read('lib/customer-loyalty.js'), read('lib/salla-loyalty-badge.js'),
   ]);
-  for (const source of [shell, admin, loyalty, badge]) {
+  assert.doesNotMatch(shell, /https:\/\/my\.advpro\.app/);
+  for (const source of [admin, loyalty, badge]) {
     assert.match(source, /https:\/\/my\.advpro\.app/);
     assert.doesNotMatch(source, /https:\/\/advpro\.app\/my/);
   }

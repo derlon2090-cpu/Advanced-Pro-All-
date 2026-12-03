@@ -56,6 +56,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.exec(evidenceMigration.slice(0, evidenceMigration.indexOf('create or replace function public.capture_device_evidence')));
   await pg.exec(await readFile(new URL('20261129000300_crunchyroll_seat_lock.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261202020000_crunchyroll_approval_once.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261203010000_crunchyroll_approval_ten_minutes.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261203041000_crunchyroll_approval_resume.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
@@ -89,6 +90,11 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
       return Response.json([{...rows[0], account_assignments:[{email_account_id:accountId,email_accounts:account}]}]);
     }
     if (table === 'account_assignments') return Response.json([{email_accounts:account}]);
+    if (table === 'audit_logs') {
+      const { rows } = await pg.query("select metadata from audit_logs where entity_id=$1 and action='crunchyroll_vault_consent' and created_at >= $2 order by created_at desc limit 1",
+        [orderId,url.searchParams.get('created_at')?.slice(4)]);
+      return Response.json(rows);
+    }
     if (table === 'service_reauth_sessions') {
       return Response.json((await pg.query('select * from service_reauth_sessions where order_id=$1 and closed_at is null order by started_at desc limit 1',[orderId])).rows);
     }
@@ -140,11 +146,17 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
     assert.equal(response.body.code,code);
     assert.doesNotMatch(JSON.stringify(response.body), /654321|ticket=secret|approvalUrl/);
   }
-  const choice={order_number:'22',device_category:'tv',device_label:'غرفة المعيشة',accepted:true};
-  assert.equal((await request('start-reauth',{accepted:true})).body.code,'SEAT_SELECTION_REQUIRED');
+  const choice={order_number:'22',device_category:'tv',device_label:'غرفة المعيشة',device_mode:'other',accepted:true};
+  assert.equal((await request('select-device',choice)).body.code,'VAULT_VERIFICATION_REQUIRED');
+  await pg.query("insert into audit_logs(actor_type,action,entity_type,entity_id,metadata) values('customer','crunchyroll_vault_consent','order',$1,$2)",
+    [orderId,{device_binding_hash:bindingHash}]);
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.code,'SEAT_SELECTION_REQUIRED');
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,400);
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
+  assert.equal((await request('select-device',{...choice,device_mode:'current'}, {...headers,'user-agent':'Mozilla/5.0 (Linux; Android 15)'})).body.code,'CURRENT_DEVICE_MISMATCH');
   const selected=await request('select-device',choice);
   assert.equal(selected.code,200);
+  assert.equal(Date.parse(selected.body.expiresAt)-Date.parse(selected.body.consumedAt),600_000);
   assert.equal(selected.body.account_password,undefined);
   assert.equal(selected.body.account_email,undefined);
   assert.equal(selected.body.seat.category,'tv');
@@ -169,9 +181,8 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   const firstApproved = await request('messages');
   assert.equal(firstApproved.body.featured.code,'654321');
   assert.equal(firstApproved.body.featured.approvalUrl,'https://www.crunchyroll.com/verify?ticket=secret');
-  const resumed = await request('start-reauth',{accepted:true});
-  assert.equal(resumed.body.code,'OK');
-  assert.equal(resumed.body.resumed,true);
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.resumed,true);
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).body.resumed,true);
   await sendMail('Samsung Tizen TV');
   assert.equal((await request('messages')).body.featured.code,'654321');
   await sendMail('LG WebOS TV');

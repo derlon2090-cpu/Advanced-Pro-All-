@@ -47,7 +47,7 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
 });
 
-test('automatic strikes are limited to confirmed device abuse after reset and brute-force enumeration', async () => {
+test('device mismatch is recorded without an automatic cooldown while enumeration remains guarded', async () => {
   const [migration, fairPolicy, verifier, chatgpt, crunchyroll, compensation] = await Promise.all([
     read('supabase/migrations/032_security_cooldown_enumeration_health.sql'),
     read('supabase/migrations/041_fair_device_and_enumeration_policy.sql'),

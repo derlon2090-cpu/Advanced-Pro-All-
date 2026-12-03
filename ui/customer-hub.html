@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <link rel="icon" href="/assets/bawaba-favicon.png">
 <title>بوابة أدفانسد برو — حسابي والولاء</title>
-<script type="module" src="/lib/customer-hub.js"></script>
+<script type="module" src="/lib/customer-hub.js?v=3"></script>
 <style>
 :root{color-scheme:dark;--bg:#0b132b;--panel:#111f3ce8;--line:#2c4169;--text:#f8fafc;--muted:#c2cbe0;--gold:#ffd166;--orange:#f97316;--green:#22c55e;font:16px/1.65 Tahoma,Arial,sans-serif}
 *{box-sizing:border-box}body{margin:0;color:var(--text);background:#071a35;min-height:100vh}.page-top{position:relative;isolation:isolate;overflow:hidden;background-color:#f97316;background-image:radial-gradient(#fff6 1.1px,transparent 1.55px),radial-gradient(#fff2 1px,transparent 1.45px),linear-gradient(112deg,#d94e08,#ff7a18);background-size:40px 40px,68px 68px,auto;background-position:5px 1px,24px 20px,0 0}.page-body{position:relative;margin-top:-86px;padding:0 0 48px;background:linear-gradient(to bottom,transparent 0 86px,#071a35 86px)}
@@ -27,6 +27,10 @@ input,textarea{display:block;width:100%;font:inherit;padding:11px 12px;color:var
 @media(prefers-reduced-motion:reduce){.hero-spark,.review-celebration,.review-celebration::after{animation:none}.review-celebration::after{display:none}.reward-ring circle{transition:none}}
 .portal-health{display:flex;width:100%;min-height:52px;justify-content:center;align-items:center;gap:10px;margin:2px auto 0;padding:10px 16px;border:1px solid #10b98133;border-radius:13px;background:#020617a6;color:#d1fae5;font-size:.84rem;line-height:1.5;text-align:center}
 .portal-health .radar-indicator{position:relative;display:inline-grid;flex:0 0 14px;place-items:center;width:14px;height:14px}.portal-health .radar-indicator:before{content:'';position:absolute;inset:2px;border-radius:50%;background:#34d399;animation:portalRadar 1.8s ease-out infinite}.portal-health .radar-indicator i{position:relative;width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 9px #34d39999}.portal-health .health-copy{min-width:0}.portal-health .latency-badge{display:inline-block;flex:0 0 auto;padding:3px 10px;border:1px solid #10b98140;border-radius:999px;background:#10b9811a;color:#a7f3d0;font-size:.75rem;white-space:nowrap}@keyframes portalRadar{0%{transform:scale(.65);opacity:.7}75%,100%{transform:scale(2.4);opacity:0}}@media(prefers-reduced-motion:reduce){.portal-health .radar-indicator:before{animation:none;opacity:.4}}@media(max-width:520px){.portal-health{flex-wrap:wrap;gap:6px 9px;padding-inline:10px}}
+.login-feedback { margin: 0; border: 1px solid #6b382b; border-radius: 12px; padding: .65rem .85rem; background: #3b221f; color: #ffd4c5; font-size: .9rem; line-height: 1.6; text-align: start; }
+.login-feedback:empty { display: none; }
+.login-feedback[data-state="pending"] { border-color: #344e72; background: #12243c; color: #dbeafe; }
+#login-form input[aria-invalid="true"] { border-color: #fb927b; }
 </style>
 </head>
 <body>
@@ -59,10 +63,12 @@ input,textarea{display:block;width:100%;font:inherit;padding:11px 12px;color:var
     <section class="card login">
       <h2>مرحبًا بك في نادي ولاء أدفانسد برو&nbsp;<span class="gold">✦</span></h2>
       <p>أدخل رقم جوالك المسجل ورقم أحد طلباتك لاستعراض اشتراكاتك، نقاطك، وأهليتك للتعويض الفوري.</p>
-      <form id="login-form">
-        <label>رقم الجوال المسجّل في المتجر<input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" required></label>
+      <form id="login-form" novalidate>
+        <label>رقم الجوال المسجّل في المتجر<input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" aria-describedby="login-phone-hint" required></label>
+        <small id="login-phone-hint">أدخل الجوال كاملًا. يمكنك البدء بـ <bdi>05</bdi> أو <bdi>9665</bdi> أو <bdi>+9665</bdi>.</small>
         <label>رقم أحد طلباتك للتأكيد<input name="order_number" dir="ltr" inputmode="numeric" placeholder="22" autocomplete="off" maxlength="40" required></label>
-        <button>استعراض حسابي ونقاطي</button>
+        <p id="login-feedback" class="login-feedback" role="status" aria-atomic="true"></p>
+        <button type="submit">استعراض حسابي ونقاطي</button>
         <div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
       </form>
     </section>

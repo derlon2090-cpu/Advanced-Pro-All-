@@ -1,3 +1,5 @@
+import { normalizeLoyaltyOrder, normalizeLoyaltyPhone } from './loyalty-login-input.js';
+
 const sessionKey = 'advpro_client_hub_session';
 const referralKey = 'advpro_referral';
 const incomingUrl = new URL(location.href);
@@ -61,7 +63,7 @@ async function api(route, values) {
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && requestSession && session === requestSession) clearAccount();
+    if (route !== 'hub' && response.status === 401 && requestSession && session === requestSession) clearAccount();
     throw Object.assign(new Error(data.message || 'تعذر تنفيذ الطلب.'), { code: data.code });
   }
   return data;
@@ -334,29 +336,57 @@ $('logout').onclick = async () => {
     $('notice').textContent = 'تم تسجيل الخروج.';
   } catch { $('notice').textContent = 'تعذر تسجيل الخروج الآن. حاول مجددًا.'; }
 };
-$('login-form').onsubmit = async event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector('button');
-  button.disabled = true;
-  $('notice').textContent = 'جارٍ التحقق…';
-  try {
-    const values = Object.fromEntries(new FormData(form));
-    values.phone = normalizeLoginPhone(values.phone);
-    values.order_number = normalizeLoginOrder(values.order_number);
-    if (!values.phone) throw new Error('أدخل رقم جوال سعودي صحيحًا مسجلًا في الطلب.');
-    if (!values.order_number) throw new Error('أدخل رقم الطلب بالأرقام، مع أو بدون علامة #.');
-    await refresh(values);
-    form.reset(); $('notice').textContent = '';
+const loginForm = $('login-form');
+const loginFeedback = $('login-feedback');
+const loginPhone = loginForm.elements.phone;
+const loginOrder = loginForm.elements.order_number;
+
+function showLoginFeedback(message = '', state = 'error', field) {
+  for (const input of [loginPhone, loginOrder]) {
+    const hint = input === loginPhone ? 'login-phone-hint' : '';
+    input.removeAttribute('aria-invalid');
+    const description = [hint, input === field ? loginFeedback.id : ''].filter(Boolean).join(' ');
+    if (description) input.setAttribute('aria-describedby', description);
+    else input.removeAttribute('aria-describedby');
   }
-  catch (error) { $('notice').textContent = error.message; }
+  loginFeedback.dataset.state = state;
+  loginFeedback.textContent = message;
+  if (field) {
+    field.setAttribute('aria-invalid', 'true');
+    field.focus();
+  }
+}
+
+loginForm.addEventListener('input', () => {
+  if (loginFeedback.dataset.state === 'error') showLoginFeedback();
+});
+
+loginForm.onsubmit = async event => {
+  event.preventDefault();
+  const button = loginForm.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const phone = normalizeLoyaltyPhone(loginPhone.value);
+  const order_number = normalizeLoyaltyOrder(loginOrder.value);
+  if (!phone) {
+    showLoginFeedback('أدخل رقم الجوال السعودي الكامل المسجّل في الطلب.', 'error', loginPhone);
+    return;
+  }
+  if (!order_number) {
+    showLoginFeedback('أدخل رقم الطلب بالأرقام. يمكنك كتابة علامة # معه.', 'error', loginOrder);
+    return;
+  }
+  button.disabled = true;
+  showLoginFeedback('جارٍ التحقق من بيانات الدخول…', 'pending');
+  try {
+    await refresh({ phone, order_number });
+    loginForm.reset();
+    showLoginFeedback();
+  }
+  catch (error) { showLoginFeedback(error.message); }
   finally { button.disabled = false; }
 };
 if (session) {
   $('login').hidden = true;
-  refresh().catch(error => {
-    clearAccount();
-    $('notice').textContent = error.message;
-  });
+  refresh().catch(() => { if (refreshRequestId === 1) clearAccount(); });
 }
 else refresh().catch(() => {});

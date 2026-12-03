@@ -40,11 +40,12 @@ body.admin-pro-mode .top{border-bottom-color:rgba(255,255,255,.08)}
 <script>
 document.addEventListener('DOMContentLoaded',function(){
   if(!location.pathname.startsWith('/admin')) return;
-  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',dossierSearch:'',dossierFilter:'all',securityTimer:null,securityRefresh:0,kpiRevision:0,tabMetrics:null,dossierRevision:0,filters:{},accountFocusId:"",renewalCopies:null,productScores:null,searchRevision:0};
+  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',dossierSearch:'',dossierFilter:'all',securityTimer:null,securityRefresh:0,kpiRevision:0,tabMetrics:null,dossierRevision:0,filters:{},accountFocusId:"",renewalCopies:null,productScores:null,searchRevision:0,manualOrderSuccess:null};
   var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
   var fmt=function(v){if(!v)return '—';try{return new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium',timeZone:'Asia/Riyadh'}).format(new Date(v))}catch(e){return '—'}};
   var days=function(v){return v?Math.max(0,Math.ceil((new Date(v)-Date.now())/86400000)):0};
-  var account=function(o){var a=o.account_assignments?.find(item=>!item.released_at);return a&&a.email_accounts||null};
+  var activeAssignment=function(order){var value=order&&order.account_assignments,items=Array.isArray(value)?value:value?[value]:[];return items.find(function(item){return item&&!item.released_at})||null};
+  var account=function(o){var a=activeAssignment(o);return a&&a.email_accounts||null};
   var customer=function(o){var c=Array.isArray(o.customers)?o.customers[0]:o.customers;return c&&c.name||'عميل سلة'};
   var reputationBadge=function(o){var r=o&&o.customer_reputation||{},labels={trusted:['trusted','✓ عميل موثوق'],repeat_flag:['repeat','! تكرار مع مخالفات'],high_risk_repeat:['high','⚠ عالي الخطورة'],name_match:['name','≈ تشابه اسم']},x=labels[r.badge];if(!x)return '';var title=r.badge==='name_match'?'تشابه اسم فقط دون تطابق جوال أو بريد أو جهاز — لا يسبب حظرًا':Number(r.total_orders||1)+' طلبات • '+Number(r.cumulative_strikes||0)+' مخالفات تراكمية • '+Number(r.cumulative_compensations||0)+' تعويضات';return '<span class="ap-reputation '+x[0]+'" title="'+esc(title)+'">'+x[1]+'</span>'};
   var toast=function(message,error){var t=document.getElementById('apToast');if(!t)return;t.textContent=message;t.className='ap-toast show'+(error?' error':'');clearTimeout(toast.timer);toast.timer=setTimeout(function(){t.className='ap-toast'},3000)};
@@ -193,7 +194,7 @@ document.addEventListener('DOMContentLoaded',function(){
   const selectedKpi=tab=>state.filters[tab]||'';
   const orderActive=(order,now)=>['active','delivered'].includes(order.status)&&(!order.expires_at||Date.parse(order.expires_at)>now);
   const orderExpired=(order,now)=>order.status==='expired'||(['active','delivered'].includes(order.status)&&Date.parse(order.expires_at)<=now);
-  const orderMode=order=>order.account_assignments?.find(assignment=>!assignment.released_at)?.email_accounts?.account_mode||order.requested_account_mode||'shared';
+  const orderMode=order=>activeAssignment(order)?.email_accounts?.account_mode||order.requested_account_mode||'shared';
   const liveInventory=account=>account.is_active&&!account.archived_at;
   const imapNeedsCheck=account=>liveInventory(account)&&account.service_type==='crunchyroll'&&
     (!account.imap_configured||!account.health_checked_at||Number(account.imap_fail_count)>0||/imap/i.test(account.health_failure_reason||''));
@@ -508,7 +509,7 @@ document.addEventListener('DOMContentLoaded',function(){
   function drawCommandResults(container,{orders=[],accounts=[]}){
     const action=(kind,id,label)=>'<button type="button" class="ap-btn small" data-command="'+kind+'" data-result-id="'+esc(id)+'">'+esc(label)+'</button>';
     const orderRows=orders.map(order=>{
-      const linked=order.account_assignments?.find(assignment=>!assignment.released_at)?.email_accounts;
+      const linked=activeAssignment(order)?.email_accounts;
       return '<article><strong>#'+esc(order.order_number)+' · '+esc(customer(order))+'</strong><small>'+esc(order.product_name||order.service_type||'')+'</small><div class="ap-row-actions">'+action('order',order.id,'فتح الطلب')+action('dossier',order.id,'فتح ملف الأدلة')+(linked?action('account',linked.id,'فتح الحساب المرتبط'):'')+'</div></article>';
     });
     const accountRows=accounts.map(account=>'<article><strong><bdi>'+esc(account.mailbox_alias)+'</bdi></strong><small>'+esc(account.service_type)+'</small><div class="ap-row-actions">'+action('account',account.id,'فتح الحساب في المخزون')+(account.orders||[]).map(order=>action('order',order.id,'فتح الطلب #'+order.order_number)+action('dossier',order.id,'ملف الأدلة #'+order.order_number)).join('')+'</div></article>');
@@ -570,13 +571,18 @@ document.addEventListener('DOMContentLoaded',function(){
   function closeSide(){var n=document.querySelector('.ap-tabs'),b=document.getElementById('apSideBackdrop');if(n)n.classList.remove('open');if(b)b.classList.remove('open')}
   function renderPanel(){
     state.tabMetrics=null;
-    renderTabKpis(state.tab,state);
-    if(state.tab==='dossiers')state.kpiRevision++;
-    else refreshTabKpis(false);
-    if(state.tab==='renewals')state.renewalCopies=null;
-    drawTab();
-    if(state.tab==='renewals')loadRenewalCopies();
-    if(state.tab==='products')loadProductStability();
+    try{
+      renderTabKpis(state.tab,state);
+      if(state.tab==='dossiers')state.kpiRevision++;
+      else refreshTabKpis(false);
+      if(state.tab==='renewals')state.renewalCopies=null;
+      drawTab();
+      if(state.tab==='renewals')loadRenewalCopies();
+      if(state.tab==='products')loadProductStability();
+    }catch(error){
+      var panel=document.getElementById('apPanel');
+      if(panel){panel.innerHTML='<div class="ap-error"><div><h2>تعذر عرض بيانات القسم</h2><p class="ap-note">'+esc(error.message)+'</p><button type="button" class="ap-btn primary" id="apRetryPanel">إعادة المحاولة</button></div></div>';document.getElementById('apRetryPanel').onclick=renderPanel}
+    }
   }
   function drawTab(){if(state.tab==='overview')renderOverview();else if(state.tab==='orders')renderOrders();else if(state.tab==='renewals')renderRenewals();else if(state.tab==='compensations'){renderCompensations();if(!selectedKpi('compensations'))decorateCompensationFilters()}else if(state.tab==='reviews')renderReviews();else if(state.tab==='referrals')renderReferrals();else if(state.tab==='accounts')renderAccounts();else if(state.tab==='products')renderProducts();else if(state.tab==='dossiers')renderDossiers();else if(state.tab==='security')drawSecurity();else renderSettingsV2()}
   async function renderDossiers(){var revision=++state.dossierRevision,p=document.getElementById('apPanel');p.innerHTML='<div class="ap-loading"><div><div class="ap-spinner"></div><strong>جارِ تجهيز ملفات الأدلة…</strong></div></div>';try{var url='/api/admin/dossiers?search='+encodeURIComponent(state.dossierSearch)+'&filter='+encodeURIComponent(selectedKpi('dossiers')||state.dossierFilter),data=await api(url),rows=data.dossiers||[];if(revision!==state.dossierRevision||state.tab!=='dossiers'||!p.isConnected)return;state.tabMetrics=data.summary;renderTabKpis('dossiers',state);p.innerHTML='<div class="ap-section-head"><div><h2>ملفات التوثيق والأدلة</h2><p>سجل زمني دائم للتسليم، الموافقات، الأجهزة، المخالفات وتذاكر الضمان.</p></div></div><div class="ap-tools" style="margin-bottom:14px"><input id="apDossierSearch" class="ap-input" value="'+esc(state.dossierSearch)+'" placeholder="رقم الطلب، اسم العميل، الجوال أو البريد"><select id="apDossierFilter" class="ap-select"><option value="all">الكل</option><option value="violations">يحتوي مخالفات موثقة</option><option value="active">حسابات سارية</option><option value="expired">حسابات منتهية</option></select></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>الخدمة</th><th>التصنيف السلوكي</th><th>الأدلة</th><th>آخر توثيق</th><th>الإجراء</th></tr></thead><tbody>'+(rows.map(function(x){return '<tr data-order-id="'+x.id+'"><td><span class="ap-order">#'+esc(x.order_number)+'</span><span class="ap-sub">'+esc(x.customer_name)+' · '+esc(x.customer_phone||x.customer_email||'بلا وسيلة تواصل')+'</span></td><td>'+esc(x.product_name||x.service_type||'—')+'<small class="ap-sub">'+esc(viewingDevice(x))+'</small>'+'</td><td><span class="ap-dossier-risk '+esc(x.risk.level)+'">'+esc(x.risk.label)+' · '+Number(x.risk.score)+'%</span></td><td>'+Number(x.evidence_count)+' حدث<span class="ap-sub">'+Number(x.violation_count)+' مخالفات</span></td><td>'+fmt(x.last_evidence_at)+'</td><td><button class="ap-btn small primary" data-open-dossier="'+x.id+'">فتح الملف</button></td></tr>'}).join('')||'<tr><td colspan="6" class="ap-empty">لا توجد ملفات مطابقة.</td></tr>')+'</tbody></table></div>';var input=document.getElementById('apDossierSearch'),filter=document.getElementById('apDossierFilter'),timer;filter.value=state.dossierFilter;input.oninput=function(){clearTimeout(timer);timer=setTimeout(function(){state.dossierSearch=input.value;renderDossiers()},350)};filter.onchange=function(){state.filters.dossiers='';state.dossierFilter=filter.value;renderTabKpis('dossiers',state);renderDossiers()};p.querySelectorAll('[data-open-dossier]').forEach(function(b){b.onclick=function(){openDossier(b.dataset.openDossier)}})}catch(e){if(revision!==state.dossierRevision||state.tab!=='dossiers'||!p.isConnected)return;p.innerHTML='<div class="ap-error"><div><h2>تعذر تحميل الملفات</h2><p class="ap-note">'+esc(e.message)+'</p><button class="ap-btn primary" id="apRetryDossiers">إعادة المحاولة</button></div></div>';document.getElementById('apRetryDossiers').onclick=renderDossiers}}
@@ -668,6 +674,13 @@ document.addEventListener('DOMContentLoaded',function(){
     var now=Date.now(),filter=selectedKpi('orders'),claimed=new Set((state.data.compensations||[]).map(ticket=>ticket.order_id));
     var p=document.getElementById('apPanel'),rows=(state.data.orders||[]).filter(function(o){if(filter==='expired')return orderExpired(o,now);if(filter==='active')return orderActive(o,now);if(filter==='shared'||filter==='private')return orderActive(o,now)&&orderMode(o)===filter;if(filter==='instant')return ['active','delivered'].includes(o.status)&&o.auto_provisioned_at;if(filter==='unclaimed')return orderActive(o,now)&&!claimed.has(o.id);var statusMatch=!state.orderStatus||o.status===state.orderStatus||(state.orderStatus==='delivered'&&o.status==='active')||(state.orderStatus==='repeat_risk'&&['repeat_flag','high_risk_repeat'].includes(o.customer_reputation&&o.customer_reputation.badge));return statusMatch&&JSON.stringify(o).toLowerCase().includes(state.query.toLowerCase())});
     p.innerHTML='<div class="ap-section-head"><div><h2>الطلبات والعملاء</h2><p>حالة الخدمة والضمان والإقرار ونزاهة الجهاز في مكان واحد.</p></div><button id="apNewOrder" class="ap-btn primary">＋ إضافة طلب يدوي</button></div><div class="ap-filter-row"><div class="ap-tools"><input id="apSearch" class="ap-input" placeholder="ابحث برقم الطلب أو العميل أو الجوال"><select id="apOrderStatus" class="ap-select"><option value="">كل الحالات</option><option value="repeat_risk">العملاء المتكررون بمخالفات</option><option value="delivered">نشط / مسلم</option><option value="pending_assignment">بانتظار التسكين</option><option value="suspended_security">موقوف أمنيًا</option><option value="suspended">مجمّد مؤقتًا</option><option value="cancelled">ملغي</option><option value="expired">منتهي</option></select></div></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>المنتج</th><th>الحساب</th><th>الضمان</th><th>الإقرار</th><th>النزاهة</th><th>الإجراءات</th></tr></thead><tbody>'+((rows.map(orderRow).join(''))||'<tr><td colspan="7" class="ap-empty">لا توجد طلبات مطابقة.</td></tr>')+'</tbody></table></div>';
+    if(state.manualOrderSuccess){
+      var success=document.createElement('div');
+      success.className='ap-card';success.setAttribute('role','status');success.style.marginBottom='14px';
+      success.innerHTML='<strong>'+esc(state.manualOrderSuccess.message)+'</strong> <span class="ap-sub">#'+esc(state.manualOrderSuccess.orderNumber)+'</span> <button type="button" class="ap-btn small" data-copy-manual-delivery>نسخ رسالة التسليم الجاهزة للواتساب</button>';
+      p.insertBefore(success,p.firstChild);
+      success.querySelector('[data-copy-manual-delivery]').onclick=async function(){try{await navigator.clipboard.writeText(state.manualOrderSuccess.deliveryMessage);toast('تم نسخ رسالة التسليم ✓')}catch(error){toast(error.message,true)}};
+    }
     var s=document.getElementById('apSearch'),f=document.getElementById('apOrderStatus');s.value=state.query;f.value=state.orderStatus;s.oninput=function(){state.filters.orders='';state.query=s.value;renderTabKpis('orders',state);renderOrders();document.getElementById('apSearch').focus()};f.onchange=function(){state.filters.orders='';state.orderStatus=f.value;renderTabKpis('orders',state);renderOrders()};document.getElementById('apNewOrder').onclick=showManualOrder;bindOrderActions(p);
   }
   function showManualOrder(){
@@ -721,18 +734,9 @@ document.addEventListener('DOMContentLoaded',function(){
         }
       })});
       var message=d.assigned?'تم إنشاء الطلب وتسكينه.':d.accountMode==='unassigned'?'تم إنشاء الطلب بدون تسكين.':'تم إنشاء الطلب ولم يتوفر حساب للتسكين.';
-      r.textContent=message;
-      var copy=document.createElement('button');
-      copy.type='button';copy.className='ap-btn small';copy.textContent='نسخ رسالة التسليم الجاهزة للواتساب';
-      copy.onclick=async function(){
-        try{await navigator.clipboard.writeText(d.deliveryMessage);copy.textContent='تم نسخ الرسالة ✓'}
-        catch(error){toast(error.message,true)}
-      };
-      r.append(document.createElement('br'),copy);
-      var back=document.createElement('button');
-      back.type='button';back.className='ap-btn small';back.textContent='العودة للطلبات';back.onclick=closeModal;
-      r.append(' ',back);
-      setSaving(b,false,'تم الإنشاء ✓');
+      state.manualOrderSuccess={message:message,orderNumber:d.orderNumber||f.orderNumber.value,deliveryMessage:d.deliveryMessage};
+      closeModal();
+      if(state.tab==='orders')renderOrders();
       toast(message);
       reloadData({preserveModal:true}).catch(function(error){toast('تم إنشاء الطلب، لكن تعذر تحديث القائمة: '+error.message,true)});
     }catch(error){r.textContent=error.message;setSaving(b,false,'حفظ وإنشاء الطلب',true)}
@@ -772,7 +776,7 @@ document.addEventListener('DOMContentLoaded',function(){
     body.querySelectorAll('[data-order-action]').forEach(button=>{
       button.onclick=()=>{
         const action=button.dataset.orderAction,reason=document.getElementById('apOrderReason').value;
-        if(['cancel','expire','extend_custom','reassign_account'].includes(action)){
+        if(['activate','cancel','expire','extend_custom','reassign_account'].includes(action)){
           showOrderActionConfirmation(order,action,reason);
           return;
         }
@@ -783,21 +787,27 @@ document.addEventListener('DOMContentLoaded',function(){
   }
 
   function showOrderActionConfirmation(order,action,reason){
-    const moving=action==='reassign_account',custom=action==='extend_custom';
-    const titles={cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون'};
+    const activating=action==='activate',moving=action==='reassign_account',selecting=activating||moving,custom=action==='extend_custom';
+    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون'};
     const now=Date.now();
-    const choices=moving?(state.data.accounts||[]).filter(item=>
-      item.id!==account(order)?.id&&item.store_id===order.store_id&&item.service_type===order.service_type&&
-      item.account_mode===orderMode(order)&&accountAvailable(item,now)&&occupancy(item,now)<item.max_slots):[];
+    const choices=selecting?(state.data.accounts||[]).filter(item=>
+      (!moving||item.id!==account(order)?.id)&&item.store_id===order.store_id&&item.service_type===order.service_type&&
+      (activating||item.account_mode===orderMode(order))&&accountAvailable(item,now)&&
+      (occupancy(item,now)<Number(item.max_slots)||activating&&item.id===account(order)?.id))
+      .sort((a,b)=>Number(b.max_slots)-occupancy(b,now)-(Number(a.max_slots)-occupancy(a,now))||a.mailbox_alias.localeCompare(b.mailbox_alias)):[];
     let fields='';
-    if(moving)fields=choices.length?'<label class="ap-field wide">الحساب الجديد<select class="ap-select" name="accountId" required><option value="">اختر حسابًا</option>'+choices.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.mailbox_alias)+'</option>').join('')+'</select></label>':'<p class="ap-note wide">لا توجد حسابات مطابقة بمقاعد متاحة.</p>';
+    if(selecting)fields=choices.length?'<label class="ap-field wide">الحساب والمقعد المتاح<select class="ap-select" name="accountId" required><option value="">اختر حسابًا من المخزون</option>'+choices.map(item=>{
+      const current=item.id===account(order)?.id,free=Math.max(0,Number(item.max_slots)-occupancy(item,now));
+      const mode=item.service_type==='crunchyroll'?(item.account_mode==='shared'?'ملفات خاصة كرانشي رول':'ملف خاص كرانشي رول'):(item.account_mode==='private'?'حساب خاص':'حساب مشترك');
+      return '<option value="'+esc(item.id)+'">'+esc(item.mailbox_alias)+' — '+mode+' — '+(current?'المقعد الحالي':free+' متاح من '+Number(item.max_slots))+'</option>';
+    }).join('')+'</select></label><p class="ap-note wide">'+(order.service_type==='crunchyroll'?'يُخصص أول ملف متاح من الملفات 1–4 تلقائيًا، ويظهر اسمه ورقمه السري للعميل بعد التفعيل.':'يُحجز المقعد المختار عند تأكيد الإجراء.')+'</p>':'<p class="ap-note wide">لا توجد حسابات سليمة بمقاعد متاحة لهذه الخدمة. أضف حسابًا إلى المخزون أو حرر مقعدًا ثم أعد المحاولة.</p>';
     else if(custom)fields='<label class="ap-field wide">آخر يوم للاشتراك بتوقيت الرياض<input type="date" class="ap-input" name="expiresAt" required></label>';
     else fields='<p class="ap-note wide">سيُغلق الوصول إلى بيانات الدخول والأكواد ويُحرر المقعد فورًا.</p>';
     openModal(titles[action],`<form id="apOrderActionForm" class="ap-form">
       ${fields}
       <label class="ap-field wide">سبب الإجراء (اختياري)<textarea name="reason" class="ap-textarea" maxlength="1000">${esc(reason)}</textarea></label>
       <div class="ap-form-actions wide"><button type="button" id="apOrderActionBack" class="ap-btn">رجوع</button>
-      <button type="submit" class="ap-btn ${action==='cancel'?'danger':'primary'}" ${moving&&!choices.length?'disabled':''}>تأكيد</button></div>
+      <button type="submit" class="ap-btn ${action==='cancel'?'danger':'primary'}" ${selecting&&!choices.length?'disabled':''}>${activating?'تفعيل الآن':'تأكيد'}</button></div>
       <p class="ap-result wide" id="apOrderActionResult" role="status"></p></form>`);
     const form=document.getElementById('apOrderActionForm');
     document.getElementById('apOrderActionBack').onclick=()=>{
@@ -806,8 +816,8 @@ document.addEventListener('DOMContentLoaded',function(){
     };
     form.onsubmit=event=>{
       event.preventDefault();
-      const payload={action:custom?'extend_days':action,reason:form.reason.value};
-      if(moving)payload.accountId=form.accountId.value;
+      const payload={action:custom?'extend_days':activating?'activate_with_account':action,reason:form.reason.value};
+      if(selecting)payload.accountId=form.accountId.value;
       if(custom)payload.expiresAt=new Date(form.expiresAt.value+'T23:59:59+03:00').toISOString();
       submitOrderAction(order,payload,form.querySelector('[type="submit"]'));
     };
@@ -1128,6 +1138,40 @@ document.addEventListener('DOMContentLoaded',function(){
   function enforceCredentialPolicyUi(){if(state.tab!=='accounts')return;document.querySelectorAll('[data-shared-rotation]').forEach(function(button){button.remove()});var mode=document.getElementById('apBulkMode'),scope=document.getElementById('apCredentialScope'),service=document.getElementById('apBulkService');if(!mode||!scope||!service)return;var sync=function(){var privateCrunch=mode.value==='private'&&service.value==='crunchyroll',signature=privateCrunch?'private-crunchyroll':'restricted';if(scope.dataset.policySignature===signature)return;scope.dataset.policySignature=signature;scope.innerHTML='<option value="managed_external">مشترك / Google / ChatGPT — موافقة فقط، جميع التغييرات ممنوعة</option><option value="crunchyroll_native">خاص Crunchyroll — يسمح بتغيير كلمة المرور فقط</option>';scope.value=privateCrunch?'crunchyroll_native':'managed_external';scope.disabled=true};if(!scope.dataset.policyBound){mode.addEventListener('change',sync);service.addEventListener('change',sync);scope.dataset.policyBound='1'}sync()}
   new MutationObserver(enforceCredentialPolicyUi).observe(document.body,{childList:true,subtree:true});
   new MutationObserver(enhanceCrunchyrollBulkFields).observe(document.body,{childList:true,subtree:true});
+  function enhanceCrunchyrollProfiles(){
+    if(state.tab!=='accounts')return;
+    var fields=document.getElementById('apCrunchyrollCredentials');
+    if(!fields||document.getElementById('apCrunchyrollProfiles'))return;
+    fields.insertAdjacentHTML('afterend','<div id="apCrunchyrollProfiles" class="wide ap-card"><h4>ملفات Crunchyroll المرتبة لكل حساب</h4><div class="ap-cards">'+[['1','1723'],['2','4321'],['3','9827'],['4','3957']].map(function(profile){return '<div class="ap-mini"><span>الملف '+profile[0]+'</span><strong dir="ltr">'+profile[0]+'</strong><small class="ap-sub">الرقم السري: <b dir="ltr">'+profile[1]+'</b></small></div>'}).join('')+'</div><p class="ap-note">يُخصص لكل طلب ملف واحد متاح، ويظهر اسمه ورقمه السري للعميل عند عرض بيانات الدخول. اضبط أسماء الملفات وأرقامها داخل حساب Crunchyroll نفسه بالقيم المعروضة.</p></div>');
+    var service=document.getElementById('apBulkService'),profiles=document.getElementById('apCrunchyrollProfiles');
+    var sync=function(){profiles.hidden=service.value!=='crunchyroll'};
+    service.addEventListener('change',sync);sync();
+  }
+  new MutationObserver(enhanceCrunchyrollProfiles).observe(document.body,{childList:true,subtree:true});
+  function enhanceCrunchyrollModeLabels(){
+    var setLabel=function(option,label){if(option&&option.textContent!==label)option.textContent=label};
+    var manual=document.getElementById('apManualOrderForm');
+    if(manual){
+      var syncManual=function(){setLabel(manual.accountMode.querySelector('[value="shared"]'),manual.serviceType.value==='crunchyroll'?'ملفات خاصة كرانشي رول (4 ملفات)':'مشترك')};
+      if(!manual.dataset.modeLabelBound){manual.serviceType.addEventListener('change',syncManual);manual.dataset.modeLabelBound='1'}
+      syncManual();
+    }
+    var bulkService=document.getElementById('apBulkService'),bulkMode=document.getElementById('apBulkMode');
+    if(bulkService&&bulkMode){
+      var syncBulk=function(){setLabel(bulkMode.querySelector('[value="shared"]'),bulkService.value==='crunchyroll'?'ملفات خاصة كرانشي رول — 4 ملفات':'مشترك — 4 مقاعد')};
+      if(!bulkMode.dataset.modeLabelBound){bulkService.addEventListener('change',syncBulk);bulkMode.dataset.modeLabelBound='1'}
+      syncBulk();
+    }
+    if(state.tab==='accounts')document.querySelectorAll('tr[data-inventory-id]').forEach(function(row){
+      var item=(state.data.accounts||[]).find(function(account){return account.id===row.dataset.inventoryId});
+      if(!item||item.service_type!=='crunchyroll')return;
+      var badge=row.cells[1]&&row.cells[1].querySelector('.ap-badge');
+      if(badge&&item.account_mode==='shared'&&badge.textContent!=='ملفات خاصة كرانشي رول 4/4')badge.textContent='ملفات خاصة كرانشي رول 4/4';
+      var conversion=row.querySelector('[data-account-mode]');
+      if(conversion&&item.account_mode==='private')conversion.textContent='تحويل إلى ملفات خاصة كرانشي رول 4/4';
+    });
+  }
+  new MutationObserver(enhanceCrunchyrollModeLabels).observe(document.body,{childList:true,subtree:true});
   new MutationObserver(enhanceInventoryPlans).observe(document.body,{childList:true,subtree:true});
   function enhanceInventoryDurationAndRuntime(){if(state.tab!=='accounts')return;var slots=document.getElementById('apBulkSlots'),legacy=document.getElementById('apBulkSend');if(legacy)legacy.hidden=true;if(slots&&!document.getElementById('apBulkDuration'))slots.closest('label').insertAdjacentHTML('afterend','<label class="ap-field" id="apBulkDurationField">مدة الحساب<select id="apBulkDuration" class="ap-select"><option value="30">30 يومًا</option><option value="90">3 أشهر</option><option value="180">6 أشهر</option><option value="365">سنة كاملة</option></select></label>');var expired=0,soon=0;document.querySelectorAll('tr[data-inventory-id]').forEach(function(row){var account=(state.data.accounts||[]).find(function(a){return a.id===row.getAttribute('data-inventory-id')});if(!account||row.querySelector('[data-account-runtime]'))return;var expiration=account.subscription_expires_at?new Date(account.subscription_expires_at):null,remaining=expiration?Math.ceil((expiration.getTime()-Date.now())/86400000):null,expiryText=!expiration?'المدة غير محددة':remaining<0?'منتهي منذ '+Math.abs(remaining)+' يوم':remaining===0?'ينتهي اليوم':remaining<=7?'ينتهي خلال '+remaining+' يوم':'متبقي '+remaining+' يوم';if(remaining!==null&&remaining<0)expired++;else if(remaining!==null&&remaining<=7)soon++;var assignments=(account.account_assignments||[]).filter(function(item){return !item.released_at&&item.orders}),devices=assignments.map(function(item){var order=Array.isArray(item.orders)?item.orders[0]:item.orders,last=order&&(order.bound_stream_last_seen_at||item.assigned_at),name=order&&(order.bound_stream_device_name||order.locked_device_name||order.bound_stream_device_type||order.locked_browser_family)||'جهاز العميل';return '<li>'+esc(name)+' — '+(last?'آخر دخول '+relativeTime(last):'بانتظار أول دخول')+'</li>'}).join('');var status=row.cells[5];if(status)status.insertAdjacentHTML('beforeend','<div data-account-runtime class="ap-sub" style="margin-top:7px"><strong class="'+(remaining!==null&&remaining<0?'ap-danger':remaining!==null&&remaining<=7?'ap-warning':'')+'">'+esc(expiryText)+'</strong><br><span>'+assignments.length+' جهاز نشط من '+Number(account.max_slots||1)+'</span>'+(devices?'<details><summary>تفاصيل الأجهزة</summary><ul>'+devices+'</ul></details>':'')+'</div>')});var heading=document.querySelector('#apPanel .ap-section-head');if(heading&&!document.getElementById('apInventoryExpiryAlert')&&(expired||soon))heading.insertAdjacentHTML('afterend','<div id="apInventoryExpiryAlert" class="ap-note '+(expired?'ap-danger':'ap-warning')+'" style="margin-bottom:14px">'+(expired?'تنبيه: يوجد '+expired+' حساب منتهي؛ لن يدخل في التسكين حتى تجديد مدته. ':'')+(soon?'يوجد '+soon+' حساب ينتهي خلال 7 أيام.':'')+'</div>')}
   new MutationObserver(enhanceInventoryDurationAndRuntime).observe(document.body,{childList:true,subtree:true});

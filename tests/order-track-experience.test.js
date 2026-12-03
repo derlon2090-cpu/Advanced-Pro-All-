@@ -77,14 +77,14 @@ test('device verification still requires server approval when the progress card 
       document: { documentElement: { dataset }, getElementById: () => null },
       navigator: { userAgent: 'Chrome' },
       window: { addEventListener() {} },
+      AbortSignal,
+      setTimeout,
+      clearTimeout,
       officialHosts: {},
       isInAppBrowser: () => false,
       collectDeviceDna: async () => ({ deviceName: 'Test device' }),
       getBindAnchor: async () => null,
       saveBindAnchor: async (...args) => savedAnchors.push(args),
-      AbortSignal,
-      setTimeout,
-      clearTimeout,
       fetch: async (url, options) => {
         const { action } = JSON.parse(options.body);
         requests.push([url, action]);
@@ -207,8 +207,10 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(shell, /id="clearOrderNumber"/);
   assert.doesNotMatch(shell, /النظام يعمل بكفاءة/);
   assert.match(shell, /عرض بيانات الاشتراك ←/);
-  assert.match(shell, /<section class="split-top">\s*<nav class="account-nav"/);
-  assert.match(shell, /class="account-vip" href="https:\/\/my\.advpro\.app"/);
+  assert.match(shell, /<section class="split-top">\s*<div class="account-nav"/);
+  assert.match(shell, /class="account-vip"[\s\S]*?حسابي ونقاطي[\s\S]*?قريبًا/);
+  assert.doesNotMatch(shell, /<a class="account-vip"|href="https:\/\/my\.advpro\.app"/);
+  assert.match(shell, /<rect x="5" y="10" width="14" height="11" rx="2"\/>/);
   assert.doesNotMatch(shell, /style="text-align:end;margin:0 0 12px"/);
   assert.match(source, /\.account-vip\s*\{/);
   assert.match(source, /background: rgba\(5, 10, 24, \.86\)/);
@@ -230,8 +232,8 @@ test('account credentials require the registered phone last four digits and foll
   assert.match(trackApi, /rpc\/verify_order_phone_last4/);
   assert.match(trackApi, /PHONE_LAST4_LOCKED/);
   assert.match(trackApi, /const accountEmail = null, accountPassword = null/);
+  assert.match(revealClient, /const visibleFor = remaining \* 1000/);
   assert.match(revealClient, /setTimeout\(conceal, visibleFor\)/);
-  assert.match(trackApi, /sessionSeconds/);
   assert.match(revealClient, /data-credential-countdown/);
   for (const portal of [accountPortal, chatgpt, crunchyroll]) {
     assert.match(portal, /data-credential-unlock/);
@@ -385,14 +387,49 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
   assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
 });
 
-test('reCAPTCHA runs invisibly and keeps only the official side badge', async () => {
+test('reCAPTCHA uses the corner badge and refreshes after each protected request', async () => {
   const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
-  assert.match(source, /size: 'invisible'/);
-  assert.match(source, /badge: 'bottomright'/);
-  assert.match(source, /window\.onAdvancedProRecaptchaLoad = \(\) => finish\(\)/);
-  assert.match(source, /detailsVisible\(\) && !detailsBadgeRequested/);
-  assert.match(source, /window\.addEventListener\('pageshow', \(\) => \{ reset\(\); scan\(\); \}\)/);
-  assert.doesNotMatch(source, /grecaptcha-badge|ap-lookup-steps|ap-consent|personalUseConsent/);
+  assert.match(source, /document\.body\.appendChild\(slot\)/);
+  assert.match(source, /size: 'invisible', badge: 'bottomright'/);
+  assert.match(source, /finally \{ reset\(\); lastScope = null; \}/);
+  assert.doesNotMatch(source, /size: 'normal'/);
+});
+
+test('reCAPTCHA badge survives details rendering and a return to lookup', async () => {
+  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  let details = false, lookup = false, badge = null, mutation, onPageShow, renders = 0, resets = 0;
+  const control = { parentNode: {}, addEventListener() {}, insertAdjacentHTML() {} };
+  const form = { id: 'singleOrderLookup', hidden: false, isConnected: true,
+    getClientRects: () => [1], closest: () => null, querySelector: () => control, addEventListener() {} };
+  const document = {
+    readyState: 'complete',
+    head: { appendChild() {} }, body: { appendChild(node) { badge = node; } },
+    createElement: () => ({ remove() {} }),
+    getElementById: id => id === 'advanced-pro-recaptcha' ? badge : null,
+    querySelector: selector => selector.includes('recaptcha-site-key') ? { content: 'fixture-key' }
+      : selector === '.order-portal.order-details' && details ? {} : null,
+    querySelectorAll: () => lookup ? [form] : [],
+  };
+  const window = { fetch: async () => ({}), addEventListener(name, callback) { if (name === 'pageshow') onPageShow = callback; },
+    grecaptcha: { render: () => { renders++; return 0; }, reset: () => { resets++; } } };
+  runInNewContext(source, { document, window, location: { href: 'https://advpro.app/' },
+    MutationObserver: class { constructor(callback) { mutation = callback; } observe() {} },
+    console, Promise, Map });
+  details = true;
+  mutation();
+  await Promise.resolve();
+  assert.equal(renders, 1);
+  assert.equal(badge.id, 'advanced-pro-recaptcha');
+  details = false; lookup = true;
+  mutation();
+  onPageShow();
+  assert.equal(renders, 1);
+  assert.equal(resets, 1);
+});
+
+test('device challenge carries the stored anchor for cookie recovery', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  assert.match(source, /const bindAnchor = await getBindAnchor\(token\);\s+const \{ response, data \} = await post\(\{ action: 'challenge', bindAnchor \}\)/);
 });
 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
