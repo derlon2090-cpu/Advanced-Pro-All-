@@ -87,7 +87,7 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_tv_reset_count,crunchyroll_approval_consumed_at,crunchyroll_approval_count,crunchyroll_approval_recoveries_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_tv_reset_count,crunchyroll_approval_consumed_at,crunchyroll_approval_count,crunchyroll_approval_recoveries_used,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_device_permanently_locked,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
@@ -241,6 +241,13 @@ export default async function handler(request, response) {
     order.streaming_seat = seatStatus(order);
     order.streaming_seat.available = Boolean(assignedAccount && order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status));
     order.streaming_seat.tv_reset_used = Number(order.crunchyroll_tv_reset_count || 0);
+    order.streaming_seat.locked_device = order.crunchyroll_device_permanently_locked ? {
+      type:order.crunchyroll_locked_device_type,
+      label:order.crunchyroll_locked_device_label,
+      category:order.bound_stream_device_type,
+      meta:order.crunchyroll_locked_device_meta || {},
+      permanent:true,
+    } : null;
   }
   const approvalConsumedAt = order.crunchyroll_approval_consumed_at || null;
   order.approval_once = {
@@ -255,6 +262,10 @@ export default async function handler(request, response) {
   delete order.crunchyroll_approval_count;
   delete order.crunchyroll_approval_recoveries_used;
   delete order.crunchyroll_tv_reset_count;
+  delete order.crunchyroll_locked_device_type;
+  delete order.crunchyroll_locked_device_label;
+  delete order.crunchyroll_locked_device_meta;
+  delete order.crunchyroll_device_permanently_locked;
   delete order.bound_stream_device_type;
   delete order.bound_stream_device_name;
   delete order.bound_stream_device_fingerprint;

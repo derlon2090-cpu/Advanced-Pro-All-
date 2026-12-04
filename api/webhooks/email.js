@@ -44,8 +44,8 @@ function extractCrunchyrollPayload(subject, textBody, screen) {
   });
   return {
     screen,
-    code: screen.approval ? codeMatch?.[1] || null : null,
-    approvalUrl: screen.approval && approvalUrl ? approvalUrl.replace(/[),.;]+$/, '') : null,
+    code: screen.login ? codeMatch?.[1] || null : null,
+    approvalUrl: screen.login && approvalUrl ? approvalUrl.replace(/[),.;]+$/, '') : null,
   };
 }
 
@@ -74,12 +74,16 @@ async function storeCrunchyrollMessage({ messageId, accountId, subject, textBody
   }
   const screen = parseCrunchyrollScreen(subject, content);
   if (!screen.login) return false;
-  const encryptedPayload = encryptSensitivePayload(extractCrunchyrollPayload(subject, content, screen));
+  const mailPayload = extractCrunchyrollPayload(subject, content, screen);
+  const encryptedPayload = encryptSensitivePayload(mailPayload);
   const headers = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
   const stored = await fetch(`${url}/rest/v1/crunchyroll_mailbox_messages`, {
     method: 'POST',
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' },
-    body: JSON.stringify({ provider_message_id: messageId, email_account_id: accountId, encrypted_payload: encryptedPayload }),
+    body: JSON.stringify({ provider_message_id: messageId, email_account_id: accountId,
+      screen_category: screen.category, screen_fingerprint: screen.fingerprint,
+      has_approval_action: Boolean(mailPayload.approvalUrl || mailPayload.code),
+      encrypted_payload: encryptedPayload }),
   });
   if (!stored.ok) throw new Error('Crunchyroll mailbox write failed');
   if (screen.fingerprint) {

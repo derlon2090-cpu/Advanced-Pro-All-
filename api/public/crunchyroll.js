@@ -41,7 +41,7 @@ const rejectedMessage = (order, messageId) => ({
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,crunchyroll_tv_reset_expected_fingerprint,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,crunchyroll_tv_reset_expected_fingerprint,crunchyroll_tv_reset_count,crunchyroll_tv_reset_at,crunchyroll_approval_consumed_at,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -83,7 +83,7 @@ async function applySeat(order, action, fields = {}) {
 
 async function consumeApproval(order, selecting, fields = {}) {
   const resetPending = !selecting && Boolean(order.crunchyroll_tv_reset_expected_fingerprint);
-  const data = await db(resetPending ? 'rpc/consume_crunchyroll_tv_reset_approval' : 'rpc/consume_crunchyroll_approval_once', { method: 'POST', body: JSON.stringify({
+  const data = await db(resetPending ? 'rpc/consume_crunchyroll_tv_reset_approval' : 'rpc/consume_crunchyroll_approval_with_device', { method: 'POST', body: JSON.stringify({
     p_order_id: order.id,
     p_account_id: activeAssignment(order).email_account_id,
     p_token: order.tracking_token,
@@ -93,6 +93,7 @@ async function consumeApproval(order, selecting, fields = {}) {
       p_category: selecting ? fields.p_category : null,
       p_name: selecting ? fields.p_name : null,
       p_select_device: selecting,
+      p_choice: fields.p_choice,
     } : {}),
   }) });
   return data.ok ? data.json() : { code: 'SEAT_TEMPORARY_ERROR' };
@@ -114,6 +115,8 @@ const seatErrors = {
   SCREEN_SWAP_RATE_LIMIT: [429, 'تم بلوغ حد التحقق من ملكية الطلب. حاول لاحقًا.'],
   APPROVAL_CONSENT_REQUIRED: [400, 'يجب تأكيد الإقرار النهائي قبل إرسال الموافقة.'],
   TV_RESET_TRUSTED_DEVICE_REQUIRED: [403, 'بعد تصفير الشاشة، اعتمد جهاز المشاهدة الموثّق نفسه لبدء الموافقة.'],
+  DEVICE_PERMANENTLY_LOCKED: [403, 'جهاز المشاهدة معتمد نهائيًا لهذا الطلب ولا يمكن تغييره.'],
+  DEVICE_CHOICE_REQUIRED: [400, 'اختر جهاز المشاهدة قبل بدء نافذة الموافقة.'],
   APPROVAL_ALREADY_CONSUMED: [409, 'تم استهلاك فرصة الموافقة (1/1) — لا يمكن إعادة الإرسال.'],
 };
 
@@ -139,6 +142,10 @@ async function handleStartReauth(request, response, selecting) {
   }
   if (order.crunchyroll_tv_reset_expected_fingerprint && body.device_mode !== 'trusted')
     return sendSeatError(response, { code:'TV_RESET_TRUSTED_DEVICE_REQUIRED' });
+  if (order.crunchyroll_device_permanently_locked &&
+    (selecting || body.device_mode !== 'trusted' ||
+      (body.device_choice && body.device_choice !== order.crunchyroll_locked_device_type)))
+    return sendSeatError(response, { code:'DEVICE_PERMANENTLY_LOCKED' });
   const verifiedSince = new Date(Date.now() - 10 * 60_000).toISOString();
   const vaultParams = new URLSearchParams({ select:'metadata', entity_type:'eq.order', entity_id:`eq.${order.id}`,
     action:'eq.crunchyroll_vault_consent', created_at:`gte.${verifiedSince}`, order:'created_at.desc', limit:'1' });
@@ -152,7 +159,9 @@ async function handleStartReauth(request, response, selecting) {
   // The viewing screen category is independent: a customer may open the portal on Windows and watch on a TV.
   const result = await consumeApproval(order, selecting, selecting ? {
     p_category: body.device_category, p_name: cleanText(body.device_label, 100),
-  } : {});
+    p_choice:(body.device_choice||body.device_mode)==='current'?'current_device':'other_device',
+  } : {p_choice:order.crunchyroll_device_permanently_locked?order.crunchyroll_locked_device_type:
+    body.device_choice==='current'?'current_device':'other_device'});
   if (result.code !== 'OK') return sendSeatError(response, result);
   const isPrivate = accountFor(activeAssignment(order))?.account_mode === 'private';
   const payload = { ok: true, ...result, accountMode: isPrivate ? 'private' : 'shared', unlimitedReauth: isPrivate,
@@ -166,17 +175,19 @@ async function handleApprovalRecovery(request, response, recover) {
   const token=cleanToken(recover ? request.body?.token : request.query?.token);
   const order=await verifiedSeatOrder(request,response,token,'approval-recovery');
   if (!order) return;
-  const result=await db('rpc/crunchyroll_approval_recovery',{method:'POST',body:JSON.stringify({
+  const postReset=Number(order.crunchyroll_tv_reset_count||0)===1 && order.crunchyroll_tv_reset_at &&
+    order.crunchyroll_approval_consumed_at && Date.parse(order.crunchyroll_approval_consumed_at)>=Date.parse(order.crunchyroll_tv_reset_at);
+  const result=await db(postReset ? 'rpc/crunchyroll_tv_reset_recovery' : 'rpc/crunchyroll_approval_recovery',{method:'POST',body:JSON.stringify({
     p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
     p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,p_recover:recover,
   })}).catch(()=>null);
   if (!result?.ok) return response.status(503).json({ message:'تعذر فحص استرجاع الموافقة حاليًا.' });
   const state=await result.json();
-  if (recover && state.code==='OK') return response.status(200).json({ ok:true,message:'استعدنا فرصة واحدة. افتح بيانات الحساب وأكّد الإقرار ثم ابدأ النافذة الجديدة.' });
+  if (recover && state.code==='OK') return response.status(200).json({ ok:true,postReset:Boolean(postReset),message:'استعدنا فرصة واحدة. افتح بيانات الحساب وأكّد الإقرار ثم ابدأ النافذة الجديدة.' });
   if (recover) return response.status(409).json({ code:state.code,message:state.code==='EMAIL_RECEIVED'
     ?'وصلت رسالة إلى بريد الحساب خلال النافذة؛ لا يمكن إعادة المحاولة تلقائيًا.':
       'لا تتوفر فرصة استرجاع لهذه المحاولة.' });
-  return response.status(200).json({ eligible:state.code==='RECOVERY_AVAILABLE',code:state.code });
+  return response.status(200).json({ eligible:state.code==='RECOVERY_AVAILABLE',postReset:Boolean(postReset),code:state.code });
 }
 
 async function handleTvSelfReset(request, response) {
@@ -246,34 +257,65 @@ async function latestScreenMessage(order, allowMismatch = false) {
   const result = await db('crunchyroll_mailbox_messages?' + query);
   if (!result.ok) return { code: 'SEAT_TEMPORARY_ERROR' };
   const shared=accountFor(activeAssignment(order))?.account_mode!=='private';
-  let ignoredMessageId=null;
+  let ignoredMessageId=null, ignored=null, fallback=null;
+  const matches=[];
   for (const row of await result.json()) {
     const payload=decryptSensitivePayload(row.encrypted_payload), screen=payload?.screen;
     if (!screen?.login) continue;
-    if (screen.browserBlocked) { ignoredMessageId ??= row.id; continue; }
-    if (shared && !allowMismatch && (screen.category!==order.bound_stream_device_type ||
+    if (screen.browserBlocked) { ignoredMessageId ??= row.id; ignored ??= {row,payload}; continue; }
+    if ((shared||order.crunchyroll_device_permanently_locked) && !allowMismatch && (screen.category!==order.bound_stream_device_type ||
       ((order.crunchyroll_tv_reset_expected_fingerprint || order.bound_stream_device_fingerprint) &&
         screen.fingerprint!==(order.crunchyroll_tv_reset_expected_fingerprint || order.bound_stream_device_fingerprint)))) {
       ignoredMessageId ??= row.id;
+      ignored ??= {row,payload};
       continue;
     }
-    return { row,payload };
+    if(payload.approvalUrl||payload.code){matches.push({row,payload});continue}
+    fallback ??= {row,payload};
   }
-  return { ignoredMessageId };
+  return matches.length ? {...matches[0],matches,ignoredMessageId,ignored} :
+    fallback ? {...fallback,matches:[],ignoredMessageId,ignored} : { ignoredMessageId,ignored,matches:[] };
+}
+
+async function auditResetRejection(order, messageId) {
+  const result=await db('rpc/audit_crunchyroll_reset_rejection',{method:'POST',body:JSON.stringify({
+    p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
+    p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,
+    p_message_id:messageId,
+  })}).catch(()=>null);
+  return result?.ok && (await result.json()).code==='OK';
 }
 
 async function handleMessages(request, response, swapping = false) {
   if (request.method !== (swapping ? 'POST' : 'GET')) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  const allowedRefresh = swapping ? allowed(request, 8) : allowed(request, 1, 8000);
+  const allowedRefresh = swapping ? allowed(request, 8) : allowed(request, 1, 4500);
   if (!allowedRefresh) {
-    return response.status(429).setHeader('Retry-After', swapping ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
+    return response.status(429).setHeader('Retry-After', swapping ? '60' : '5').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
   }
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(swapping ? body.token : request.query?.token), swapping ? 'swap-screen' : 'messages');
   if (!order) return;
+  if (swapping && order.crunchyroll_device_permanently_locked)
+    return sendSeatError(response,{code:'DEVICE_PERMANENTLY_LOCKED'});
   if (!order.bound_stream_device_type) return sendSeatError(response, { code: 'SEAT_SELECTION_REQUIRED' });
-  const { code, row, payload, ignoredMessageId } = await latestScreenMessage(order, swapping);
+  const { code, row, payload, ignoredMessageId, ignored, matches=[] } = await latestScreenMessage(order, swapping);
   if (code) return sendSeatError(response, { code });
+  if (!swapping && ignored && accountFor(activeAssignment(order))?.account_mode==='private') {
+    const screen=ignored.payload.screen, fields={p_message_id:ignored.row.id,
+      p_name:screen.name||screen.clientAgent,p_category:screen.category,
+      p_fingerprint:screen.fingerprint,p_browser:screen.browserBlocked};
+    if(order.crunchyroll_tv_reset_expected_fingerprint){
+      await db('rpc/crunchyroll_tv_reset_screen_check',{method:'POST',body:JSON.stringify({
+        p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
+        p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,
+        p_message_id:ignored.row.id,p_fingerprint:screen.fingerprint,
+        p_name:screen.name,p_category:screen.category,
+      })}).catch(()=>null);
+    } else await applySeat(order,'check',fields);
+  }
+  if (ignoredMessageId && order.crunchyroll_tv_reset_expected_fingerprint &&
+    !await auditResetRejection(order,ignoredMessageId))
+    return response.status(503).json({message:'تعذر توثيق رسالة الجهاز غير المطابقة.'});
   if (!row) return swapping ? sendSeatError(response, { code: 'SCREEN_SWAP_UNAVAILABLE' }) : response.status(200).json({
     messages: [], featured: null, rejected: ignoredMessageId ? rejectedMessage(order,ignoredMessageId) : null,
   });
@@ -292,6 +334,8 @@ async function handleMessages(request, response, swapping = false) {
       messages:[],featured:null,rejected:rejectedMessage(order,row.id),
     });
     if (resetState.code==='EXACT_SCREEN_MISMATCH') {
+      if(!await auditResetRejection(order,row.id))
+        return response.status(503).json({message:'تعذر توثيق رفض الجهاز المختلف.'});
       const { recorded_violation: _recorded, ...details }=resetState;
       return response.status(403).json({ ...details,message:'رُفضت الموافقة لأن اسم الشاشة وموقعها لا يطابقان الشاشة الموثّقة قبل التصفير.' });
     }
@@ -311,20 +355,39 @@ async function handleMessages(request, response, swapping = false) {
   });
   if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(checked.code)) {
     const { recorded_violation: _recorded, ...details } = checked;
+    if(order.crunchyroll_device_permanently_locked)details.can_swap_screen=false;
     const message = screen.browserBlocked ? browserLoginBlockedResponse.message
       : 'تم حجب الموافقة. مقعدك مخصص لـ (' + checked.approved_screen + ') حسب اختيارك.';
     return response.status(403).json({ ...details, message });
   }
   if (checked.code !== 'OK') return sendSeatError(response, checked);
-  const browserBlocked = screen.browserBlocked || !screen.approval;
+  if (order.crunchyroll_device_permanently_locked) {
+    const recorded=await db('rpc/record_crunchyroll_locked_device_mail',{method:'POST',body:JSON.stringify({
+      p_order_id:order.id,p_account_id:activeAssignment(order).email_account_id,
+      p_token:order.tracking_token,p_binding_hash:order.device_bind_token_hash,
+      p_message_id:row.id,p_category:screen.category,p_fingerprint:screen.fingerprint,
+      p_name:screen.name,p_os:screen.os,p_app:screen.clientAgent,p_location:screen.location,
+    })}).catch(()=>null);
+    if(!recorded?.ok) return response.status(503).json({message:'تعذر توثيق الجهاز المعتمد حاليًا.'});
+    const state=await recorded.json();
+    if(state.code!=='OK') return sendSeatError(response,state);
+  }
+  const browserBlocked = screen.browserBlocked || !(payload.approvalUrl||payload.code);
   const approvalUrl = browserBlocked ? null : safeApprovalUrl(payload.approvalUrl);
   const verificationCode = !browserBlocked && /^\d{4,8}$/.test(payload.code || '') ? payload.code : null;
   const featured = approvalUrl || verificationCode ? { approvalUrl, code: verificationCode, receivedAt: row.received_at } : null;
   if (!await allowVerification({ db, response, order, account: accountFor(activeAssignment(order)), deliveryId: featured ? row.id : null,
     countRepeat: Boolean(featured && request.query?.extract === '1') })) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
-  return response.status(200).json({ messages: [{ id: row.id, receivedAt: row.received_at,
-    subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: checked.seat });
+  const messages=(matches.length ? matches : [{row,payload}]).map(item=>{
+    const matchedScreen=item.payload.screen,blocked=matchedScreen.browserBlocked||!(item.payload.approvalUrl||item.payload.code);
+    return {id:item.row.id,receivedAt:item.row.received_at,
+      subject:'رسالة تسجيل دخول من Crunchyroll',deviceLabel:matchedScreen.name,
+      approvalUrl:blocked?null:safeApprovalUrl(item.payload.approvalUrl),
+      code:!blocked&&/^\d{4,8}$/.test(item.payload.code||'')?item.payload.code:null};
+  });
+  return response.status(200).json({ messages, featured, seat: checked.seat,
+    rejected:ignoredMessageId?rejectedMessage(order,ignoredMessageId):null });
 }
 
 export default async function handler(request, response) {

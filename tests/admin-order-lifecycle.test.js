@@ -43,6 +43,23 @@ test('admin TV reset grant requires a reason and reaches the dedicated RPC', asy
   assert.equal(missing.statusCode,400);
 });
 
+test('permanent Crunchyroll device unlock requires an admin reason and uses the dedicated RPC', async () => {
+  const request={method:'POST',query:{orderNumber:'90001'},body:{
+    action:'unlock_crunchyroll_device',orderId,reason:'استبدال شاشة تالفة بعد مراجعة الدعم'}};
+  const calls=[];
+  const result=await handleAdminOrderAction(request,response(),async(path,options)=>{
+    calls.push([path,JSON.parse(options.body)]);
+    return {ok:true,json:async()=>({code:'OK'})};
+  });
+  assert.equal(result.statusCode,200);
+  assert.deepEqual(calls,[['rpc/admin_unlock_crunchyroll_device',
+    {p_order_id:orderId,p_reason:request.body.reason}]]);
+  const denied=await handleAdminOrderAction({...request,body:{...request.body,reason:''}},response(),async()=>{
+    assert.fail('Unlock must not run without a reason');
+  });
+  assert.equal(denied.statusCode,400);
+});
+
 test('activation uses the established lifecycle RPC when the new function is missing from the schema cache', async () => {
   const calls = [];
   const result = await handleAdminOrderAction({ method: 'POST', query: { orderNumber: '90001' },

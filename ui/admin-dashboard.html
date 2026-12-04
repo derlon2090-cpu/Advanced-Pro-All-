@@ -758,14 +758,15 @@ document.addEventListener('DOMContentLoaded',function(){
       ['expire','إنهاء الاشتراك ⌛',blocked],
       ['cancel','إلغاء الطلب وتحرير المقعد ✕',cancelled],
       ['reset_device_lock','فك قفل الجهاز ('+Number(order.customer_device_resets_used??0)+'/1)',false],
-      ['reset_stream_screen','فك قفل شاشة البث',false],
+      ['reset_stream_screen','فك قفل شاشة البث',Boolean(order.crunchyroll_device_permanently_locked)],
       ['grant_tv_self_reset','منح تصفير شاشة إضافي',blocked||Number(order.crunchyroll_tv_reset_count||0)<1],
+      ['unlock_crunchyroll_device','فك قفل الجهاز المعتمد (استثناء إداري)',blocked||!order.crunchyroll_device_permanently_locked],
       ['clear_strikes','تصفير المخالفات',false],
       ['extend_7','تمديد +7 أيام',cancelled],
       ['extend_30','تمديد +30 يومًا',cancelled],
       ['extend_custom','اختيار تاريخ انتهاء',cancelled],
       ['reassign_account',account(order)?'نقل لحساب آخر':'تسكين في حساب',blocked],
-    ].filter(([action])=>!['reset_stream_screen','grant_tv_self_reset'].includes(action)||order.service_type==='crunchyroll');
+    ].filter(([action])=>!['reset_stream_screen','grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)||order.service_type==='crunchyroll');
     const buttons=items=>items.map(([action,label,disabled])=>`<button type="button" class="ap-btn ${action==='cancel'?'danger':''}" data-order-action="${action}" ${disabled?'disabled':''}>${label}</button>`).join('');
     openModal('إدارة الطلب #'+esc(order.order_number),`
       <p class="ap-note">${esc(statusLabel(order))} · ${esc(order.expires_at?'الانتهاء '+fmt(order.expires_at):'صلاحية مفتوحة')}</p>
@@ -777,7 +778,7 @@ document.addEventListener('DOMContentLoaded',function(){
     body.querySelectorAll('[data-order-action]').forEach(button=>{
       button.onclick=()=>{
         const action=button.dataset.orderAction,reason=document.getElementById('apOrderReason').value;
-        if(['activate','cancel','expire','extend_custom','reassign_account','grant_tv_self_reset'].includes(action)){
+        if(['activate','cancel','expire','extend_custom','reassign_account','grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)){
           showOrderActionConfirmation(order,action,reason);
           return;
         }
@@ -789,7 +790,7 @@ document.addEventListener('DOMContentLoaded',function(){
 
   function showOrderActionConfirmation(order,action,reason){
     const activating=action==='activate',moving=action==='reassign_account',selecting=activating||moving,custom=action==='extend_custom';
-    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون',grant_tv_self_reset:'منح فرصة تصفير شاشة إضافية'};
+    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون',grant_tv_self_reset:'منح فرصة تصفير شاشة إضافية',unlock_crunchyroll_device:'فك قفل جهاز المشاهدة استثناءً'};
     const now=Date.now();
     const choices=selecting?(state.data.accounts||[]).filter(item=>
       (!moving||item.id!==account(order)?.id)&&item.store_id===order.store_id&&item.service_type===order.service_type&&
@@ -804,10 +805,11 @@ document.addEventListener('DOMContentLoaded',function(){
     }).join('')+'</select></label><p class="ap-note wide">'+(order.service_type==='crunchyroll'?'يُخصص أول ملف متاح من الملفات 1–4 تلقائيًا، ويظهر اسمه ورقمه السري للعميل بعد التفعيل.':'يُحجز المقعد المختار عند تأكيد الإجراء.')+'</p>':'<p class="ap-note wide">لا توجد حسابات سليمة بمقاعد متاحة لهذه الخدمة. أضف حسابًا إلى المخزون أو حرر مقعدًا ثم أعد المحاولة.</p>';
     else if(custom)fields='<label class="ap-field wide">آخر يوم للاشتراك بتوقيت الرياض<input type="date" class="ap-input" name="expiresAt" required></label>';
     else if(action==='grant_tv_self_reset')fields='<p class="ap-note wide">ستُمنح فرصة تصفير إضافية للشاشة الموثّقة نفسها. يبقى المقعد والحساب كما هما، ويُحفظ السبب في سجل التدقيق.</p>';
+    else if(action==='unlock_crunchyroll_device')fields='<p class="ap-note wide">سيُزال قفل جهاز المشاهدة وتُغلق نافذة الموافقة الحالية. يبقى الحساب والمقعد نفسه، ويمكن للعميل اختيار جهاز جديد بعد تحقق الملكية. سيُحفظ السبب والجهاز السابق في سجل التدقيق.</p>';
     else fields='<p class="ap-note wide">سيُغلق الوصول إلى بيانات الدخول والأكواد ويُحرر المقعد فورًا.</p>';
     openModal(titles[action],`<form id="apOrderActionForm" class="ap-form">
       ${fields}
-      <label class="ap-field wide">سبب الإجراء ${action==='grant_tv_self_reset'?'(مطلوب)':'(اختياري)'}<textarea name="reason" class="ap-textarea" maxlength="1000" ${action==='grant_tv_self_reset'?'required minlength="5"':''}>${esc(reason)}</textarea></label>
+      <label class="ap-field wide">سبب الإجراء ${['grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)?'(مطلوب)':'(اختياري)'}<textarea name="reason" class="ap-textarea" maxlength="1000" ${['grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)?'required minlength="5"':''}>${esc(reason)}</textarea></label>
       <div class="ap-form-actions wide"><button type="button" id="apOrderActionBack" class="ap-btn">رجوع</button>
       <button type="submit" class="ap-btn ${action==='cancel'?'danger':'primary'}" ${selecting&&!choices.length?'disabled':''}>${activating?'تفعيل الآن':'تأكيد'}</button></div>
       <p class="ap-result wide" id="apOrderActionResult" role="status"></p></form>`);
@@ -849,6 +851,18 @@ document.addEventListener('DOMContentLoaded',function(){
   function orderRow(o){var a=account(o),strikes=Number(o.violation_count??o.security_strikes??0),warranty=o.has_warranty?(days(o.warranty_expires_at)+' يوم متبقٍ'):'بدون ضمان';return '<tr><td><span class="ap-order">#'+esc(o.order_number)+'</span><span class="ap-sub">'+esc(customer(o))+' · '+esc(o.customer_phone||'بلا جوال')+'</span>'+reputationBadge(o)+(o.loyalty_balance==null?'':'<span class="ap-sub">✦ '+Number(o.loyalty_balance)+' نقطة</span><button class="ap-btn small" data-adjust-loyalty="'+o.id+'">تعديل النقاط (+/−)</button>')+'</td><td>'+esc(o.product_name||o.service_type||'—')+'<span class="ap-sub">'+esc(statusLabel(o))+'</span></td><td>'+esc(a&&a.mailbox_alias||'غير مسكّن')+'<span class="ap-sub">'+esc(viewingDevice(o))+'</span></td><td><span class="ap-badge '+(o.has_warranty?'good':'orange')+'">'+esc(warranty)+'</span></td><td><span class="ap-badge '+(o.acknowledged_at?'good':'orange')+'">'+(o.acknowledged_at?'موثّق':'بانتظار العميل')+'</span></td><td><span class="ap-badge '+(strikes?'bad':'good')+'">'+strikes+' مخالفات</span></td><td><div class="ap-row-actions"><button class="ap-btn small" data-details="'+o.id+'">التفاصيل</button><button class="ap-btn small" data-manage-order="'+o.id+'">إدارة الطلب ⚙</button><button class="ap-btn small primary" data-report="'+o.id+'">تقرير سلة</button></div></td></tr>'}
   function bindOrderActions(root){root.querySelectorAll('[data-adjust-loyalty]').forEach(button=>button.onclick=()=>editLoyalty(button.dataset.adjustLoyalty));root.querySelectorAll('[data-manage-order]').forEach(button=>button.onclick=()=>showOrderManagement(button.dataset.manageOrder));root.querySelectorAll('[data-details]').forEach(function(b){b.onclick=function(){showDetails(b.dataset.details)}});root.querySelectorAll('[data-reset]').forEach(function(b){b.onclick=function(){showReset(b.dataset.reset)}});root.querySelectorAll('[data-report]').forEach(function(b){b.onclick=function(){copyReport(b.dataset.report,b)}})}
   function showDetails(id,match){var o=match||(state.data.orders||[]).find(function(x){return x.id===id});if(!o)return;var a=account(o);openModal('تفاصيل الطلب #'+esc(o.order_number),'<div class="ap-detail-grid"><div class="ap-detail"><small>العميل</small>'+esc(customer(o))+'</div><div class="ap-detail"><small>الجوال</small>'+esc(o.customer_phone||'—')+'</div><div class="ap-detail"><small>المنتج</small>'+esc(o.product_name||o.service_type)+'</div><div class="ap-detail"><small>الحساب</small>'+esc(a&&a.mailbox_alias||'غير مسكّن')+'</div><div class="ap-detail"><small>بداية الاشتراك</small>'+fmt(o.starts_at)+'</div><div class="ap-detail"><small>نهاية الاشتراك</small>'+fmt(o.expires_at)+'</div><div class="ap-detail"><small>الجهاز المسجل</small>'+esc(o.locked_device_name||'لم يسجل بعد')+'</div><div class="ap-detail"><small>فرصة النقل المجاني</small>'+Number(o.customer_device_resets_used??(1-Number(o.free_resets_remaining||0)))+' / 1 مستخدم</div></div><div class="ap-row-actions"><button id="apDetailsReset" class="ap-btn small">إدارة الطلب ⚙</button><button id="apPhoneVerificationReset" class="ap-btn small">عرض آخر 4 أرقام / إعادة ضبط قفل التحقق</button><button id="apOrderPreview" class="ap-btn small">معاينة الطلب</button></div><p id="apPhoneVerificationStatus" class="ap-note" role="status"></p><p id="apOrderPreviewStatus" class="ap-note" role="status"></p><div class="ap-card" style="margin-top:12px"><h3>سجل الأجهزة</h3><div id="apDeviceHistory" class="ap-note" role="status">جارٍ تحميل السجل…</div></div><div class="ap-card" style="margin-top:12px"><h3>إقرار المنتج</h3><p class="ap-note" style="white-space:pre-line">'+esc(o.acknowledgment_text||'لا يوجد نص إقرار محفوظ.')+'</p></div>');
+    if(o.service_type==='crunchyroll'){
+      const meta=o.crunchyroll_locked_device_meta||{},box=document.createElement('div');
+      box.className='ap-card';box.style.marginTop='12px';
+      const title=document.createElement('h3'),detail=document.createElement('p');
+      title.textContent='جهاز المشاهدة المعتمد نهائيًا '+(o.crunchyroll_device_permanently_locked?'🔒':'');
+      detail.className='ap-note';detail.textContent=o.crunchyroll_device_permanently_locked?
+        [meta.screen_name||o.crunchyroll_locked_device_label,meta.screen_os||meta.portal_os,
+          meta.screen_app||meta.portal_browser,meta.location,
+          meta.first_activated_at?'أول اعتماد: '+fmt(meta.first_activated_at):null,
+          'إعادة الدخول: '+Number(meta.reauth_count||0)].filter(Boolean).join(' · '):'لم يعتمد جهاز مشاهدة نهائي بعد.';
+      box.append(title,detail);document.getElementById('apModalBody').append(box);
+    }
     document.getElementById('apDetailsReset').onclick=function(){showOrderManagement(id,o)};
     document.getElementById('apPhoneVerificationReset').onclick=async function(){var button=this,status=document.getElementById('apPhoneVerificationStatus');setSaving(button,true,'جارِ إعادة الضبط…');try{var result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'reset_phone_verification_lock',orderId:id})});status.textContent='آخر 4 أرقام: '+result.phoneLast4+' • تمت إعادة ضبط القفل والمحاولات.';setSaving(button,false,'أُعيد الضبط ✓')}catch(error){status.textContent=error.message;setSaving(button,false,'إعادة المحاولة',true)}};
     const previewStatus=document.getElementById('apOrderPreviewStatus');

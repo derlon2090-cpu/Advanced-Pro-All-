@@ -27,6 +27,6 @@ test('browser signal wins and protected APIs never expose approval or TOTP autom
   assert.match(crunchyroll, /browserBlocked \? null : safeApprovalUrl/);
   assert.match(chatgpt, /officialAppConfirmed !== true/);
   assert.match(chatgpt, /app_only_browser_login_detected/);
-  assert.match(gptUi, /أسجّل الدخول من تطبيق ChatGPT الرسمي — أظهر الكود/);
+  assert.match(gptUi, /أؤكد الدخول من جهازي الموثّق وتطبيق ChatGPT الرسمي — أظهر الرمز/);
   assert.match(gptUi, /method:'POST'/);
 });

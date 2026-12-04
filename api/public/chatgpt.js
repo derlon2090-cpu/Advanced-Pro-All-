@@ -109,7 +109,7 @@ async function handleTotp(request, response) {
       }
     }
   }
-  if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, code: null, seconds_remaining: 30, period: 30 });
+  if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, pending: Boolean(account?.mailbox_alias), source:account?.mailbox_alias?'inbound_email':null, code: null, seconds_remaining: 30, period: 30 });
   try {
     const totp = generateTotp(account.totp_secret);
     if (!await allowVerification({ db, response, order, account })) return;
