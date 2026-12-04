@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { normalizeOrderNumber } from '../lib/order-number.js';
+import { headScriptText } from './helpers/built-scripts.js';
 
 test('order tracking uses the split brand layout and explicit lifecycle labels', async () => {
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
@@ -77,6 +78,9 @@ test('device verification still requires server approval when the progress card 
       document: { documentElement: { dataset }, getElementById: () => null },
       navigator: { userAgent: 'Chrome' },
       window: { addEventListener() {} },
+      AbortSignal,
+      setTimeout,
+      clearTimeout,
       officialHosts: {},
       isInAppBrowser: () => false,
       collectDeviceDna: async () => ({ deviceName: 'Test device' }),
@@ -113,6 +117,7 @@ test('order handoff uses an existing device binding and recovers from a failed p
       location: { href: 'https://advpro.app/track/example#open=' + proof, hash: '#open=' + proof },
       history: { state: null, replaceState() {} },
       URL,
+      AbortSignal,
       officialHosts: {},
       isInAppBrowser: () => false,
       getBindAnchor: async () => anchor,
@@ -161,6 +166,7 @@ test('the shared card offers a transfer only when the verifier reports an unused
       window: { addEventListener() {} },
       officialHosts: {},
       isInAppBrowser: () => false,
+      AbortSignal,
       fetch: async (url, options) => {
         posts.push([url, JSON.parse(options.body)]);
         return { ok: true, json: async () => url.endsWith('/verify-device') ? { challenge: 'fresh-challenge' } : { allowed: true } };
@@ -214,7 +220,7 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(source, /top: calc\(12px \+ env\(safe-area-inset-top, 0px\)\); left: 12px/);
 });
 
-test('account credentials require the registered phone last four digits and disappear after one minute', async () => {
+test('account credentials require the registered phone last four digits and follow the approved session window', async () => {
   const [trackApi, revealClient, accountPortal, chatgpt, crunchyroll, migration, admin, dashboard] = await Promise.all([
     readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
     readFile(new URL('../lib/credential-reveal-client.js', import.meta.url), 'utf8'),
@@ -350,8 +356,7 @@ test('built homepage contains only the current lookup design and disables docume
 test('track routes use a dedicated secure loading document without homepage flashes', async () => {
   const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  const boot = html.indexOf("dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'");
-  assert.ok(boot >= 0 && boot < html.search(/<body\b/));
+  assert.match(await headScriptText(html), /dataset\.orderProgress=location\.hash\.startsWith/);
   assert.match(html, /جارٍ التحقق من الطلب وتوثيق الجهاز…/);
   assert.doesNotMatch(html, /جارِ تجهيز تفاصيل طلبك/);
   assert.doesNotMatch(html, /<form id="singleOrderLookup"/);
@@ -392,7 +397,7 @@ test('reCAPTCHA uses the corner badge and refreshes after each protected request
   assert.doesNotMatch(source, /size: 'normal'/);
 });
 
-test('reCAPTCHA badge survives details rendering and a return to lookup', async () => {
+test('reCAPTCHA badge appears at lookup and disappears inside order details', async () => {
   const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
   let details = false, lookup = false, badge = null, mutation, onPageShow, renders = 0, resets = 0;
   const control = { parentNode: {}, addEventListener() {}, insertAdjacentHTML() {} };
@@ -401,7 +406,7 @@ test('reCAPTCHA badge survives details rendering and a return to lookup', async 
   const document = {
     readyState: 'complete',
     head: { appendChild() {} }, body: { appendChild(node) { badge = node; } },
-    createElement: () => ({ remove() {} }),
+    createElement: () => ({ remove() { if (this === badge) badge = null; } }),
     getElementById: id => id === 'advanced-pro-recaptcha' ? badge : null,
     querySelector: selector => selector.includes('recaptcha-site-key') ? { content: 'fixture-key' }
       : selector === '.order-portal.order-details' && details ? {} : null,
@@ -415,13 +420,40 @@ test('reCAPTCHA badge survives details rendering and a return to lookup', async 
   details = true;
   mutation();
   await Promise.resolve();
-  assert.equal(renders, 1);
-  assert.equal(badge.id, 'advanced-pro-recaptcha');
+  assert.equal(renders, 0);
+  assert.equal(badge, null);
   details = false; lookup = true;
   mutation();
+  await Promise.resolve();
+  assert.equal(renders, 1);
+  assert.equal(badge.id, 'advanced-pro-recaptcha');
   onPageShow();
   assert.equal(renders, 1);
   assert.equal(resets, 1);
+  details = true;
+  mutation();
+  assert.equal(badge, null);
+});
+
+test('reCAPTCHA intercepts entry requests but lets verified detail actions through', async () => {
+  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  const calls = [];
+  const document = {
+    readyState: 'loading', head: { appendChild() {} },
+    createElement: () => ({}), addEventListener() {},
+    querySelector: selector => selector.includes('recaptcha-site-key') ? { content:'fixture-key' } : null,
+    querySelectorAll: () => [],
+  };
+  const window = { fetch: async (url, options) => { calls.push([url, options.method]); return { ok:true }; } };
+  runInNewContext(source, { document, window, location:{ href:'https://anime.advpro.app/', origin:'https://anime.advpro.app' }, URL, Map, Promise });
+  await window.fetch('/api/public/crunchyroll/reset-screen', { method:'POST' });
+  await window.fetch('/api/public/track/credentials', { method:'POST' });
+  await window.fetch('/api/public/compensate/submit', { method:'POST' });
+  assert.deepEqual(calls.map(([url]) => url), [
+    '/api/public/crunchyroll/reset-screen', '/api/public/track/credentials', '/api/public/compensate/submit',
+  ]);
+  await assert.rejects(window.fetch('/api/public/crunchyroll/access', { method:'POST' }), /التحقق الأمني/);
+  assert.equal(calls.length, 3);
 });
 
 test('device challenge carries the stored anchor for cookie recovery', async () => {
@@ -448,8 +480,7 @@ test('all public portals serve a shared loader and order details require explici
     assert.doesNotMatch(html, /deviceBindingForm|أوافق على ربط الاشتراك|confirmOrderFound|id="continueToDevice"/);
     assert.equal(html.match(/<body\b/g)?.length, 1, name);
     if (name !== 'home') {
-      const boot = html.indexOf("dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'");
-      assert.ok(boot >= 0 && boot < html.search(/<body\b/), name);
+      assert.match(await headScriptText(html), /dataset\.orderProgress=location\.hash\.startsWith/, name);
     }
   }
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');

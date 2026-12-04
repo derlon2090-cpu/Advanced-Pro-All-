@@ -3,6 +3,8 @@ import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, send
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
 import { generateTotp } from '../../lib/totp.js';
+import { decryptTotpSecret } from '../../lib/credential-secrets.js';
+import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isChatgptOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
 import { bindingError, inspectBinding, lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
@@ -11,15 +13,9 @@ import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { revealInboundPayload } from '../../lib/inbound-verification.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 
-const buckets = new Map();
-const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
-const allowed = (request, limit, windowMs = 60_000) => {
-  const now = Date.now(), key = `${clientIp(request)}:${request.query?._route || 'access'}`;
-  const recent = (buckets.get(key) || []).filter(time => now - time < windowMs);
-  if (recent.length >= limit) { buckets.set(key, recent); return false; }
-  recent.push(now); buckets.set(key, recent); return true;
-};
+const clientIp = request => trustedClientIp(request) || 'unknown';
 const config = () => ({ url: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY });
 const db = (path, options = {}) => {
   const { url, key } = config();
@@ -40,11 +36,10 @@ const deviceSession = (request, orderId) => {
 
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireRecaptchaOrPreauth(request, response)) return;
-  if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
+  if (!await requireRecaptchaOrPreauth(request, response)) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({ select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
   const result = await db(`orders?${query}`);
@@ -57,12 +52,15 @@ async function handleAccess(request, response) {
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  return sendDeviceCheckedLookup(request, response, order, { token: order.tracking_token, redirectTo: `/${encodeURIComponent(order.tracking_token)}` });
+  const rate = await takePublicRateLimit({ db, request, scope:'chatgpt_access', limit:12, windowSeconds:60, subject:order.id });
+  if (rate === null) return response.status(503).json({ message:'تعذر التحقق من حد الطلبات مؤقتًا.' });
+  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
+  const ticket = issueLookupTicket(request, order.tracking_token);
+  return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
 }
 
 async function handleTotp(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (request.query?._route === 'totp' && !allowed(request, 1, 8000)) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الرمز، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const params = new URLSearchParams({
@@ -85,9 +83,15 @@ async function handleTotp(request, response) {
   const binding = inspectBinding(request, order);
   if (!binding.ok) return bindingError(response, order, binding.code);
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });
+  if (request.query?._route === 'totp') {
+    const rate = await takePublicRateLimit({ db, request, scope:'chatgpt_totp', limit:1, windowSeconds:8, subject:order.id });
+    if (rate === null) return response.status(503).json({ message:'تعذر التحقق من حد الطلبات مؤقتًا.' });
+    if (!rate) return response.status(429).setHeader('Retry-After', '8').json({ message: 'لحماية الرمز، انتظر 8 ثوانٍ قبل إعادة الطلب.' });
+  }
   const assignment = order.account_assignments?.find(item => !item.released_at);
   const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
   const accountId = assignment?.email_account_id;
+  if (!accountId) return response.status(409).json({ code: 'ACCOUNT_PREPARING', message: 'الحساب قيد التجهيز. حاول مجددًا بعد قليل.' });
   if (accountId) {
     const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     const alerts = await db(`audit_logs?select=id,metadata,created_at&entity_type=eq.email_account&entity_id=eq.${encodeURIComponent(accountId)}&action=eq.app_only_browser_login_detected&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=1`);
@@ -98,12 +102,19 @@ async function handleTotp(request, response) {
       return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code: 'BROWSER_LOGIN_BLOCKED', message: 'تم حظر الكود — يرجى استخدام تطبيق ChatGPT الرسمي فقط' });
     }
   }
+  const windowReply = await db('rpc/chatgpt_verification_window', { method: 'POST', body: JSON.stringify({
+    p_order_id: order.id, p_account_id: accountId, p_tracking_token: token,
+    p_binding_hash: order.device_bind_token_hash, p_start: request.body?.startVerification === true,
+  }) }).catch(() => null);
+  if (!windowReply?.ok) return response.status(503).json({ code: 'VERIFICATION_UNAVAILABLE', message: 'تعذر بدء نافذة التحقق مؤقتًا.' });
+  const verificationWindow = await windowReply.json().catch(() => null);
+  if (verificationWindow?.code === 'BUSY') return response.status(409).json({ code: 'VERIFICATION_BUSY', message: 'توجد نافذة تحقق نشطة لطلب آخر على هذا الحساب. حاول بعد انتهاء النافذة.' });
+  if (verificationWindow?.code !== 'OK') return response.status(409).json({ code: verificationWindow?.code || 'VERIFICATION_UNAVAILABLE', message: 'اضغط طلب الرمز لبدء نافذة تحقق جديدة.' });
   if (account?.mailbox_alias) {
-    const recent = new Date(Date.now() - 10 * 60_000).toISOString();
-    const inbox = await db('inbound_verification_messages?' + new URLSearchParams({ select:'id,encrypted_payload,received_at', target_account_email:'eq.' + account.mailbox_alias, service_type:'eq.chatgpt', message_type:'eq.verification_code', received_at:'gte.' + recent, order:'received_at.desc', limit:'1' }));
+    const inbox = await db('inbound_verification_messages?' + new URLSearchParams({ select:'id,encrypted_payload,received_at', target_account_email:'eq.' + account.mailbox_alias, service_type:'eq.chatgpt', message_type:'eq.verification_code', received_at:'gte.' + verificationWindow.started_at, order:'received_at.desc', limit:'1' }));
     if (inbox.ok) {
       const [message] = await inbox.json(), inbound = revealInboundPayload(message);
-      if (/^\d{4,9}$/.test(inbound.code || '')) {
+      if (message && Date.parse(message.received_at) < Date.parse(verificationWindow.expires_at) && /^\d{4,9}$/.test(inbound.code || '')) {
         if (!await allowVerification({ db, response, order, account, deliveryId:message.id, countRepeat:true })) return;
         return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required:true, code:inbound.code, seconds_remaining:60, period:60, source:'inbound_email', received_at:message.received_at });
       }
@@ -111,7 +122,9 @@ async function handleTotp(request, response) {
   }
   if (!account?.totp_secret) return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ required: false, pending: Boolean(account?.mailbox_alias), source:account?.mailbox_alias?'inbound_email':null, code: null, seconds_remaining: 30, period: 30 });
   try {
-    const totp = generateTotp(account.totp_secret);
+    const secret = decryptTotpSecret(account.totp_secret);
+    if (!secret) throw new Error('totp_secret_unavailable');
+    const totp = generateTotp(secret);
     if (!await allowVerification({ db, response, order, account })) return;
     if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
     await db('audit_logs',{method:'POST',body:JSON.stringify({actor_type:'customer',action:'chatgpt_2fa_requested',entity_type:'order',entity_id:order.id,metadata:{portal:'gpt',ip:clientIp(request)}})}).catch(()=>null);

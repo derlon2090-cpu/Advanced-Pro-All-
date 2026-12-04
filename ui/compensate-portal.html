@@ -73,7 +73,9 @@
         const resumed = await resumeOrderDetails(token, endpoint);
         if (!resumed) {
           await previewOrder(token);
-          if (!await verifyOrderDevice({ token, onOtherOrder: resetOrder })) return;
+          const verifiedToken = await verifyOrderDevice({ token, onOtherOrder: resetOrder });
+          if (!verifiedToken) return;
+          token = verifiedToken;
         }
         const loadDetails = async () => api(endpoint,{headers:await bindingHeaders(token,{accept:'application/json'}),cache:'no-store'});
         render(resumed || await revealVerified(loadDetails));

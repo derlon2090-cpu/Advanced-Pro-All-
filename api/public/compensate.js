@@ -46,7 +46,9 @@ export default async function handler(request, response) {
   const binding = detailsBinding(request, response, order), deviceAllowed = binding.legacy ? verifiedDevice(request, order.id) : binding.ok;
   if (binding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (!deviceAllowed) {
-    if (request.method === 'POST') await db('mail_security_events', { method: 'POST', body: JSON.stringify({ provider_message_id: `compensation-device-${randomUUID()}`, event_type: 'compensation_wrong_device', suspected_order_id: order.id, attribution_basis: 'unverified_device_attempt' }) }).catch(() => null);
+    if (request.method === 'POST') await Promise.allSettled([
+        db('mail_security_events', { method: 'POST', body: JSON.stringify({ provider_message_id: `compensation-device-${randomUUID()}`, event_type: 'compensation_wrong_device', suspected_order_id: order.id, attribution_basis: 'unverified_device_attempt' }) }),
+      ]);
     return bindingError(response, order, binding.code);
   }
   const { paid, subscriptionActive, warrantyActive, hasViolation, eligible, reason: eligibilityReason, errorCode } = compensationEligibility(order);

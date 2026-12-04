@@ -15,7 +15,7 @@
       { "key": "X-Frame-Options", "value": "DENY" },
       { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
       { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
-      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" }
+      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" }
     ]
   }],
   "redirects": [
@@ -66,9 +66,8 @@
     { "source": "/api/public/crunchyroll/start-reauth", "destination": "/api/public/crunchyroll?_route=start-reauth" },
     { "source": "/api/public/crunchyroll/select-device", "destination": "/api/public/crunchyroll?_route=select-device" },
     { "source": "/api/public/crunchyroll/swap-screen", "destination": "/api/public/crunchyroll?_route=swap-screen" },
-    { "source": "/api/public/crunchyroll/recovery-status", "destination": "/api/public/crunchyroll?_route=recovery-status" },
-    { "source": "/api/public/crunchyroll/recover-approval", "destination": "/api/public/crunchyroll?_route=recover-approval" },
-    { "source": "/api/public/crunchyroll/tv-self-reset", "destination": "/api/public/crunchyroll?_route=tv-self-reset" },
+    { "source": "/api/public/crunchyroll/reset-screen", "destination": "/api/public/crunchyroll?_route=reset-screen" },
+    { "source": "/api/public/crunchyroll/open-approval", "destination": "/api/public/crunchyroll?_route=open-approval" },
     { "source": "/api/public/chatgpt/access", "destination": "/api/public/chatgpt?_route=access" },
     { "source": "/api/public/chatgpt/totp", "destination": "/api/public/chatgpt?_route=totp" },
     { "source": "/api/public/track/:token/reminder-email", "destination": "/api/public/track?_route=reminder-email&token=:token" },

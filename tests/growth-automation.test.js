@@ -37,10 +37,11 @@ test('latest referral reward issues a unique coupon without extending subscripti
   assert.doesNotMatch(sql,/interval\s+'\d+\s+days?'/i);
 });
 
-test('wrong-device compensation attempts use an independent security event without a customer claim',async()=>{
+test('wrong-device compensation attempts are isolated from customer compensation history',async()=>{
   const source=await readFile(new URL('../api/public/compensate.js',import.meta.url),'utf8');
-  assert.doesNotMatch(source,/device_mismatch_blocked:\s*true/);
   assert.match(source,/event_type:\s*'compensation_wrong_device'/);
+  assert.match(source,/attribution_basis:\s*'unverified_device_attempt'/);
+  assert.doesNotMatch(source,/device_mismatch_blocked:\s*true/);
 });
 
 test('official defaults use advpro.app for links and outbound email',async()=>{

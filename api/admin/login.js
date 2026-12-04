@@ -2,12 +2,29 @@ import { allowedAdmin, configured, setSession, supabaseConfig } from "../../lib/
 import { enforceAdminHost } from "../../lib/host-routing.js";
 import { adminSecurityRpc, adminSecurityUnavailable, describeAdminLogin, guardAdminRequest, isCrossOriginAdminRequest, rejectBannedAdmin } from "../../lib/admin-security.js";
 import { requireRecaptcha } from '../../lib/recaptcha.js';
+import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
+import { timingSafeEqual } from 'node:crypto';
+
+function validMfaCode(value) {
+  const configuredSecret = process.env.ADMIN_MFA_TOTP_SECRET;
+  if (!configuredSecret) return false;
+  let secret;
+  try { secret = normalizeTotpSecret(configuredSecret); } catch { return false; }
+  const supplied = String(value || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(supplied)) return false;
+  return [-30_000, 0, 30_000].some(offset => {
+    const expected = generateTotp(secret, { timestamp: Date.now() + offset }).code;
+    return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  });
+}
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   if (request.method !== "POST") return response.status(405).json({ message: "الطريقة غير مسموحة." });
   if (isCrossOriginAdminRequest(request)) return response.status(403).json({ message: "طلب غير مسموح." });
+  if (!process.env.ADMIN_MFA_TOTP_SECRET) return response.status(503).json({ code: 'ADMIN_MFA_NOT_CONFIGURED', message: 'المصادقة الثنائية للإدارة غير مهيأة.' });
   if (!await requireRecaptcha(request, response)) return;
+  if (!validMfaCode(request.body?.mfaCode)) return response.status(401).json({ code: 'ADMIN_MFA_INVALID', message: 'رمز المصادقة الثنائية غير صحيح.' });
   const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey, allowOwnerRecovery:true });
   if (!identity) return;
   if (!configured()) return response.status(503).json({ message: "لم تُضبط بيانات Supabase أو قائمة المشرفين بعد." });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { blockAdminOutsideOfficialHost, isAdminHost, requestHost } from '../lib/host-routing.js';
 import { servePortalPage } from '../lib/portal-page.js';
+import { referencedScriptText } from './helpers/built-scripts.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const hostOf = route => route.has?.find(condition => condition.type === 'host')?.value;
@@ -23,10 +24,10 @@ test('official hosts route to isolated portal documents', async () => {
   assert.ok(config.redirects.some(route => hostOf(route) === 'www.advpro.app' && route.statusCode === 301 && route.destination === 'https://advpro.app/:path*'));
 });
 
-test('Crunchyroll recovery and TV reset actions reach their API handlers', async () => {
+test('Crunchyroll same-device reset and approval actions reach their API handlers', async () => {
   const config = JSON.parse(await read('vercel.json'));
   const handler = await read('api/public/crunchyroll.js');
-  for (const route of ['recovery-status', 'recover-approval', 'tv-self-reset']) {
+  for (const route of ['reset-screen', 'open-approval']) {
     assert.ok(config.rewrites.some(rewrite => rewrite.source === `/api/public/crunchyroll/${route}` &&
       rewrite.destination === `/api/public/crunchyroll?_route=${route}`), `${route} must reach the API`);
     assert.ok(handler.includes(`request.query?._route === '${route}'`));
@@ -44,7 +45,7 @@ test('direct main-domain order URL returns a complete document with root-relativ
   assert.equal(headers.get('location'), undefined);
   assert.match(result.body, /<script type="module" src="\/lib\/order-progress\.js"><\/script>/);
   assert.match(result.body, /href="\/assets\/bawaba-favicon\.png"/);
-  assert.match(result.body, /directOrderMatch/);
+  assert.match(await referencedScriptText(result.body), /directOrderMatch/);
   for (const [, attribute, target] of result.body.matchAll(/\b(href|src)="([^"]+)"/g)) {
     if (!/\.(?:css|js|png|jpe?g|svg|ico)(?:[?#]|$)/i.test(target)) continue;
     if (/^(?:https?:|#|data:|mailto:|tel:)/.test(target)) continue;
@@ -85,7 +86,7 @@ test('successful lookups stay on the portal host that the customer opened', asyn
     read('api/public/chatgpt.js'),
   ]);
   for (const source of sources) {
-    assert.match(source, /redirectTo:\s*`\/\$\{encodeURIComponent\((?:(?:found|order)\.tracking_token|lookupTicket)\)\}`/);
+    assert.match(source, /redirectTo:\s*`\/\$\{encodeURIComponent\((?:lookupTicket|ticket)\)\}`/);
     assert.doesNotMatch(source, /redirectTo:\s*`https:\/\/(?:anime|gpt|warranty)\.advpro\.app/);
   }
 });

@@ -11,19 +11,19 @@ import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
-import { allowScopedRate } from '../../lib/fair-rate-limit.js';
+import { trustedClientIp } from '../../lib/shared-rate-limit.js';
 
-const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return fetch(`${url}/rest/v1/${path}`, { ...options, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
 };
-const ipHash = request => createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(ip(request)).digest('hex');
-const lookupBuckets = new Map();
-const lookupSession = request => String(request.headers?.cookie||'').split(';').map(part=>part.trim())
-  .find(part=>part.startsWith('advpro_public_preauth=')) || String(request.body?.lookupAnchor||'no-session').slice(0,96);
-const failureHash = (request, order) => createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '')
-  .update(JSON.stringify([ip(request),order,lookupSession(request)])).digest('hex');
+const ipHash = (request, order) => {
+  const ip = trustedClientIp(request);
+  if (!ip) return null;
+  const session = String(request.headers?.cookie || '').split(';').map(value => value.trim())
+    .find(value => value.startsWith('advpro_public_preauth=')) || '';
+  return createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(JSON.stringify([order, session, ip])).digest('hex');
+};
 
 async function limitState(hash) {
   const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until,updated_at&ip_hash=eq.${hash}&limit=1`);
@@ -35,6 +35,12 @@ async function limitState(hash) {
 async function recordFailure(hash, current) {
   const failures = Number(current.failed_attempts || 0) + 1, blockedUntil = failures >= 5 ? new Date(Date.now() + 30 * 60_000).toISOString() : null;
   await database('public_lookup_limits?on_conflict=ip_hash', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ ip_hash: hash, failed_attempts: failures, blocked_until: blockedUntil, updated_at: new Date().toISOString() }) });
+  if (failures === 5) {
+    await database('admin_notifications?on_conflict=dedupe_key', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({ dedupe_key: `lookup-lock:${hash.slice(0, 24)}:${new Date().toISOString().slice(0, 13)}`, category: 'security', severity: 'critical', title: 'حظر استعلامات مشبوهة', message: 'تم حظر مصدر لمدة 30 دقيقة بعد 5 محاولات فاشلة.', source: 'public-lookup-security', action_tab: 'security', is_read: false }),
+    }).catch(() => null);
+  }
   return { failures, blockedUntil };
 }
 async function resetFailures(hash) {
@@ -58,17 +64,16 @@ export default async function handler(request, response) {
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!await requireRecaptchaOrPreauth(request, response)) return;
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
-  if (!allowScopedRate(lookupBuckets,request,{scope:'lookup',limit:30,globalLimit:300}))
-    return response.status(429).json({ message:'طلبات كثيرة، حاول بعد قليل.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
   const privateLookupFailure = () => response.status(404).json({ message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
+  if (!await requireRecaptchaOrPreauth(request, response)) return;
 
-  const hash = failureHash(request,order);
+  const hash = ipHash(request, order);
+  if (!hash) return unavailable();
   let state, found;
   try {
     if (await blockForMaintenance(request, response)) return;

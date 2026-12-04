@@ -196,9 +196,9 @@ test('administrative lifecycle releases inventory, masks portals and records act
 
   await pg.query(`update orders set bound_stream_device_type='tv', bound_stream_device_fingerprint='screen',
     customer_screen_swaps_used=1 where id=$1`, [orderId]);
-  assert.equal((await action('reset_stream_screen')).statusCode, 200);
+  assert.equal((await action('reset_stream_screen')).statusCode, 409);
   assert.deepEqual((await pg.query('select bound_stream_device_type, bound_stream_device_fingerprint, customer_screen_swaps_used from orders where id=$1', [orderId])).rows[0],
-    { bound_stream_device_type: null, bound_stream_device_fingerprint: null, customer_screen_swaps_used: 0 });
+    { bound_stream_device_type: 'tv', bound_stream_device_fingerprint: 'screen', customer_screen_swaps_used: 1 });
 
   assert.equal((await action('expire')).body.released, true);
   assert.equal((await action('extend_days', { days: 7 })).body.status, 'active');
@@ -216,10 +216,10 @@ test('administrative lifecycle releases inventory, masks portals and records act
 
   const { rows: events } = await pg.query(`select event_type,event_title_ar,event_details_ar,created_at from customer_evidence_logs
     where order_id=$1 and event_type='ADMIN_ACTION' order by id`, [orderId]);
-  assert.equal(events.length, 10);
+  assert.equal(events.length, 9);
   assert.match(events[2].event_title_ar, /فك قفل المتصفح/);
   assert.match(events[3].event_title_ar, /تصفير المخالفات/);
-  assert.match(events[8].event_details_ar, /طلب العميل/);
+  assert.match(events[7].event_details_ar, /طلب العميل/);
   assert.ok(events.every(event => event.created_at instanceof Date));
 
   for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'fixture', CREDENTIALS_ENCRYPTION_KEY: 'fixture', DEVICE_BINDING_SECRET: 'fixture-device-binding' })) {
@@ -230,6 +230,7 @@ test('administrative lifecycle releases inventory, masks portals and records act
   context.mock.method(globalThis, 'fetch', async url => {
     const path = new URL(url).pathname;
     if (path === '/rest/v1/system_settings') return Response.json([]);
+    if (path === '/rest/v1/rpc/take_public_rate_limit') return Response.json(true);
     assert.equal(path, '/rest/v1/orders');
     const { rows: [row] } = await pg.query('select id,status,service_type,expires_at from orders where id=$1', [orderId]);
     return Response.json([{ ...row, account_assignments: [{ email_accounts: { totp_secret: 'secret', encrypted_connection: 'secret' } }] }]);

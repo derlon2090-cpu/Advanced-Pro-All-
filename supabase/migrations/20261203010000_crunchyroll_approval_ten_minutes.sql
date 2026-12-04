@@ -27,6 +27,7 @@ as $$
 declare
   v_order public.orders%rowtype;
   v_result jsonb;
+  v_session public.service_reauth_sessions%rowtype;
   v_now timestamptz := clock_timestamp();
   v_expires_at timestamptz := v_now + interval '10 minutes';
   v_action text := case when p_select_device then 'select' else 'start' end;
@@ -40,6 +41,24 @@ begin
   if not found then return jsonb_build_object('code', 'SEAT_UNAVAILABLE'); end if;
   if v_order.crunchyroll_approval_consumed_at is not null
      or v_order.crunchyroll_approval_count >= 1 then
+    select * into v_session from public.service_reauth_sessions
+      where order_id = p_order_id and email_account_id = p_account_id
+        and service_type = 'crunchyroll' and closed_at is null and expires_at > v_now
+      order by started_at desc limit 1;
+    if v_session.id is not null
+      and v_order.device_bind_token_hash = p_binding_hash
+      and v_order.crunchyroll_approval_device_hash = p_binding_hash
+      and v_order.crunchyroll_approval_consumed_at + interval '10 minutes' > v_now
+      and exists (select 1 from public.account_assignments
+        where order_id = p_order_id and email_account_id = p_account_id and released_at is null) then
+      return jsonb_build_object('code','OK','approvalConsumed',true,'resumed',true,
+        'seat',jsonb_build_object('category',v_order.bound_stream_device_type,
+          'name',v_order.bound_stream_device_name,
+          'verified',v_order.bound_stream_device_fingerprint is not null,
+          'swaps_remaining',1-v_order.customer_screen_swaps_used),
+        'startedAt',v_session.started_at,'consumedAt',v_order.crunchyroll_approval_consumed_at,
+        'expiresAt',least(v_session.expires_at,v_order.crunchyroll_approval_consumed_at + interval '10 minutes'));
+    end if;
     return jsonb_build_object(
       'code', 'APPROVAL_ALREADY_CONSUMED',
       'consumedAt', v_order.crunchyroll_approval_consumed_at,

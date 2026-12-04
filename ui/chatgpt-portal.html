@@ -131,7 +131,9 @@
           if (!isChatgptOrder(order)) {
             throw new Error('هذا الطلب تابع لبوابة أخرى. ارجع إلى بوابة الاستعلام الرئيسية واختر البوابة المناسبة.');
           }
-          if (!await verifyOrderDevice({ token, onOtherOrder: resetOrder })) return;
+          const verifiedToken = await verifyOrderDevice({ token, onOtherOrder: resetOrder });
+          if (!verifiedToken) return;
+          token = verifiedToken;
         }
         const loadDetails = async () => json(endpoint, {headers:await bindingHeaders(token)});
         portalData = resumed || await revealVerified(loadDetails);
@@ -160,7 +162,13 @@
     function daysLeft(date){return date?Math.max(0,Math.ceil((new Date(date)-Date.now())/86400000)):0}
     function currentBrowser(){const ua=navigator.userAgent;if(/Edg\//.test(ua))return'Edge';if(/CriOS|Chrome\//.test(ua))return'Chrome';if(/FxiOS|Firefox\//.test(ua))return'Firefox';if(/Safari\//.test(ua))return'Safari';return'Mobile'}
     function deviceIcon(name){return /iphone|android|mobile/i.test(name)?'▯':/ipad|tablet/i.test(name)?'▭':'▣'}
-    function renderDashboard(){const order=portalData.order;rawPassword='';credentialsOpened=false;codeArrived=false;officialAppConfirmed=false;stopCodePolling();renderSteps();const ready=Boolean(order.credentials_available);$('credentialGate').hidden=!ready;$('credentialFields').hidden=true;$('pendingDelivery').classList.toggle('hidden',ready);if(order.security_cooldown_until){$('credentialGate').hidden=true;$('pendingDelivery').classList.remove('hidden');$('pendingDelivery').innerHTML='<strong>عرض البيانات معلّق مؤقتًا</strong><small>تم التجميد لمدة 12 ساعة بعد تكرار مخالفة شروط الدخول. يمكنك العودة لاحقًا أو التواصل مع الإدارة.</small>'}const device=order.trusted_device||{},base=String(device.name||'جهازك الحالي'),name=base.includes('•')?base:`${base} • ${currentBrowser()}`;$('devicePill').innerHTML=`${deviceIcon(name)} الجهاز الموثّق<br>${name}<small>ID: ${device.fingerprintId||'—'}</small><em>1 / 1 موثّق ✓</em>`;$('daysPill').textContent=`${daysLeft(order.expires_at)} يوم متبقٍ`;$('warrantyPill').textContent=order.has_warranty?'الضمان سارٍ':'دون ضمان';$('supportLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);$('footer').classList.remove('hidden');mountDeviceTransfer($('devicePill'),token,device.deviceReset);show('dashboard')}
+    function renderDevicePill(name, fingerprintId){
+      const pill=$('devicePill'),small=document.createElement('small'),badge=document.createElement('em');
+      small.textContent='ID: '+(fingerprintId||'—');
+      badge.textContent='1 / 1 موثّق ✓';
+      pill.replaceChildren(document.createTextNode(deviceIcon(name)+' الجهاز الموثّق'),document.createElement('br'),document.createTextNode(name),small,badge);
+    }
+    function renderDashboard(){const order=portalData.order;rawPassword='';const ready=Boolean(order.credentials_available);$('credentialGate').hidden=!ready;$('credentialFields').hidden=true;$('pendingDelivery').classList.toggle('hidden',ready);if(order.security_cooldown_until){$('credentialGate').hidden=true;$('pendingDelivery').classList.remove('hidden');$('pendingDelivery').innerHTML='<strong>عرض البيانات معلّق مؤقتًا</strong><small>تم التجميد لمدة 12 ساعة بعد تكرار مخالفة شروط الدخول. يمكنك العودة لاحقًا أو التواصل مع الإدارة.</small>'}const device=order.trusted_device||{},base=String(device.name||'جهازك الحالي'),name=base.includes('•')?base:`${base} • ${currentBrowser()}`;renderDevicePill(name,device.fingerprintId);$('daysPill').textContent=`${daysLeft(order.expires_at)} يوم متبقٍ`;$('warrantyPill').textContent=order.has_warranty?'الضمان سارٍ':'دون ضمان';$('supportLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);$('footer').classList.remove('hidden');mountDeviceTransfer($('devicePill'),token,device.deviceReset);show('dashboard')}
     function updateCredentials(details) {
       const order = portalData?.order;
       if (!order) return;
@@ -172,56 +180,11 @@
       $('credentialFields').hidden=!(email&&password);
       maskPassword();
     }
-    async function loadTotp(){
-      if(!officialAppConfirmed||expiredView||totpLoading)return;
-      totpLoading=true;
-      try{
-        const headers=await bindingHeaders(token,{'content-type':'application/json'});
-        const data=await json('/api/public/chatgpt/totp?token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({officialAppConfirmed:true})});
-        if(expiredView)return;
-        $('totpMessage').className='message';
-        if(!data.required){
-          if(data.pending){
-            $('totpCode').textContent='••• •••';
-            $('copyTotp').classList.add('hidden');
-            $('secondsText').textContent='بانتظار رمز التحقق من البريد الوارد';
-            $('totpPollStatus').textContent='جارٍ فحص البريد الوارد تلقائيًا كل 5 ثوانٍ…';
-            return;
-          }
-          stopCodePolling();
-          codeArrived=true;renderSteps();
-          $('totpCode').textContent='دخول مباشر';
-          $('copyTotp').classList.add('hidden');
-          $('secondsText').textContent='هذا الحساب لا يتطلب رمز تحقق ثنائي';
-          $('totpPollStatus').textContent='';
-          $('countBar').style.width='0';
-          return;
-        }
-        stopCodePolling();
-        codeArrived=true;renderSteps();
-        $('totpCard').classList.add('has-code');
-        $('totpPollStatus').textContent=data.source==='inbound_email'?'وصل رمز التحقق ✓ · انسخه قبل انتهاء صلاحيته':'الرمز الحي جاهز ✓';
-        $('copyTotp').classList.remove('hidden');
-        $('totpCode').textContent=data.code.slice(0,3)+' '+data.code.slice(3);
-        $('totpCode').dataset.code=data.code;
-        seconds=data.seconds_remaining;
-        startCountdown(data.period);
-      }catch(error){
-        if(showExpired(error.data)||expiredView)return;
-        clearInterval(countdown);
-        delete $('totpCode').dataset.code;
-        $('totpCode').textContent='••• •••';
-        $('copyTotp').classList.add('hidden');
-        $('totpCard').classList.remove('has-code');
-        if(error.data?.code==='BROWSER_LOGIN_BLOCKED')stopCodePolling();
-        message('totpMessage',error.message);
-        $('secondsText').textContent=error.data?.code==='BROWSER_LOGIN_BLOCKED'?'تم إيقاف كشف الرمز':'تعذر تحديث الرمز';
-      }finally{totpLoading=false}
-    }
+    async function loadTotp(){if(!officialAppConfirmed||expiredView)return;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),data=await json('/api/public/chatgpt/totp?token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({officialAppConfirmed:true,startVerification:true})});if(expiredView)return;$('totpMessage').className='message';if(!data.required){$('totpCode').textContent='دخول مباشر';$('copyTotp').classList.add('hidden');$('secondsText').textContent='هذا الحساب لا يتطلب رمز تحقق ثنائي';$('countBar').style.width='0';return}$('copyTotp').classList.remove('hidden');$('totpCode').textContent=data.code.slice(0,3)+' '+data.code.slice(3);$('totpCode').dataset.code=data.code;seconds=data.seconds_remaining;startCountdown(data.period)}catch(error){if(showExpired(error.data)||expiredView)return;clearInterval(countdown);delete $('totpCode').dataset.code;$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');message('totpMessage',error.message);$('secondsText').textContent=error.data?.code==='BROWSER_LOGIN_BLOCKED'?'تم إيقاف كشف الرمز':'تعذر تحديث الرمز'} }
     function startCountdown(period){clearInterval(countdown);const draw=()=>{$('secondsText').textContent=`صالح لمدة ${seconds} ثانية`;$('countBar').style.width=(seconds/period*100)+'%';if(seconds<=0){clearInterval(countdown);delete $('totpCode').dataset.code;if(portalData?.order?.account_mode==='private')loadTotp();else{$('totpCode').textContent='••• •••';$('copyTotp').classList.add('hidden');$('secondsText').textContent='اطلب رمزًا جديدًا عند الحاجة'}}else seconds--};draw();countdown=setInterval(draw,1000)}
     async function copyValue(value,button){try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const label=button.textContent;button.textContent='تم النسخ ✓';button.classList.add('copy-success');setTimeout(()=>{button.textContent=label;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}}
-    const maskPassword=()=>{passwordVisible=false;clearTimeout(passwordMaskTimer);$('togglePassword').textContent='إظهار';$('passwordValue').textContent='•'.repeat(Math.min(Math.max(rawPassword.length,8),16))};
-    $('lookupForm')?.addEventListener('submit',openOrder);$('pasteButton').onclick=async()=>{try{$('orderNumber').value=cleanOrder(await navigator.clipboard.readText());$('orderNumber').focus()}catch{message('lookupMessage','اسمح بالوصول للحافظة أو الصق الرقم يدويًا.')}};$('togglePassword').onclick=()=>{if(!passwordVisible){passwordVisible=true;$('togglePassword').textContent='إخفاء';$('passwordValue').textContent=rawPassword;clearTimeout(passwordMaskTimer);passwordMaskTimer=setTimeout(maskPassword,60000)}else maskPassword()};document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>copyValue($(button.dataset.copy).textContent,button));document.querySelectorAll('[data-copy-secret]').forEach(button=>button.onclick=()=>copyValue(rawPassword,button));$('confirmOfficialApp').onclick=()=>{officialAppConfirmed=true;renderSteps();$('totpCard').classList.add('confirmed');$('secondsText').textContent='جارِ التحقق من بيئة الدخول…';startCodePolling();loadTotp()};$('refreshTotp').onclick=()=>loadTotp();$('copyTotp').onclick=()=>{copyValue($('totpCode').dataset.code||'',$('copyTotp'));$('reviewPrompt').classList.remove('hidden')};
+    const maskPassword=()=>{passwordVisible=false;clearTimeout(passwordMaskTimer);$('togglePassword').textContent='إظهار 15 ثانية';$('passwordValue').textContent='•'.repeat(Math.min(Math.max(rawPassword.length,8),16))};
+    $('lookupForm')?.addEventListener('submit',openOrder);$('pasteButton').onclick=async()=>{try{$('orderNumber').value=cleanOrder(await navigator.clipboard.readText());$('orderNumber').focus()}catch{message('lookupMessage','اسمح بالوصول للحافظة أو الصق الرقم يدويًا.')}};$('togglePassword').textContent='إظهار 15 ثانية';$('togglePassword').onclick=()=>{if(!passwordVisible){passwordVisible=true;$('togglePassword').textContent='إخفاء';$('passwordValue').textContent=rawPassword;clearTimeout(passwordMaskTimer);passwordMaskTimer=setTimeout(maskPassword,15000)}else maskPassword()};document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>copyValue($(button.dataset.copy).textContent,button));document.querySelectorAll('[data-copy-secret]').forEach(button=>button.onclick=()=>copyValue(rawPassword,button));$('confirmOfficialApp').onclick=()=>{officialAppConfirmed=true;$('totpCard').classList.add('confirmed');$('secondsText').textContent='جارِ التحقق من بيئة الدخول…';loadTotp()};$('copyTotp').onclick=()=>{copyValue($('totpCode').dataset.code||'',$('copyTotp'));$('reviewPrompt').classList.remove('hidden')};
     $('quickGuide').onclick=()=>$('guideModal').classList.remove('hidden');$('closeGuide').onclick=()=>$('guideModal').classList.add('hidden');$('guideModal').onclick=e=>{if(e.target===$('guideModal'))$('guideModal').classList.add('hidden')};document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{await json('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة ChatGPT'})});button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
     let stopExpiryWatch = () => {}, stopCredentialWatch = () => {}, expiredView = false;
     function showExpired(data) {

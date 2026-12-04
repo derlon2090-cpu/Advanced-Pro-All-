@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
+import { generateTotp } from '../lib/totp.js';
 
 function responseStub() {
   const headers = new Map();
@@ -32,7 +33,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
     RECAPTCHA_SECRET_KEY: 'test-recaptcha-secret',
     ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
     ADMIN_OWNER_BOOTSTRAP_KEY: 'test-bootstrap-key-that-is-long-enough',
-    ADMIN_EMAILS: 'owner@example.com', VERCEL_ENV: 'production',
+    ADMIN_EMAILS: 'owner@example.com', ADMIN_MFA_TOTP_SECRET: 'JBSWY3DPEHPK3PXP', VERCEL_ENV: 'production',
   };
   for (const [key, value] of Object.entries(values)) {
     const previous = process.env[key];
@@ -43,7 +44,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   let owner = null, denied = 0, userLookups = 0;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
-    if (url.hostname === 'www.google.com') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
+    if (url.hostname === 'www.google.com' && url.pathname === '/recaptcha/api/siteverify') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
@@ -70,7 +71,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
 
   const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0';
   const first = responseStub();
-  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token' } }, first);
+  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, first);
   assert.equal(first.statusCode, 200);
   const issued = [].concat(first.headers.get('set-cookie'));
   assert.ok(issued.some(value => /^admin_trusted_device=/.test(value) && /Max-Age=31536000/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
@@ -88,7 +89,10 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   await session({ method: 'GET', headers: requestHeaders(windows, trustedOnly), query: { _route: 'admin-page' } }, direct);
   assert.equal(direct.statusCode, 200);
   assert.match(direct.body, /id="dashboard"/);
-  assert.ok([].concat(direct.headers.get('set-cookie')).some(value => /^__Host-admin_session=/.test(value)));
+  assert.ok(![].concat(direct.headers.get('set-cookie') || []).some(value => /^__Host-admin_session=/.test(value)));
+  const trustedOnlyApi = responseStub();
+  await session({ method: 'GET', headers: requestHeaders(windows, trustedOnly), query: {} }, trustedOnlyApi);
+  assert.equal(trustedOnlyApi.statusCode, 401);
 
   const sessionOnly = cookieParts(first).find(value => value.startsWith('__Host-admin_session='));
   const recovered = responseStub();
@@ -96,7 +100,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.equal(recovered.statusCode, 200);
   const recoveryCookies = [].concat(recovered.headers.get('set-cookie'));
   assert.ok(recoveryCookies.some(value => /^admin_trusted_device=/.test(value)));
-  assert.ok(recoveryCookies.some(value => /^__Host-admin_session=/.test(value)));
+  assert.ok(!recoveryCookies.some(value => /^__Host-admin_session=/.test(value)));
 
   const recoveryEntry = responseStub();
   await session({ method: 'GET', headers: requestHeaders(windows), query: { _route: 'admin-page' } }, recoveryEntry);
@@ -104,7 +108,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.match(recoveryEntry.body, /دخول المشرفين/);
   const recoveryBrowser = cookieParts(recoveryEntry).find(value => value.startsWith('admin_trusted_device='));
   const reclaimed = responseStub();
-  await login({ method: 'POST', headers: requestHeaders(windows, recoveryBrowser), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token' } }, reclaimed);
+  await login({ method: 'POST', headers: requestHeaders(windows, recoveryBrowser), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, reclaimed);
   assert.equal(reclaimed.statusCode, 200);
   assert.ok([].concat(reclaimed.headers.get('set-cookie')).some(value => /^__Host-admin_session=/.test(value)));
 
