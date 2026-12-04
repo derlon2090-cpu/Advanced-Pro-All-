@@ -10,6 +10,7 @@ import crunchyrollLookup from '../api/public/crunchyroll.js';
 import { canonicalDeviceCore, isInAppBrowser } from '../lib/browser-context.js';
 import { bindingCookieName, inspectBinding } from '../lib/device-binding.js';
 import { setSession } from '../lib/admin-auth.js';
+import { preauthCookie } from './helpers/preauth-cookie.js';
 
 const orderId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const trackingToken = 'test-customer-transfer-token';
@@ -146,6 +147,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const target = new URL(url);
     const resource = target.pathname.split('/').at(-1);
+    if (resource === 'take_public_rate_limit') return Response.json(true);
     if (resource === 'orders') {
       if (options.method === 'PATCH') {
         const binding = target.searchParams.get('device_bind_token_hash');
@@ -188,7 +190,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   const assertMismatch = (response, used, deviceName) => {
     assert.equal(response.code, 403);
     assert.equal(response.data.code, 'DEVICE_MISMATCH');
-    assert.equal(response.data.bound_device_label, deviceName);
+    assert.equal(response.data.bound_device_label, 'الجهاز والمتصفح الموثّقان');
     assert.equal(response.data.resets_used, used);
     assert.equal(response.data.resets_limit, 1);
     assert.equal(response.data.can_reset_device, used === 0);
@@ -201,9 +203,12 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
       [lookup, 'warranty.advpro.app', 'digital', 'Digital subscription'],
     ]) {
       await db.query('update orders set service_type=$1, product_name=$2 where id=$3', [serviceType, productName, orderId]);
-      assertMismatch(await lookupHandler({
-        method: 'POST', headers: { ...headers, host }, body: { orderNumber: '80' },
-      }, responseStub()), used, deviceName);
+      const result = await lookupHandler({
+        method: 'POST', headers: { ...headers, host, cookie: preauthCookie() }, body: { orderNumber: '80' },
+      }, responseStub());
+      assert.equal(result.code, 200);
+      assert.ok(result.data.redirectTo?.startsWith('/lt_'));
+      assert.ok(!JSON.stringify(result.data).includes(trackingToken));
     }
   };
   await lookupFromNewBrowser(0, 'Old device');

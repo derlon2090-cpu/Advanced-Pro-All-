@@ -9,11 +9,12 @@ import chatgpt from '../api/public/chatgpt.js';
 import crunchyroll from '../api/public/crunchyroll.js';
 
 const migrations = new URL('../supabase/migrations/', import.meta.url);
-const migration = '20261129213000_admin_order_lifecycle.sql';
+const migration = '20261203030000_admin_pgcrypto_search_path.sql';
 const orderId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const secondOrder = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 const firstAccount = 'cccccccc-cccc-4ccc-accc-cccccccccccc';
 const secondAccount = 'dddddddd-dddd-4ddd-addd-dddddddddddd';
+const sharedAccount = 'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee';
 const token = 'tracking_token_lifecycle_123456789';
 
 function response() {
@@ -25,11 +26,58 @@ function response() {
   };
 }
 
+test('activation uses the established lifecycle RPC when the new function is missing from the schema cache', async () => {
+  const calls = [];
+  const result = await handleAdminOrderAction({ method: 'POST', query: { orderNumber: '90001' },
+    body: { action: 'activate_with_account', orderId, accountId: firstAccount } }, response(), async (path, request) => {
+    calls.push([path, JSON.parse(request.body)]);
+    if (path === 'rpc/admin_activate_order_with_account') return { ok: false, json: async () => ({ code: 'PGRST202' }) };
+    const action = JSON.parse(request.body).p_action;
+    return { ok: true, json: async () => ({ code: 'OK', status: action === 'activate' ? 'active' : 'suspended' }) };
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, 'active');
+  assert.equal(result.body.account_id, firstAccount);
+  assert.deepEqual(calls.map(([path, body]) => [path, body.p_action]), [
+    ['rpc/admin_activate_order_with_account', undefined],
+    ['rpc/admin_order_lifecycle_action', 'reassign_account'],
+    ['rpc/admin_order_lifecycle_action', 'activate'],
+  ]);
+});
+
+test('schema cache fallback can activate an order already assigned to the selected account', async () => {
+  const result = await handleAdminOrderAction({ method: 'POST', query: { orderNumber: '90001' },
+    body: { action: 'activate_with_account', orderId, accountId: firstAccount } }, response(), async (path, request) => {
+    if (path === 'rpc/admin_activate_order_with_account') return { ok: false, json: async () => ({ code: 'PGRST202' }) };
+    return { ok: true, json: async () => ({ code: JSON.parse(request.body).p_action === 'reassign_account' ? 'INVALID_ACCOUNT' : 'OK', status: 'active' }) };
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, 'active');
+});
+
+test('missing SQL dependency falls back and reports the actual failing function if both paths fail', async () => {
+  const request = { method: 'POST', query: { orderNumber: '90001' },
+    body: { action: 'activate_with_account', orderId, accountId: firstAccount } };
+  const succeeded = await handleAdminOrderAction(request, response(), async (path, options) =>
+    path === 'rpc/admin_activate_order_with_account'
+      ? { ok: false, json: async () => ({ code: '42883', message: 'function public.claim_order_inventory_seat(orders, uuid) does not exist' }) }
+      : { ok: true, json: async () => ({ code: 'OK', status: JSON.parse(options.body).p_action === 'activate' ? 'active' : 'suspended' }) });
+  assert.equal(succeeded.statusCode, 200);
+  const failed = await handleAdminOrderAction(request, response(), async path =>
+    path === 'rpc/admin_activate_order_with_account'
+      ? { ok: false, json: async () => ({ code: '42883' }) }
+      : { ok: false, json: async () => ({ code: '42883', message: 'function public.claim_order_inventory_seat(orders, uuid) does not exist' }) });
+  assert.equal(failed.statusCode, 503);
+  assert.equal(failed.body.code, '42883');
+  assert.match(failed.body.message, /claim_order_inventory_seat/);
+});
+
 test('administrative lifecycle releases inventory, masks portals and records actions', async context => {
   const pg = new PGlite({ extensions: { pgcrypto } });
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const name of (await readdir(migrations)).filter(name => name <= migration && name.endsWith('.sql')).sort()) {
+    if (name === migration) await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     try { await pg.exec(await readFile(new URL(name, migrations), 'utf8')); }
     catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
   }
@@ -55,11 +103,16 @@ test('administrative lifecycle releases inventory, masks portals and records act
       method: 'POST', query: { orderNumber: options.orderNumber || '12345' },
       body: { action: name, ...options },
     }, response(), async (path, request) => {
-      assert.equal(path, 'rpc/admin_order_lifecycle_action');
       const params = JSON.parse(request.body);
-      const { rows } = await pg.query('select public.admin_order_lifecycle_action($1,$2,$3,$4,$5,$6,$7) as result', [
-        params.p_order_number, params.p_action, params.p_order_id, params.p_reason, params.p_days, params.p_expires_at, params.p_account_id,
-      ]);
+      const activating = name === 'activate_with_account';
+      assert.equal(path, activating ? 'rpc/admin_activate_order_with_account' : 'rpc/admin_order_lifecycle_action');
+      const { rows } = activating
+        ? await pg.query('select public.admin_activate_order_with_account($1,$2,$3,$4) as result', [
+          params.p_order_number, params.p_order_id, params.p_account_id, params.p_reason,
+        ])
+        : await pg.query('select public.admin_order_lifecycle_action($1,$2,$3,$4,$5,$6,$7) as result', [
+          params.p_order_number, params.p_action, params.p_order_id, params.p_reason, params.p_days, params.p_expires_at, params.p_account_id,
+        ]);
       return { ok: true, json: async () => rows[0].result };
     });
     assert.notEqual(result.statusCode, 502);
@@ -78,6 +131,17 @@ test('administrative lifecycle releases inventory, masks portals and records act
   assert.equal(manualOrder.status, 'suspended');
   assert.equal(manualOrder.duration_days, 90);
   assert.match(manualOrder.event_details_ar, /ملاحظة إدارية/);
+
+  await pg.query(`insert into email_accounts (id, store_id, mailbox_alias, service_type, encrypted_connection, account_mode, max_slots)
+    select $1, id, 'profiles@example.com', 'crunchyroll', '{}', 'shared', 4 from stores`, [sharedAccount]);
+  assert.equal((await action('activate_with_account', { orderNumber: '90001' })).statusCode, 400);
+  assert.equal((await action('activate_with_account', { orderNumber: '90001', accountId: firstAccount })).body.code, 'ACCOUNT_UNAVAILABLE');
+  const activated = await action('activate_with_account', { orderNumber: '90001', accountId: sharedAccount, reason: 'تأكيد الدفع' });
+  assert.equal(activated.body.status, 'active');
+  assert.equal(activated.body.profile_number, 1);
+  const { rows: [assignedManual] } = await pg.query(`select o.status, o.requested_account_mode, aa.email_account_id, aa.profile_number
+    from orders o join account_assignments aa on aa.order_id=o.id where o.id=$1`, [manual.result.id]);
+  assert.deepEqual(assignedManual, { status: 'active', requested_account_mode: 'shared', email_account_id: sharedAccount, profile_number: 1 });
 
   assert.equal((await action('reassign_account', { accountId: secondAccount })).body.code, 'ACCOUNT_UNAVAILABLE');
   assert.equal((await action('suspend')).body.status, 'suspended');
@@ -98,9 +162,9 @@ test('administrative lifecycle releases inventory, masks portals and records act
 
   await pg.query(`update orders set bound_stream_device_type='tv', bound_stream_device_fingerprint='screen',
     customer_screen_swaps_used=1 where id=$1`, [orderId]);
-  assert.equal((await action('reset_stream_screen')).statusCode, 200);
+  assert.equal((await action('reset_stream_screen')).statusCode, 409);
   assert.deepEqual((await pg.query('select bound_stream_device_type, bound_stream_device_fingerprint, customer_screen_swaps_used from orders where id=$1', [orderId])).rows[0],
-    { bound_stream_device_type: null, bound_stream_device_fingerprint: null, customer_screen_swaps_used: 0 });
+    { bound_stream_device_type: 'tv', bound_stream_device_fingerprint: 'screen', customer_screen_swaps_used: 1 });
 
   assert.equal((await action('expire')).body.released, true);
   assert.equal((await action('extend_days', { days: 7 })).body.status, 'active');
@@ -111,17 +175,17 @@ test('administrative lifecycle releases inventory, masks portals and records act
   assert.equal((await action('cancel')).body.released, false);
   assert.equal((await action('activate')).body.code, 'ORDER_CANCELLED');
   assert.equal((await pg.query('select assigned from assign_order_to_available_account($1)', [orderId])).rows[0].assigned, false);
-  assert.equal((await pg.query('select * from account_assignments where released_at is null')).rows.length, 0);
+  assert.equal((await pg.query('select * from account_assignments where released_at is null')).rows.length, 1);
   await pg.query('update orders set expires_at=now()-interval \'1 day\' where id=$1', [orderId]);
   await pg.query('select * from reconcile_account_assignments()');
   await pg.query("select * from revoke_salla_order('salla1','refunded')");
 
   const { rows: events } = await pg.query(`select event_type,event_title_ar,event_details_ar,created_at from customer_evidence_logs
     where order_id=$1 and event_type='ADMIN_ACTION' order by id`, [orderId]);
-  assert.equal(events.length, 10);
+  assert.equal(events.length, 9);
   assert.match(events[2].event_title_ar, /فك قفل المتصفح/);
   assert.match(events[3].event_title_ar, /تصفير المخالفات/);
-  assert.match(events[8].event_details_ar, /طلب العميل/);
+  assert.match(events[7].event_details_ar, /طلب العميل/);
   assert.ok(events.every(event => event.created_at instanceof Date));
 
   for (const [key, value] of Object.entries({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'fixture', CREDENTIALS_ENCRYPTION_KEY: 'fixture', DEVICE_BINDING_SECRET: 'fixture-device-binding' })) {
@@ -132,6 +196,7 @@ test('administrative lifecycle releases inventory, masks portals and records act
   context.mock.method(globalThis, 'fetch', async url => {
     const path = new URL(url).pathname;
     if (path === '/rest/v1/system_settings') return Response.json([]);
+    if (path === '/rest/v1/rpc/take_public_rate_limit') return Response.json(true);
     assert.equal(path, '/rest/v1/orders');
     const { rows: [row] } = await pg.query('select id,status,service_type,expires_at from orders where id=$1', [orderId]);
     return Response.json([{ ...row, account_assignments: [{ email_accounts: { totp_secret: 'secret', encrypted_connection: 'secret' } }] }]);

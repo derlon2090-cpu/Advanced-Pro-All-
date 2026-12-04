@@ -33,6 +33,18 @@ function setSession(value) {
   } catch {}
 }
 
+function normalizeLoginPhone(value) {
+  const digits = String(value || '').replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/\D/g, '');
+  return /^(00966|966|0)?5\d{8}$/.test(digits) ? '966' + digits.slice(-9) : '';
+}
+
+function normalizeLoginOrder(value) {
+  const digits = String(value || '').replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/[\s#＃]/g, '');
+  return /^\d{1,30}$/.test(digits) ? digits : '';
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;

@@ -102,6 +102,39 @@ The customer hub runs at `/my` and at the root of `my.advpro.app` when the domai
 
 The hub recognizes historical orders for sign-in and viewing. Purchase points start with orders ingested or entered after the migration. Admins can select a product for manual orders or use the 50-point default for unmapped products. The three default rewards are 250 points for SAR 10, 500 for SAR 25, and 1,000 for SAR 60. Apply `20261129224500_loyalty_membership_referrals.sql` before deploying the membership upgrade. Completed paid orders count toward membership, including historical orders. New orders earn the higher rate starting with order three (+15%) and six (+25%). The first confirmed paid order from each referred phone earns the referrer 50 points by default, reversed if the order is cancelled or refunded.
 
+Apply `20261203000000_crunchyroll_profiles.sql` before deploying the Crunchyroll profile feature. It stores four numbered profiles per account, backfills active assignments, and assigns a stable profile number to each new seat. New accounts receive four distinct random PINs. In the administration portal, select the account and reveal its PINs, then set the same values on profiles `1` through `4` inside Crunchyroll before assigning customers. The application cannot change Crunchyroll profile settings itself.
+
+Apply `20261203020000_admin_activate_with_account.sql` after the profile migration before deploying the admin activation flow. Activation now requires an administrator to select a healthy inventory account with a free seat; the database claims that seat and activates the order in one transaction. If the migration is missing, the API returns a specific database update message to the administrator.
+
+Apply `20261203030000_admin_pgcrypto_search_path.sql` as well. Supabase may install `pgcrypto` outside `public`, while the order functions pin their `search_path`; this migration locates the extension schema and makes token generation available to activation, lifecycle actions, and automatic assignment. It also reloads the PostgREST schema cache.
+
+### Encrypted profile PINs and ChatGPT TOTP rollout
+
+Apply `20261203050000_secrets_views_and_shared_limits.sql` after the earlier security migrations and before deploying the matching application. It restricts admin views and public `SECURITY DEFINER` functions, adds the shared rate limiter, removes the old Base32-only TOTP constraint, and adds an encrypted-only constraint as `NOT VALID` so existing rows can be migrated. Use the exact `CREDENTIALS_ENCRYPTION_KEY` configured for the production Vercel deployment; do not generate a replacement key. Keep account writes paused between the SQL migration and the data migration, because an existing plaintext TOTP row will fail the new constraint on update.
+
+Run the data migration from a trusted machine with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and that production encryption key in the local environment. The first command only reports counts; the second encrypts existing values and is safe to repeat:
+
+```sh
+node --env-file=.env.local scripts/migrate-credential-secrets.mjs
+node --env-file=.env.local scripts/migrate-credential-secrets.mjs --apply
+```
+
+The migration encrypts existing profile PINs without changing their values, keeping currently configured Crunchyroll accounts usable. Its `legacy_pin_accounts` count identifies accounts still using the old shared PIN set. Rotate each of those accounts in Crunchyroll and save the matching account-specific PINs before considering the old values retired. New accounts use independent random PINs.
+
+Apply `20261204000000_permanent_stream_device.sql` and `20261204010000_encrypted_profile_pins.sql` before deploying the matching API. The first marks prior screen selections as permanent and rejects updates that clear or change a selected screen. The admin reset action and customer screen swap route now reject requests; a new ten-minute approval window can only be used with the selected device category. The second rejects future plaintext PIN writes. After the data migration reports zero plaintext PINs, run `alter table public.email_accounts validate constraint email_accounts_crunchyroll_pins_encrypted;` in SQL Editor. Run `scripts/production-security-audit.sql` there too; its first five result sets should be empty.
+
+After the script reports no remaining updates on a second dry run, verify the production counts and validate the TOTP constraint in SQL Editor, then deploy the application:
+
+```sql
+select count(*) filter (where totp_secret is not null and totp_secret not like 'enc:v2:%') as plaintext_totp
+from public.email_accounts;
+select count(*) as plaintext_profile_pins
+from public.email_accounts ea
+cross join lateral jsonb_array_elements(ea.crunchyroll_profiles) profile
+where ea.service_type = 'crunchyroll' and jsonb_typeof(profile->'pin') <> 'object';
+alter table public.email_accounts validate constraint email_accounts_totp_secret_encrypted;
+```
+
 Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret and subscribe the webhook at `/api/webhooks/salla` to paid order updates, cancellations, and refunds. Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and customer read access. The last permission lets the portal match a manual-order customer's mobile to their existing Salla account. Configure the actual storefront URL in the admin settings. Product descriptions sync on save or from the bulk sync button. Paste the admin's Custom JS snippet into the Salla storefront to display points on listing cards as well.
 
 ## Salla OAuth and the central inbound inbox

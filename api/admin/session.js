@@ -1,4 +1,4 @@
-import { configured, primaryAdminEmail, setSession, verifyAdminSession } from "../../lib/admin-auth.js";
+import { configured, verifyAdminSession } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -12,10 +12,6 @@ export default async function handler(request, response) {
   const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, recoveryDeviceHash:existingSession?.device_id, allowOwnerRecovery:page });
   if (!identity) return;
   if (page) {
-    if(identity.owner_state==='trusted'){
-      const email=existingSession?.email||primaryAdminEmail();
-      if(email)setSession(response,{email,deviceHash:identity.p_device_hash});
-    }
     const html = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
     return setHtmlSecurityHeaders(response).status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   }

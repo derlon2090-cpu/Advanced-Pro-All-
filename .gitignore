@@ -5,3 +5,4 @@ site.tar.gz
 .env
 node_modules/
 supabase/.temp/
+.vercel/

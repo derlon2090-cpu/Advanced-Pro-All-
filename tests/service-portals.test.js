@@ -30,9 +30,10 @@ test('customer portals display the verified device and hide pending credentials'
     readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
   ]);
   for (const source of [crunchyroll, chatgpt, track]) {
-    assert.match(source, /(?:الجهاز الموثّق|جهاز التحكم بالبوابة|جهاز التحكم الموثّق)/);
+    assert.match(source, /(?:الجهاز|جهاز التحكم) الموثّق/);
   }
-  for (const source of [crunchyroll, chatgpt]) assert.match(source, /1 \/ 1 موثّق/);
+  assert.match(crunchyroll, /id="deviceFingerprint">فرصة النقل: 0 \/ 1/);
+  assert.match(chatgpt, /1 \/ 1 موثّق/);
   assert.match(track, /فرصة النقل ['"]?\+transferRemaining\+['"]? \/ 1/);
   assert.match(crunchyroll, /deliveryPending/);
   assert.match(chatgpt, /pendingDelivery/);
@@ -40,6 +41,8 @@ test('customer portals display the verified device and hide pending credentials'
   assert.match(api, /fingerprintId/);
   assert.match(crunchyroll, /mailMatchHint/);
   assert.match(crunchyroll, /مطابق لجهازك/);
+  assert.match(crunchyroll, /order-details-open \.clean-footer\{display:none!important\}/);
+  assert.match(crunchyroll, /classList\.toggle\('order-details-open',details\)/);
 });
 
 test('all customer portals share the dark glass theme and clean dot-matrix hero', async () => {
@@ -95,7 +98,7 @@ test('service portals offer a return to lookup only after entering the result vi
     '../ui/compensate-portal.html',
   ].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
   for (const page of pages) {
-    assert.match(page, /<\/p><button id="switchOrder" class="hero-switch-order" type="button" hidden>[^\n]+استعلام عن طلب آخر[^\n]+<\/button><\/div><\/section>/);
+    assert.match(page, /<\/p><button id="switchOrder" class="hero-switch-order" type="button" hidden>[^\n]*استعلام عن طلب آخر[^\n]*<\/button><\/div><\/section>/);
     assert.match(page, /\$\('switchOrder'\)\.hidden=(?:id|name)!=='(?:dashboard|result)'/);
     assert.match(page, /returnToOrderLookup\(/);
     assert.doesNotMatch(page, /flow-steps|flow-step|flowSteps/);

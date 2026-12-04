@@ -11,7 +11,9 @@ import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } fr
 import { sendRenewalEmail } from '../../lib/renewal-email.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { buildCustomerReputations } from '../../lib/customer-reputation.js';
-import { encryptPassword } from '../../lib/account-credentials.js';
+import { decryptPassword, encryptPassword } from '../../lib/account-credentials.js';
+import { decryptTotpSecret, encryptTotpSecret } from '../../lib/credential-secrets.js';
+import { createCrunchyrollProfiles } from '../../lib/crunchyroll-seat.js';
 import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { enforceAdminHost } from '../../lib/host-routing.js';
@@ -75,7 +77,7 @@ async function commandSearch(rawQuery) {
     .replace(/[^\p{L}\p{M}\p{N}@._+\- ]/gu, '');
   if (query.length < 2 && !/^\d$/.test(query)) return { orders: [], accounts: [] };
   const term = encodeURIComponent(query.replaceAll('_', '\\_'));
-  const columns = 'id,order_number,product_name,service_type,store_id,requested_account_mode,payment_status,customer_device_resets_used,customer_phone,customer_email,status,starts_at,expires_at,has_warranty,warranty_expires_at,tracking_token,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,security_strikes,account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status))';
+  const columns = 'id,order_number,product_name,service_type,store_id,requested_account_mode,payment_status,customer_device_resets_used,customer_phone,phone_country,bound_country,geo_review_required,geo_review_score,geo_review_country,customer_email,status,starts_at,expires_at,has_warranty,warranty_expires_at,tracking_token,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,security_strikes,account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status))';
   const [numbers, names, accounts] = await Promise.all([
     readRows(`orders?select=${columns},customers(name)&order_number=ilike.*${term}*&order=created_at.desc&limit=12`),
     readRows(`orders?select=${columns},customers!inner(name)&customers.name=ilike.*${term}*&order=created_at.desc&limit=12`),
@@ -303,6 +305,20 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'reviews') return handleAdminReview(request, response);
   if (request.query?._route === 'compensations') return handleAdminCompensation(request, response);
+  if (request.query?._route === 'profile-pins' && request.method === 'GET') {
+    const accountId = String(request.query?.accountId || '');
+    if (!uuid(accountId)) return response.status(400).json({ message:'معرّف الحساب غير صالح.' });
+    const result = await db(`email_accounts?select=mailbox_alias,crunchyroll_profiles&id=eq.${encodeURIComponent(accountId)}&service_type=eq.crunchyroll&limit=1`);
+    if (!result.ok) return response.status(503).json({ message:'تعذر تحميل ملفات الحساب.' });
+    const [account] = await result.json();
+    if (!account) return response.status(404).json({ message:'الحساب غير موجود.' });
+    const profiles = account.crunchyroll_profiles?.map((profile, index) => ({
+      name: String(index + 1), pin: decryptPassword(profile.pin),
+    }));
+    if (profiles?.length !== 4 || profiles.some(profile => !/^\d{4}$/.test(profile.pin || '')))
+      return response.status(503).json({ message:'ملفات الحساب تحتاج ترحيل التشفير.' });
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({ mailbox_alias:account.mailbox_alias, profiles });
+  }
   if (request.query?._route === 'sync-salla') return handleSallaProductSync(request, response);
   if (request.query?._route === 'device-history' && request.method === 'GET') {
     const orderId = String(request.query?.orderId || '');
@@ -336,7 +352,7 @@ export default async function handler(request, response) {
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
-      db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
+      db('orders?select=id,order_number,product_name,service_type,customer_phone,phone_country,bound_country,geo_review_required,geo_review_score,geo_review_country,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
       db('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
@@ -383,11 +399,43 @@ export default async function handler(request, response) {
     const sallaConnection = await sallaConnectionStatus().catch(() => ({ connected:false, source:'unavailable' }));
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    const geoLogs = await db('audit_logs?select=entity_id,action,metadata,created_at&entity_type=eq.order&action=in.(suspected_geo_verified,geo_country_selection_mismatch,geo_review_approved,crunchyroll_geo_declaration,crunchyroll_geo_approval_held,trusted_device_country_changed)&order=created_at.desc&limit=300').catch(()=>null);
+    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, geoLogs:geoLogs?.ok?await geoLogs.json():[], accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
+    if (action === 'approve_geo_review') {
+      if (!uuid(orderId)) return response.status(400).json({message:'معرّف الطلب غير صالح.'});
+      const approved=await db(`orders?id=eq.${encodeURIComponent(orderId)}&geo_review_required=eq.true`,{
+        method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({
+          geo_review_required:false,geo_review_resolved_at:new Date().toISOString(),updated_at:new Date().toISOString(),
+        }),
+      });
+      if(!approved.ok)return response.status(503).json({message:'تعذر اعتماد مراجعة الموقع.'});
+      const [reviewed]=await approved.json();
+      if(!reviewed)return response.status(404).json({message:'لا توجد مراجعة جغرافية معلقة لهذا الطلب.'});
+      await db('audit_logs',{method:'POST',body:JSON.stringify({actor_type:'admin',actor_id:admin.email,
+        action:'geo_review_approved',entity_type:'order',entity_id:orderId,
+        metadata:{risk_score:reviewed.geo_review_score,verified_country:reviewed.geo_review_country}})}).catch(()=>null);
+      return response.status(200).json({ok:true});
+    }
+    if (action === 'save_crunchyroll_profiles') {
+      const pins = request.body?.pins;
+      if (!uuid(emailAccountId) || !Array.isArray(pins) || pins.length !== 4 ||
+          pins.some(pin => typeof pin !== 'string' || !/^\d{4}$/.test(pin)) || new Set(pins).size !== 4)
+        return response.status(400).json({ message:'أدخل أربعة أرقام PIN مختلفة، كل رقم من أربع خانات.' });
+      const found = await db(`email_accounts?select=id&id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.crunchyroll&limit=1`);
+      if (!found.ok) return response.status(503).json({ message:'تعذر التحقق من الحساب.' });
+      if (!(await found.json()).length) return response.status(404).json({ message:'الحساب غير موجود.' });
+      let profiles;
+      try { profiles = pins.map((pin, index) => ({ name:String(index + 1), pin:encryptPassword(pin) })); }
+      catch { return response.status(503).json({ message:'تشفير الملفات غير متاح.' }); }
+      const saved = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`, {
+        method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({ crunchyroll_profiles:profiles }),
+      });
+      return saved.ok ? response.status(200).json({ ok:true }) : response.status(503).json({ message:'تعذر حفظ أرقام الملفات.' });
+    }
     if (action === 'unban_admin_login' || action === 'mark_admin_security_alerts_read') {
       try {
         if (action === 'mark_admin_security_alerts_read') {
@@ -681,7 +729,7 @@ export default async function handler(request, response) {
       if (!candidate && emailAccountId) {
         const found = await db(`email_accounts?select=totp_secret&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);
         if (!found.ok) return response.status(502).json({ message: 'تعذر تحميل إعداد 2FA.' });
-        candidate = (await found.json())[0]?.totp_secret || '';
+        candidate = decryptTotpSecret((await found.json())[0]?.totp_secret) || '';
       }
       try {
         const normalized = normalizeTotpSecret(candidate);
@@ -693,7 +741,10 @@ export default async function handler(request, response) {
       let normalized = null;
       try { normalized = String(totpSecret || '').trim() ? normalizeTotpSecret(totpSecret) : null; }
       catch (error) { return response.status(400).json({ message: error.message }); }
-      result = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.chatgpt`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ totp_secret: normalized }) });
+      let encryptedTotp = null;
+      try { encryptedTotp = normalized ? encryptTotpSecret(normalized) : null; }
+      catch { return response.status(503).json({ message: 'تشفير مفتاح 2FA غير متاح حاليًا.' }); }
+      result = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.chatgpt`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ totp_secret: encryptedTotp }) });
       if (!result.ok) return response.status(502).json({ message: 'تعذر حفظ مفتاح 2FA.' });
       if (!(await result.json()).length) return response.status(404).json({ message: 'حساب ChatGPT غير موجود.' });
       return response.status(200).json({ ok: true, configured: Boolean(normalized) });
@@ -723,6 +774,8 @@ export default async function handler(request, response) {
       if (!bulk?.storeId || !aliases.length) return response.status(400).json({ message: 'أدخل بريدًا صالحًا واحدًا على الأقل.' });
       if (!['crunchyroll','chatgpt','general_subscription'].includes(bulk.serviceType)) return response.status(400).json({ message:'نوع الخدمة غير صالح.' });
       if (bulk.serviceType !== 'chatgpt' && entries.some(item => item.secret)) return response.status(400).json({ message: 'مفتاح 2FA متاح لحسابات ChatGPT فقط.' });
+      if (!process.env.CREDENTIALS_ENCRYPTION_KEY && (bulk.serviceType === 'crunchyroll' || entries.some(item => item.password || item.secret)))
+        return response.status(503).json({ message:'تشفير بيانات الحسابات غير مهيأ.' });
       result = await db('rpc/bulk_import_email_accounts', { method: 'POST', body: JSON.stringify({ p_store_id: bulk.storeId, p_service_type: bulk.serviceType, p_max_slots: Number(bulk.maxSlots) || 1, p_aliases: aliases }) });
       if (result.ok) {
         const report = (await result.json())[0];
@@ -731,6 +784,20 @@ export default async function handler(request, response) {
         const subscriptionExpiresAt=new Date(Date.now()+durationDays*86400000).toISOString();
         const credentialScope=accountMode==='shared'?'managed_external':bulk.serviceType==='crunchyroll'?'crunchyroll_native':bulk?.credentialScope==='google_identity'?'google_identity':bulk?.credentialScope==='service_account'?'service_account':'managed_external';
         for (const alias of aliases) await db(`email_accounts?mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,credential_scope:credentialScope,max_slots:accountMode==='private'?1:4,subscription_expires_at:subscriptionExpiresAt,operational_status:'available',health_failure_reason:null})});
+        if (bulk.serviceType === 'crunchyroll') {
+          for (const alias of aliases) {
+            const found = await db(`email_accounts?select=id,crunchyroll_profiles&mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.crunchyroll&limit=1`);
+            if (!found.ok) return response.status(502).json({ message: 'تعذر تجهيز ملفات Crunchyroll.' });
+            const [account] = await found.json();
+            if (!account) continue;
+            if (Array.isArray(account.crunchyroll_profiles) && account.crunchyroll_profiles.length === 4) continue;
+            let profiles;
+            try { profiles = createCrunchyrollProfiles(); }
+            catch { return response.status(503).json({ message: 'تشفير ملفات Crunchyroll غير متاح.' }); }
+            const saved = await db(`email_accounts?id=eq.${encodeURIComponent(account.id)}`, { method:'PATCH', body:JSON.stringify({ crunchyroll_profiles:profiles }) });
+            if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ ملفات Crunchyroll.' });
+          }
+        }
         let credentialsUpdated = 0;
         for (const entry of entries.filter(item => item.password || item.secret)) {
           const found = await db(`email_accounts?select=id,encrypted_connection&mailbox_alias=eq.${encodeURIComponent(entry.email)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}&limit=1`);
@@ -743,7 +810,7 @@ export default async function handler(request, response) {
             catch { continue; }
           }
           if (entry.secret) {
-            try { update.totp_secret = normalizeTotpSecret(entry.secret); }
+            try { update.totp_secret = encryptTotpSecret(entry.secret); }
             catch { continue; }
           }
           const saved = await db(`email_accounts?id=eq.${encodeURIComponent(account.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(update) });

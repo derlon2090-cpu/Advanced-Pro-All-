@@ -3,6 +3,7 @@ import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-p
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { exchangeSallaAuthorizationCode } from '../../lib/salla-oauth.js';
+import { extractCountryFromWhatsApp, normalizeSallaPhone } from '../../lib/geo-gate.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -127,7 +128,7 @@ export default async function handler(request, response) {
     p_merchant_id: String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || ''),
     p_store_name: payload.merchant?.name || payload.store?.name || 'Salla', p_order_id: String(order.id),
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
-    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: String(order.customer?.mobile || order.customer?.phone || ''),
+    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: normalizeSallaPhone(order.customer?.mobile || order.customer?.phone || '', order.customer?.mobile_code) || String(order.customer?.mobile || order.customer?.phone || ''),
     p_product_name: productName, p_service_type: mapping?.service_type || serviceFromProduct(productName),
     p_duration_days: mapping?.duration_days || fallbackDuration,
     p_has_warranty: mapping?.has_warranty !== false,
@@ -144,6 +145,9 @@ export default async function handler(request, response) {
   if (!ingest.ok) return json(response, 502, { error: 'Order ingestion failed' });
   const orderId = await ingest.json();
   if (!orderId) return json(response, 200, { accepted: true, duplicate: true });
+  const phoneCountry = extractCountryFromWhatsApp(args.p_customer_phone);
+  if (phoneCountry) await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, {method:'PATCH',
+    body:JSON.stringify({phone_country:phoneCountry})}).catch(()=>null);
   const customerEmail = String(order.customer?.email || order.customer_email || '').trim().toLowerCase();
   if (mapping?.renewal_url || mapping?.renewal_discount_code || customerEmail) {
     await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, {

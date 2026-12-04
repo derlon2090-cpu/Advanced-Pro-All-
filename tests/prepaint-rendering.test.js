@@ -18,7 +18,17 @@ const assertNoLegacyPrepaint = async (documentNames, routeClass, revealRule) => 
   const reveal = html.indexOf(revealRule);
 
   assert.ok(hide >= 0 && hide < body, 'the pre-paint guard must be parsed in <head>');
-  assert.ok(boot >= 0 && boot < body, 'the route class must be applied before <body> is parsed');
+  if (boot < 0 || boot > body) {
+    // The build extracts inline classic scripts into synchronous head assets.
+    const scripts=Array.from(html.slice(0,body).matchAll(/<script\b([^>]*)\bsrc="([^"]+)"([^>]*)><\/script>/g));
+    let found=false;
+    for(const [,before,src,after] of scripts){
+      if(/\b(?:async|defer|type\s*=\s*"module")\b/i.test(before+' '+after))continue;
+      const source=await readFile(new URL('../public'+src,import.meta.url),'utf8');
+      if(source.includes(`classList.add('${routeClass}')`)){found=true;break}
+    }
+    assert.ok(found,'a synchronous head script must apply the route class before <body> is parsed');
+  } else assert.ok(boot < body, 'the route class must be applied before <body> is parsed');
   assert.ok(reveal > body, 'the current interface must reveal only after its styles are parsed');
 };
 
