@@ -63,3 +63,23 @@ test('hardening migration restricts legacy tables and serializes first device cl
   const resumed = await pg.query('select chatgpt_verification_window($1,$2,$3,$4,false) as result',[id,accountId,'token-123',device.token_hash]);
   assert.equal(resumed.rows[0].result.resumed,true);
 });
+
+test('selected streaming device survives a screen reset attempt', async t => {
+  const pg = new PGlite();
+  t.after(() => pg.close());
+  await pg.exec(`create role anon; create role authenticated; create role service_role;
+    create table orders(id uuid primary key, bound_stream_device_type text,
+      bound_stream_device_name text, bound_stream_device_fingerprint text,
+      bound_stream_at timestamptz);`);
+  const sql = await readFile(new URL('../supabase/migrations/20261204000000_permanent_stream_device.sql', import.meta.url), 'utf8');
+  await pg.exec(sql);
+  const id = '11111111-1111-4111-8111-111111111111';
+  await pg.query('insert into orders(id) values ($1)', [id]);
+  await pg.query("update orders set bound_stream_device_type='tv', bound_stream_device_name='Living room', bound_stream_at=now() where id=$1", [id]);
+  await assert.rejects(pg.query('update orders set bound_stream_device_type=null, bound_stream_device_name=null where id=$1', [id]), /STREAM_DEVICE_PERMANENTLY_LOCKED/);
+  const { rows:[device] } = await pg.query('select bound_stream_device_type, bound_stream_device_name, device_permanently_locked from orders where id=$1', [id]);
+  assert.deepEqual(device, { bound_stream_device_type:'tv', bound_stream_device_name:'Living room', device_permanently_locked:true });
+  const direct = '22222222-2222-4222-8222-222222222222';
+  await pg.query("insert into orders(id,bound_stream_device_type) values ($1,'apple')", [direct]);
+  assert.equal((await pg.query('select device_permanently_locked from orders where id=$1', [direct])).rows[0].device_permanently_locked,true);
+});

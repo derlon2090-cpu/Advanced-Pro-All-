@@ -1,4 +1,4 @@
-import { seatCategories } from '../../lib/crunchyroll-seat.js';
+import { seatCategories, screenCountryCode } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
@@ -12,15 +12,13 @@ import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 
-const buckets = new Map();
-const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
-const allowed = (request, limit, windowMs = 60_000) => {
-  const now = Date.now(), key = `${clientIp(request)}:${request.query?._route || 'portal'}`;
-  const recent = (buckets.get(key) || []).filter(time => now - time < windowMs);
-  if (recent.length >= limit) { buckets.set(key, recent); return false; }
-  recent.push(now); buckets.set(key, recent); return true;
-};
+const allowed = (request, limit, windowMs = 60_000) => takePublicRateLimit({
+  db, request, scope: `crunchyroll_${String(request.query?._route || 'access').replace(/[^a-z_]/g, '_')}`,
+  limit, windowSeconds: Math.ceil(windowMs / 1000),
+  subject: String(request.body?.orderNumber || request.body?.order_number || request.body?.token || request.query?.token || '').slice(0, 128),
+});
 const config = () => ({ url: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY });
 const db = (path, options = {}) => {
   const { url, key } = config();
@@ -39,7 +37,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,account_assignments(email_account_id,released_at,email_accounts(account_mode)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,registered_country_code,account_assignments(email_account_id,released_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -109,6 +107,13 @@ const seatErrors = {
   SCREEN_SWAP_RATE_LIMIT: [429, 'تم بلوغ حد التحقق من ملكية الطلب. حاول لاحقًا.'],
   APPROVAL_CONSENT_REQUIRED: [400, 'يجب تأكيد الإقرار النهائي قبل إرسال الموافقة.'],
   APPROVAL_ALREADY_CONSUMED: [409, 'تم استهلاك فرصة الموافقة (1/1) — لا يمكن إعادة الإرسال.'],
+  RESET_USED: [409, 'استُخدمت فرصة إعادة فتح النافذة الوحيدة لهذا الطلب.'],
+  RESET_PHONE_INVALID: [403, 'آخر 4 أرقام لا تطابق جوال الطلب.'],
+  RESET_COUNTRY_UNAVAILABLE: [403, 'تعذر تأكيد دولة الاتصال. أوقف VPN وأعد المحاولة.'],
+  RESET_COUNTRY_MISMATCH: [403, 'دولة الاتصال لا تطابق الدولة المعتمدة للطلب.'],
+  RESET_DEVICE_REQUIRED: [409, 'اعتمد جهاز المشاهدة أولًا.'],
+  RESET_NOT_READY: [409, 'لم تُفتح نافذة موافقة بعد لهذا الطلب.'],
+  ACCOUNT_UNHEALTHY: [409, 'الحساب يحتاج مراجعة قبل فتح نافذة جديدة.'],
 };
 
 function sendSeatError(response, result) {
@@ -118,13 +123,19 @@ function sendSeatError(response, result) {
 
 async function handleStartReauth(request, response, selecting) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  const allowedStart = selecting ? allowed(request, 8) : allowed(request, 1, 8000);
+  const allowedStart = await (selecting ? allowed(request, 8) : allowed(request, 1, 8000));
+  if (allowedStart === null) return response.status(503).json({ message: 'تعذر تشغيل حماية الطلبات مؤقتًا.' });
   if (!allowedStart) {
     return response.status(429).setHeader('Retry-After', selecting ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
   }
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(body.token), selecting ? 'select-device' : 'start-reauth');
   if (!order) return;
+  const account = accountFor(activeAssignment(order));
+  if (account?.is_active === false || account?.archived_at || account?.operational_status === 'quarantined' ||
+      (account?.integrity_status && account.integrity_status !== 'healthy')) {
+    return sendSeatError(response, { code:'ACCOUNT_UNHEALTHY' });
+  }
   if (body.accepted !== true || !['current','other','trusted'].includes(body.device_mode) ||
       (body.device_mode === 'trusted' && (selecting || !order.bound_stream_device_type)) ||
       (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
@@ -161,7 +172,9 @@ async function handleStartReauth(request, response, selecting) {
 
 async function handleAccess(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request, 12)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
+  const allowedAccess = await allowed(request, 12);
+  if (allowedAccess === null) return response.status(503).json({ message: 'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+  if (!allowedAccess) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
@@ -207,9 +220,10 @@ async function latestScreenMessage(order) {
 
 async function handleMessages(request, response, swapping = false) {
   if (request.method !== (swapping ? 'POST' : 'GET')) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  const allowedRefresh = swapping ? allowed(request, 8) : allowed(request, 1, 8000);
+  const allowedRefresh = await (swapping ? allowed(request, 8) : allowed(request, 1, 5000));
+  if (allowedRefresh === null) return response.status(503).json({ message: 'تعذر تشغيل حماية الطلبات مؤقتًا.' });
   if (!allowedRefresh) {
-    return response.status(429).setHeader('Retry-After', swapping ? '60' : '8').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
+    return response.status(429).setHeader('Retry-After', swapping ? '60' : '5').json({ message: 'طلبات كثيرة، حاول بعد قليل.' });
   }
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(swapping ? body.token : request.query?.token), swapping ? 'swap-screen' : 'messages');
@@ -219,6 +233,27 @@ async function handleMessages(request, response, swapping = false) {
   if (code) return sendSeatError(response, { code });
   if (!row) return swapping ? sendSeatError(response, { code: 'SCREEN_SWAP_UNAVAILABLE' }) : response.status(200).json({ messages: [], featured: null });
   const screen = payload.screen;
+  const approvedCountry = /^[A-Z]{2}$/.test(String(order.registered_country_code || '').toUpperCase())
+    ? String(order.registered_country_code).toUpperCase() : null;
+  const messageCountry = screen.countryCode || screenCountryCode(screen.location);
+  if (!swapping && approvedCountry && messageCountry && approvedCountry !== messageCountry) {
+    const sourceRef = 'crunchyroll-geo:' + row.id;
+    const previous = await db('customer_evidence_logs?' + new URLSearchParams({
+      select:'id', order_id:'eq.' + order.id, source_ref:'eq.' + sourceRef, limit:'1',
+    })).catch(() => null);
+    if (previous?.ok && !(await previous.json()).length) {
+      await db('rpc/record_customer_evidence', { method:'POST', body:JSON.stringify({
+        p_order_id:order.id, p_event_type:'CRUNCHYROLL_GEO_MISMATCH',
+        p_title:'حجب رسالة موافقة من دولة مختلفة',
+        p_details:'حُجبت رسالة دخول لأن دولة الرسالة لا تطابق دولة الجهاز الموثق.',
+        p_device_info:{ message_id:row.id, approved_country:approvedCountry, attempted_country:messageCountry },
+        p_country:messageCountry, p_is_violation:true, p_source_ref:sourceRef,
+      }) }).catch(() => null);
+    }
+    return response.status(403).json({ code:'GEO_MESSAGE_MISMATCH',
+      message:'تم حجب رسالة دخول من دولة مختلفة.',
+      blocked_mismatch_alert:{ eventId:row.id, reason:'country', approvedCountry, attemptedCountry:messageCountry } });
+  }
   const fields = { p_message_id: row.id, p_name: screen.name || screen.clientAgent,
     p_category: screen.category, p_fingerprint: screen.fingerprint, p_browser: screen.browserBlocked };
   if (swapping) {
@@ -232,9 +267,12 @@ async function handleMessages(request, response, swapping = false) {
   const checked = await applySeat(order, 'check', fields);
   if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(checked.code)) {
     const { recorded_violation: _recorded, ...details } = checked;
+    details.can_swap_screen = false;
     const message = screen.browserBlocked ? browserLoginBlockedResponse.message
       : 'تم حجب الموافقة. مقعدك مخصص لـ (' + checked.approved_screen + ') حسب اختيارك.';
-    return response.status(403).json({ ...details, message });
+    return response.status(403).json({ ...details, message,
+      blocked_mismatch_alert:{ eventId:row.id, reason:screen.browserBlocked ? 'browser' : 'device',
+        approvedDevice:checked.approved_screen, attemptedDevice:screen.name || null } });
   }
   if (checked.code !== 'OK') return sendSeatError(response, checked);
   const browserBlocked = screen.browserBlocked || !screen.approval;
@@ -245,7 +283,55 @@ async function handleMessages(request, response, swapping = false) {
     countRepeat: Boolean(featured && request.query?.extract === '1') })) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   return response.status(200).json({ messages: [{ id: row.id, receivedAt: row.received_at,
-    subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: checked.seat });
+    subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: checked.seat,
+    matchedLocation:messageCountry === approvedCountry ? approvedCountry : null });
+}
+
+async function handleSameDeviceReset(request, response) {
+  if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  const rate = await allowed(request, 5, 30 * 60_000);
+  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+  if (!rate) return response.status(429).setHeader('Retry-After','1800').json({ message:'محاولات كثيرة. حاول بعد 30 دقيقة.' });
+  const order = await verifiedSeatOrder(request, response, cleanToken(request.body?.token), 'reset-screen');
+  if (!order) return;
+  const country = String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
+  const last4 = normalizeOrderNumber(request.body?.phoneLast4 || '');
+  const result = await db('rpc/execute_protected_tv_reset', { method:'POST', body:JSON.stringify({
+    p_order_id:order.id, p_token:order.tracking_token, p_binding_hash:order.device_bind_token_hash,
+    p_last4:last4, p_detected_country:/^[A-Z]{2}$/.test(country) ? country : null,
+  }) }).catch(() => null);
+  if (!result?.ok) return response.status(503).json({ message:'تعذر إعادة فتح النافذة حاليًا.' });
+  const payload = await result.json().catch(() => null);
+  if (payload?.code !== 'OK') return sendSeatError(response, payload || { code:'SEAT_TEMPORARY_ERROR' });
+  return response.status(200).json({ ok:true, resetUsed:1, deviceCategory:payload.deviceCategory });
+}
+
+async function handleApprovalOpen(request, response) {
+  if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  const rate = await allowed(request, 5);
+  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+  if (!rate) return response.status(429).json({ message:'محاولات كثيرة. حاول بعد قليل.' });
+  const order = await verifiedSeatOrder(request, response, cleanToken(request.body?.token), 'open-approval');
+  if (!order) return;
+  if (!order.bound_stream_device_type) return sendSeatError(response, { code:'SEAT_SELECTION_REQUIRED' });
+  const { code, row, payload } = await latestScreenMessage(order);
+  if (code) return sendSeatError(response, { code });
+  if (!row || row.id !== request.body?.messageId) return sendSeatError(response, { code:'MAIL_CHANGED' });
+  const screen = payload.screen;
+  const country = screen.countryCode || screenCountryCode(screen.location);
+  if (country && order.registered_country_code && country !== String(order.registered_country_code).toUpperCase())
+    return response.status(403).json({ code:'GEO_MESSAGE_MISMATCH', message:'تم حجب رسالة دخول من دولة مختلفة.' });
+  const checked = await applySeat(order, 'check', { p_message_id:row.id, p_name:screen.name || screen.clientAgent,
+    p_category:screen.category, p_fingerprint:screen.fingerprint, p_browser:screen.browserBlocked });
+  if (checked.code !== 'OK') return sendSeatError(response, checked);
+  const url = !screen.browserBlocked && screen.approval ? safeApprovalUrl(payload.approvalUrl) : null;
+  if (!url) return response.status(409).json({ message:'لا يتوفر رابط موافقة معتمد لهذه الرسالة.' });
+  const audit = await db('audit_logs', { method:'POST', body:JSON.stringify({
+    store_id:order.store_id, actor_type:'customer', action:'crunchyroll_approval_link_opened',
+    entity_type:'order', entity_id:order.id, metadata:{ message_id:row.id, device:screen.name || null },
+  }) }).catch(() => null);
+  if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح الموافقة. حاول مجددًا.' });
+  return response.status(200).json({ approvalUrl:url });
 }
 
 export default async function handler(request, response) {
@@ -258,7 +344,9 @@ export default async function handler(request, response) {
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.query?._route === 'select-device') return handleStartReauth(request, response, true);
-  if (request.query?._route === 'swap-screen') return handleMessages(request, response, true);
+  if (request.query?._route === 'reset-screen') return handleSameDeviceReset(request, response);
+  if (request.query?._route === 'open-approval') return handleApprovalOpen(request, response);
+  if (request.query?._route === 'swap-screen') return response.status(409).json({ code:'STREAM_DEVICE_PERMANENTLY_LOCKED', message:'جهاز المشاهدة المعتمد نهائي ولا يمكن تغييره.' });
   if (request.query?._route === 'messages') return handleMessages(request, response);
   if (request.query?._route === 'start-reauth') return handleStartReauth(request, response, false);
   return handleAccess(request, response);

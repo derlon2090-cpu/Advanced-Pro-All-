@@ -52,7 +52,7 @@ async function handleAccess(request, response) {
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  const rate = await takePublicRateLimit({ db, request, scope:'chatgpt_access', limit:12, windowSeconds:60 });
+  const rate = await takePublicRateLimit({ db, request, scope:'chatgpt_access', limit:12, windowSeconds:60, subject:order.id });
   if (rate === null) return response.status(503).json({ message:'تعذر التحقق من حد الطلبات مؤقتًا.' });
   if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const ticket = issueLookupTicket(request, order.tracking_token);

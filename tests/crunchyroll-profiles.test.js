@@ -10,8 +10,10 @@ test('customer receives only the encrypted numbered profile assigned to the orde
   process.env.CREDENTIALS_ENCRYPTION_KEY = 'test-profile-key';
   try {
     const account = { crunchyroll_profiles:createCrunchyrollProfiles() };
-    assert.deepEqual(account.crunchyroll_profiles.map(profile => decryptPassword(profile.pin)), ['1723','4321','9827','3957']);
-    assert.deepEqual(profileForAssignment({profile_number:3}, account), {name:'3',pin:'9827'});
+    const pins = account.crunchyroll_profiles.map(profile => decryptPassword(profile.pin));
+    assert.equal(new Set(pins).size, 4);
+    assert.ok(pins.every(pin => /^\d{4}$/.test(pin)));
+    assert.deepEqual(profileForAssignment({profile_number:3}, account), {name:'3',pin:pins[2]});
     assert.equal(profileForAssignment({profile_number:null}, account), null);
     assert.equal(profileForAssignment({profile_number:5}, account), null);
     assert.equal(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[...account.crunchyroll_profiles.slice(0,2),{name:'3',pin:'9827'}]}), null);

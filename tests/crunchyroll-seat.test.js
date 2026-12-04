@@ -16,6 +16,8 @@ const parse = (device, location = 'Riyadh, Saudi Arabia') =>
 test('uses labeled device and location fields, normalizes them and rejects incomplete identity', () => {
   const samsung = parse('Samsung Tizen TV');
   assert.equal(samsung.category, 'tv');
+  assert.equal(samsung.countryCode, 'SA');
+  assert.equal(parse('Samsung Tizen TV','Dallas, United States').countryCode, 'US');
   assert.equal(samsung.fingerprint, parse('SAMSUNG TIZEN TV', 'Riyadh Saudi Arabia').fingerprint);
   assert.notEqual(samsung.fingerprint, parse('LG WebOS TV').fingerprint);
   assert.notEqual(samsung.fingerprint, parse('Samsung Tizen TV', 'Jeddah').fingerprint);
@@ -27,7 +29,7 @@ test('uses labeled device and location fields, normalizes them and rejects incom
   assert.equal(parseCrunchyrollScreen('New login', 'Device: Samsung Tizen TV\nLocation: Riyadh').approval, false);
 });
 
-test('verified customer selects, matches, blocks and swaps a streaming screen with persistent evidence', async context => {
+test('verified customer selects and permanently retains a streaming screen', async context => {
   const pg = new PGlite();
   context.after(() => pg.close());
   await pg.exec(`
@@ -37,9 +39,10 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
     create table customers(id uuid primary key, name text, email text);
     create table orders(id uuid primary key, store_id uuid, customer_id uuid, order_number text, product_name text, service_type text, payment_status text,
       status text, tracking_token text, acknowledged_at timestamptz, expires_at timestamptz, cooldown_until timestamptz,
-      device_bind_token_hash text, customer_phone text, customer_email text, updated_at timestamptz default now());
+      device_bind_token_hash text, customer_phone text, customer_email text, registered_country_code text,
+      updated_at timestamptz default now());
     create table email_accounts(id uuid primary key, service_type text, account_mode text, max_slots integer,
-      is_active boolean, archived_at timestamptz);
+      is_active boolean, archived_at timestamptz, integrity_status text default 'healthy', operational_status text default 'active');
     create table account_assignments(order_id uuid primary key, email_account_id uuid, released_at timestamptz);
     create table service_reauth_sessions(id uuid primary key default gen_random_uuid(), order_id uuid, email_account_id uuid,
       service_type text, started_at timestamptz, expires_at timestamptz, closed_at timestamptz);
@@ -58,9 +61,11 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.exec(await readFile(new URL('20261202020000_crunchyroll_approval_once.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261203010000_crunchyroll_approval_ten_minutes.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261203041000_crunchyroll_approval_resume.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261204000000_permanent_stream_device.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261204020000_crunchyroll_same_device_reset.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
-    CREDENTIALS_ENCRYPTION_KEY:'test-credentials', INBOUND_EMAIL_SECRET:'test-inbound' })) {
+    CREDENTIALS_ENCRYPTION_KEY:'test-credentials', DEVICE_BINDING_SECRET:'test-device-secret', INBOUND_EMAIL_SECRET:'test-inbound' })) {
     previousEnv[key] = process.env[key]; process.env[key] = value;
   }
   context.after(() => {
@@ -72,10 +77,11 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   const orderId = randomUUID(), accountId = randomUUID(), token = 'test-order-token-0000', portalToken = 'verified-portal-browser';
   const bindingHash = createHash('sha256').update(portalToken).digest('hex');
   const headers = { host:'anime.advpro.app', 'x-device-bind-anchor':portalToken, cookie:bindingCookieName(orderId)+'='+portalToken };
-  await pg.query("insert into email_accounts values($1,'crunchyroll','shared',4,true,null)", [accountId]);
+  await pg.query("insert into email_accounts(id,service_type,account_mode,max_slots,is_active) values($1,'crunchyroll','shared',4,true)", [accountId]);
   await pg.query(`insert into orders(id,order_number,product_name,service_type,payment_status,status,tracking_token,acknowledged_at,
     expires_at,device_bind_token_hash,customer_phone) values($1,'22','Crunchyroll','crunchyroll','paid','delivered',$2,now(),now()+interval '30 days',$3,'0501234567')`,
     [orderId,token,bindingHash]);
+  await pg.query("update orders set registered_country_code='SA' where id=$1",[orderId]);
   await pg.query('insert into account_assignments values($1,$2,null)', [orderId,accountId]);
   const account = { mailbox_alias:'screen@example.test', encrypted_connection:{ password:encryptPassword('seat-password') }, account_mode:'shared' };
   let requestNumber = 0;
@@ -83,6 +89,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   context.mock.method(globalThis,'fetch',async (input, options) => {
     const url = new URL(input), table = url.pathname.split('/').at(-1);
     if (table === 'system_settings') return Response.json([]);
+    if (table === 'take_public_rate_limit') return Response.json(true);
     if (table === 'email_accounts') return Response.json([{id:accountId,mailbox_alias:account.mailbox_alias}]);
     if (['mail_delivery_logs','detect_unknown_crunchyroll_screen','record_mail_security_event'].includes(table)) return Response.json([]);
     if (table === 'orders') {
@@ -91,9 +98,23 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
     }
     if (table === 'account_assignments') return Response.json([{email_accounts:account}]);
     if (table === 'audit_logs') {
+      if (options.method === 'POST') {
+        const audit=JSON.parse(options.body);
+        await pg.query('insert into audit_logs(store_id,actor_type,action,entity_type,entity_id,metadata) values($1,$2,$3,$4,$5,$6)',
+          [audit.store_id||null,audit.actor_type,audit.action,audit.entity_type,audit.entity_id,audit.metadata]);
+        return new Response(null,{status:201});
+      }
       const { rows } = await pg.query("select metadata from audit_logs where entity_id=$1 and action='crunchyroll_vault_consent' and created_at >= $2 order by created_at desc limit 1",
         [orderId,url.searchParams.get('created_at')?.slice(4)]);
       return Response.json(rows);
+    }
+    if (table === 'customer_evidence_logs') return Response.json((await pg.query(
+      'select id from customer_evidence_logs where source_ref=$1',[url.searchParams.get('source_ref')?.slice(3)])).rows);
+    if (table === 'record_customer_evidence') {
+      const args=JSON.parse(options.body);
+      const { rows }=await pg.query('select record_customer_evidence($1,$2,$3,$4,$5,$6,$7,$8,$9) id',
+        [args.p_order_id,args.p_event_type,args.p_title,args.p_details,args.p_device_info,null,args.p_country,args.p_is_violation,args.p_source_ref]);
+      return Response.json(rows[0].id);
     }
     if (table === 'service_reauth_sessions') {
       return Response.json((await pg.query('select * from service_reauth_sessions where order_id=$1 and closed_at is null order by started_at desc limit 1',[orderId])).rows);
@@ -122,6 +143,12 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
           args.p_name??null,args.p_select_device??false]);
       return Response.json(rows[0].result);
     }
+    if (table === 'execute_protected_tv_reset') {
+      const args=JSON.parse(options.body);
+      const { rows }=await pg.query('select execute_protected_tv_reset($1,$2,$3,$4,$5) result',
+        [args.p_order_id,args.p_token,args.p_binding_hash,args.p_last4,args.p_detected_country]);
+      return Response.json(rows[0].result);
+    }
     if (table === 'check_order_verification_burst') return Response.json(0);
     assert.fail('Unexpected REST call: ' + url.pathname);
   });
@@ -135,8 +162,8 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
       query:{_route:route,token}, body:{token,...body} },response);
     return response;
   }
-  async function sendMail(device) {
-    const id=randomUUID(), screen=parse(device);
+  async function sendMail(device, location='Riyadh, Saudi Arabia') {
+    const id=randomUUID(), screen=parse(device,location);
     await pg.query('insert into crunchyroll_mailbox_messages(id,email_account_id,encrypted_payload) values($1,$2,$3)',
       [id,accountId,encryptSensitivePayload({screen,code:'654321',approvalUrl:'https://www.crunchyroll.com/activate?ticket=secret'})]);
     return id;
@@ -181,6 +208,14 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   const firstApproved = await request('messages');
   assert.equal(firstApproved.body.featured.code,'654321');
   assert.equal(firstApproved.body.featured.approvalUrl,'https://www.crunchyroll.com/verify?ticket=secret');
+  assert.equal((await request('open-approval',{messageId:firstApproved.body.messages[0].id})).body.approvalUrl,
+    'https://www.crunchyroll.com/verify?ticket=secret');
+  assert.equal((await pg.query("select count(*)::int n from audit_logs where action='crunchyroll_approval_link_opened'")).rows[0].n,1);
+  const foreignMail=await sendMail('Samsung Tizen TV','Dallas, United States');
+  const foreignBlocked=await request('messages');
+  assertBlocked(foreignBlocked,'GEO_MESSAGE_MISMATCH');
+  assert.equal(foreignBlocked.body.blocked_mismatch_alert.eventId,foreignMail);
+  assert.equal((await pg.query("select count(*)::int n from customer_evidence_logs where event_type='CRUNCHYROLL_GEO_MISMATCH'")).rows[0].n,1);
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'other'})).body.resumed,true);
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).body.resumed,true);
   await sendMail('Samsung Tizen TV');
@@ -192,11 +227,8 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   const rejected=await request('messages');
   assertBlocked(rejected,'EXACT_SCREEN_MISMATCH');
   assert.equal(rejected.body.approved_screen,'Samsung Tizen TV');
-  assert.equal(rejected.body.can_swap_screen,true);
-  assert.equal((await request('swap-screen',{attempt_id:attempt,owner_proof:'0000'})).body.code,'SCREEN_OWNER_PROOF_INVALID');
-  assert.equal((await request('swap-screen',{attempt_id:attempt,owner_proof:'٤٥٦٧'})).code,200);
-  assert.equal((await request('messages')).body.featured.code,'654321');
-  assert.equal((await request('swap-screen',{attempt_id:attempt,owner_proof:'4567'})).body.code,'SCREEN_SWAP_USED');
+  assert.equal(rejected.body.can_swap_screen,false);
+  assert.equal((await request('swap-screen',{attempt_id:attempt,owner_proof:'4567'})).body.code,'STREAM_DEVICE_PERMANENTLY_LOCKED');
   await sendMail('LG WebOS TV');
   assert.equal((await request('messages')).body.can_swap_screen,false);
 
@@ -204,7 +236,7 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   assert.equal(evidence.filter(row=>row.event_type==='SEAT_DEVICE_SELECTED').length,1);
   assert.equal(evidence.filter(row=>row.event_type==='STREAM_SCREEN_BOUND').length,1);
   assert.equal(evidence.filter(row=>row.event_type==='EXACT_SCREEN_MISMATCH'&&row.is_violation).length,3);
-  assert.equal(evidence.filter(row=>row.event_type==='STREAM_SCREEN_SWAPPED').length,1);
+  assert.equal(evidence.filter(row=>row.event_type==='STREAM_SCREEN_SWAPPED').length,0);
   assert.equal((await pg.query("select count(*)::int n from admin_notifications where category='security'")).rows[0].n,1);
 
   for (const category of ['tv','android','console']) {
@@ -216,4 +248,14 @@ test('verified customer selects, matches, blocks and swaps a streaming screen wi
   await pg.query("select detect_unknown_crunchyroll_screen($1,'unknown','Unknown TV','message-id')",[accountId]);
   await pg.query("select detect_unknown_crunchyroll_screen($1,'unknown','Unknown TV','message-id')",[accountId]);
   assert.equal((await pg.query("select count(*)::int n from admin_notifications where severity='critical' and entity_type='email_account'")).rows[0].n,1);
+  const resetHeaders={...headers,'x-vercel-ip-country':'SA'};
+  assert.equal((await request('reset-screen',{phoneLast4:'0000'},resetHeaders)).body.code,'RESET_PHONE_INVALID');
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},{...headers,'x-vercel-ip-country':'US'})).body.code,'RESET_COUNTRY_MISMATCH');
+  await pg.query("update email_accounts set integrity_status='review_required' where id=$1",[accountId]);
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.code,'ACCOUNT_UNHEALTHY');
+  await pg.query("update email_accounts set integrity_status='healthy' where id=$1",[accountId]);
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.ok,true);
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.code,'RESET_USED');
+  const { rows:[resetOrder] }=await pg.query('select tv_reset_count,crunchyroll_approval_count,bound_stream_device_type from orders where id=$1',[orderId]);
+  assert.deepEqual(resetOrder,{tv_reset_count:1,crunchyroll_approval_count:0,bound_stream_device_type:'tv'});
 });

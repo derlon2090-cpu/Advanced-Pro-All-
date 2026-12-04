@@ -11,13 +11,19 @@ import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { trustedClientIp } from '../../lib/shared-rate-limit.js';
 
-const ip = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return fetch(`${url}/rest/v1/${path}`, { ...options, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
 };
-const ipHash = request => createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(ip(request)).digest('hex');
+const ipHash = (request, order) => {
+  const ip = trustedClientIp(request);
+  if (!ip) return null;
+  const session = String(request.headers?.cookie || '').split(';').map(value => value.trim())
+    .find(value => value.startsWith('advpro_public_preauth=')) || '';
+  return createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(JSON.stringify([order, session, ip])).digest('hex');
+};
 
 async function limitState(hash) {
   const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until,updated_at&ip_hash=eq.${hash}&limit=1`);
@@ -66,7 +72,8 @@ export default async function handler(request, response) {
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
 
-  const hash = ipHash(request);
+  const hash = ipHash(request, order);
+  if (!hash) return unavailable();
   let state, found;
   try {
     if (await blockForMaintenance(request, response)) return;

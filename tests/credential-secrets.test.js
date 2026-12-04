@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createCrunchyrollProfiles, profileForAssignment } from '../lib/crunchyroll-seat.js';
 import { decryptTotpSecret, encryptTotpSecret } from '../lib/credential-secrets.js';
 
-test('account secrets are authenticated ciphertext and fixed profile PINs remain unchanged', () => {
+test('account secrets are authenticated ciphertext and each profile gets a random PIN', () => {
   const previous = process.env.CREDENTIALS_ENCRYPTION_KEY;
   process.env.CREDENTIALS_ENCRYPTION_KEY = 'isolated-test-key';
   try {
@@ -16,8 +16,11 @@ test('account secrets are authenticated ciphertext and fixed profile PINs remain
     assert.equal(decryptTotpSecret('JBSWY3DPEHPK3PXP'), null);
     assert.equal(decryptTotpSecret(first.slice(0, -2) + 'xx'), null);
     const account = { crunchyroll_profiles:createCrunchyrollProfiles() };
-    assert.notEqual(JSON.stringify(account).includes('1723'), true);
-    assert.deepEqual([1,2,3,4].map(number => profileForAssignment({ profile_number:number }, account).pin), ['1723','4321','9827','3957']);
+    const pins = [1,2,3,4].map(number => profileForAssignment({ profile_number:number }, account).pin);
+    assert.equal(new Set(pins).size, 4);
+    assert.ok(pins.every(pin => /^\d{4}$/.test(pin)));
+    const another = { crunchyroll_profiles:createCrunchyrollProfiles() };
+    assert.notDeepEqual([1,2,3,4].map(number => profileForAssignment({ profile_number:number }, another).pin), pins);
     assert.equal(profileForAssignment({profile_number:1}, {crunchyroll_profiles:[{name:'1',pin:'1723'}]}), null);
   } finally {
     if (previous === undefined) delete process.env.CREDENTIALS_ENCRYPTION_KEY;
@@ -59,4 +62,14 @@ test('migration restricts views and functions and rate decisions are atomic in P
     assert.equal((await pg.query(`select public.take_public_rate_limit('portal',$1,2,60) as allowed`,[key])).rows[0].allowed, true);
     assert.equal((await pg.query(`select public.take_public_rate_limit('portal',$1,2,60) as allowed`,[key])).rows[0].allowed, false);
   } finally { await pg.close(); }
+});
+
+test('new Crunchyroll rows reject plaintext profile PINs', async t => {
+  const pg = new PGlite();
+  t.after(() => pg.close());
+  await pg.exec("create table email_accounts(id uuid primary key, service_type text, crunchyroll_profiles jsonb not null default '[]'::jsonb)");
+  await pg.exec(await readFile(new URL('../supabase/migrations/20261204010000_encrypted_profile_pins.sql', import.meta.url), 'utf8'));
+  const plaintext = JSON.stringify([1,2,3,4].map(n => ({name:String(n),pin:'1234'})));
+  await assert.rejects(pg.query('insert into email_accounts(id,service_type,crunchyroll_profiles) values ($1,$2,$3::jsonb)',
+    ['11111111-1111-4111-8111-111111111111','crunchyroll',plaintext]));
 });

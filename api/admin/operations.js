@@ -11,7 +11,7 @@ import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } fr
 import { sendRenewalEmail } from '../../lib/renewal-email.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { buildCustomerReputations } from '../../lib/customer-reputation.js';
-import { encryptPassword } from '../../lib/account-credentials.js';
+import { decryptPassword, encryptPassword } from '../../lib/account-credentials.js';
 import { decryptTotpSecret, encryptTotpSecret } from '../../lib/credential-secrets.js';
 import { createCrunchyrollProfiles } from '../../lib/crunchyroll-seat.js';
 import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
@@ -305,6 +305,20 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'reviews') return handleAdminReview(request, response);
   if (request.query?._route === 'compensations') return handleAdminCompensation(request, response);
+  if (request.query?._route === 'profile-pins' && request.method === 'GET') {
+    const accountId = String(request.query?.accountId || '');
+    if (!uuid(accountId)) return response.status(400).json({ message:'معرّف الحساب غير صالح.' });
+    const result = await db(`email_accounts?select=mailbox_alias,crunchyroll_profiles&id=eq.${encodeURIComponent(accountId)}&service_type=eq.crunchyroll&limit=1`);
+    if (!result.ok) return response.status(503).json({ message:'تعذر تحميل ملفات الحساب.' });
+    const [account] = await result.json();
+    if (!account) return response.status(404).json({ message:'الحساب غير موجود.' });
+    const profiles = account.crunchyroll_profiles?.map((profile, index) => ({
+      name: String(index + 1), pin: decryptPassword(profile.pin),
+    }));
+    if (profiles?.length !== 4 || profiles.some(profile => !/^\d{4}$/.test(profile.pin || '')))
+      return response.status(503).json({ message:'ملفات الحساب تحتاج ترحيل التشفير.' });
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({ mailbox_alias:account.mailbox_alias, profiles });
+  }
   if (request.query?._route === 'sync-salla') return handleSallaProductSync(request, response);
   if (request.query?._route === 'device-history' && request.method === 'GET') {
     const orderId = String(request.query?.orderId || '');
@@ -390,6 +404,22 @@ export default async function handler(request, response) {
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
+    if (action === 'save_crunchyroll_profiles') {
+      const pins = request.body?.pins;
+      if (!uuid(emailAccountId) || !Array.isArray(pins) || pins.length !== 4 ||
+          pins.some(pin => typeof pin !== 'string' || !/^\d{4}$/.test(pin)) || new Set(pins).size !== 4)
+        return response.status(400).json({ message:'أدخل أربعة أرقام PIN مختلفة، كل رقم من أربع خانات.' });
+      const found = await db(`email_accounts?select=id&id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.crunchyroll&limit=1`);
+      if (!found.ok) return response.status(503).json({ message:'تعذر التحقق من الحساب.' });
+      if (!(await found.json()).length) return response.status(404).json({ message:'الحساب غير موجود.' });
+      let profiles;
+      try { profiles = pins.map((pin, index) => ({ name:String(index + 1), pin:encryptPassword(pin) })); }
+      catch { return response.status(503).json({ message:'تشفير الملفات غير متاح.' }); }
+      const saved = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`, {
+        method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({ crunchyroll_profiles:profiles }),
+      });
+      return saved.ok ? response.status(200).json({ ok:true }) : response.status(503).json({ message:'تعذر حفظ أرقام الملفات.' });
+    }
     if (action === 'unban_admin_login' || action === 'mark_admin_security_alerts_read') {
       try {
         if (action === 'mark_admin_security_alerts_read') {

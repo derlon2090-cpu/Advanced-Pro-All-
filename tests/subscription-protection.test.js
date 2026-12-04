@@ -177,6 +177,7 @@ test('credential reveal requires phone last four digits and a verified device', 
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const { pathname } = new URL(input);
     if (pathname.endsWith('/system_settings')) return Response.json([]);
+    if (pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
     if (pathname.endsWith('/verify_order_phone_last4')) {
       const body = JSON.parse(options.body);
       return Response.json(body.p_last4 === '4567' ? { status:'verified' } : { status:'invalid', attempts_remaining:4 });

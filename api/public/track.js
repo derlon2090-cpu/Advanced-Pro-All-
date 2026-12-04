@@ -11,14 +11,11 @@ import { bindingError, detailsBinding, deviceResetStatus } from '../../lib/devic
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
+import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
 
-const buckets = new Map();
-const clientIp = request => String(request.headers['x-forwarded-for'] || request.headers['x-real-ip'] || 'unknown').split(',')[0].trim().slice(0, 128);
-const allowed = request => {
-  const now = Date.now(), key = clientIp(request), recent = (buckets.get(key) || []).filter(time => now - time < 60_000);
-  if (recent.length >= 30) { buckets.set(key, recent); return false; }
-  recent.push(now); buckets.set(key, recent); return true;
-};
+const clientIp = request => trustedClientIp(request) || 'unknown';
+const allowed = request => takePublicRateLimit({ db:database, request, scope:'track', limit:30,
+  windowSeconds:60, subject:String(request.query?.token || request.body?.token || '').slice(0,128) });
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -67,7 +64,9 @@ export default async function handler(request, response) {
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
   if (request.query?._route === 'update-private-password') return updatePrivatePassword(request, response, database);
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  if (!allowed(request)) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
+  const rate = await allowed(request);
+  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return response.status(503).json({ message: 'خدمة الطلبات غير متاحة مؤقتًا.' });
@@ -90,7 +89,7 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
@@ -252,6 +251,13 @@ export default async function handler(request, response) {
     used: approvalConsumedAt || Number(order.crunchyroll_approval_count) >= 1 ? 1 : 0,
     limit: 1,
   };
+  const registeredCountry = String(order.registered_country_code || '').toUpperCase();
+  const edgeCountry = String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
+  order.geo_status = deviceVerified && /^[A-Z]{2}$/.test(registeredCountry) && /^[A-Z]{2}$/.test(edgeCountry)
+    ? { country:edgeCountry, matches:registeredCountry === edgeCountry }
+    : { country:null, matches:null };
+  order.same_device_reset = { used: Number(order.tv_reset_count || 0), limit: 1 };
+  delete order.tv_reset_count;
   delete order.crunchyroll_approval_consumed_at;
   delete order.crunchyroll_approval_count;
   delete order.bound_stream_device_type;

@@ -1,4 +1,4 @@
-import { createCrunchyrollProfiles, profilePins } from '../lib/crunchyroll-seat.js';
+import { createCrunchyrollProfiles } from '../lib/crunchyroll-seat.js';
 import { decryptPassword, encryptPassword } from '../lib/account-credentials.js';
 import { decryptTotpSecret, encryptTotpSecret } from '../lib/credential-secrets.js';
 import { normalizeTotpSecret } from '../lib/totp.js';
@@ -15,7 +15,8 @@ const request = async (path, options = {}) => {
   if (!response.ok) throw new Error(`Supabase request failed: ${response.status}`);
   return response;
 };
-const stats = { accounts: 0, totp: 0, profile_accounts: 0, missing_profiles: 0, updated: 0 };
+const legacyPins = ['1723', '4321', '9827', '3957'];
+const stats = { accounts: 0, totp: 0, profile_accounts: 0, missing_profiles: 0, legacy_pin_accounts: 0, updated: 0 };
 let cursor = '';
 for (;;) {
   const params = new URLSearchParams({ select:'id,service_type,totp_secret,crunchyroll_profiles', order:'id.asc', limit:'200' });
@@ -43,10 +44,11 @@ for (;;) {
         if (profiles.length !== 4) throw new Error(`Unexpected profile count for account ${account.id}`);
         const changed = profiles.map((profile, index) => {
           if (String(profile?.name) !== String(index + 1)) throw new Error(`Unexpected profile name for account ${account.id}`);
-          if (typeof profile.pin === 'string' && profile.pin === profilePins[index]) return { name:profile.name, pin:encryptPassword(profile.pin) };
-          if (decryptPassword(profile.pin) !== profilePins[index]) throw new Error(`Unexpected PIN for account ${account.id}`);
+          if (typeof profile.pin === 'string' && /^\d{4}$/.test(profile.pin)) return { name:profile.name, pin:encryptPassword(profile.pin) };
+          if (!/^\d{4}$/.test(decryptPassword(profile.pin) || '')) throw new Error(`Unreadable PIN for account ${account.id}`);
           return profile;
         });
+        if (profiles.every((profile, index) => (typeof profile.pin === 'string' ? profile.pin : decryptPassword(profile.pin)) === legacyPins[index])) stats.legacy_pin_accounts++;
         if (changed.some((profile, index) => profile !== profiles[index])) {
           update.crunchyroll_profiles = changed;
           stats.profile_accounts++;
