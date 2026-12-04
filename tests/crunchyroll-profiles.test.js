@@ -3,24 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { createCrunchyrollProfiles, profileForAssignment } from '../lib/crunchyroll-seat.js';
-import { decryptPassword } from '../lib/account-credentials.js';
 
-test('customer receives only the encrypted numbered profile assigned to the order', () => {
-  const previous = process.env.CREDENTIALS_ENCRYPTION_KEY;
-  process.env.CREDENTIALS_ENCRYPTION_KEY = 'test-profile-key';
-  try {
+test('customer receives only the numbered profile assigned to the order', () => {
     const account = { crunchyroll_profiles:createCrunchyrollProfiles() };
-    const pins = account.crunchyroll_profiles.map(profile => decryptPassword(profile.pin));
+    const pins = account.crunchyroll_profiles.map(profile => profile.pin);
     assert.equal(new Set(pins).size, 4);
     assert.ok(pins.every(pin => /^\d{4}$/.test(pin)));
     assert.deepEqual(profileForAssignment({profile_number:3}, account), {name:'3',pin:pins[2]});
     assert.equal(profileForAssignment({profile_number:null}, account), null);
     assert.equal(profileForAssignment({profile_number:5}, account), null);
-    assert.equal(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[...account.crunchyroll_profiles.slice(0,2),{name:'3',pin:'9827'}]}), null);
-  } finally {
-    if (previous === undefined) delete process.env.CREDENTIALS_ENCRYPTION_KEY;
-    else process.env.CREDENTIALS_ENCRYPTION_KEY = previous;
-  }
+    assert.deepEqual(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[...account.crunchyroll_profiles.slice(0,2),{name:'3',pin:'9827'}]}), {name:'3',pin:'9827'});
 });
 
 test('Crunchyroll seats retain distinct profiles and reuse released numbers', async () => {

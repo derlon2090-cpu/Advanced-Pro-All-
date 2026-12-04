@@ -313,10 +313,10 @@ export default async function handler(request, response) {
     const [account] = await result.json();
     if (!account) return response.status(404).json({ message:'الحساب غير موجود.' });
     const profiles = account.crunchyroll_profiles?.map((profile, index) => ({
-      name: String(index + 1), pin: decryptPassword(profile.pin),
+      name: String(index + 1), pin: typeof profile.pin === 'string' ? profile.pin : decryptPassword(profile.pin),
     }));
     if (profiles?.length !== 4 || profiles.some(profile => !/^\d{4}$/.test(profile.pin || '')))
-      return response.status(503).json({ message:'ملفات الحساب تحتاج ترحيل التشفير.' });
+      return response.status(503).json({ message:'أرقام ملفات الحساب غير صالحة.' });
     return response.status(200).setHeader('Cache-Control','private, no-store').json({ mailbox_alias:account.mailbox_alias, profiles });
   }
   if (request.query?._route === 'sync-salla') return handleSallaProductSync(request, response);
@@ -428,9 +428,7 @@ export default async function handler(request, response) {
       const found = await db(`email_accounts?select=id&id=eq.${encodeURIComponent(emailAccountId)}&service_type=eq.crunchyroll&limit=1`);
       if (!found.ok) return response.status(503).json({ message:'تعذر التحقق من الحساب.' });
       if (!(await found.json()).length) return response.status(404).json({ message:'الحساب غير موجود.' });
-      let profiles;
-      try { profiles = pins.map((pin, index) => ({ name:String(index + 1), pin:encryptPassword(pin) })); }
-      catch { return response.status(503).json({ message:'تشفير الملفات غير متاح.' }); }
+      const profiles = pins.map((pin, index) => ({ name:String(index + 1), pin }));
       const saved = await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`, {
         method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({ crunchyroll_profiles:profiles }),
       });
@@ -774,7 +772,7 @@ export default async function handler(request, response) {
       if (!bulk?.storeId || !aliases.length) return response.status(400).json({ message: 'أدخل بريدًا صالحًا واحدًا على الأقل.' });
       if (!['crunchyroll','chatgpt','general_subscription'].includes(bulk.serviceType)) return response.status(400).json({ message:'نوع الخدمة غير صالح.' });
       if (bulk.serviceType !== 'chatgpt' && entries.some(item => item.secret)) return response.status(400).json({ message: 'مفتاح 2FA متاح لحسابات ChatGPT فقط.' });
-      if (!process.env.CREDENTIALS_ENCRYPTION_KEY && (bulk.serviceType === 'crunchyroll' || entries.some(item => item.password || item.secret)))
+      if (!process.env.CREDENTIALS_ENCRYPTION_KEY && entries.some(item => item.password || item.secret))
         return response.status(503).json({ message:'تشفير بيانات الحسابات غير مهيأ.' });
       result = await db('rpc/bulk_import_email_accounts', { method: 'POST', body: JSON.stringify({ p_store_id: bulk.storeId, p_service_type: bulk.serviceType, p_max_slots: Number(bulk.maxSlots) || 1, p_aliases: aliases }) });
       if (result.ok) {
@@ -791,9 +789,7 @@ export default async function handler(request, response) {
             const [account] = await found.json();
             if (!account) continue;
             if (Array.isArray(account.crunchyroll_profiles) && account.crunchyroll_profiles.length === 4) continue;
-            let profiles;
-            try { profiles = createCrunchyrollProfiles(); }
-            catch { return response.status(503).json({ message: 'تشفير ملفات Crunchyroll غير متاح.' }); }
+            const profiles = createCrunchyrollProfiles();
             const saved = await db(`email_accounts?id=eq.${encodeURIComponent(account.id)}`, { method:'PATCH', body:JSON.stringify({ crunchyroll_profiles:profiles }) });
             if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ ملفات Crunchyroll.' });
           }

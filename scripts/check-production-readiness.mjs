@@ -15,7 +15,7 @@ for (const [name, path] of Object.entries(objects)) {
     console.log(`${name}: ${result.ok ? 'present' : `unavailable (${result.status})`}`);
   } catch { console.log(`${name}: network error`); }
 }
-let offset = 0, accounts = 0, plaintextTotp = 0, plaintextPins = 0, legacyPinAccounts = 0;
+let offset = 0, accounts = 0, plaintextTotp = 0, invalidPins = 0, legacyPinAccounts = 0;
 const legacy = ['1723','4321','9827','3957'];
 for (;;) {
   const path = `email_accounts?select=service_type,totp_secret,crunchyroll_profiles&order=id.asc&limit=200&offset=${offset}`;
@@ -27,13 +27,13 @@ for (;;) {
     if (row.totp_secret && !row.totp_secret.startsWith('enc:v2:')) plaintextTotp++;
     if (row.service_type !== 'crunchyroll') continue;
     const profiles = Array.isArray(row.crunchyroll_profiles) ? row.crunchyroll_profiles : [];
-    plaintextPins += profiles.filter(profile => typeof profile?.pin === 'string').length;
+    invalidPins += profiles.filter(profile => typeof profile?.pin !== 'string' || !/^\d{4}$/.test(profile.pin)).length;
     if (profiles.length === 4 && profiles.every((profile, i) => profile?.pin === legacy[i])) legacyPinAccounts++;
   }
   if (rows.length < 200) break;
   offset += 200;
 }
-console.log(JSON.stringify({ accounts, plaintextTotp, plaintextPins, legacyPinAccounts }));
+console.log(JSON.stringify({ accounts, plaintextTotp, invalidPins, legacyPinAccounts }));
 
 const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 if (anon) {

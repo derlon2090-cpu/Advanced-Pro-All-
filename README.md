@@ -108,7 +108,7 @@ Apply `20261203020000_admin_activate_with_account.sql` after the profile migrati
 
 Apply `20261203030000_admin_pgcrypto_search_path.sql` as well. Supabase may install `pgcrypto` outside `public`, while the order functions pin their `search_path`; this migration locates the extension schema and makes token generation available to activation, lifecycle actions, and automatic assignment. It also reloads the PostgREST schema cache.
 
-### Encrypted profile PINs and ChatGPT TOTP rollout
+### Crunchyroll profile PINs and ChatGPT TOTP rollout
 
 Apply `20261203050000_secrets_views_and_shared_limits.sql` after the earlier security migrations and before deploying the matching application. It restricts admin views and public `SECURITY DEFINER` functions, adds the shared rate limiter, removes the old Base32-only TOTP constraint, and adds an encrypted-only constraint as `NOT VALID` so existing rows can be migrated. Use the exact `CREDENTIALS_ENCRYPTION_KEY` configured for the production Vercel deployment; do not generate a replacement key. Keep account writes paused between the SQL migration and the data migration, because an existing plaintext TOTP row will fail the new constraint on update.
 
@@ -119,19 +119,15 @@ node --env-file=.env.local scripts/migrate-credential-secrets.mjs
 node --env-file=.env.local scripts/migrate-credential-secrets.mjs --apply
 ```
 
-The migration encrypts existing profile PINs without changing their values, keeping currently configured Crunchyroll accounts usable. Its `legacy_pin_accounts` count identifies accounts still using the old shared PIN set. Rotate each of those accounts in Crunchyroll and save the matching account-specific PINs before considering the old values retired. New accounts use independent random PINs.
+Crunchyroll profile PINs remain four-digit strings; this script does not encrypt or rotate them. Its `legacy_pin_accounts` count identifies accounts still using the old shared PIN set. New accounts use independent random PINs.
 
-Apply `20261204000000_permanent_stream_device.sql` and `20261204010000_encrypted_profile_pins.sql` before deploying the matching API. The first marks prior screen selections as permanent and rejects updates that clear or change a selected screen. The admin reset action and customer screen swap route now reject requests; a new ten-minute approval window can only be used with the selected device category. The second rejects future plaintext PIN writes. After the data migration reports zero plaintext PINs, run `alter table public.email_accounts validate constraint email_accounts_crunchyroll_pins_encrypted;` in SQL Editor. Run `scripts/production-security-audit.sql` there too; its first five result sets should be empty.
+Apply `20261204000000_permanent_stream_device.sql` before deploying the matching API. It marks prior screen selections as permanent and rejects updates that clear or change a selected screen. The admin reset action and customer screen swap route now reject requests; a new ten-minute approval window can only be used with the selected device category. Apply `20261204100000_allow_plaintext_profile_pins.sql` if an earlier environment installed the encrypted-only PIN constraint. Run `scripts/production-security-audit.sql` in SQL Editor too; its first five result sets should be empty.
 
 After the script reports no remaining updates on a second dry run, verify the production counts and validate the TOTP constraint in SQL Editor, then deploy the application:
 
 ```sql
 select count(*) filter (where totp_secret is not null and totp_secret not like 'enc:v2:%') as plaintext_totp
 from public.email_accounts;
-select count(*) as plaintext_profile_pins
-from public.email_accounts ea
-cross join lateral jsonb_array_elements(ea.crunchyroll_profiles) profile
-where ea.service_type = 'crunchyroll' and jsonb_typeof(profile->'pin') <> 'object';
 alter table public.email_accounts validate constraint email_accounts_totp_secret_encrypted;
 ```
 

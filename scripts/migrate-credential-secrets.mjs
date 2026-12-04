@@ -1,5 +1,5 @@
 import { createCrunchyrollProfiles } from '../lib/crunchyroll-seat.js';
-import { decryptPassword, encryptPassword } from '../lib/account-credentials.js';
+import { decryptPassword } from '../lib/account-credentials.js';
 import { decryptTotpSecret, encryptTotpSecret } from '../lib/credential-secrets.js';
 import { normalizeTotpSecret } from '../lib/totp.js';
 
@@ -44,8 +44,8 @@ for (;;) {
         if (profiles.length !== 4) throw new Error(`Unexpected profile count for account ${account.id}`);
         const changed = profiles.map((profile, index) => {
           if (String(profile?.name) !== String(index + 1)) throw new Error(`Unexpected profile name for account ${account.id}`);
-          if (typeof profile.pin === 'string' && /^\d{4}$/.test(profile.pin)) return { name:profile.name, pin:encryptPassword(profile.pin) };
-          if (!/^\d{4}$/.test(decryptPassword(profile.pin) || '')) throw new Error(`Unreadable PIN for account ${account.id}`);
+          if (/^\d{4}$/.test(typeof profile.pin === 'string' ? profile.pin : decryptPassword(profile.pin) || '')) return profile;
+          throw new Error(`Unreadable PIN for account ${account.id}`);
           return profile;
         });
         if (profiles.every((profile, index) => (typeof profile.pin === 'string' ? profile.pin : decryptPassword(profile.pin)) === legacyPins[index])) stats.legacy_pin_accounts++;
