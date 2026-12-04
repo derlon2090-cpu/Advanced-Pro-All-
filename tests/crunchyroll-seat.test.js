@@ -63,6 +63,7 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.exec(await readFile(new URL('20261203041000_crunchyroll_approval_resume.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261204000000_permanent_stream_device.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261204020000_crunchyroll_same_device_reset.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261204030000_crunchyroll_verified_same_device_reset.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', DEVICE_BINDING_SECRET:'test-device-secret', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -191,6 +192,8 @@ test('verified customer selects and permanently retains a streaming screen', asy
   assert.equal(selectedAgain.body.code,'OK');
   assert.equal(selectedAgain.body.resumed,true);
   assert.equal(selectedAgain.body.expiresAt,selected.body.expiresAt);
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},
+    {...headers,'x-vercel-ip-country':'SA'})).body.code,'RESET_DEVICE_UNVERIFIED');
 
   for (const device of ['Android App','iPhone 15 Pro']) {
     await sendMail(device);
@@ -207,6 +210,9 @@ test('verified customer selects and permanently retains a streaming screen', asy
   assert.equal(delivery.code,202);
   const firstApproved = await request('messages');
   assert.equal(firstApproved.body.featured.code,'654321');
+  const initialIdentity=(await pg.query('select bound_stream_device_name,bound_stream_device_fingerprint from orders where id=$1',[orderId])).rows[0];
+  assert.equal(initialIdentity.bound_stream_device_name,'Samsung Tizen TV');
+  assert.equal(initialIdentity.bound_stream_device_fingerprint,parse('Samsung Tizen TV').fingerprint);
   assert.equal(firstApproved.body.featured.approvalUrl,'https://www.crunchyroll.com/verify?ticket=secret');
   assert.equal((await request('open-approval',{messageId:firstApproved.body.messages[0].id})).body.approvalUrl,
     'https://www.crunchyroll.com/verify?ticket=secret');
@@ -226,6 +232,7 @@ test('verified customer selects and permanently retains a streaming screen', asy
   const attempt=await sendMail('iPhone 15 Pro');
   const rejected=await request('messages');
   assertBlocked(rejected,'EXACT_SCREEN_MISMATCH');
+  assert.equal(rejected.body.blocked_mismatch_alert.matchedLocation,'SA');
   assert.equal(rejected.body.approved_screen,'Samsung Tizen TV');
   assert.equal(rejected.body.can_swap_screen,false);
   assert.equal((await request('swap-screen',{attempt_id:attempt,owner_proof:'4567'})).body.code,'STREAM_DEVICE_PERMANENTLY_LOCKED');
@@ -256,6 +263,22 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.query("update email_accounts set integrity_status='healthy' where id=$1",[accountId]);
   assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.ok,true);
   assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.code,'RESET_USED');
-  const { rows:[resetOrder] }=await pg.query('select tv_reset_count,crunchyroll_approval_count,bound_stream_device_type from orders where id=$1',[orderId]);
-  assert.deepEqual(resetOrder,{tv_reset_count:1,crunchyroll_approval_count:0,bound_stream_device_type:'tv'});
+  const { rows:[resetOrder] }=await pg.query('select tv_reset_count,crunchyroll_approval_count,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint from orders where id=$1',[orderId]);
+  assert.deepEqual(resetOrder,{tv_reset_count:1,crunchyroll_approval_count:0,bound_stream_device_type:'tv',
+    ...initialIdentity});
+  const reopened=await request('start-reauth',{accepted:true,device_mode:'trusted'});
+  assert.equal(reopened.body.code,'OK');
+  assert.equal(reopened.body.resumed,undefined);
+  await sendMail('LG WebOS TV');
+  const wrongDeviceAfterReset=await request('messages');
+  assertBlocked(wrongDeviceAfterReset,'EXACT_SCREEN_MISMATCH');
+  assert.equal(wrongDeviceAfterReset.body.blocked_mismatch_alert.matchedLocation,'SA');
+  const sameDeviceMail=await sendMail('Samsung Tizen TV');
+  const secondApproved=await request('messages');
+  assert.equal(secondApproved.body.featured.code,'654321');
+  assert.equal((await request('open-approval',{messageId:sameDeviceMail})).code,200);
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).body.resumed,true);
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.code,'RESET_USED');
+  const { rows:[finalOrder] }=await pg.query('select tv_reset_count,crunchyroll_approval_count,bound_stream_device_name,bound_stream_device_fingerprint from orders where id=$1',[orderId]);
+  assert.deepEqual(finalOrder,{tv_reset_count:1,crunchyroll_approval_count:1,...initialIdentity});
 });

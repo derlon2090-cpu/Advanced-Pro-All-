@@ -247,13 +247,13 @@
           </section>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
           <div id="reauthGate" class="approval-gate" hidden><strong id="streamSeatName">بانتظار اختيار جهاز المشاهدة</strong><small id="streamSeatStatus" class="device-id"></small></div>
-          <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">آخر 4 أرقام من جوال الطلب لإعادة فتح نافذة الدخول للجهاز المعتمد نفسه</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تصفير الشاشة (متاح 1/1)</button><small id="selfResetStatus" role="status"></small></form>
+          <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">سُجّل خروجك؟ أدخل آخر 4 أرقام من جوال الطلب لتصفير جلسة الدخول مرة واحدة. يبقى الجهاز المعتمد نفسه باسمه ومعرّفه المحفوظين.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تصفير جلسة الدخول (متاح 1/1)</button><small id="selfResetStatus" role="status"></small></form>
         </section>
         <section class="card decor-card activation-card approval-card">
           <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
           <div id="approvalConsumed" class="approval-lock" hidden>تم استهلاك نافذة الموافقة</div><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستقبال الرمز: 10:00</div><div id="matchedApproval" class="matched-approval" hidden>✓ وصلت رسالة الموافقة المطابقة</div><small id="matchedDeviceLocation" class="matched-location" hidden></small>
           <div class="live-inbox"><div id="mailMatchHint" class="mail-match-hint" hidden></div><div id="screenAlert" class="screen-alert" hidden>
-  <strong id="screenAlertTitle" role="alert">تنبيه أمان: لم يتم إرسال الموافقة — شاشة مختلفة</strong>
+  <strong id="screenAlertTitle" role="alert">⚠ مخالفة: جهاز مختلف</strong>
   <p id="screenAlertText"></p>
   <p>جهاز المشاهدة معتمد نهائيًا لهذا الطلب. سجّل الدخول من الجهاز المعتمد.</p>
 </div><div id="featured" class="featured"><div><span id="featureLabel" class="feature-label">رمز التحقق المستخرج تلقائيًا</span><strong id="featureCode" class="feature-code"></strong></div><div class="feature-actions"><button id="featureAction" class="primary">اعتماد جهازي الآن بنقرة واحدة ✓</button></div></div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
@@ -264,7 +264,7 @@
     </section>
     <!--lookup-footer-->
   </main>
-  <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong>⚠ تم حجب رسالة مخالفة لموقعك</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
+  <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <button id="diagnosticHelp" class="diagnostic-help" type="button">واجهت مشكلة؟ <strong>مساعد التشخيص التفاعلي</strong></button>
   <div id="guideModal" class="guide-modal" hidden><div class="guide-dialog"><button id="closeGuide" aria-label="إغلاق">×</button><h3>مساعد التشخيص التفاعلي</h3><ol><li>افتح بيانات الحساب وتأكد من اسم الملف ورقمه السري، ثم انسخها من البطاقة الأولى.</li><li>إن سُجّل خروجك، أعد فتح نافذة الدخول للجهاز المعتمد من البطاقة الثانية بعد التحقق.</li><li>إن استمرت المشكلة، افتح بوابة الضمان وأرفق رقم طلبك عند التواصل مع الدعم.</li></ol></div></div>
   <script type="module">
@@ -286,9 +286,12 @@
       if (!alert?.eventId || alert.eventId===lastBlockedEventId) return;
       lastBlockedEventId=alert.eventId;
       const toast=$('blockedMismatchToast'),reason=$('blockedMismatchReason'),bar=toast.querySelector('.blocked-toast-progress');
+      $('blockedMismatchTitle').textContent=alert.reason==='country'?'⚠ حُجبت رسالة من دولة مختلفة':
+        alert.reason==='browser'?'⚠ حُجبت موافقة من متصفح غير معتمد':'⚠ مخالفة: جهاز مختلف';
       reason.textContent=alert.reason==='country'
         ? `وصلت رسالة دخول من دولة مختلفة (${alert.attemptedCountry||'غير معروفة'}) عن دولة طلبك المعتمدة — تم تجاهلها تلقائيًا.`
-        : `وصلت رسالة دخول من جهاز مختلف عن ${alert.approvedDevice||'جهازك المعتمد'} — تم تجاهلها تلقائيًا.`;
+        : alert.reason==='browser'?'وصلت محاولة من متصفح غير معتمد، فحُجبت الموافقة تلقائيًا.':
+        `وصلت رسالة من ${alert.attemptedDevice||'جهاز غير معروف'} بدل ${alert.approvedDevice||'الجهاز المعتمد'}. ${alert.matchedLocation==='SA'?'الموقع السعودية مطابق، لكن الجهاز مختلف.':''} حُجبت الموافقة وسُجّلت المخالفة.`;
       clearTimeout(toastTimer);toast.hidden=false;bar.style.animation='none';void bar.offsetWidth;bar.style.animation='';
       toastTimer=setTimeout(()=>{toast.hidden=true},4000);
     }
@@ -462,9 +465,9 @@
       $('reauthGate').hidden=!seat?.category;
       $('approvalAction').hidden=consumed||cooldown||!seat?.available;
       const reset=order.same_device_reset||{used:0};
-      $('selfResetForm').hidden=!seat?.category||!consumed;
+      $('selfResetForm').hidden=!seat?.category||!seat?.verified||!consumed;
       $('selfResetButton').disabled=Number(reset.used)>=1;
-      $('selfResetButton').textContent=Number(reset.used)>=1?'تصفير الشاشة (مستهلك 1/1)':'تصفير الشاشة (متاح 1/1)';
+      $('selfResetButton').textContent=Number(reset.used)>=1?'تصفير جلسة الدخول (مستهلك 1/1)':'تصفير جلسة الدخول (متاح 1/1)';
       $('credentialGate').hidden=!active||cooldown;
       $('credentialFields').hidden=true;
       if (pending) pending.hidden = active&&!cooldown;
@@ -567,8 +570,11 @@
       $('reviewPrompt').hidden=true;
     }
     function showScreenAlert(result) {
-      $('screenAlertText').textContent='مقعدك مربوط حاليًا بـ (' + result.approved_screen + '). حُجبت محاولة الدخول من (' +
-        (result.attempted_screen||'جهاز غير معروف') + ') تلقائيًا.';
+      const detail=result.blocked_mismatch_alert||{};
+      $('screenAlertTitle').textContent=detail.reason==='browser'?'⚠ مخالفة: متصفح غير معتمد':'⚠ مخالفة: جهاز مختلف';
+      $('screenAlertText').textContent='الجهاز المعتمد: '+(result.approved_screen||'غير معروف')+' · الجهاز الوارد: '+
+        (result.attempted_screen||'غير معروف')+'. '+(detail.matchedLocation==='SA'?'الموقع السعودية مطابق، لكن الجهاز مختلف. ':'')+
+        'حُجبت الموافقة ولم يُعرض رمز الدخول. سُجّلت المحاولة في سجل الأمان.';
       $('screenAlert').hidden=false;
     }
     async function refreshMessages(manual=false) {
@@ -596,9 +602,9 @@
         if (token!==activeToken||showExpired(error.data)||expiredView) return;
         clearApproval();
         $('inboxStatus').textContent=error.message;
+        if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(error.data?.code)) showScreenAlert(error.data);
         if (error.data?.blocked_mismatch_alert) showBlockedToast(error.data.blocked_mismatch_alert);
-        else if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(error.data?.code)) showScreenAlert(error.data);
-        else if (['REAUTH_REQUIRED','RATE_BURST_COOLDOWN','SECURITY_COOLDOWN'].includes(error.data?.code)) {
+        if (['REAUTH_REQUIRED','RATE_BURST_COOLDOWN','SECURITY_COOLDOWN'].includes(error.data?.code)) {
           clearInterval(autoTimer); autoTimer=null; updateCredentials({});
           $('screenAlert').hidden=true;
         }
@@ -699,7 +705,7 @@
         $('resetPhoneLast4').value='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;
         const payload=await fetchOrder();
         renderDashboard(payload);
-        status.textContent='أُعيدت نافذة الدخول للجهاز المعتمد نفسه. افتح البيانات وأكّد الإقرار مجددًا.';
+        status.textContent='صُفّرت جلسة الدخول مرة واحدة. افتح البيانات وأكّد الإقرار، ثم سجّل الدخول بالجهاز المعتمد نفسه لتصلك الموافقة.';
       }catch(error){if(!showExpired(error.data))status.textContent=error.message}
       finally{button.disabled=Boolean(orderData?.order?.same_device_reset?.used)}
     };

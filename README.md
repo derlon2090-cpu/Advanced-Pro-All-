@@ -125,6 +125,8 @@ Apply `20261204000000_permanent_stream_device.sql` and `20261204010000_encrypted
 
 Apply `20261204020000_crunchyroll_same_device_reset.sql` after the permanent stream device migration and before deploying the matching API. It allows one customer self-reset to reopen a ten-minute approval window for the same permanently selected screen. The protected RPC checks the browser binding, last four phone digits, registered country against the trusted edge country, active healthy account, and one-reset limit in one transaction. It does not change the stream device binding. If the registered or edge country is unavailable, reset fails closed. The public API rate limits reset attempts and never accepts a client-supplied country.
 
+Apply `20261204030000_crunchyroll_verified_same_device_reset.sql` after that migration. A customer can use the one-time session reset only after the first matching Crunchyroll login message has stored the approved screen name and fingerprint. The reset preserves both values; the next approval message must match the stored fingerprint. The UI shows the reset action after that first match and the initial approval window is consumed.
+
 After the script reports no remaining updates on a second dry run, verify the production counts and validate the TOTP constraint in SQL Editor, then deploy the application:
 
 ```sql

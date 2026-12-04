@@ -112,6 +112,7 @@ const seatErrors = {
   RESET_COUNTRY_UNAVAILABLE: [403, 'تعذر تأكيد دولة الاتصال. أوقف VPN وأعد المحاولة.'],
   RESET_COUNTRY_MISMATCH: [403, 'دولة الاتصال لا تطابق الدولة المعتمدة للطلب.'],
   RESET_DEVICE_REQUIRED: [409, 'اعتمد جهاز المشاهدة أولًا.'],
+  RESET_DEVICE_UNVERIFIED: [409, 'انتظر أول رسالة دخول مطابقة لتثبيت اسم الجهاز ومعرّفه، ثم يمكنك استخدام التصفير عند تسجيل الخروج.'],
   RESET_NOT_READY: [409, 'لم تُفتح نافذة موافقة بعد لهذا الطلب.'],
   ACCOUNT_UNHEALTHY: [409, 'الحساب يحتاج مراجعة قبل فتح نافذة جديدة.'],
 };
@@ -272,7 +273,8 @@ async function handleMessages(request, response, swapping = false) {
       : 'تم حجب الموافقة. مقعدك مخصص لـ (' + checked.approved_screen + ') حسب اختيارك.';
     return response.status(403).json({ ...details, message,
       blocked_mismatch_alert:{ eventId:row.id, reason:screen.browserBlocked ? 'browser' : 'device',
-        approvedDevice:checked.approved_screen, attemptedDevice:screen.name || null } });
+        approvedDevice:checked.approved_screen, attemptedDevice:screen.name || null,
+        matchedLocation:messageCountry && messageCountry === approvedCountry ? approvedCountry : null } });
   }
   if (checked.code !== 'OK') return sendSeatError(response, checked);
   const browserBlocked = screen.browserBlocked || !screen.approval;
