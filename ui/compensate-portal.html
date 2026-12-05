@@ -110,11 +110,13 @@
       message.textContent = 'جارٍ مطابقة رقم الطلب…';
       $('entry')?.querySelector?.('.subscription-renewal')?.remove();
       let navigating = false;
+      setOrderProgress('search');
       try {
         const nextToken = await resolveOrder(number);
         message.textContent = '';
         const prefix = location.hostname === 'warranty.advpro.app' ? '/' : '/compensate/';
-        navigating = await openOrderDetails({ token: nextToken, destination: prefix + encodeURIComponent(nextToken), onOtherOrder: resetOrder });
+        navigating = await openOrderDetails({ token: nextToken, destination: prefix + encodeURIComponent(nextToken), onOtherOrder: resetOrder,
+          onOpenHere: verifiedToken => { token = verifiedToken; return inspect(); } });
       } catch (error) {
         const data = error.payload || error.data;
         if (data?.code === 'SUBSCRIPTION_EXPIRED' && mountRenewalCard($('entry'), data)) { message.textContent = ''; return; }

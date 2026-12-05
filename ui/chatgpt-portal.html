@@ -105,10 +105,12 @@
       message('lookupMessage','جارٍ مطابقة رقم الطلب…','pending');
       $('lookup')?.querySelector?.('.subscription-renewal')?.remove();
       let navigating = false;
+      setOrderProgress('search');
       try {
         const data = await json('/api/public/chatgpt/lookup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})},true);
         message('lookupMessage','');
-        navigating = await openOrderDetails({ token: data.token, destination: data.redirectTo, onOtherOrder: resetOrder });
+        navigating = await openOrderDetails({ token: data.token, destination: data.redirectTo, onOtherOrder: resetOrder,
+          onOpenHere: verifiedToken => { token = verifiedToken; return loadPortal(); } });
       } catch (error) {
         if (showExpired(error.data)) return;
         let redirect = error.data?.redirectTo;

@@ -148,11 +148,12 @@ test('service and warranty forms wait for submission and verify only after a mat
     const submit = () => element(formId).onsubmit({ preventDefault() {} });
     await submit();
     assert.match(element(messageId).textContent, /غير مسجل/);
+    assert.match(input.value, /123457$/, file);
     status = 409;
     await submit();
     assert.match(element(messageId).textContent, /قيد التجهيز/);
     status = 200;
     await submit();
-    assert.deepEqual(calls, ['123457', '123457', '123457', 'verify'], file);
+    assert.deepEqual(calls, ['search', '123457', 'search', '123457', 'search', '123457', 'verify'], file);
   }
 });

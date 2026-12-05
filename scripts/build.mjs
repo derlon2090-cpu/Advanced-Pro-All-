@@ -1,6 +1,7 @@
 import { validateMigrations } from './migration-guard.mjs';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -115,6 +116,11 @@ for (const file of [...(await readdir(publicDir)).filter(name => name.endsWith('
   for (const match of html.matchAll(scriptPattern)) {
     const [, attributes, code] = match;
     if (/\bsrc\s*=/.test(attributes) || !code.trim()) continue;
+    if (/\btype\s*=\s*["']module["']/i.test(attributes)) {
+      const syntax = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: code, encoding: 'utf8' });
+      if (syntax.error) throw syntax.error;
+      if (syntax.status !== 0) throw new Error("Invalid browser module in " + file + "\n" + syntax.stderr);
+    }
     const digest = createHash('sha256').update(code).digest('hex');
     await writeFile(resolve(publicDir, 'assets', `inline-${digest}.js`), code, 'utf8');
     rewritten = rewritten.replace(match[0], `<script${attributes} src="/assets/inline-${digest}.js"></script>`);

@@ -311,6 +311,7 @@
       message.textContent = 'جارٍ مطابقة رقم الطلب…';
       $('entry')?.querySelector?.('.subscription-renewal')?.remove();
       let navigating = false;
+      setOrderProgress('search');
       try {
         const response = await fetch('/api/public/crunchyroll/lookup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})});
         const result = await response.json().catch(()=>({}));
@@ -329,7 +330,8 @@
           return;
         }
         message.textContent = '';
-        navigating = await openOrderDetails({ token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder });
+        navigating = await openOrderDetails({ token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder,
+          onOpenHere: verifiedToken => { token = verifiedToken; return openPortal(); } });
       } catch (error) {
         if (showExpired(error.data)) return;
         message.removeAttribute('data-lookup-pending');
@@ -387,15 +389,6 @@
       if (status) status.textContent = selected
         ? (seat.verified ? 'تم التحقق من وصف الجهاز ✓' : 'بانتظار أول رسالة مطابقة') + ' · معتمد نهائيًا — لا يمكن تغييره' : '';
       if (hint) {hint.hidden=!selected;hint.textContent = selected ? 'جهاز المشاهدة المعتمد: '+[seatNames[seat.category],seat.name].filter(Boolean).join(' · ') : '';}
-    }
-    function renderApprovalState(approval={}) {
-      clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
-      const consumed=Boolean(approval.consumed), lock=$('approvalConsumed'), countdown=$('approvalCountdown');
-      if(lock)lock.hidden=!consumed;
-      if(!countdown)return;
-      const expires=Date.parse(approval.expiresAt||'');
-      const draw=()=>{const seconds=Math.max(0,Math.ceil((expires-Date.now())/1000));countdown.hidden=!consumed||!Number.isFinite(expires)||seconds<=0;if(seconds>0)countdown.textContent=`الوقت المتبقي لاستقبال الرمز: ${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;else clearInterval(approvalCountdownTimer)};
-      draw();if(consumed&&expires>Date.now())approvalCountdownTimer=setInterval(draw,1000);
     }
     function updateApprovalButton() {
       const button=$('startReauth'), approval=orderData?.order?.approval_once||{};

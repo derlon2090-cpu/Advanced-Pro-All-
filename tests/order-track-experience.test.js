@@ -102,6 +102,37 @@ test('device verification still requires server approval when the progress card 
   assert.deepEqual(requests.map(([, action]) => action), ['challenge', 'verify', 'challenge', 'verify']);
 });
 
+test('service lookup keeps the current document until the verified details render', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const token = 'initial-tracking-token';
+  const verifiedToken = 'canonical-tracking-token';
+  const proof = '1234567890.' + 'a'.repeat(64);
+  const dataset = { orderProgress: 'search' };
+  const routes = [];
+  const open = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nopenOrderDetails;',
+    {
+      document: { documentElement: { dataset }, getElementById: () => ({}) },
+      navigator: { userAgent: 'Chrome' }, window: { addEventListener() {} },
+      location: { origin: 'https://anime.advpro.app', assign: () => assert.fail('Unexpected document navigation') },
+      history: { pushState: (_state, _title, url) => routes.push(url.href) },
+      URL, AbortSignal, setTimeout, clearTimeout, officialHosts: {}, isInAppBrowser: () => false,
+      collectDeviceDna: async () => ({}), getBindAnchor: async () => null,
+      fetch: async (_url, options) => {
+        const { action } = JSON.parse(options.body);
+        assert.equal(dataset.orderProgress, 'verify');
+        const data = action === 'challenge' ? { challenge: 'fixture' } : { allowed: true, proof, trackingToken: verifiedToken };
+        return { ok: true, json: async () => data };
+      },
+    },
+  );
+  assert.equal(await open({ token, destination: '/' + token, onOpenHere: async current => {
+    assert.equal(current, verifiedToken);
+    assert.equal(dataset.orderProgress, 'details');
+  } }), true);
+  assert.deepEqual(routes, ['https://anime.advpro.app/' + verifiedToken + '#open=' + proof]);
+});
+
 test('order handoff uses an existing device binding and recovers from a failed proof request', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
   const proof = '1234567890.' + 'a'.repeat(64);
@@ -198,8 +229,7 @@ test('the shared card offers a transfer only when the verifier reports an unused
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(source, /showMessage\('جارٍ مطابقة رقم الطلب…', true\);[\s\S]*?fetch\('\/api\/public\/orders\/lookup'/);
-  assert.doesNotMatch(source, /setOrderProgress\('search'\)/);
+  assert.match(source, /setOrderProgress\('search'\);[\s\S]*?fetch\('\/api\/public\/orders\/lookup'/);
   assert.match(source, /navigating = await openOrderDetails\(/);
   assert.doesNotMatch(source, /confirmOrderFound|order-transition/);
   assert.match(source, /normalizeOrderNumber/);
@@ -301,6 +331,7 @@ test('home accepts the first submit while settings and browser modules are still
     crypto: { randomUUID: () => 'lookup-anchor-1234' },
     URLSearchParams,
     loadModule(path) {
+      if (path === '/lib/order-progress.js') return { setOrderProgress() {} };
       assert.equal(path, '/lib/order-number.js');
       return pendingModule;
     },
@@ -357,7 +388,7 @@ test('track routes use a dedicated secure loading document without homepage flas
   const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.match(await headScriptText(html), /dataset\.orderProgress=location\.hash\.startsWith/);
-  assert.match(html, /جارٍ التحقق من الطلب وتوثيق الجهاز…/);
+  assert.match(html, /جارٍ التحقق من الطلب…/);
   assert.doesNotMatch(html, /جارِ تجهيز تفاصيل طلبك/);
   assert.doesNotMatch(html, /<form id="singleOrderLookup"/);
   assert.doesNotMatch(html, /id="premiumLookup"/);
@@ -464,15 +495,14 @@ test('device challenge carries the stored anchor for cookie recovery', async () 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
+  assert.match(progressCss, /html\[data-order-progress\] #advanced-pro-recaptcha \{ visibility: hidden; \}/);
   assert.match(homeShell, /class="security-note portal-health"[\s\S]*?جميع الخوادم ورادار الرموز يعملان بكفاءة[\s\S]*?استجابة خلال 10 ثوانٍ/);
   assert.doesNotMatch(homeShell, /حماية ذكية غير مرئية/);
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
     assert.equal(html.match(/id="orderProgress"/g)?.length, 1, name);
-    assert.equal(html.match(/تم التحقق من الطلب وتوثيق جهازك بنجاح ✓/g)?.length, 1, name);
-    assert.match(html, /مطابقة بيانات الطلب…/);
-    assert.match(html, /فحص بصمة المتصفح والجهاز…/);
+    assert.equal(html.match(/class="verification-orbit"/g)?.length, 1, name);
+    assert.match(html, /جارٍ التحقق من الطلب…/);
     assert.match(html, /class="clean-footer"/);
     assert.match(html, /لا تجد رقم الطلب؟/);
     assert.match(html, /© بوابة أدفانسد برو/);
