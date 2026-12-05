@@ -33,7 +33,9 @@ test('customer portals display the verified device and hide pending credentials'
     assert.match(source, /(?:الجهاز|جهاز التحكم) الموثّق/);
   }
   assert.match(crunchyroll, /id="resetAllowance" dir="ltr"/);
-  assert.match(crunchyroll, /id="verifiedDeviceDescription"/);
+  assert.match(crunchyroll, /id="primaryDeviceDescription"/);
+  assert.match(crunchyroll, /id="deviceResetShortcut"[^>]+aria-controls="selfResetForm"/);
+  assert.doesNotMatch(crunchyroll, /class="verified-device-card"/);
   assert.match(chatgpt, /1 \/ 1 موثّق/);
   assert.match(track, /فرصة النقل ['"]?\+transferRemaining\+['"]? \/ 1/);
   assert.match(crunchyroll, /deliveryPending/);
@@ -179,4 +181,34 @@ test('Crunchyroll shows the visitor country rather than the serving data center'
   assert.equal(await fetchNetworkCountry(), null);
   trace = 'colo=MRS\nloc=T1\n';
   assert.equal(await fetchNetworkCountry(), null);
+});
+
+test('Crunchyroll displays the matched approval only while its window is valid', async () => {
+  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
+  const elements = new Map(), styles = new Set(), opened = [];
+  const makeElement = () => ({ hidden: true, textContent: '', append() {}, classList: { add() {}, remove() {} } });
+  const element = key => { if (!elements.has(key)) elements.set(key, makeElement()); return elements.get(key); };
+  const preview = element('featured');
+  preview.closest = () => ({ classList: { add: value => styles.add(value), remove: value => styles.delete(value) } });
+  const orderData = { order: { approval_once: { expiresAt: new Date(Date.now() + 60_000).toISOString() } } };
+  const code = source.slice(source.indexOf('    function renderMessages(data)'), source.indexOf('    function showScreenAlert(result)'));
+  const render = runInNewContext(code + '\nrenderMessages;', {
+    $: element, orderData, approvalArrived: false, openApprovedLink: id => opened.push(id),
+    document: { createElement: makeElement }, window: { matchMedia: () => ({ matches: false }) },
+    networkCountryName: () => 'السعودية', relative: () => 'الآن',
+  });
+  const payload = { featured: { approvalUrl: 'official-link' }, matchedLocation: 'SA',
+    messages: [{ id: 'matched-message', deviceLabel: 'Samsung Smart TV' }] };
+  render(payload);
+  assert.equal(preview.hidden, false);
+  assert.equal(styles.has('is-arrived'), true);
+  assert.equal(element('matchedDeviceLabel').textContent, 'Samsung Smart TV');
+  assert.match(element('matchedDeviceLocation').textContent, /السعودية.*مطابق/);
+  element('featureAction').onclick();
+  assert.deepEqual(opened, ['matched-message']);
+  orderData.order.approval_once.expiresAt = new Date(Date.now() - 1).toISOString();
+  render(payload);
+  assert.equal(preview.hidden, true);
+  assert.equal(styles.has('is-arrived'), false);
+  assert.equal(element('featureAction').onclick, null);
 });
