@@ -142,7 +142,7 @@
     .device-confirm-panel .soft{width:100%;min-height:52px;background:linear-gradient(100deg,#c8581d,#f49039);color:#111;border-color:#ffa85f}
     .device-confirm-panel .soft:disabled{background:#ffffff12;color:#aeb7c5;border-color:#ffffff21}
     .approval-card .approval-countdown{font-size:clamp(1.5rem,2.2vw,2.4rem);color:#ff8738;background:#ffffff09;border:1px solid #ffffff20}
-    .approval-card .live-inbox{margin-top:12px;padding-top:12px}.approval-card .inbox-toolbar{display:grid;gap:12px}.approval-card .inbox-toolbar .soft{width:100%;min-height:44px}
+    .approval-card .live-inbox{margin-top:12px;padding-top:12px}.approval-card .inbox-toolbar{display:grid}
     .approval-card .messages .empty{padding:16px 10px;font-size:.8rem}
     .credential-quick-actions{display:grid;gap:9px;margin-top:6px}.credential-quick-actions .primary{min-height:52px;background:linear-gradient(100deg,#ff593d,#ffa62b,#ff5537);color:#111;box-shadow:0 4px 18px #f4752166}.credential-quick-actions .mini{width:100%}
     #credentialFields .cred-row{border:1px solid #f4752170;background:#ffffff08;box-shadow:inset 0 1px #ffffff0d}#credentialFields .cred-row label{color:#fdba74}#credentialFields .cred-value code{color:#fff;font-size:.93rem}
@@ -225,7 +225,6 @@
     }
     .device-locked-note { margin: 8px 0 12px; text-align: center; color: #b6c5d5; font-size: .72rem; }
     .device-locked-note strong { color: #86efac; }
-    .details-columns>.approval-card.is-arrived { border: 1px solid #57d3a5!important; box-shadow: inset 0 0 24px #34d39920, 0 0 24px #34d39945!important; }
     .approval-card.is-arrived .activation-head, .approval-card.is-arrived .approval-lock, .approval-card.is-arrived .approval-countdown,
     .approval-card.is-arrived .mail-match-hint, .approval-card.is-arrived #messages { display: none; }
     .approval-card.is-arrived .live-inbox { margin: 0; padding: 0; border: 0; }
@@ -299,6 +298,50 @@
       .anime-page.order-details-open .hero-copy { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
       .hero-pill { padding: 3px 6px; font-size: .65rem; }
     }
+    .portal-steps { padding-block-start: 14px; }
+    .portal-steps:before { top: 38px; }
+    .portal-steps #stepApproval .step-label { width: fit-content; margin-inline: auto; white-space: normal; }
+    .portal-steps #stepApproval.is-current .step-label { box-shadow: 0 5px 10px -7px #ff8738; }
+    .approval-column { display: grid; gap: 12px; align-self: start; min-width: 0; padding-block-start: 9px; }
+    @media (min-width: 700px) { .approval-column { grid-area: approval; } }
+    @media (max-width: 699px) { .approval-column { grid-column: 1/-1; } .portal-steps:before { top: 35px; } }
+    #approvalCard {
+      position: relative; grid-area: auto; min-height: 0; height: auto; overflow: visible; padding: 22px 15px 15px;
+      border: 1px solid #fb944db0!important; border-radius: 18px;
+      background: radial-gradient(ellipse at 85% 0%, #ec782c3d, transparent 67%), linear-gradient(155deg,#262331,#121b2d 62%,#0a1322)!important;
+      box-shadow: inset 0 0 17px #f475212c, 0 0 26px #f4752138!important;
+    }
+    #approvalCard:after { display: none; }
+    .approval-window-badge {
+      position: absolute; z-index: 1; inset-block-start: 0; left: 50%; transform: translate(-50%,-50%);
+      width: max-content; max-width: calc(100% - 20px); padding: 4px 10px; border: 1px solid #ffffff30;
+      border-radius: 999px; background: #2c3039; color: #f0ddd0; font-size: .7rem; font-weight: 800; text-align: center;
+    }
+    #approvalCard .activation-head { margin-block-end: 12px; }
+    #approvalCard .activation-head p { display: block; margin-block-start: 4px; font-size: .74rem; line-height: 1.55; }
+    #approvalCard .approval-lock {
+      display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px;
+      border: 1px solid #388e6b; border-radius: 12px; color: #a7efc4;
+      background: linear-gradient(150deg,#39ddaa47,#13362e 55%,#142a36); box-shadow: inset 0 0 14px #2dd4a421;
+    }
+    .approval-lock-icon { width: 18px; height: 18px; flex: none; color: #62df97; }
+    #approvalCard .live-inbox { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; }
+    #approvalCard .mail-match-hint {
+      display: flex; align-items: center; justify-content: space-between; gap: 5px 8px; flex-wrap: wrap;
+      margin: 0; padding: 7px 9px; border: 1px solid #ffffff25; border-radius: 10px;
+      background: #0a1323a6; box-shadow: none; color: #e2e8f0; font-size: .74rem;
+    }
+    .approval-device-chip { max-width: 100%; padding: 3px 7px; border: 1px solid #ffffff26; border-radius: 999px; overflow-wrap: anywhere; }
+    #approvalCard .inbox-toolbar { margin: 0; padding: 7px 9px; border: 1px solid #fb923c36; border-radius: 9px; background: #fb923c15; }
+    #approvalCard .inbox-status { color: #ffd0a7; font-size: .72rem; line-height: 1.55; }
+    .approval-information-icon { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: #fb923c; color: #2e1706; font: 800 11px Arial,sans-serif; margin-inline-end: 4px; }
+    #approvalCard .messages { margin: 0; }
+    #approvalCard .messages .empty { margin: 0; padding: 10px; border: 1px dashed #ffffff2e; border-radius: 10px; background: #03081254; font-size: .73rem; }
+    .approval-refresh { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #f38244aa; border-radius: 12px; background: #151b29; color: #ffab70; font-weight: 800; }
+    .approval-refresh:disabled { opacity: .68; cursor: default; }
+    #approvalCard.is-arrived { border-color: #57d3a5!important; padding: 12px; box-shadow: inset 0 0 24px #34d39920, 0 0 24px #34d39945!important; }
+    #approvalCard.is-arrived .approval-window-badge, #approvalCard.is-arrived .approval-lock, #approvalCard.is-arrived .mail-match-hint { display: none; }
+    #approvalCard.is-arrived .live-inbox { margin: 0; }
     @media(prefers-reduced-motion:reduce){.details-columns>.card{transition:none}}
   </style>
 </head>
@@ -354,10 +397,12 @@
           </section>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
         </section>
+        <div class="approval-column">
         <section id="approvalCard" class="card decor-card activation-card approval-card" tabindex="-1" aria-label="استقبال موافقة الدخول">
-          <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
-          <div id="approvalConsumed" class="approval-lock" hidden>تم استهلاك نافذة الموافقة</div><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستقبال الرمز: 10:00</div>
-          <div class="live-inbox"><div id="mailMatchHint" class="mail-match-hint" hidden></div><div id="screenAlert" class="screen-alert" hidden>
+          <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div></div>
+          <span id="approvalWindowBadge" class="approval-window-badge">نافذة 1/1 • متاحة</span>
+          <div id="approvalConsumed" class="approval-lock" hidden><svg class="approval-lock-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-3.5 7-9V6l-7-3-7 3v7c0 5.5 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/></svg><span id="approvalConsumedText">تم استهلاك نافذة الموافقة</span></div><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستقبال الرمز: 10:00</div>
+          <div class="live-inbox"><div id="mailMatchHint" class="mail-match-hint" hidden><span>جهاز المشاهدة المعتمد:</span><bdi id="approvalSeatLabel" class="approval-device-chip"></bdi></div><div id="screenAlert" class="screen-alert" hidden>
   <strong id="screenAlertTitle" role="alert">⚠ مخالفة: جهاز مختلف</strong>
   <p id="screenAlertText"></p>
   <p>جهاز المشاهدة معتمد نهائيًا لهذا الطلب. سجّل الدخول من الجهاز المعتمد.</p>
@@ -370,7 +415,9 @@
   <div id="featureVerificationCode" class="approval-verification-code" hidden><span>رمز التحقق</span><strong id="featureCode"></strong></div>
   <button id="featureAction" class="primary" type="button">اضغط هنا لتأكيد الدخول والموافقة ↗</button>
   <small id="featureHint">يفتح رابط الموافقة الرسمي من Crunchyroll.</small>
-</div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
+</div><div class="inbox-toolbar"><div><span class="approval-information-icon" aria-hidden="true">i</span><span id="inboxStatus" class="inbox-status" role="status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span></div></div><div id="messages" class="messages"><div class="empty"><span aria-hidden="true">✉</span> تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
+        <button id="refreshButton" class="approval-refresh" type="button" disabled>تحديث الآن ↻</button>
+        </div>
         </div>
         <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
@@ -504,7 +551,8 @@
       $('viewingDeviceName').textContent = selected ? seat.name || (seat.verified ? 'جهاز المشاهدة المعتمد' : 'بانتظار أول رسالة مطابقة') : 'اختر جهاز المشاهدة الآخر';
       $('seatDeviceProof').hidden = !selected;
       $('deviceLockedNote').hidden = !selected;
-      if (hint) {hint.hidden=!selected;hint.textContent = selected ? 'جهاز المشاهدة المعتمد: '+[seatNames[seat.category],seat.name].filter(Boolean).join(' · ') : '';}
+      if (hint) hint.hidden = !selected;
+      $('approvalSeatLabel').textContent = selected ? seat.name || seatNames[seat.category] || 'جهاز المشاهدة المعتمد' : '';
     }
     function updateApprovalButton() {
       const button=$('startReauth'), approval=orderData?.order?.approval_once||{};
@@ -522,6 +570,8 @@
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
       const consumed=Boolean(approval.consumed), lock=$('approvalConsumed'), countdown=$('approvalCountdown');
       if(lock)lock.hidden=!consumed;
+      $('approvalWindowBadge').textContent = 'نافذة 1/1 • ' + (consumed ? 'مستهلكة' : 'متاحة');
+      $('approvalConsumedText').textContent = 'تم استهلاك نافذة الموافقة';
       if(!countdown)return;
       const expires=Date.parse(approval.expiresAt||'');
       const draw = () => {
@@ -702,7 +752,7 @@
         clearApproval();
       }
       const host=$('messages');host.textContent='';
-      if(!data.messages?.length){host.innerHTML='<div class="empty">نراقب الرسائل الجديدة لهذه المحاولة كل 5 ثوانٍ.</div>';return}
+      if(!data.messages?.length){host.innerHTML='<div class="empty"><span aria-hidden="true">✉</span> بانتظار أول رسالة مطابقة…</div>';return}
       for(const item of data.messages){
         const article=document.createElement('article');article.className='mail';
         const head=document.createElement('div');head.className='mail-head';
@@ -754,7 +804,7 @@
         if (!$('featured').hidden) {
           approvalArrived=true;
           clearInterval(autoTimer);autoTimer=null;
-          $('approvalConsumed').textContent='وصلت رسالة الموافقة ✓ · أُغلقت نافذة الاستقبال للمحاولة الوحيدة';
+          $('approvalConsumedText').textContent='وصلت رسالة الموافقة ✓ · أُغلقت نافذة الاستقبال للمحاولة الوحيدة';
           $('inboxStatus').textContent='وصلت رسالة Crunchyroll · المحاولة مقفلة';
           updatePortalSteps();
         } else $('inboxStatus').textContent='بانتظار رسالة Crunchyroll · آخر تحديث '+new Date().toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});
