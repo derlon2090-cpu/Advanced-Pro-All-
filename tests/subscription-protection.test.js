@@ -1,3 +1,4 @@
+import { sallaCustomerPhone } from '../lib/salla-order-phone.js';
 import { encryptPassword } from '../lib/account-credentials.js';
 import { encryptTotpSecret } from '../lib/credential-secrets.js';
 import test from 'node:test';
@@ -209,4 +210,46 @@ test('credential reveal requires phone last four digits and a verified device', 
 
 test('migration guard catches destructive SQL across whitespace and comments', () => {
   assert.deepEqual(destructiveMigrationLines("-- drop table x\nselect 'drop table y';\nDROP /* comment */ TABLE IF EXISTS y;\nalter table x\n  drop\n  column secret;"), [3, 5]);
+});
+
+test('Crunchyroll banner verifies the network against the Salla phone country', async context => {
+  configure(context);
+  const { rawToken, tokenHash } = createBinding();
+  const record = {
+    id:order, order_number:'12345', product_name:'Crunchyroll', service_type:'crunchyroll',
+    status:'delivered', expires_at:'2099-01-01T00:00:00Z', device_bind_token_hash:tokenHash,
+    registered_country_code:'FR', salla_order_id:'123456', customer_phone:'+966553333333',
+  };
+  context.mock.method(globalThis,'fetch',async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
+    if (url.pathname.endsWith('/orders')) return Response.json([record]);
+    if (url.pathname.endsWith('/salla_oauth_credentials')) return Response.json([]);
+    if (url.hostname === 'api.salla.dev' && url.pathname.endsWith('/orders/123457')) {
+      return Response.json({ data:{ id:123457, customer:{ mobile:553333333, mobile_code:'+966' } } });
+    }
+    assert.fail('Unexpected banner location request: ' + url.pathname);
+  });
+  const priorToken = process.env.SALLA_ACCESS_TOKEN;
+  process.env.SALLA_ACCESS_TOKEN = 'test-salla';
+  context.after(()=>{if (priorToken === undefined) delete process.env.SALLA_ACCESS_TOKEN; else process.env.SALLA_ACCESS_TOKEN = priorToken;});
+  const signedDevice = { cookie:bindingCookieName(order)+'='+rawToken, 'x-device-bind-anchor':rawToken };
+  async function location(country, binding = signedDevice) {
+    const response = responseStub();
+    await track({method:'GET',headers:{host:'anime.advpro.app','x-vercel-ip-country':country,...binding},
+      query:{token,view:'banner-location'}},response);
+    return response;
+  }
+  assert.equal(sallaCustomerPhone({mobile:'٠٥٥٣٣٣٣٣٣٣',mobile_code:'+966'}),'+966553333333');
+  assert.equal(sallaCustomerPhone({mobile:'00966553333333',mobile_code:'+966'}),'+966553333333');
+  const sa = await location('SA');
+  assert.deepEqual(sa.body,{country:'SA',registeredCountry:'FR',matches:false,networkRisk:false,sallaMatches:true});
+  assert.equal((await location('FR')).body.sallaMatches,false);
+  assert.equal((await location('XX')).body.sallaMatches,null);
+  assert.equal((await location('SA',{})).statusCode,403);
+  record.salla_order_id = '123457';
+  record.customer_phone = '553333333';
+  assert.equal((await location('SA')).body.sallaMatches,true);
+  record.salla_order_id = 'manual:123';
+  assert.equal((await location('SA')).body.sallaMatches,null);
 });

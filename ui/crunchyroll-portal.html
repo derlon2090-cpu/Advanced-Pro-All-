@@ -300,6 +300,9 @@
       .anime-page.order-details-open .hero-copy { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
       .hero-pill { padding: 3px 6px; font-size: .65rem; }
     }
+    .hero-pill.geo-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+    .geo-match { flex: none; color: #9ef5a6; white-space: nowrap; }
+    .geo-match::before { content: "•"; color: #ffffff75; margin-inline-end: 5px; }
     .portal-steps { padding-block-start: 14px; }
     .portal-steps:before { top: 38px; }
     .portal-steps #stepApproval .step-label { width: fit-content; margin-inline: auto; white-space: normal; }
@@ -361,7 +364,7 @@
 </head>
 <body class="service-page anime-page">
   <main class="service-shell">
-    <section class="hero"><div class="hero-art anime-art" aria-hidden="true"><svg viewBox="0 0 1200 360" preserveAspectRatio="xMidYMid slice"><circle class="glow" cx="110" cy="95" r="78"/><circle class="glow" cx="1090" cy="255" r="92"/><g transform="translate(32 24)"><path class="fill" opacity=".56" d="M62 292c8-57 22-92 60-112-14-20-18-45-9-70 11-31 35-50 70-54l-18-32 43 26 29-25 2 36c29 13 45 38 43 72-2 31-15 52-37 65 34 21 52 52 62 94H62Z"/><path class="line" d="M116 130c24-7 47-4 67 9m49-54c-16 11-27 27-33 48m-59 57c21 13 51 15 76-1m-99 28 46 46 72-62"/><path class="line" opacity=".7" d="m75 287 55-70m128-5 36 73"/></g><g transform="translate(905 30) scale(.9)"><path class="fill" opacity=".5" d="M15 300c11-63 31-101 72-122-10-24-8-53 5-78 15-29 42-45 77-45l15-39 22 42 43-19-19 39c26 17 39 43 35 76-4 32-19 55-43 68 35 20 58 49 74 78H15Z"/><path class="line" d="M101 122c21-12 44-15 68-7m43-37c-9 18-11 38-5 59m-103 54c22 15 56 14 82-3m-93 32 57 55 66-70"/><path class="line" opacity=".65" d="m43 297 57-78m119-5 51 82"/></g><path class="line" opacity=".45" d="M7 318c92-44 164-42 241 7m725-1c83-50 153-49 224-7"/></svg></div><div class="hero-matrix" aria-hidden="true">0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 </div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill">🌐 الموقع: يتم التحقق</span><span id="radarBadge" class="hero-pill radar-pill">⚡ رادار البريد: جاهز</span></div><div class="hero-brand"><span class="brand-mark" aria-hidden="true"></span><span>أدفانسد برو<small>ADVANCED PRO</small></span></div><h1>بوابة تفعيل Crunchyroll</h1><p>بيانات اشتراكك ورسائل الموافقة ورموز التحقق في مساحة واحدة سريعة، محمية بطلبك وبصمة جهازك الموثّق.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
+    <section class="hero"><div class="hero-art anime-art" aria-hidden="true"><svg viewBox="0 0 1200 360" preserveAspectRatio="xMidYMid slice"><circle class="glow" cx="110" cy="95" r="78"/><circle class="glow" cx="1090" cy="255" r="92"/><g transform="translate(32 24)"><path class="fill" opacity=".56" d="M62 292c8-57 22-92 60-112-14-20-18-45-9-70 11-31 35-50 70-54l-18-32 43 26 29-25 2 36c29 13 45 38 43 72-2 31-15 52-37 65 34 21 52 52 62 94H62Z"/><path class="line" d="M116 130c24-7 47-4 67 9m49-54c-16 11-27 27-33 48m-59 57c21 13 51 15 76-1m-99 28 46 46 72-62"/><path class="line" opacity=".7" d="m75 287 55-70m128-5 36 73"/></g><g transform="translate(905 30) scale(.9)"><path class="fill" opacity=".5" d="M15 300c11-63 31-101 72-122-10-24-8-53 5-78 15-29 42-45 77-45l15-39 22 42 43-19-19 39c26 17 39 43 35 76-4 32-19 55-43 68 35 20 58 49 74 78H15Z"/><path class="line" d="M101 122c21-12 44-15 68-7m43-37c-9 18-11 38-5 59m-103 54c22 15 56 14 82-3m-93 32 57 55 66-70"/><path class="line" opacity=".65" d="m43 297 57-78m119-5 51 82"/></g><path class="line" opacity=".45" d="M7 318c92-44 164-42 241 7m725-1c83-50 153-49 224-7"/></svg></div><div class="hero-matrix" aria-hidden="true">0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 0101100101010010110011010010101100100110100101110010101010010011 </div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill" role="status"><span id="geoCountryLabel">🌐 الموقع: يتم التحقق</span><span id="geoSallaMatch" class="geo-match" hidden>✓ مطابق</span></span><span id="radarBadge" class="hero-pill radar-pill">⚡ رادار البريد: جاهز</span></div><div class="hero-brand"><span class="brand-mark" aria-hidden="true"></span><span>أدفانسد برو<small>ADVANCED PRO</small></span></div><h1>بوابة تفعيل Crunchyroll</h1><p>بيانات اشتراكك ورسائل الموافقة ورموز التحقق في مساحة واحدة سريعة، محمية بطلبك وبصمة جهازك الموثّق.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
     <section class="stage order-stage-layout" style="--verification-width:760px">
       <!--order-progress-->
       <div id="entry" class="panel entry" data-order-entry>
@@ -740,7 +743,8 @@
         approvalHiddenAt = document.hidden ? Date.now() : 0;
         if (!document.hidden) { refreshWindowClock(); resumeApprovalRadar(); }
       });
-      window.addEventListener('online', () => { refreshWindowClock(); resumeApprovalRadar(); });
+      window.addEventListener('online', () => { refreshWindowClock(); resumeApprovalRadar(); void refreshBannerLocation(); });
+      window.addEventListener('focus', refreshBannerLocation);
       window.addEventListener('offline', () => { if (autoTimer) $('inboxStatus').textContent='جارٍ إعادة الاتصال…'; });
     }
     function renderApprovalState(approval={}) {
@@ -795,15 +799,35 @@
     }
     function renderNetworkCountry(order) {
       const badge = $('geoBadge'), warning = $('networkWarning');
-      const {country, matches, networkRisk} = order.geo_status || {};
+      const {country, matches, networkRisk, sallaMatches} = order.geo_status || {};
       const {flag, name, accent} = networkCountryBadge(country);
-      badge.textContent = name ? flag + ' الموقع: ' + name : '🌐 الموقع: تعذّر تحديد البلد';
+      $('geoCountryLabel').textContent = name ? flag + ' الموقع: ' + name : '🌐 الموقع: تعذّر تحديد البلد';
+      $('geoSallaMatch').hidden = !(name && !networkRisk && sallaMatches === true);
       badge.classList.toggle('has-country-accent', Boolean(accent));
       if (accent) badge.style.setProperty('--country-accent', accent);
       else badge.style.removeProperty('--country-accent');
       warning.hidden = !networkRisk && matches !== false;
       warning.textContent = matches === false ? 'شبكة الاتصال الحالية من دولة مختلفة عن دولة الجهاز الموثّق.' :
         'تعذّر التحقق من شبكة الاتصال. تحقق من إيقاف VPN قبل بدء المراقبة.';
+    }
+    let bannerLocationRequest;
+    async function refreshBannerLocation() {
+      if (bannerLocationRequest || !orderData || !token || expiredView || document.hidden) return;
+      const activeToken = token;
+      bannerLocationRequest = (async () => {
+        $('geoSallaMatch').hidden = true;
+        try {
+          const headers = await bindingHeaders(activeToken);
+          const response = await fetch('/api/public/track?view=banner-location&token=' + encodeURIComponent(activeToken),
+            { headers, cache:'no-store', signal:AbortSignal.timeout(6000) });
+          if (!response.ok) return;
+          const geo = await response.json();
+          if (activeToken !== token || !orderData || expiredView) return;
+          orderData.order.geo_status = geo;
+          renderNetworkCountry(orderData.order);
+        } catch {}
+      })();
+      try { await bannerLocationRequest; } finally { bannerLocationRequest = null; }
     }
     function renderDashboard(payload, reveal = true) {
       if (expiredView) return;

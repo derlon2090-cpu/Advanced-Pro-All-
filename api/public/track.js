@@ -1,3 +1,4 @@
+import { sallaOrderPhoneCountry } from '../../lib/salla-order-phone.js';
 import { crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -25,6 +26,21 @@ const database = (path, options = {}) => {
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) },
   });
 };
+async function trackLocation(request, order, deviceVerified, streaming) {
+  const registered = String(order.registered_country_code || '').toUpperCase();
+  const network = crunchyrollNetwork(request);
+  const edge = streaming ? network.country || '' : String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
+  const known = code => deviceVerified && /^[A-Z]{2}$/.test(code) && code !== 'XX' ? code : null;
+  const country = known(edge), registeredCountry = known(registered);
+  let sallaMatches = null;
+  if (streaming && country && !network.risk) {
+    const sallaCountry = await sallaOrderPhoneCountry(order);
+    if (sallaCountry) sallaMatches = country === sallaCountry;
+  }
+  return { country, registeredCountry, matches:country && registeredCountry ? country === registeredCountry : null,
+    networkRisk:streaming && network.risk, ...(streaming ? { sallaMatches } : {}) };
+}
+
 async function readCrunchyrollViolations(order, deviceVerified) {
   if (!deviceVerified || !isCrunchyrollOrder(order)) return null;
   const count = Math.max(0, Number(order.security_strikes) || 0);
@@ -110,7 +126,7 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
@@ -135,6 +151,11 @@ export default async function handler(request, response) {
   const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
   const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
   const streaming = isCrunchyrollOrder(order);
+  if (request.method === 'GET' && request.query?.view === 'banner-location') {
+    if (!streaming || !deviceVerified) return bindingError(response, order, strictBinding.code);
+    return response.status(200).setHeader('Cache-Control','private, no-store')
+      .json(await trackLocation(request, order, true, true));
+  }
   let reauthActive = !streaming, reauthExpiresAt = null;
   if (streaming && order.bound_stream_device_type && assignment?.email_account_id && deviceVerified && String(request.headers['x-reauth-window'] || '') === '1') {
     const active = await database(`service_reauth_sessions?select=id,expires_at&order_id=eq.${encodeURIComponent(order.id)}&email_account_id=eq.${encodeURIComponent(assignment.email_account_id)}&service_type=eq.crunchyroll&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&closed_at=is.null&order=started_at.desc&limit=1`);
@@ -290,17 +311,7 @@ export default async function handler(request, response) {
     limit: 1,
     recoveriesUsed: Number(order.crunchyroll_approval_recoveries_used || 0),
   };
-  const registeredCountry = String(order.registered_country_code || '').toUpperCase();
-  const network = crunchyrollNetwork(request);
-  const edgeCountry = streaming ? network.country || '' : String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
-  const knownRegisteredCountry = deviceVerified && /^[A-Z]{2}$/.test(registeredCountry) && registeredCountry !== 'XX' ? registeredCountry : null;
-  const knownEdgeCountry = deviceVerified && /^[A-Z]{2}$/.test(edgeCountry) && edgeCountry !== 'XX' ? edgeCountry : null;
-  order.geo_status = {
-    country: knownEdgeCountry,
-    registeredCountry: knownRegisteredCountry,
-    matches: knownRegisteredCountry && knownEdgeCountry ? knownRegisteredCountry === knownEdgeCountry : null,
-    networkRisk: streaming && network.risk,
-  };
+  order.geo_status = await trackLocation(request, order, deviceVerified, streaming);
   order.same_device_reset = { used: Number(order.tv_reset_count || 0), limit: 1 };
   delete order.tv_reset_count;
   delete order.crunchyroll_approval_consumed_at;
@@ -324,6 +335,7 @@ export default async function handler(request, response) {
   delete order.reminder_email;
   delete order.customer_email;
   delete order.customer_phone;
+  delete order.salla_order_id;
   delete order.payment_status;
   delete order.customer_device_resets_used;
   delete order.reset_has_contact;

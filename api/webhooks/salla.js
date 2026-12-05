@@ -1,3 +1,4 @@
+import { sallaCustomerPhone } from '../../lib/salla-order-phone.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-products.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
@@ -127,8 +128,8 @@ export default async function handler(request, response) {
     p_merchant_id: String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || ''),
     p_store_name: payload.merchant?.name || payload.store?.name || 'Salla', p_order_id: String(order.id),
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
-    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: String(order.customer?.mobile || order.customer?.phone || ''),
-    p_product_name: productName, p_service_type: mapping?.service_type || serviceFromProduct(productName),
+    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: serviceType === 'crunchyroll' ? sallaCustomerPhone(order.customer) : String(order.customer?.mobile || order.customer?.phone || ''),
+    p_product_name: productName, p_service_type: serviceType,
     p_duration_days: mapping?.duration_days || fallbackDuration,
     p_has_warranty: mapping?.has_warranty !== false,
     p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || mapping?.duration_days || fallbackDuration),
