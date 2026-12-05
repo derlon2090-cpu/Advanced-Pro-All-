@@ -60,7 +60,7 @@ html[data-order-progress="webview"] .verification-webview { display: grid; }
 }
 .verification-headline { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.6; }
 .verification-detail, .verification-authorized { margin: 0; color: #94a3b8; font-size: 13px; line-height: 1.75; }
-html[data-order-progress] #advanced-pro-recaptcha { visibility: hidden; }
+html:is([data-order-progress="verify"],[data-order-progress="details"],[data-order-progress="mismatch"]) #advanced-pro-recaptcha .grecaptcha-badge { visibility: hidden; }
 [data-order-entry] .message[data-lookup-pending] { color: #cbd5e1; }
 .verification-card button {
   min-height: 48px;

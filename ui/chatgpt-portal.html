@@ -141,7 +141,7 @@
         portalData = resumed || await revealVerified(loadDetails);
         if (!portalData.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
         if (!isChatgptOrder(portalData.order)) throw new Error('هذا الطلب تابع لبوابة أخرى. ارجع إلى بوابة الاستعلام الرئيسية واختر البوابة المناسبة.');
-        await saveVerifiedResume({ order: portalData.order, token });
+        void saveVerifiedResume({ order: portalData.order, token });
         stopExpiryWatch();
         stopExpiryWatch = watchSubscriptionExpiry(portalData.order, showExpired);
         expiredView = false;

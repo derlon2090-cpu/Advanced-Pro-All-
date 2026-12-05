@@ -360,7 +360,7 @@
         if (!payload.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
         if (!isCrunchyrollOrder(payload.order)) throw new Error('هذا الطلب تابع لبوابة أخرى. ارجع إلى بوابة الاستعلام الرئيسية واختر البوابة المناسبة.');
         if(payload.order.approval_once?.consumed&&Date.parse(payload.order.approval_once.expiresAt)>Date.now()&&!payload.order.credentials_available)payload=await fetchOrder(true);
-        await saveVerifiedResume({ order: payload.order, token });
+        void saveVerifiedResume({ order: payload.order, token });
         expiredView = false;
         renderDashboard(payload);
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);

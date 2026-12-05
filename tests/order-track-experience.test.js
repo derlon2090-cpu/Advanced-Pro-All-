@@ -458,7 +458,7 @@ test('reCAPTCHA badge appears at lookup and disappears inside order details', as
   await Promise.resolve();
   assert.equal(renders, 1);
   assert.equal(badge.id, 'advanced-pro-recaptcha');
-  onPageShow();
+  onPageShow({ persisted: true });
   assert.equal(renders, 1);
   assert.equal(resets, 1);
   details = true;
@@ -487,6 +487,45 @@ test('reCAPTCHA intercepts entry requests but lets verified detail actions throu
   assert.equal(calls.length, 3);
 });
 
+test('entry verification survives pageshow and forwards a token from either completion path', async () => {
+  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  for (const path of ['callback', 'promise']) {
+    let badge, onPageShow, complete, begin, resets = 0;
+    const started = new Promise(resolve => { begin = resolve; });
+    const control = { parentNode: {}, insertAdjacentHTML() {}, addEventListener() {} };
+    const form = { id: 'accessForm', isConnected: true, getClientRects: () => [1], closest: () => null,
+      addEventListener() {}, querySelector: () => control };
+    const document = {
+      readyState: 'complete', head: { appendChild() {} }, body: { appendChild(node) { badge = node; } },
+      createElement: () => ({}), getElementById: () => badge, querySelectorAll: () => [form],
+      querySelector: selector => selector.includes('recaptcha-site-key') ? { content: 'fixture-key' } : null,
+    };
+    const window = {
+      fetch: async (_url, options) => options.headers.get('x-recaptcha-token'),
+      addEventListener(_name, callback) { onPageShow = callback; },
+      grecaptcha: {
+        render(_slot, options) { if (path === 'callback') complete = options.callback; return 0; },
+        execute() {
+          begin();
+          if (path === 'promise') return new Promise(resolve => { complete = resolve; });
+          return Promise.resolve();
+        },
+        reset() { resets++; },
+      },
+    };
+    runInNewContext(source, { document, window, location: new URL('https://anime.advpro.app/'),
+      URL, Headers, AbortSignal, setTimeout, clearTimeout, MutationObserver: class { observe() {} } });
+    const lookup = window.fetch('/api/public/crunchyroll/lookup', { method: 'POST' });
+    await started;
+    onPageShow({ persisted: false });
+    onPageShow({ persisted: true });
+    assert.equal(resets, 0);
+    complete('fixture-token');
+    assert.equal(await lookup, 'fixture-token');
+    assert.equal(resets, 1);
+  }
+});
+
 test('device challenge carries the stored anchor for cookie recovery', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
   assert.match(source, /const bindAnchor = await getBindAnchor\(token\);\s+const \{ response, data \} = await post\(\{ action: 'challenge', bindAnchor \}\)/);
@@ -495,7 +534,7 @@ test('device challenge carries the stored anchor for cookie recovery', async () 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(progressCss, /html\[data-order-progress\] #advanced-pro-recaptcha \{ visibility: hidden; \}/);
+  assert.match(progressCss, /html:is\(\[data-order-progress="verify"\],\[data-order-progress="details"\],\[data-order-progress="mismatch"\]\) #advanced-pro-recaptcha \.grecaptcha-badge \{ visibility: hidden; \}/);
   assert.match(homeShell, /class="security-note portal-health"[\s\S]*?جميع الخوادم ورادار الرموز يعملان بكفاءة[\s\S]*?استجابة خلال 10 ثوانٍ/);
   assert.doesNotMatch(homeShell, /حماية ذكية غير مرئية/);
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
