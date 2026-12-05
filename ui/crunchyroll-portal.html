@@ -342,6 +342,18 @@
     #approvalCard.is-arrived { border-color: #57d3a5!important; padding: 12px; box-shadow: inset 0 0 24px #34d39920, 0 0 24px #34d39945!important; }
     #approvalCard.is-arrived .approval-window-badge, #approvalCard.is-arrived .approval-lock, #approvalCard.is-arrived .mail-match-hint { display: none; }
     #approvalCard.is-arrived .live-inbox { margin: 0; }
+    #approvalCard.is-expired { border-color: #fb6476!important; background: radial-gradient(ellipse at 80% 0%,#e63b5340,transparent 65%),#141929!important; box-shadow: 0 0 24px #e63b5350!important; }
+    #approvalCard.is-expired .approval-window-badge { background:#472630; color:#fecdd3; border-color:#fb64766b; }
+    .approval-recovery { display:grid; gap:9px; margin-block-start:10px; }
+    .approval-recovery-note, .approval-delay { padding:10px; border:1px solid #f59b4355; border-radius:11px; background:#f59b4314; color:#fce3c7; font-size:.76rem; line-height:1.65; }
+    .is-expired .approval-recovery-note { background:#f43f5e14; border-color:#fb647650; color:#ffe3e8; }
+    .approval-recovery-note p { margin:3px 0 0; }
+    .approval-recovery-note ol { margin:6px 0 0; padding-inline-start:19px; }
+    .approval-recovery button, .approval-support { width:100%; min-height:40px; border-radius:10px; padding:7px 9px; font-size:.77rem; font-weight:800; }
+    .approval-recovery button { border:1px solid #ffab68; background:linear-gradient(105deg,#a65019,#fb9c46); color:#fff7ed; }
+    .approval-recovery button:disabled { opacity:.55; }
+    .approval-support { display:grid; place-items:center; border:1px solid #4ade8070; background:#176044; color:#dcfce7; text-align:center; text-decoration:none; }
+    .approval-delay button { margin-block-start:6px; padding:4px 8px; border:1px solid #fb923c55; border-radius:8px; background:#ffffff09; color:#ffddb1; font-size:.72rem; }
     @media(prefers-reduced-motion:reduce){.details-columns>.card{transition:none}}
   </style>
 </head>
@@ -415,7 +427,13 @@
   <div id="featureVerificationCode" class="approval-verification-code" hidden><span>رمز التحقق</span><strong id="featureCode"></strong></div>
   <button id="featureAction" class="primary" type="button">اضغط هنا لتأكيد الدخول والموافقة ↗</button>
   <small id="featureHint">يفتح رابط الموافقة الرسمي من Crunchyroll.</small>
-</div><div class="inbox-toolbar"><div><span class="approval-information-icon" aria-hidden="true">i</span><span id="inboxStatus" class="inbox-status" role="status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span></div></div><div id="messages" class="messages"><div class="empty"><span aria-hidden="true">✉</span> تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
+</div><div class="inbox-toolbar"><div><span class="approval-information-icon" aria-hidden="true">i</span><span id="inboxStatus" class="inbox-status" role="status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span></div></div><div id="messages" class="messages"><div class="empty"><span aria-hidden="true">✉</span> تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. تبدأ نافذة المراقبة عند الضغط وتستمر 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>أدخلت البيانات في التطبيق — ابدأ مراقبة الموافقة الآن</button><small class="approval-explain">أدخل بياناتك في التطبيق الرسمي أولًا، ثم افتح المراقبة واضغط تسجيل الدخول في التطبيق لإرسال طلب الموافقة.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="approvalDelay" class="approval-delay" hidden><strong>⚠ مرّت 5 دقائق ولم تصل رسالة مطابقة</strong><p>تحقق من إيقاف VPN، واستخدم التطبيق الرسمي على جهاز المشاهدة المعتمد.</p><button id="dismissApprovalDelay" type="button">أنا على نفس الجهاز وبدون VPN ✓</button></div>
+<div id="approvalRecovery" class="approval-recovery" hidden>
+  <div class="approval-recovery-note"><strong id="recoveryTitle"></strong><p id="recoveryCopy"></p><ol id="recoverySteps" hidden><li>تحقق من البريد وكلمة المرور في التطبيق الرسمي.</li><li>اضغط تسجيل الدخول على جهاز المشاهدة المعتمد.</li><li>أوقف VPN أو أي تغيير لموقع الاتصال.</li></ol></div>
+  <button id="reopenApprovalWindow" type="button" hidden></button>
+  <a id="approvalSupport" class="approval-support" target="_blank" rel="noopener noreferrer" hidden>طلب تمديد نافذة من الدعم (واتساب)</a>
+  <small id="recoveryResult" role="status"></small>
+</div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         <button id="refreshButton" class="approval-refresh" type="button" disabled>تحديث الآن ↻</button>
         </div>
         </div>
@@ -533,6 +551,7 @@
         }
         await confirmOrderOpened();
         show('dashboard');
+        void syncApprovalWindow();
       } catch (error) {
         if (showExpired(error.data)) return;
         show('entry');
@@ -566,16 +585,115 @@
         (!seat?.category&&!$('seatForm').querySelector('input[name="category"]:checked'));
       updateApprovalButton();
     }
+    let approvalWindowState = null, approvalClockOffset = 0, approvalWindowSync = null;
+    let dismissedDelayFor = '', auditedDelayFor = '', requestingReopen = false;
+    const approvalNow = () => Date.now() + approvalClockOffset;
+    const isWindowLive = state => state?.status === 'waiting' || state?.status === 'arrived';
+    const expiredWindow = state => ['expired_empty','expired_unclicked','exhausted'].includes(state?.status);
+    function paintApprovalWindow() {
+      const state = approvalWindowState;
+      const expired = expiredWindow(state), opened = state?.status === 'link_opened';
+      const panel = $('approvalRecovery'), badge = $('approvalWindowBadge'), lock = $('approvalConsumed');
+      $('approvalCard').classList.toggle('is-expired', expired);
+      panel.hidden = !expired;
+      if (!state) return;
+      lock.hidden = !opened;
+      if (opened) $('approvalConsumedText').textContent = 'فُتح رابط الموافقة الرسمي ✓';
+      badge.textContent = expired ? 'انتهت المهلة 00:00' : opened ? 'فُتح رابط الموافقة' :
+        state.status === 'ready' ? 'جاهز للمراقبة' : 'نافذة الموافقة • قيد المراقبة';
+      const expiresAt = Date.parse(state.expiresAt);
+      const delayed = state.status === 'waiting' && !approvalArrived && expiresAt > approvalNow() &&
+        expiresAt - approvalNow() <= 300_000 && dismissedDelayFor !== state.expiresAt;
+      $('approvalDelay').hidden = !delayed;
+      if (delayed && auditedDelayFor !== state.expiresAt) {
+        auditedDelayFor = state.expiresAt;
+        void syncApprovalWindow();
+      }
+      if (!expired) return;
+      const empty = state.status === 'expired_empty', unclicked = state.status === 'expired_unclicked';
+      $('recoveryTitle').textContent = empty ? 'انتهت المهلة ولم تصل رسالة مطابقة' : unclicked ? 'انتهت صلاحية رابط الموافقة السابق' : 'انتهت فرص إعادة فتح النافذة';
+      $('recoveryCopy').textContent = empty ? 'لم يُستهلك تفعيلك. راجع خطوات الدخول ثم أعد فتح النافذة.' :
+        unclicked ? 'يمكنك طلب نافذة جديدة للجهاز المعتمد نفسه.' : 'يمكن للدعم مراجعة الطلب ومنح نافذة إضافية.';
+      $('recoverySteps').hidden = !empty;
+      const button = $('reopenApprovalWindow'), support = $('approvalSupport');
+      const retryAt = Date.parse(state.retryAt), wait = Math.max(0, Math.ceil((retryAt - approvalNow()) / 1000));
+      button.hidden = !empty && !unclicked && !state.adminGrant;
+      button.disabled = requestingReopen || wait > 0;
+      button.textContent = requestingReopen ? 'جارٍ فتح النافذة…' : wait > 0 ? 'يمكن إعادة الفتح بعد ' + wait + ' ثانية' :
+        state.adminGrant ? '↻ ابدأ النافذة التي أتاحها الدعم' : empty ? '↻ إعادة فتح نافذة الموافقة (متبقي ' + state.emptyRemaining + '/2)' : '↻ طلب نافذة موافقة جديدة (' + state.unclickedRemaining + '/1)';
+      const order = orderData?.order;
+      const phone = String(orderData?.actions?.supportWhatsapp || '').replace(/\D/g, '');
+      const message = 'مرحبًا، أطلب تمديد نافذة موافقة كرانشي رول.\nرقم الطلب: ' + (order?.order_number || '—') +
+        '\nالجهاز المعتمد: ' + (order?.streaming_seat?.name || '—') + '\nالحالة: ' + state.status +
+        '\nالسبب: انتهاء نافذة الموافقة دون إتمام الدخول.';
+      support.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
+      support.hidden = false;
+    }
+    function applyApprovalWindow(state) {
+      const before = approvalWindowState?.status;
+      const from = approvalWindowState?.expiresAt;
+      const server = Date.parse(state.serverNow);
+      if (Number.isFinite(server)) approvalClockOffset = server - Date.now();
+      approvalWindowState = state;
+      if (!orderData) return;
+      const live = isWindowLive(state);
+      if (live) orderData.order.approval_once = { ...orderData.order.approval_once, consumed: true, expiresAt: state.expiresAt };
+      if (expiredWindow(state) || state.status === 'link_opened') {
+        clearInterval(autoTimer); autoTimer = null;
+        if (before !== state.status) clearApproval();
+        $('refreshButton').disabled = true;
+      }
+      if (before !== state.status || from !== state.expiresAt || !approvalCountdownTimer) renderApprovalState(orderData.order.approval_once);
+      paintApprovalWindow();
+      if (live && !autoTimer && !approvalArrived && (before !== state.status || from !== state.expiresAt)) watchSeatWindow({expiresAt:state.expiresAt});
+    }
+    function syncApprovalWindow() {
+      if (approvalWindowSync || !token || expiredView) return approvalWindowSync;
+      const activeToken = token;
+      approvalWindowSync = (async () => {
+        try {
+          const headers = await bindingHeaders(activeToken);
+          const response = await fetchOrderRequest('/api/public/crunchyroll/window-status?token=' + encodeURIComponent(activeToken), { headers, cache:'no-store' });
+          const state = await response.json();
+          if (response.ok && token === activeToken && !expiredView) applyApprovalWindow(state);
+        } catch {}
+      })().finally(() => { approvalWindowSync = null; });
+      return approvalWindowSync;
+    }
+    $('dismissApprovalDelay').onclick = () => { dismissedDelayFor = approvalWindowState?.expiresAt || ''; paintApprovalWindow(); };
+    $('reopenApprovalWindow').onclick = async () => {
+      if (requestingReopen || !expiredWindow(approvalWindowState)) return;
+      requestingReopen = true;
+      $('recoveryResult').textContent = '';
+      paintApprovalWindow();
+      try {
+        const state = await seatRequest('reopen-window', {});
+        if (state) applyApprovalWindow(state);
+      } catch (error) {
+        $('recoveryResult').textContent = error.message;
+        await syncApprovalWindow();
+      } finally { requestingReopen = false; paintApprovalWindow(); }
+    };
+    if (typeof window !== 'undefined') {
+      const refreshWindowClock = () => {
+        if (!orderData || expiredView) return;
+        renderApprovalState(orderData.order.approval_once);
+        void syncApprovalWindow();
+      };
+      window.addEventListener('focus', refreshWindowClock);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWindowClock(); });
+    }
     function renderApprovalState(approval={}) {
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
       const consumed=Boolean(approval.consumed), lock=$('approvalConsumed'), countdown=$('approvalCountdown');
-      if(lock)lock.hidden=!consumed;
-      $('approvalWindowBadge').textContent = 'نافذة 1/1 • ' + (consumed ? 'مستهلكة' : 'متاحة');
+      if(lock)lock.hidden=true;
+      $('approvalWindowBadge').textContent = consumed ? 'نافذة الموافقة • قيد المراجعة' : 'جاهز للمراقبة';
       $('approvalConsumedText').textContent = 'تم استهلاك نافذة الموافقة';
       if(!countdown)return;
       const expires=Date.parse(approval.expiresAt||'');
       const draw = () => {
-        const seconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
+        const seconds = Math.max(0, Math.ceil((expires - approvalNow()) / 1000));
+        paintApprovalWindow();
         const open = consumed && seconds > 0;
         countdown.hidden = !open;
         if (open) {
@@ -584,7 +702,8 @@
           $('matchedApprovalTime').textContent = clock;
           $('matchedApprovalProgress').value = seconds;
         } else {
-          clearInterval(approvalCountdownTimer);
+          if (!expiredWindow(approvalWindowState)) { clearInterval(approvalCountdownTimer); approvalCountdownTimer = null; }
+          if (isWindowLive(approvalWindowState)) void syncApprovalWindow();
           if (!$('featured').hidden) {
             clearApproval();
             $('refreshButton').disabled = true;
@@ -592,7 +711,7 @@
           }
         }
       };
-      draw();if(consumed&&expires>Date.now())approvalCountdownTimer=setInterval(draw,1000);
+      draw();if((consumed&&expires>approvalNow()) || expiredWindow(approvalWindowState))approvalCountdownTimer=setInterval(draw,1000);
     }
     function updatePortalSteps() {
       const approved=Boolean(orderData?.order?.approval_once?.consumed);
@@ -706,7 +825,6 @@
       if (!password) stopCredentialWatch();
       maskPassword();
     }
-    function showReviewPrompt(){$('reviewPrompt').hidden=false}
     async function openApprovedLink(messageId) {
       const popup=window.open('about:blank','_blank');
       if(!popup){$('inboxStatus').textContent='اسمح بالنوافذ المنبثقة لفتح رابط الموافقة.';return}
@@ -717,7 +835,8 @@
           body:JSON.stringify({token,messageId})});
         const result=await response.json().catch(()=>({}));
         if(!response.ok||!result.approvalUrl)throw new Error(result.message||'تعذر فتح رابط الموافقة.');
-        popup.location.replace(result.approvalUrl);showReviewPrompt();
+        popup.location.replace(result.approvalUrl);
+        if (result.windowStatus === 'link_opened') applyApprovalWindow({ ...approvalWindowState, status:'link_opened' });
       }catch(error){popup.close();$('inboxStatus').textContent=error.message}
     }
     function renderMessages(data) {
@@ -725,7 +844,7 @@
       const preview = $('featured');
       const message = data.messages?.[0];
       const expires = Date.parse(orderData?.order?.approval_once?.expiresAt || '');
-      if (feature && message && expires > Date.now()) {
+      if (feature && message && expires > approvalNow()) {
         const newlyArrived = preview.hidden;
         preview.hidden = false;
         preview.classList.add('show');
@@ -740,9 +859,9 @@
         $('matchedDeviceLocation').hidden = !country;
         $('featureVerificationCode').hidden = !feature.code;
         $('featureCode').textContent = feature.code || '';
-        $('featureAction').textContent = feature.approvalUrl ? 'اضغط هنا لتأكيد الدخول والموافقة ↗' : 'نسخ رمز التحقق ⧉';
-        $('featureHint').textContent = feature.approvalUrl ? 'يفتح رابط الموافقة الرسمي من Crunchyroll.' : 'استخدم الرمز في تطبيق Crunchyroll الرسمي.';
-        $('featureAction').onclick = () => feature.approvalUrl
+        $('featureAction').textContent = feature.canOpen ? 'اضغط هنا لتأكيد الدخول والموافقة ↗' : 'نسخ رمز التحقق ⧉';
+        $('featureHint').textContent = feature.canOpen ? 'يفتح رابط الموافقة الرسمي من Crunchyroll.' : 'استخدم الرمز في تطبيق Crunchyroll الرسمي.';
+        $('featureAction').onclick = () => feature.canOpen
           ? openApprovedLink(message.id) : copy(feature.code, $('featureAction'));
         if (newlyArrived && window.matchMedia('(max-width: 699px)').matches) {
           const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -795,6 +914,7 @@
         if (expiredView||token!==activeToken) return;
         if (!response.ok) throw expiryError(result,'تعذر تحديث الرسائل.');
         $('screenAlert').hidden=true;
+        if (result.windowStatus === 'link_opened') { applyApprovalWindow({ ...approvalWindowState, status:'link_opened' }); return; }
         if (result.seat) {
           Object.assign(orderData.order.streaming_seat, result.seat);
           renderSeat(orderData.order.streaming_seat);
@@ -803,8 +923,9 @@
         renderMessages(result);
         if (!$('featured').hidden) {
           approvalArrived=true;
+          if (approvalWindowState) approvalWindowState = { ...approvalWindowState, status:'arrived' };
+          paintApprovalWindow();
           clearInterval(autoTimer);autoTimer=null;
-          $('approvalConsumedText').textContent='وصلت رسالة الموافقة ✓ · أُغلقت نافذة الاستقبال للمحاولة الوحيدة';
           $('inboxStatus').textContent='وصلت رسالة Crunchyroll · المحاولة مقفلة';
           updatePortalSteps();
         } else $('inboxStatus').textContent='بانتظار رسالة Crunchyroll · آخر تحديث '+new Date().toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});
@@ -814,6 +935,7 @@
         $('inboxStatus').textContent=error.message;
         if (['EXACT_SCREEN_MISMATCH','STREAM_DEVICE_CATEGORY_MISMATCH'].includes(error.data?.code)) showScreenAlert(error.data);
         if (error.data?.blocked_mismatch_alert) showBlockedToast(error.data.blocked_mismatch_alert);
+        if (error.data?.code === 'REAUTH_REQUIRED') void syncApprovalWindow();
         if (['REAUTH_REQUIRED','RATE_BURST_COOLDOWN','SECURITY_COOLDOWN'].includes(error.data?.code)) {
           clearInterval(autoTimer); autoTimer=null; updateCredentials({});
           $('screenAlert').hidden=true;
@@ -835,10 +957,10 @@
       autoStopsAt=Date.parse(result.expiresAt);
       $('radarBadge').textContent='⚡ رادار البريد: نشط';$('radarBadge').classList.add('is-active');
       autoTimer=setInterval(()=>{
-        if(Date.now()>=autoStopsAt){
+        if(approvalNow()>=autoStopsAt){
           clearInterval(autoTimer); autoTimer=null; clearApproval();
           updateCredentials({}); $('refreshButton').disabled=true; $('screenAlert').hidden=true;
-          $('inboxStatus').textContent='انتهت نافذة الموافقة'; return;
+          $('inboxStatus').textContent='انتهت نافذة الموافقة'; void syncApprovalWindow(); return;
         }
         refreshMessages();
       },5000);
@@ -900,6 +1022,7 @@
         if(expiredView) return;
         renderDashboard(payload);
         $('inboxStatus').textContent='نافذة الاستقبال مفتوحة · سجّل الدخول من تطبيق Crunchyroll الرسمي';
+        void syncApprovalWindow();
       } catch(error) { if(!showExpired(error.data)) message.textContent=error.message; }
       finally { approvalSubmitting=false;updateApprovalButton(); }
     };
@@ -982,6 +1105,7 @@
           used: Math.min(allowance.limit, Math.max(allowance.used + 1, Number(result.resetUsed) || 0)),
           limit: allowance.limit,
         };
+        approvalWindowState = null;
         orderData.order.approval_once = { ...orderData.order.approval_once, consumed: false, expiresAt: null };
         renderResetControls(orderData.order);
         $('resetPhoneLast4').value = '';
@@ -1030,7 +1154,7 @@
     };
     $('openOfficialApp').onclick = () => openOfficialApp('crunchyroll');
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
-    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;approvalSubmitting=false;lastBlockedEventId=null;clearTimeout(toastTimer);$('blockedMismatchToast').hidden=true;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
+    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;approvalWindowState=null;approvalClockOffset=0;dismissedDelayFor='';auditedDelayFor='';$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;approvalSubmitting=false;lastBlockedEventId=null;clearTimeout(toastTimer);$('blockedMismatchToast').hidden=true;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
     $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('securityLog');if(log){log.open=!log.open;event.currentTarget.setAttribute('aria-expanded',String(log.open));if(log.open)log.scrollIntoView({behavior:'smooth',block:'start'})}});
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
     const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()

@@ -67,6 +67,8 @@
     { "source": "/api/public/crunchyroll/select-device", "destination": "/api/public/crunchyroll?_route=select-device" },
     { "source": "/api/public/crunchyroll/swap-screen", "destination": "/api/public/crunchyroll?_route=swap-screen" },
     { "source": "/api/public/crunchyroll/reset-screen", "destination": "/api/public/crunchyroll?_route=reset-screen" },
+    { "source": "/api/public/crunchyroll/window-status", "destination": "/api/public/crunchyroll?_route=window-status" },
+    { "source": "/api/public/crunchyroll/reopen-window", "destination": "/api/public/crunchyroll?_route=reopen-window" },
     { "source": "/api/public/crunchyroll/open-approval", "destination": "/api/public/crunchyroll?_route=open-approval" },
     { "source": "/api/public/chatgpt/access", "destination": "/api/public/chatgpt?_route=access" },
     { "source": "/api/public/chatgpt/totp", "destination": "/api/public/chatgpt?_route=totp" },

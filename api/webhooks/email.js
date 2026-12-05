@@ -77,14 +77,20 @@ async function storeCrunchyrollMessage({ messageId, accountId, subject, textBody
   const mailPayload = extractCrunchyrollPayload(subject, content, screen);
   const encryptedPayload = encryptSensitivePayload(mailPayload);
   const headers = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
-  const stored = await fetch(`${url}/rest/v1/crunchyroll_mailbox_messages`, {
+  const message = { provider_message_id: messageId, email_account_id: accountId,
+    screen_category: screen.category, screen_fingerprint: screen.fingerprint,
+    has_approval_action: Boolean(!screen.browserBlocked && screen.approval && (mailPayload.approvalUrl || mailPayload.code)),
+    encrypted_payload: encryptedPayload };
+  const store = body => fetch(`${url}/rest/v1/crunchyroll_mailbox_messages`, {
     method: 'POST',
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' },
-    body: JSON.stringify({ provider_message_id: messageId, email_account_id: accountId,
-      screen_category: screen.category, screen_fingerprint: screen.fingerprint,
-      has_approval_action: Boolean(mailPayload.approvalUrl || mailPayload.code),
-      encrypted_payload: encryptedPayload }),
+    body: JSON.stringify(body),
   });
+  let stored = await store({ ...message, screen_country_code: screen.countryCode || null });
+  if (!stored.ok) {
+    const error = await stored.json().catch(() => ({}));
+    if (error.code === 'PGRST204') stored = await store(message);
+  }
   if (!stored.ok) throw new Error('Crunchyroll mailbox write failed');
   if (screen.fingerprint) {
     const alert = await fetch(`${url}/rest/v1/rpc/detect_unknown_crunchyroll_screen`, {

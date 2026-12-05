@@ -763,7 +763,8 @@ document.addEventListener('DOMContentLoaded',function(){
       ['extend_30','تمديد +30 يومًا',cancelled],
       ['extend_custom','اختيار تاريخ انتهاء',cancelled],
       ['reassign_account',account(order)?'نقل لحساب آخر':'تسكين في حساب',blocked],
-    ].filter(([action])=>!['reset_stream_screen','grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)||order.service_type==='crunchyroll');
+      ['grant_approval_window','+ فتح نافذة 10 دقائق',blocked],
+    ].filter(([action])=>!['reset_stream_screen','grant_tv_self_reset','unlock_crunchyroll_device','grant_approval_window'].includes(action)||order.service_type==='crunchyroll');
     const buttons=items=>items.map(([action,label,disabled])=>`<button type="button" class="ap-btn ${action==='cancel'?'danger':''}" data-order-action="${action}" ${disabled?'disabled':''}>${label}</button>`).join('');
     openModal('إدارة الطلب #'+esc(order.order_number),`
       <p class="ap-note">${esc(statusLabel(order))} · ${esc(order.expires_at?'الانتهاء '+fmt(order.expires_at):'صلاحية مفتوحة')}</p>
@@ -775,7 +776,7 @@ document.addEventListener('DOMContentLoaded',function(){
     body.querySelectorAll('[data-order-action]').forEach(button=>{
       button.onclick=()=>{
         const action=button.dataset.orderAction,reason=document.getElementById('apOrderReason').value;
-        if(['activate','cancel','expire','extend_custom','reassign_account','grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)){
+        if(['activate','cancel','expire','extend_custom','reassign_account','grant_tv_self_reset','unlock_crunchyroll_device','grant_approval_window'].includes(action)){
           showOrderActionConfirmation(order,action,reason);
           return;
         }
@@ -787,7 +788,7 @@ document.addEventListener('DOMContentLoaded',function(){
 
   function showOrderActionConfirmation(order,action,reason){
     const activating=action==='activate',moving=action==='reassign_account',selecting=activating||moving,custom=action==='extend_custom';
-    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون',grant_tv_self_reset:'منح فرصة تصفير شاشة إضافية',unlock_crunchyroll_device:'فك قفل جهاز المشاهدة استثناءً'};
+    const titles={activate:'تفعيل الطلب واختيار حساب ومقعد',cancel:'إلغاء الطلب نهائيًا',expire:'إنهاء الاشتراك الآن',extend_custom:'تحديد تاريخ انتهاء جديد',reassign_account:'اختيار حساب من المخزون',grant_tv_self_reset:'منح فرصة تصفير شاشة إضافية',grant_approval_window:'فتح نافذة موافقة إضافية',unlock_crunchyroll_device:'فك قفل جهاز المشاهدة استثناءً'};
     const now=Date.now();
     const choices=selecting?(state.data.accounts||[]).filter(item=>
       (!moving||item.id!==account(order)?.id)&&item.store_id===order.store_id&&item.service_type===order.service_type&&
@@ -801,12 +802,13 @@ document.addEventListener('DOMContentLoaded',function(){
       return '<option value="'+esc(item.id)+'">'+esc(item.mailbox_alias)+' — '+mode+' — '+(current?'المقعد الحالي':free+' متاح من '+Number(item.max_slots))+'</option>';
     }).join('')+'</select></label><p class="ap-note wide">'+(order.service_type==='crunchyroll'?'يُخصص أول ملف متاح من الملفات 1–4 تلقائيًا، ويظهر اسمه ورقمه السري للعميل بعد التفعيل.':'يُحجز المقعد المختار عند تأكيد الإجراء.')+'</p>':'<p class="ap-note wide">لا توجد حسابات سليمة بمقاعد متاحة لهذه الخدمة. أضف حسابًا إلى المخزون أو حرر مقعدًا ثم أعد المحاولة.</p>';
     else if(custom)fields='<label class="ap-field wide">آخر يوم للاشتراك بتوقيت الرياض<input type="date" class="ap-input" name="expiresAt" required></label>';
+    else if(action==='grant_approval_window')fields='<p class="ap-note wide">يُصفّر عدّاد المحاولات الفارغة. يبدأ العميل النافذة الجديدة من جهازه الموثّق، ويُحفظ سبب الإجراء في سجل التدقيق.</p>';
     else if(action==='grant_tv_self_reset')fields='<p class="ap-note wide">ستُمنح فرصة تصفير إضافية للشاشة الموثّقة نفسها. يبقى المقعد والحساب كما هما، ويُحفظ السبب في سجل التدقيق.</p>';
     else if(action==='unlock_crunchyroll_device')fields='<p class="ap-note wide">سيُزال قفل جهاز المشاهدة وتُغلق نافذة الموافقة الحالية. يبقى الحساب والمقعد نفسه، ويمكن للعميل اختيار جهاز جديد بعد تحقق الملكية. سيُحفظ السبب والجهاز السابق في سجل التدقيق.</p>';
     else fields='<p class="ap-note wide">سيُغلق الوصول إلى بيانات الدخول والأكواد ويُحرر المقعد فورًا.</p>';
     openModal(titles[action],`<form id="apOrderActionForm" class="ap-form">
       ${fields}
-      <label class="ap-field wide">سبب الإجراء ${['grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)?'(مطلوب)':'(اختياري)'}<textarea name="reason" class="ap-textarea" maxlength="1000" ${['grant_tv_self_reset','unlock_crunchyroll_device'].includes(action)?'required minlength="5"':''}>${esc(reason)}</textarea></label>
+      <label class="ap-field wide">سبب الإجراء ${['grant_tv_self_reset','unlock_crunchyroll_device','grant_approval_window'].includes(action)?'(مطلوب)':'(اختياري)'}<textarea name="reason" class="ap-textarea" maxlength="1000" ${['grant_tv_self_reset','unlock_crunchyroll_device','grant_approval_window'].includes(action)?'required minlength="5"':''}>${esc(reason)}</textarea></label>
       <div class="ap-form-actions wide"><button type="button" id="apOrderActionBack" class="ap-btn">رجوع</button>
       <button type="submit" class="ap-btn ${action==='cancel'?'danger':'primary'}" ${selecting&&!choices.length?'disabled':''}>${activating?'تفعيل الآن':'تأكيد'}</button></div>
       <p class="ap-result wide" id="apOrderActionResult" role="status"></p></form>`);

@@ -64,6 +64,7 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.exec(await readFile(new URL('20261204060000_permanent_stream_device.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261204080000_crunchyroll_same_device_reset.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261204090000_crunchyroll_verified_same_device_reset.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('20261205110000_crunchyroll_approval_window_lifecycle.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', DEVICE_BINDING_SECRET:'test-device-secret', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -122,9 +123,9 @@ test('verified customer selects and permanently retains a streaming screen', asy
     }
     if (table === 'crunchyroll_mailbox_messages') {
       if (options.method === 'POST') {
-        const { email_account_id, encrypted_payload } = JSON.parse(options.body);
-        await pg.query('insert into crunchyroll_mailbox_messages(id,email_account_id,encrypted_payload) values($1,$2,$3)',
-          [randomUUID(),email_account_id,encrypted_payload]);
+        const mail = JSON.parse(options.body);
+        await pg.query('insert into crunchyroll_mailbox_messages(id,email_account_id,encrypted_payload,screen_category,screen_fingerprint,has_approval_action,screen_country_code) values($1,$2,$3,$4,$5,$6,$7)',
+          [randomUUID(),mail.email_account_id,mail.encrypted_payload,mail.screen_category,mail.screen_fingerprint,mail.has_approval_action,mail.screen_country_code]);
         return new Response(null,{status:201});
       }
       return Response.json((await pg.query('select * from crunchyroll_mailbox_messages where received_at >= $1 order by received_at desc,id desc limit 1',
@@ -144,6 +145,12 @@ test('verified customer selects and permanently retains a streaming screen', asy
           args.p_name??null,args.p_select_device??false]);
       return Response.json(rows[0].result);
     }
+    if (table === 'crunchyroll_approval_window') {
+      const args=JSON.parse(options.body);
+      const { rows }=await pg.query('select crunchyroll_approval_window($1,$2,$3,$4,$5,$6,$7,$8) result',
+        [args.p_action,args.p_order_id,args.p_account_id,args.p_token,args.p_binding_hash,args.p_country,args.p_message_id,args.p_reason]);
+      return Response.json(rows[0].result);
+    }
     if (table === 'execute_protected_tv_reset') {
       const args=JSON.parse(options.body);
       const { rows }=await pg.query('select execute_protected_tv_reset($1,$2,$3,$4,$5) result',
@@ -159,14 +166,14 @@ test('verified customer selects and permanently retains a streaming screen', asy
       status(code) { this.code=code; return this; },
       json(value) { this.body=value; return this; },
     };
-    await crunchyroll({ method:route==='messages'?'GET':'POST', headers:{ ...requestHeaders, 'x-real-ip':'192.0.2.' + (++requestNumber) },
+    await crunchyroll({ method:['messages','window-status'].includes(route)?'GET':'POST', headers:{ ...requestHeaders, 'x-real-ip':'192.0.2.' + (++requestNumber) },
       query:{_route:route,token}, body:{token,...body} },response);
     return response;
   }
   async function sendMail(device, location='Riyadh, Saudi Arabia') {
     const id=randomUUID(), screen=parse(device,location);
-    await pg.query('insert into crunchyroll_mailbox_messages(id,email_account_id,encrypted_payload) values($1,$2,$3)',
-      [id,accountId,encryptSensitivePayload({screen,code:'654321',approvalUrl:'https://www.crunchyroll.com/activate?ticket=secret'})]);
+    await pg.query('insert into crunchyroll_mailbox_messages(id,email_account_id,encrypted_payload,screen_category,screen_fingerprint,has_approval_action,screen_country_code) values($1,$2,$3,$4,$5,$6,$7)',
+      [id,accountId,encryptSensitivePayload({screen,code:'654321',approvalUrl:'https://www.crunchyroll.com/activate?ticket=secret'}),screen.category,screen.fingerprint,!screen.browserBlocked,screen.countryCode]);
     return id;
   }
   function assertBlocked(response, code) {
@@ -213,10 +220,9 @@ test('verified customer selects and permanently retains a streaming screen', asy
   const initialIdentity=(await pg.query('select bound_stream_device_name,bound_stream_device_fingerprint from orders where id=$1',[orderId])).rows[0];
   assert.equal(initialIdentity.bound_stream_device_name,'Samsung Tizen TV');
   assert.equal(initialIdentity.bound_stream_device_fingerprint,parse('Samsung Tizen TV').fingerprint);
-  assert.equal(firstApproved.body.featured.approvalUrl,'https://www.crunchyroll.com/verify?ticket=secret');
-  assert.equal((await request('open-approval',{messageId:firstApproved.body.messages[0].id})).body.approvalUrl,
-    'https://www.crunchyroll.com/verify?ticket=secret');
-  assert.equal((await pg.query("select count(*)::int n from audit_logs where action='crunchyroll_approval_link_opened'")).rows[0].n,1);
+  assert.equal(firstApproved.body.featured.canOpen,true);
+  assert.doesNotMatch(JSON.stringify(firstApproved.body), /ticket=secret/);
+  assert.equal((await request('window-status')).body.status,'arrived');
   const foreignMail=await sendMail('Samsung Tizen TV','Dallas, United States');
   const foreignBlocked=await request('messages');
   assertBlocked(foreignBlocked,'GEO_MESSAGE_MISMATCH');
@@ -256,6 +262,11 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.query("select detect_unknown_crunchyroll_screen($1,'unknown','Unknown TV','message-id')",[accountId]);
   assert.equal((await pg.query("select count(*)::int n from admin_notifications where severity='critical' and entity_type='email_account'")).rows[0].n,1);
   const resetHeaders={...headers,'x-vercel-ip-country':'SA'};
+  const linkMail = await sendMail('Samsung Tizen TV');
+  assert.equal((await request('open-approval',{messageId:linkMail},{...headers,'x-vercel-ip-country':'US'})).body.code,'RESET_COUNTRY_MISMATCH');
+  assert.equal((await request('open-approval',{messageId:linkMail},resetHeaders)).body.approvalUrl,'https://www.crunchyroll.com/activate?ticket=secret');
+  assert.equal((await request('open-approval',{messageId:linkMail},resetHeaders)).body.code,'WINDOW_ALREADY_OPENED');
+  assert.equal((await request('window-status')).body.status,'link_opened');
   assert.equal((await request('reset-screen',{phoneLast4:'0000'},resetHeaders)).body.code,'RESET_PHONE_INVALID');
   assert.equal((await request('reset-screen',{phoneLast4:'4567'},{...headers,'x-vercel-ip-country':'US'})).body.code,'RESET_COUNTRY_MISMATCH');
   await pg.query("update email_accounts set integrity_status='review_required' where id=$1",[accountId]);
@@ -276,9 +287,44 @@ test('verified customer selects and permanently retains a streaming screen', asy
   const sameDeviceMail=await sendMail('Samsung Tizen TV');
   const secondApproved=await request('messages');
   assert.equal(secondApproved.body.featured.code,'654321');
-  assert.equal((await request('open-approval',{messageId:sameDeviceMail})).code,200);
+  assert.equal((await request('open-approval',{messageId:sameDeviceMail},resetHeaders)).code,200);
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).body.resumed,true);
   assert.equal((await request('reset-screen',{phoneLast4:'4567'},resetHeaders)).body.code,'RESET_USED');
   const { rows:[finalOrder] }=await pg.query('select tv_reset_count,crunchyroll_approval_count,bound_stream_device_name,bound_stream_device_fingerprint from orders where id=$1',[orderId]);
   assert.deepEqual(finalOrder,{tv_reset_count:1,crunchyroll_approval_count:1,...initialIdentity});
+  assert.equal((await request('reopen-window',{},resetHeaders)).body.code,'WINDOW_NOT_ELIGIBLE');
+  const { rows: [grants] } = await pg.query("select has_function_privilege('anon','crunchyroll_approval_window(text,uuid,uuid,text,text,text,uuid,text)','EXECUTE') as anon, has_function_privilege('service_role','crunchyroll_approval_window(text,uuid,uuid,text,text,text,uuid,text)','EXECUTE') as service");
+  assert.deepEqual(grants,{anon:false,service:true});
+  const expire = async ({ matched = false, secondsAgo = 120 } = {}) => {
+    const from = new Date(Date.now() - (secondsAgo + 600) * 1000).toISOString();
+    const to = new Date(Date.now() - secondsAgo * 1000).toISOString();
+    await pg.query('delete from crunchyroll_mailbox_messages');
+    await pg.query('delete from audit_logs where action = $1',['crunchyroll_approval_link_opened']);
+    await pg.query('delete from service_reauth_sessions where order_id=$1',[orderId]);
+    await pg.query('insert into service_reauth_sessions(order_id,email_account_id,service_type,started_at,expires_at) values($1,$2,$3,$4,$5)',[orderId,accountId,'crunchyroll',from,to]);
+    await pg.query('update orders set crunchyroll_approval_consumed_at=$2 where id=$1',[orderId,from]);
+    const message = await sendMail('Samsung Tizen TV', matched ? 'Riyadh, Saudi Arabia' : 'Dallas, United States');
+    await pg.query('update crunchyroll_mailbox_messages set received_at=$2 where id=$1',[message,new Date(Date.parse(from)+1000).toISOString()]);
+  };
+  await expire({ secondsAgo: 20 });
+  assert.equal((await request('window-status')).body.status,'expired_empty');
+  assert.equal((await request('reopen-window',{},resetHeaders)).body.code,'WINDOW_COOLDOWN');
+  await expire();
+  assert.equal((await request('reopen-window',{},{...headers,'x-vercel-ip-country':'US'})).body.code,'RESET_COUNTRY_MISMATCH');
+  const recovery = await request('reopen-window',{},resetHeaders);
+  assert.equal(recovery.body.status,'waiting');
+  assert.equal(recovery.body.emptyRemaining,1);
+  assert.equal(Date.parse(recovery.body.expiresAt)-Date.parse(recovery.body.startedAt),600000);
+  assert.equal((await request('reopen-window',{},resetHeaders)).body.code,'WINDOW_NOT_ELIGIBLE');
+  await expire();
+  assert.equal((await request('reopen-window',{},resetHeaders)).body.emptyRemaining,0);
+  await expire({ matched: true });
+  assert.equal((await request('window-status')).body.status,'expired_unclicked');
+  assert.equal((await request('reopen-window',{},resetHeaders)).body.unclickedRemaining,0);
+  await expire({ matched: true });
+  assert.equal((await request('window-status')).body.status,'exhausted');
+  const { rows: [admin] } = await pg.query("select crunchyroll_approval_window('admin_grant',$1,p_reason=>'طلب دعم') result",[orderId]);
+  assert.equal(admin.result.code,'OK');
+  assert.equal((await request('reopen-window',{},resetHeaders)).body.status,'waiting');
+
 });

@@ -27,11 +27,11 @@ const db = (path, options = {}) => {
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : null;
 const secret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const cleanText = (value, max = 800) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const approvalConsentText = 'أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار، وأعلم أن نافذة استقبال رسالة الموافقة تُفتح لمحاولة واحدة فقط (1/1) لمدة 10 دقائق.';
+const approvalConsentText = 'أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المعتمد. تبدأ مراقبة الموافقة عند الضغط وتستمر عشر دقائق.';
 const safeApprovalUrl = value => {
   try {
     const url = new URL(String(value || ''));
-    return url.protocol === 'https:' && /(^|\.)crunchyroll\.com$/i.test(url.hostname) ? url.toString() : null;
+    return url.protocol === 'https:' && !url.username && !url.password && /(^|\.)crunchyroll\.com$/i.test(url.hostname) ? url.toString() : null;
   } catch { return null; }
 };
 
@@ -115,6 +115,11 @@ const seatErrors = {
   RESET_DEVICE_UNVERIFIED: [409, 'انتظر أول رسالة دخول مطابقة لتثبيت اسم الجهاز ومعرّفه، ثم يمكنك استخدام التصفير عند تسجيل الخروج.'],
   RESET_NOT_READY: [409, 'لم تُفتح نافذة موافقة بعد لهذا الطلب.'],
   ACCOUNT_UNHEALTHY: [409, 'الحساب يحتاج مراجعة قبل فتح نافذة جديدة.'],
+  WINDOW_MIGRATION_PENDING: [503, 'خيارات إعادة فتح النافذة غير متاحة حاليًا.'],
+  WINDOW_NOT_ELIGIBLE: [409, 'لا يمكن فتح نافذة جديدة الآن. تحقق من حالة الطلب.'],
+  WINDOW_EXHAUSTED: [409, 'انتهت فرص إعادة فتح النافذة. تواصل مع الدعم.'],
+  WINDOW_COOLDOWN: [429, 'انتظر دقيقة بعد انتهاء النافذة قبل فتح نافذة جديدة.'],
+  WINDOW_ALREADY_OPENED: [409, 'سبق فتح رابط الموافقة الرسمي لهذه النافذة.'],
 };
 
 function sendSeatError(response, result) {
@@ -201,6 +206,33 @@ async function handleAccess(request, response) {
   return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
 }
 
+const connectionCountry = request => String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').trim().toUpperCase();
+
+async function approvalWindow(request, order, action, messageId) {
+  try {
+    const response = await db('rpc/crunchyroll_approval_window', { method: 'POST', body: JSON.stringify({
+      p_action: action, p_order_id: order.id, p_account_id: activeAssignment(order).email_account_id,
+      p_token: order.tracking_token, p_binding_hash: order.device_bind_token_hash,
+      p_country: connectionCountry(request), p_message_id: messageId || null,
+    }) });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) return data;
+    if (['PGRST202', '42883'].includes(data.code)) return { code: 'WINDOW_MIGRATION_PENDING' };
+  } catch {}
+  return { code: 'SEAT_TEMPORARY_ERROR' };
+}
+
+async function handleApprovalWindow(request, response, reopen) {
+  if (request.method !== (reopen ? 'POST' : 'GET')) return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  const rate = await allowed(request, reopen ? 5 : 20);
+  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message:'حاول بعد دقيقة.' });
+  const order = await verifiedSeatOrder(request, response, cleanToken(reopen ? request.body?.token : request.query?.token),
+    reopen ? 'reopen-window' : 'window-status');
+  if (!order) return;
+  const result = await approvalWindow(request, order, reopen ? 'reopen' : 'status');
+  return result.code === 'OK' ? response.status(200).json(result) : sendSeatError(response, result);
+}
 async function latestScreenMessage(order) {
   const accountId = activeAssignment(order).email_account_id, now = new Date().toISOString();
   const sessionParams = new URLSearchParams({ select: 'started_at', order_id: 'eq.' + order.id, email_account_id: 'eq.' + accountId,
@@ -280,9 +312,14 @@ async function handleMessages(request, response, swapping = false) {
   const browserBlocked = screen.browserBlocked || !screen.approval;
   const approvalUrl = browserBlocked ? null : safeApprovalUrl(payload.approvalUrl);
   const verificationCode = !browserBlocked && /^\d{4,8}$/.test(payload.code || '') ? payload.code : null;
-  const featured = approvalUrl || verificationCode ? { approvalUrl, code: verificationCode, receivedAt: row.received_at } : null;
+  const featured = approvalUrl || verificationCode ? { canOpen: Boolean(approvalUrl), code: verificationCode, receivedAt: row.received_at } : null;
   if (!await allowVerification({ db, response, order, account: accountFor(activeAssignment(order)), deliveryId: featured ? row.id : null,
     countRepeat: Boolean(featured && request.query?.extract === '1') })) return;
+  if (featured) {
+    const recorded = await approvalWindow(request, order, 'arrive', row.id);
+    if (recorded.code !== 'OK' && recorded.code !== 'WINDOW_MIGRATION_PENDING') return sendSeatError(response, recorded);
+    if (recorded.status === 'link_opened') return response.status(200).json({ messages: [], featured: null, windowStatus: 'link_opened' });
+  }
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   return response.status(200).json({ messages: [{ id: row.id, receivedAt: row.received_at,
     subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: checked.seat,
@@ -328,12 +365,15 @@ async function handleApprovalOpen(request, response) {
   if (checked.code !== 'OK') return sendSeatError(response, checked);
   const url = !screen.browserBlocked && screen.approval ? safeApprovalUrl(payload.approvalUrl) : null;
   if (!url) return response.status(409).json({ message:'لا يتوفر رابط موافقة معتمد لهذه الرسالة.' });
-  const audit = await db('audit_logs', { method:'POST', body:JSON.stringify({
-    store_id:order.store_id, actor_type:'customer', action:'crunchyroll_approval_link_opened',
-    entity_type:'order', entity_id:order.id, metadata:{ message_id:row.id, device:screen.name || null },
-  }) }).catch(() => null);
-  if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح الموافقة. حاول مجددًا.' });
-  return response.status(200).json({ approvalUrl:url });
+  const opened = await approvalWindow(request, order, 'open', row.id);
+  if (opened.code === 'WINDOW_MIGRATION_PENDING') {
+    const audit = await db('audit_logs', { method:'POST', body:JSON.stringify({
+      store_id:order.store_id, actor_type:'customer', action:'crunchyroll_approval_link_opened',
+      entity_type:'order', entity_id:order.id, metadata:{ message_id:row.id },
+    }) }).catch(() => null);
+    if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح الموافقة. حاول مجددًا.' });
+  } else if (opened.code !== 'OK') return sendSeatError(response, opened);
+  return response.status(200).json({ approvalUrl:url, windowStatus:'link_opened' });
 }
 
 export default async function handler(request, response) {
@@ -345,6 +385,8 @@ export default async function handler(request, response) {
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
   response.setHeader('Cache-Control', 'private, no-store');
+  if (request.query?._route === 'window-status') return handleApprovalWindow(request, response, false);
+  if (request.query?._route === 'reopen-window') return handleApprovalWindow(request, response, true);
   if (request.query?._route === 'select-device') return handleStartReauth(request, response, true);
   if (request.query?._route === 'reset-screen') return handleSameDeviceReset(request, response);
   if (request.query?._route === 'open-approval') return handleApprovalOpen(request, response);

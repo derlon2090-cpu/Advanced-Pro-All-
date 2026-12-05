@@ -197,11 +197,11 @@ test('Crunchyroll displays the matched approval only while its window is valid',
   const orderData = { order: { approval_once: { expiresAt: new Date(Date.now() + 60_000).toISOString() } } };
   const code = source.slice(source.indexOf('    function renderMessages(data)'), source.indexOf('    function showScreenAlert(result)'));
   const render = runInNewContext(code + '\nrenderMessages;', {
-    $: element, orderData, approvalArrived: false, openApprovedLink: id => opened.push(id),
+    $: element, orderData, approvalArrived: false, approvalNow: Date.now, openApprovedLink: id => opened.push(id),
     document: { createElement: makeElement }, window: { matchMedia: () => ({ matches: false }) },
     networkCountryName: () => 'السعودية', relative: () => 'الآن',
   });
-  const payload = { featured: { approvalUrl: 'official-link' }, matchedLocation: 'SA',
+  const payload = { featured: { canOpen: true }, matchedLocation: 'SA',
     messages: [{ id: 'matched-message', deviceLabel: 'Samsung Smart TV' }] };
   render(payload);
   assert.equal(preview.hidden, false);
@@ -268,4 +268,40 @@ test('Crunchyroll toggles the approved-device drawer and consumes the server res
   assert.equal(focused.at(-1), 'approvalCard');
   field('deviceResetShortcut').onclick();
   assert.equal(field('deviceResetControls').hidden, true);
+});
+
+test('Crunchyroll shows the delayed and expired recovery UI using server window times', async () => {
+  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
+  const start = source.indexOf('    function paintApprovalWindow()');
+  const end = source.indexOf('    function applyApprovalWindow', start);
+  const fields = new Map(), calls = [];
+  const field = id => { if (!fields.has(id)) fields.set(id, { classList: { toggle() {} } }); return fields.get(id); };
+  const now = Date.now();
+  const state = { status: 'waiting', expiresAt: new Date(now + 299000).toISOString() };
+  const paint = runInNewContext(source.slice(start, end) + '\npaintApprovalWindow;', {
+    $: field, approvalWindowState: state, approvalNow: () => now, approvalArrived: false,
+    dismissedDelayFor: '', auditedDelayFor: '', requestingReopen: false,
+    expiredWindow: current => current.status.startsWith('expired') || current.status === 'exhausted',
+    syncApprovalWindow: () => calls.push('delay'),
+    orderData: { order: { order_number: '33', streaming_seat: { name: 'Samsung Smart TV' } }, actions: { supportWhatsapp: '966500000000' } },
+  });
+  paint();
+  paint();
+  assert.equal(field('approvalDelay').hidden, false);
+  assert.deepEqual(calls, ['delay']);
+  state.status = 'expired_empty';
+  state.retryAt = new Date(now + 60000).toISOString();
+  state.emptyRemaining = 2;
+  paint();
+  assert.equal(field('approvalDelay').hidden, true);
+  assert.equal(field('reopenApprovalWindow').disabled, true);
+  state.retryAt = new Date(now - 1000).toISOString();
+  paint();
+  assert.equal(field('reopenApprovalWindow').disabled, false);
+  assert.match(field('reopenApprovalWindow').textContent, /2\/2/);
+  state.status = 'exhausted';
+  paint();
+  assert.equal(field('reopenApprovalWindow').hidden, true);
+  assert.equal(field('approvalSupport').hidden, false);
+  assert.match(new URL(field('approvalSupport').href).searchParams.get('text'), /33[\s\S]*Samsung Smart TV/);
 });
