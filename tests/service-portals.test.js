@@ -190,6 +190,7 @@ test('Crunchyroll shows the visitor country rather than the serving data center'
 test('Crunchyroll displays the matched approval only while its window is valid', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
   const elements = new Map(), styles = new Set(), opened = [];
+  let alerts = 0;
   const makeElement = () => ({ hidden: true, textContent: '', append() {}, classList: { add() {}, remove() {} } });
   const element = key => { if (!elements.has(key)) elements.set(key, makeElement()); return elements.get(key); };
   const preview = element('featured');
@@ -199,6 +200,7 @@ test('Crunchyroll displays the matched approval only while its window is valid',
   const render = runInNewContext(code + '\nrenderMessages;', {
     $: element, orderData, approvalArrived: false, approvalNow: Date.now, openApprovedLink: id => opened.push(id),
     document: { createElement: makeElement }, window: { matchMedia: () => ({ matches: false }) },
+    notifyApprovalArrival: () => alerts++,
     networkCountryName: () => 'السعودية', relative: () => 'الآن',
   });
   const payload = { featured: { canOpen: true }, matchedLocation: 'SA',
@@ -210,6 +212,8 @@ test('Crunchyroll displays the matched approval only while its window is valid',
   assert.match(element('matchedDeviceLocation').textContent, /السعودية.*مطابق/);
   element('featureAction').onclick();
   assert.deepEqual(opened, ['matched-message']);
+  render(payload);
+  assert.equal(alerts, 1);
   orderData.order.approval_once.expiresAt = new Date(Date.now() - 1).toISOString();
   render(payload);
   assert.equal(preview.hidden, true);

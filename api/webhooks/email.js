@@ -119,16 +119,22 @@ export default async function handler(request, response) {
   const passwordChanged = /password (?:was )?changed|your password has been changed|تم تغيير كلمة المرور|تغيّرت كلمة المرور/.test(inspected);
   const emailChanged = /email (?:was )?changed|email address changed|تم تغيير البريد|تغيير عنوان البريد/.test(inspected);
   const logoutAll = /logged out of all|signed out of all|all devices.*signed out|تسجيل الخروج من جميع|الخروج من جميع الأجهزة/.test(inspected);
+  const explicitUnusualSignin = /unusual (?:login|sign.in|activity)|suspicious (?:login|sign.in|activity)|دخول غير معتاد|نشاط مريب/.test(inspected);
+  const accountDisabled = /(?:account (?:has been |is |was )?(?:suspended|disabled|locked)|ت(?:م|عرّض) (?:تعطيل|تعليق|قفل) (?:حسابك|الحساب))/.test(inspected);
   const unusualSignin = /unusual (?:login|sign.in)|new (?:login|device)|دخول غير معتاد|جهاز جديد/.test(inspected);
-  const blocked = passwordChanged || emailChanged || logoutAll;
+  const blocked = passwordChanged || emailChanged || logoutAll || accountDisabled;
   const serviceType = /crunchyroll/.test(inspected + ' ' + normalizeAddress(from)) ? "crunchyroll" : /chatgpt|openai/.test(inspected) ? "chatgpt" : "general_subscription";
   const isVerification = /verification code|security code|one.time code|رمز التحقق|رمز التأكيد/.test(inspected);
   const isLogin = /new (login|device)|login verification|verify|sign-in|تأكيد دخول|جهاز جديد/.test(inspected);
-  const category = blocked ? "critical_blocked" : isVerification ? "verification_code" : isLogin ? "approved_login" : "unmatched_email";
   const candidates = inboundCandidates({ xForwardedFor, to, deliveredTo, envelopeTo, forwardedTo });
   const account = await resolveAccount(candidates);
   const recipient = account?.mailbox_alias || candidates[0] || normalizeAddress(to);
   const senderDomain = normalizeAddress(from).split("@").pop()?.toLowerCase() || null;
+  const trustedCrunchyrollSender = /(^|\.)crunchyroll\.com$/i.test(senderDomain || '');
+  const officialLoginFailure = serviceType === 'crunchyroll' && trustedCrunchyrollSender &&
+    /failed (?:login|sign.in)|(?:login|sign.in) (?:attempt )?failed|فشل تسجيل الدخول/i.test(String(subject || ''));
+  const category = blocked ? 'critical_blocked' : officialLoginFailure ? 'crunchyroll_login_failed' :
+    isVerification ? 'verification_code' : isLogin ? 'approved_login' : 'unmatched_email';
   await logDelivery({ messageId, recipient, accountId: account?.id, senderDomain, category });
   let inboundVerification = null;
   try {
@@ -136,19 +142,28 @@ export default async function handler(request, response) {
   } catch (error) {
     console.error('Inbound verification processing failed', String(error.message || error));
   }
-  const trustedCrunchyrollSender = /(^|\.)crunchyroll\.com$/i.test(senderDomain || '');
   const trustedChatgptSender = /(^|\.)(openai\.com|chatgpt\.com)$/i.test(senderDomain || '');
   if (account?.id && (isLogin || isVerification || unusualSignin) && ((serviceType === 'crunchyroll' && trustedCrunchyrollSender) || (serviceType === 'chatgpt' && trustedChatgptSender))) {
     await recordAppOnlyBrowserSignal({ accountId: account.id, serviceType, messageId, subject, textBody });
   }
   let customerVisible = false;
-  if (account?.id && serviceType === 'crunchyroll' && trustedCrunchyrollSender && !blocked) {
+  if (account?.id && serviceType === 'crunchyroll' && trustedCrunchyrollSender && !blocked && !officialLoginFailure) {
     try { customerVisible = await storeCrunchyrollMessage({ messageId, accountId: account.id, subject, textBody }); }
     catch { return response.status(502).json({ error: 'Crunchyroll mail processing failed' }); }
   }
+  let repeatedFailure = false;
+  if (officialLoginFailure && account?.id) {
+    const failures = await db('mail_delivery_logs?' + new URLSearchParams({
+      select:'provider_message_id', email_account_id:'eq.' + account.id, category:'eq.crunchyroll_login_failed',
+      received_at:'gte.' + new Date(Date.now()-1800000).toISOString(), limit:'3',
+    })).catch(() => null);
+    repeatedFailure = Boolean(failures?.ok && (await failures.json().catch(()=>[])).length >= 3);
+  }
   let securityEvent = null;
-  const eventType = passwordChanged ? 'password_changed' : emailChanged ? 'email_changed' : logoutAll ? 'logout_all' : unusualSignin ? 'unusual_signin' : null;
-  if (eventType && account?.id && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  const healthSignin = serviceType === 'crunchyroll' ? explicitUnusualSignin : unusualSignin;
+  const eventType = passwordChanged ? 'password_changed' : emailChanged ? 'email_changed' :
+    logoutAll ? 'logout_all' : accountDisabled ? 'account_disabled' : healthSignin ? 'unusual_signin' : repeatedFailure ? 'repeated_login_failure' : null;
+  if (eventType && account?.id && (serviceType !== 'crunchyroll' || trustedCrunchyrollSender) && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     // Correlate only metadata and timing. A recent portal visit is a review
     // lead, not proof that the customer caused the external account change.
     const subjectHash = createHash("sha256").update(String(subject || "")).digest("hex");
@@ -158,6 +173,16 @@ export default async function handler(request, response) {
       body: JSON.stringify({ p_provider_message_id: messageId, p_email_account_id: account.id, p_event_type: eventType, p_sender_domain: senderDomain, p_subject_hash: subjectHash }),
     });
     if (result.ok) securityEvent = (await result.json())[0] || null;
+    if (securityEvent?.event_id && serviceType === 'crunchyroll') {
+      const source = repeatedFailure ? account.id + ':' + new Date().toISOString().slice(0,10) : createHash('sha256').update(String(messageId)).digest('hex');
+      await db('admin_notifications?on_conflict=dedupe_key', { method:'POST', headers:{ Prefer:'resolution=ignore-duplicates' },
+        body:JSON.stringify({ dedupe_key:'crunchyroll-health:' + source, category:'security',
+          severity:blocked ? 'critical' : 'warning', title:'حساب Crunchyroll يحتاج مراجعة',
+          message:'استقبل الحساب رسالة أمان رسمية. راجع حالة الحساب في لوحة الإدارة.',
+          source:'crunchyroll-account-health', entity_type:'email_account', entity_id:account.id,
+          action_tab:'email-accounts', action_ref_id:account.id }),
+      }).catch(() => null);
+    }
   }
   const payload = {
     accepted: true,

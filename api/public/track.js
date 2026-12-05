@@ -1,3 +1,4 @@
+import { crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
@@ -164,12 +165,18 @@ export default async function handler(request, response) {
     if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });
     const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
     if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
-    const verification = await database('rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
+    if (streaming && (strictBinding.legacy || !order.device_bind_token_hash)) return bindingError(response, order);
+    const registered = String(order.registered_country_code || '').toUpperCase();
+    const network = crunchyrollNetwork(request);
+    if (streaming && (network.risk || network.country !== registered)) {
+      return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'افتح الخزنة من دولة الجهاز الموثّق.' });
+    }
+    const verification = await database(streaming ? 'rpc/verify_crunchyroll_vault_last4' : 'rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
     if (!verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });
     const proof = await verification.json().catch(() => null);
     if (proof?.status === 'locked') {
       const retryAfter = Math.max(1, Number(proof.retry_after) || 1800);
-      return response.status(423).setHeader('Retry-After', String(retryAfter)).json({ code:'PHONE_LAST4_LOCKED', retryAfter, message:'تم قفل التحقق لهذا الطلب لمدة 30 دقيقة بعد 5 محاولات فاشلة.' });
+      return response.status(423).setHeader('Retry-After', String(retryAfter)).json({ code:'PHONE_LAST4_LOCKED', retryAfter, message:streaming ? 'تم قفل التحقق لهذا الطلب مؤقتًا بعد 5 محاولات فاشلة.' : 'تم قفل التحقق لهذا الطلب لمدة 30 دقيقة بعد 5 محاولات فاشلة.' });
     }
     if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
     if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
@@ -284,13 +291,15 @@ export default async function handler(request, response) {
     recoveriesUsed: Number(order.crunchyroll_approval_recoveries_used || 0),
   };
   const registeredCountry = String(order.registered_country_code || '').toUpperCase();
-  const edgeCountry = String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
+  const network = crunchyrollNetwork(request);
+  const edgeCountry = streaming ? network.country || '' : String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
   const knownRegisteredCountry = deviceVerified && /^[A-Z]{2}$/.test(registeredCountry) && registeredCountry !== 'XX' ? registeredCountry : null;
   const knownEdgeCountry = deviceVerified && /^[A-Z]{2}$/.test(edgeCountry) && edgeCountry !== 'XX' ? edgeCountry : null;
   order.geo_status = {
     country: knownEdgeCountry,
     registeredCountry: knownRegisteredCountry,
     matches: knownRegisteredCountry && knownEdgeCountry ? knownRegisteredCountry === knownEdgeCountry : null,
+    networkRisk: streaming && network.risk,
   };
   order.same_device_reset = { used: Number(order.tv_reset_count || 0), limit: 1 };
   delete order.tv_reset_count;
