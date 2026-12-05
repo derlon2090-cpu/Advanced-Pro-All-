@@ -217,32 +217,55 @@ test('Crunchyroll displays the matched approval only while its window is valid',
   assert.equal(element('featureAction').onclick, null);
 });
 
-test('Crunchyroll discloses the same-device reset beneath the approved viewing device', async () => {
+test('Crunchyroll toggles the approved-device drawer and consumes the server reset allowance', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const fields = new Map(), focused = [];
+  const fields = new Map(), focused = [], requests = [];
   const field = id => {
     if (!fields.has(id)) fields.set(id, { hidden: true, disabled: false, querySelector: () => field('allowance'),
-      setAttribute(name, value) { this[name] = value; }, focus: () => focused.push(id),
-      classList: { contains: () => id === 'viewingDeviceRow', toggle() {} } });
+      setAttribute(name, value) { this[name] = value; }, focus: () => focused.push(id) });
     return fields.get(id);
   };
   const start = source.indexOf('    let resetInProgress = false;');
   const end = source.indexOf('    function renderViolations', start);
-  const render = runInNewContext(source.slice(start, end) + '\nrenderResetControls;', { $: field });
+  const submitStart = source.indexOf("    $('selfResetForm').onsubmit =");
+  const submitEnd = source.indexOf("    document.querySelector('[data-quick-rating]')", submitStart);
   const order = { streaming_seat: { category: 'tv', verified: true, available: true },
-    approval_once: { consumed: true }, same_device_reset: { used: 0 } };
+    approval_once: { consumed: true }, same_device_reset: { used: 0, limit: 1 } };
+  let finishReset;
+  const render = runInNewContext(source.slice(start, end) + source.slice(submitStart, submitEnd) + '\nrenderResetControls;', {
+    $: field, orderData: { order }, token: 'fixture-order', expiredView: false,
+    seatRequest: (route, body) => { requests.push([route, body.phoneLast4]); return new Promise(resolve => { finishReset = resolve; }); },
+    selectedSeatMode: 'trusted', deviceChoiceConfirmed: true, vaultConfirmedAt: 1, autoTimer: null,
+    clearInterval() {}, clearApproval() {}, renderApprovalState() {}, updatePortalSteps() {},
+    fetchOrder: async () => ({ order }), renderDashboard() {},
+  });
+  render({ ...order, same_device_reset: { used: 0, limit: 2 } });
+  assert.equal(field('allowance').textContent, '2/2');
+  render({ ...order, streaming_seat: null });
+  assert.equal(field('deviceResetShortcut').hidden, true);
   render(order);
+  assert.equal(field('allowance').textContent, '1/1');
   assert.equal(field('deviceResetControls').hidden, true);
-  assert.equal(field('deviceResetShortcut').hidden, false);
   field('deviceResetShortcut').onclick();
   assert.equal(field('deviceResetControls').hidden, false);
-  assert.equal(field('selfResetForm').hidden, true);
-  field('toggleSelfReset').onclick();
-  assert.equal(field('selfResetForm').hidden, false);
-  assert.equal(focused.at(-1), 'resetPhoneLast4');
-  order.same_device_reset.used = 1;
-  render(order);
+  assert.equal(field('deviceResetShortcut').hidden, false);
+  assert.equal(field('resetShortcutArrow').textContent, '⌃');
+  field('deviceResetShortcut').onclick();
+  assert.equal(field('deviceResetControls').hidden, true);
+  assert.equal(field('resetShortcutArrow').textContent, '⌄');
+  field('deviceResetShortcut').onclick();
+  field('resetPhoneLast4').value = '1234';
+  const event = { preventDefault() {} };
+  const submission = field('selfResetForm').onsubmit(event);
+  await field('selfResetForm').onsubmit(event);
+  assert.deepEqual(requests, [['reset-screen', '1234']]);
+  assert.equal(field('selfResetButton').textContent, 'جارٍ التصفير…');
+  finishReset({ resetUsed: 1 });
+  await submission;
   assert.equal(field('deviceResetControls').hidden, true);
   assert.equal(field('deviceResetShortcut').disabled, true);
-  assert.equal(field('allowance').textContent, '1/0');
+  assert.equal(field('allowance').textContent, '0/1');
+  assert.equal(focused.at(-1), 'approvalCard');
+  field('deviceResetShortcut').onclick();
+  assert.equal(field('deviceResetControls').hidden, true);
 });

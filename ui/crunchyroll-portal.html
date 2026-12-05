@@ -216,10 +216,8 @@
     .viewing-device-row.is-approved-device .seat-mode-copy small { display: inline; text-align: start; }
     .viewing-device-row.is-approved-device .seat-mode-icon { color: #ffe0b7; font-size: .78rem; border-color: #f8a05a; background: #b0592d; }
     .device-reset-shortcut { grid-column: 2; margin-inline-end: 6px; padding: 6px 7px; border: 1px solid #fb923c75; border-radius: 999px; background: #ffffff0b; color: #fdba8c; font-size: clamp(.62rem,1.2vw,.80rem); white-space: nowrap; }
-    .device-reset-shortcut:disabled { opacity: .58; cursor: default; }
-    .viewing-device-row.is-reset-open .seat-mode { grid-column: 1/-1; }
+    .device-reset-shortcut:disabled { border-color: #ffffff26; color: #a4b1c2; opacity: .75; cursor: default; }
     .reset-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #fdb58b; font-size: .78rem; }
-    .device-reset-close { border: 0; padding: 2px 6px; background: transparent; color: #fbd3bd; font-size: 1.15rem; }
     @media (max-width: 420px) {
       .viewing-device-row.is-approved-device .seat-mode { gap: 3px; padding: 5px; }
       .viewing-device-row.is-approved-device .seat-mode-icon { width: 16px; height: 16px; }
@@ -251,7 +249,14 @@
       color: #301605; font-weight: 900; font-size: clamp(.68rem,1.4vw,.95rem);
     }
     .device-reset-toggle:disabled { border-color: #ffffff2b; background: #ffffff0d; color: #cbd5e1; cursor: default; }
-    .device-reset-controls .self-reset { margin: 0; }
+    .device-reset-controls { animation: reset-drawer-open 200ms ease-out both; }
+    .device-reset-controls .self-reset { margin: 0; padding: 0; border: 0; background: transparent; }
+    .device-reset-controls .self-reset .device-reset-toggle {
+      background: linear-gradient(115deg,#f38a43,#ffc08b 48%,#f1893f); box-shadow: 0 5px 18px #ed741540;
+    }
+    #approvalCard:focus-visible { outline: 2px solid #fb923c; outline-offset: 3px; }
+    @keyframes reset-drawer-open { from { opacity: 0; transform: translateY(-4px); } }
+    @media(prefers-reduced-motion:reduce){.device-reset-controls{animation:none}}
     .device-reset-feedback { grid-column: 1/-1; padding: 0 8px 8px; color: #f8dcc7; font-size: .77rem; line-height: 1.55; }
     .device-reset-feedback:empty { display: none; }
     .warranty-count { font-weight: 800; }
@@ -329,11 +334,14 @@
             </div>
             <div id="viewingDeviceRow" class="viewing-device-row">
               <button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">✓</span><span class="seat-mode-copy"><strong id="viewingDeviceTitle">جهاز آخر</strong><small id="viewingDeviceName">اختر جهاز المشاهدة الآخر</small><em id="seatDeviceProof" class="seat-device-proof" hidden>🔒 معتمد</em></span></button>
-              <button id="deviceResetShortcut" class="device-reset-shortcut" type="button" aria-controls="deviceResetControls" aria-expanded="false" hidden>⟳ تصفير <bdi dir="ltr">1/1</bdi> ⌄</button>
+              <button id="deviceResetShortcut" class="device-reset-shortcut" type="button" aria-controls="deviceResetControls" aria-expanded="false" hidden><span id="resetShortcutLabel">↻ تصفير</span> • <bdi dir="ltr">1/1</bdi> <span id="resetShortcutArrow" aria-hidden="true">⌄</span></button>
               <div id="deviceResetControls" class="device-reset-controls" hidden>
-                <div class="reset-panel-heading"><strong>إعادة فتح الدخول لنفس الجهاز فقط</strong><button id="closeSelfReset" class="device-reset-close" type="button" aria-label="طي خيارات التصفير">×</button></div>
-                <button id="toggleSelfReset" class="device-reset-toggle" type="button" aria-expanded="false" aria-controls="selfResetForm">⟳ تصفير متاح (1/1)</button>
-                <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">أدخل آخر 4 أرقام من جوال الطلب لتأكيد تصفير جلسة الدخول.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تأكيد التصفير</button></form>
+                <strong class="reset-panel-heading">إعادة فتح الدخول لنفس الجهاز فقط</strong>
+                <form id="selfResetForm" class="self-reset">
+                  <label for="resetPhoneLast4">آخر 4 أرقام من جوال الطلب لتأكيد التصفير</label>
+                  <input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required>
+                  <button id="selfResetButton" class="device-reset-toggle" type="submit">↻ تصفير متاح (1/1)</button>
+                </form>
               </div>
               <small id="selfResetStatus" class="device-reset-feedback" role="status"></small>
             </div>
@@ -346,7 +354,7 @@
           </section>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
         </section>
-        <section class="card decor-card activation-card approval-card">
+        <section id="approvalCard" class="card decor-card activation-card approval-card" tabindex="-1" aria-label="استقبال موافقة الدخول">
           <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
           <div id="approvalConsumed" class="approval-lock" hidden>تم استهلاك نافذة الموافقة</div><div id="approvalCountdown" class="approval-countdown" hidden>الوقت المتبقي لاستقبال الرمز: 10:00</div>
           <div class="live-inbox"><div id="mailMatchHint" class="mail-match-hint" hidden></div><div id="screenAlert" class="screen-alert" hidden>
@@ -847,47 +855,41 @@
     };
     $('refreshButton').onclick=()=>refreshMessages(true);
     let resetInProgress = false;
-    function setResetPanel(open, restoreFocus = false) {
-      const shortcut = $('deviceResetShortcut');
+    function resetAllowance(state) {
+      const limit = Number.isInteger(state?.limit) && state.limit > 0 ? state.limit : 1;
+      const used = Number.isInteger(state?.used) ? Math.min(limit, Math.max(0, state.used)) : 0;
+      return { limit, used, remaining: Math.max(0, limit - used) };
+    }
+    function setResetPanel(open) {
       $('deviceResetControls').hidden = !open;
-      $('viewingDeviceRow').classList.toggle('is-reset-open', open);
-      shortcut.hidden = open || !$('viewingDeviceRow').classList.contains('is-approved-device');
-      shortcut.setAttribute('aria-expanded', String(open));
-      if (!open) {
-        $('selfResetForm').hidden = true;
-        $('toggleSelfReset').setAttribute('aria-expanded', 'false');
-        if (restoreFocus) shortcut.focus();
-      }
+      $('deviceResetShortcut').setAttribute('aria-expanded', String(open));
+      $('resetShortcutArrow').textContent = open ? '⌃' : '⌄';
     }
     function renderResetControls(order) {
       const seat = order.streaming_seat;
-      const used = Number(order.same_device_reset?.used) >= 1;
+      const { remaining, limit } = resetAllowance(order.same_device_reset);
       const approved = Boolean(seat?.category);
       const available = approved && Boolean(seat.verified && seat.available && order.approval_once?.consumed) &&
-        !used && !order.security_cooldown_until;
-      const toggle = $('toggleSelfReset'), shortcut = $('deviceResetShortcut');
-      const allowance = used ? '1/0' : '1/1';
-      $('resetAllowance').textContent = allowance;
-      $('resetAllowance').setAttribute('aria-label', used ? 'صفر فرص متبقية من واحدة' : 'فرصة واحدة متبقية');
-      shortcut.querySelector('bdi').textContent = allowance;
-      shortcut.setAttribute('aria-label', used ? 'تم استهلاك فرصة التصفير' : available ? 'عرض خيار تصفير الشاشة' : 'تصفير الشاشة غير متاح حاليًا');
+        remaining > 0 && !order.security_cooldown_until;
+      const shortcut = $('deviceResetShortcut');
+      const counter = remaining + '/' + limit;
+      $('resetAllowance').textContent = counter;
+      $('resetAllowance').setAttribute('aria-label', remaining + ' من ' + limit + ' فرص تصفير متبقية');
+      shortcut.querySelector('bdi').textContent = counter;
+      $('resetShortcutLabel').textContent = remaining ? '↻ تصفير' : 'التصفير';
+      $('resetShortcutArrow').hidden = !available;
+      shortcut.setAttribute('aria-label', !remaining ? 'تم استهلاك فرص التصفير (' + counter + ')' :
+        available ? 'تصفير الشاشة (' + counter + ')' : 'تصفير الشاشة غير متاح حاليًا (' + counter + ')');
+      shortcut.hidden = !approved;
       shortcut.disabled = !available || resetInProgress;
-      toggle.disabled = !available || resetInProgress;
-      $('closeSelfReset').disabled = resetInProgress;
-      $('selfResetButton').disabled = !available || resetInProgress;
+      const submit = $('selfResetButton');
+      submit.disabled = !available || resetInProgress;
+      submit.textContent = resetInProgress ? 'جارٍ التصفير…' : '↻ تصفير متاح (' + counter + ')';
       if (!available) setResetPanel(false);
-      shortcut.hidden = !approved || !$('deviceResetControls').hidden;
     }
     $('deviceResetShortcut').onclick = () => {
-      setResetPanel(true);
-      $('toggleSelfReset').focus();
-    };
-    $('closeSelfReset').onclick = () => setResetPanel(false, true);
-    $('toggleSelfReset').onclick = () => {
-      const form = $('selfResetForm');
-      form.hidden = !form.hidden;
-      $('toggleSelfReset').setAttribute('aria-expanded', String(!form.hidden));
-      if (!form.hidden) $('resetPhoneLast4').focus();
+      if ($('deviceResetShortcut').disabled) return;
+      setResetPanel($('deviceResetControls').hidden);
     };
     function renderViolations(violations) {
       const count = violations?.count;
@@ -912,22 +914,44 @@
       event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
       event.currentTarget.textContent = panel.hidden ? 'عرض المخالفات' : 'إخفاء المخالفات';
     };
-    $('selfResetForm').onsubmit=async event=>{
+    $('selfResetForm').onsubmit = async event => {
       event.preventDefault();
-      const button=$('selfResetButton'),status=$('selfResetStatus');
-      if(button.disabled)return;
-      resetInProgress=true;renderResetControls(orderData.order);status.textContent='جارٍ التحقق وإعادة فتح النافذة…';
-      try{
-        const result=await seatRequest('reset-screen',{phoneLast4:$('resetPhoneLast4').value});
-        if(!result)return;
-        orderData.order.same_device_reset = { used: 1, limit: 1 };
+      const status = $('selfResetStatus');
+      if (resetInProgress || $('selfResetButton').disabled || !orderData || $('deviceResetControls').hidden) return;
+      const activeToken = token;
+      const allowance = resetAllowance(orderData.order.same_device_reset);
+      let didReset = false;
+      resetInProgress = true;
+      renderResetControls(orderData.order);
+      status.textContent = 'جارٍ التحقق وإعادة فتح النافذة…';
+      try {
+        const result = await seatRequest('reset-screen', { phoneLast4: $('resetPhoneLast4').value });
+        if (!result) return;
+        didReset = true;
+        orderData.order.same_device_reset = {
+          used: Math.min(allowance.limit, Math.max(allowance.used + 1, Number(result.resetUsed) || 0)),
+          limit: allowance.limit,
+        };
+        orderData.order.approval_once = { ...orderData.order.approval_once, consumed: false, expiresAt: null };
         renderResetControls(orderData.order);
-        $('resetPhoneLast4').value='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;
-        status.textContent='صُفّرت جلسة الدخول. افتح البيانات وأكّد الإقرار، ثم سجّل الدخول بالجهاز المعتمد نفسه لتصلك الموافقة.';
-        const payload=await fetchOrder();
-        renderDashboard(payload);
-      }catch(error){if(!showExpired(error.data) && !orderData?.order?.same_device_reset?.used)status.textContent=error.message}
-      finally{resetInProgress=false;if(orderData)renderResetControls(orderData.order)}
+        $('resetPhoneLast4').value = '';
+        selectedSeatMode = null; deviceChoiceConfirmed = false; vaultConfirmedAt = 0;
+        clearInterval(autoTimer); autoTimer = null;
+        clearApproval();
+        renderApprovalState(orderData.order.approval_once);
+        updatePortalSteps();
+        status.textContent = 'صُفّرت جلسة الدخول. افتح البيانات وأكّد الإقرار، ثم سجّل الدخول بالجهاز المعتمد نفسه.';
+        const payload = await fetchOrder();
+        if (token === activeToken && !expiredView) renderDashboard(payload);
+      } catch (error) {
+        if (token === activeToken && !showExpired(error.data) && !didReset) status.textContent = error.message;
+      } finally {
+        resetInProgress = false;
+        if (token === activeToken && orderData) {
+          renderResetControls(orderData.order);
+          if (didReset) $('approvalCard').focus();
+        }
+      }
     };
 
     document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
