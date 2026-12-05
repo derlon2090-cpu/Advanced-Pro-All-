@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -61,4 +62,54 @@ test('Crunchyroll seats retain distinct profiles and reuse released numbers', as
     seats = await pg.query("select profile_number from account_assignments where order_id='00000000-0000-0000-0000-000000000011'");
     assert.equal(seats.rows[0].profile_number, 3);
   } finally { await pg.close(); }
+});
+
+test('Gmail forwarding confirmation survives inbox retention and cannot be downgraded by later mail', async context => {
+  const pg=new PGlite();
+  context.after(()=>pg.close());
+  await pg.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role;
+    create table inbound_verification_messages(
+      source_gmail text,target_account_email text,message_type text,auto_confirm_status text,
+      confirmed_at timestamptz,received_at timestamptz not null default now()
+    );
+    insert into inbound_verification_messages(source_gmail,target_account_email,message_type,auto_confirm_status)
+    values('Example@gmail.com','inbound@advpro.app','forwarding_confirmation','confirmed'),
+          ('pending@gmail.com','inbound@advpro.app','forwarding_confirmation','pending');
+  `);
+  await pg.exec(await readFile(new URL('../supabase/migrations/20261205130000_persist_gmail_forwarding_confirmations.sql',import.meta.url),'utf8'));
+  await pg.exec(`
+    insert into inbound_verification_messages(source_gmail,target_account_email,message_type,auto_confirm_status)
+    values ('example@gmail.com','inbound@advpro.app','forwarding_confirmation','pending'),
+           ('second@gmail.com','inbound@advpro.app','forwarding_confirmation','pending'),
+           ('wrong@gmail.com','inbound@advpro.app','verification_code','confirmed');
+    update inbound_verification_messages set auto_confirm_status='confirmed' where source_gmail='second@gmail.com';
+    update inbound_verification_messages set auto_confirm_status='manual_required' where source_gmail='second@gmail.com';
+    delete from inbound_verification_messages;
+  `);
+  const {rows}=await pg.query('select email from gmail_forwarding_confirmations order by email');
+  assert.deepEqual(rows.map(row=>row.email),['example@gmail.com','second@gmail.com']);
+  const {rows:[privileges]}=await pg.query("select has_table_privilege('anon','gmail_forwarding_confirmations','SELECT') as anon, has_table_privilege('service_role','gmail_forwarding_confirmations','SELECT') as service");
+  assert.deepEqual(privileges,{anon:false,service:true});
+});
+
+test('settings radar shows stored confirmation and inventory before mail refresh', async () => {
+  const admin=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const start=admin.indexOf('  function gmailAddress('), end=admin.indexOf('  function radarDurationValue(',start);
+  const state={data:{
+    accounts:[{id:'active',mailbox_alias:'kept@gmail.com'},{id:'other',mailbox_alias:'pending@gmail.com'}],
+    inboundVerificationConfirmations:[{email:'kept@gmail.com'}],
+    inboundVerificationMessages:[{source_gmail:'kept@gmail.com',target_account_email:'inbound@advpro.app',
+      message_type:'forwarding_confirmation',auto_confirm_status:'pending',received_at:'2026-12-05T09:00:00Z'}],
+  }};
+  const accounts=runInNewContext(admin.slice(start,end)+'\nradarAccounts;', {state});
+  assert.equal(accounts().length,2);
+  assert.equal(accounts()[0].id,'active');
+  assert.equal(accounts()[0].confirmed,true);
+  assert.equal(accounts()[1].confirmed,false);
+  state.data.inboundVerificationMessages=[];
+  assert.equal(accounts()[0].confirmed,true);
+  assert.equal(accounts()[0].lastMessage,null);
 });

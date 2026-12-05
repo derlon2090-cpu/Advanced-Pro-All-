@@ -23,6 +23,19 @@ import { attemptGoogleForwardingConfirmation, reparseStoredInboundVerification, 
 import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 
+const gmailConfirmationFields = 'gmail_forwarding_confirmations?select=email,confirmed_at&order=email.asc';
+const isGmailAddress = email => /^[^\s@]+@(gmail|googlemail)\.com$/i.test(email);
+async function dashboardList(path) {
+  const items = [];
+  for (let offset=0;;offset+=500) {
+    const response = await db(path + '&limit=500&offset=' + offset);
+    if (!response.ok) return { ok:false, items:[] };
+    const page = await response.json();
+    items.push(...page);
+    if (page.length < 500) return { ok:true, items };
+  }
+}
+
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   return fetch(`${url}/rest/v1/${path}`, {
@@ -166,24 +179,28 @@ export default async function handler(request, response) {
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   const route = request.query?._route;
   if (route === 'inbound-emails' && request.method === 'GET') {
-    const [result, accountsResult, assignmentsResult] = await Promise.all([
+    const [result, accountsResult, assignmentsResult, confirmations] = await Promise.all([
       db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=1000'),
-      db('email_accounts?select=id,mailbox_alias,service_type,account_mode,max_slots,subscription_expires_at,is_active,last_received_at&is_active=eq.true&order=mailbox_alias.asc&limit=1000'),
+      dashboardList('email_accounts?select=id,mailbox_alias,service_type,account_mode,max_slots,subscription_expires_at,is_active,last_received_at&archived_at=is.null&order=mailbox_alias.asc,id.asc'),
       db('account_assignments?select=email_account_id&released_at=is.null&limit=1000'),
+      dashboardList(gmailConfirmationFields),
     ]);
-    if (!result.ok) return response.status(502).json({ message:'تعذر جلب رسائل الرادار.' });
+    if (!result.ok || !accountsResult.ok) return response.status(502).json({ message:'تعذر تحديث الحسابات ورسائل الرادار.' });
     const messages = (await result.json()).map(row => ({ ...row, encrypted_payload:undefined, ...revealInboundPayload(row) }));
     const activeSlots = new Map();
     if (assignmentsResult.ok) for (const assignment of await assignmentsResult.json()) activeSlots.set(assignment.email_account_id, (activeSlots.get(assignment.email_account_id) || 0) + 1);
-    const accounts = accountsResult.ok ? (await accountsResult.json()).map(account => ({ ...account, active_slots:activeSlots.get(account.id) || 0 })) : [];
-    return response.status(200).json({ messages, accounts, syncedAt:new Date().toISOString() });
+    const accounts = accountsResult.items.map(account => ({ ...account, active_slots:activeSlots.get(account.id) || 0 }));
+    return response.status(200).json({ messages, accounts, confirmations:confirmations.ok ? confirmations.items : null, syncedAt:new Date().toISOString() });
   }
   if (route === 'inbound-email-confirm' && request.method === 'POST') {
     const messageId = String(request.query?.id || '');
     if (!uuid(messageId)) return response.status(400).json({ message:'معرّف رسالة التأكيد غير صالح.' });
-    const found = await db(`inbound_verification_messages?select=id,source_gmail,target_account_email,message_type&id=eq.${encodeURIComponent(messageId)}&limit=1`);
+    const found = await db(`inbound_verification_messages?select=id,source_gmail,target_account_email,message_type,auto_confirm_status,confirmed_at&id=eq.${encodeURIComponent(messageId)}&limit=1`);
     const [message] = found.ok ? await found.json() : [];
     if (!message || message.message_type !== 'forwarding_confirmation') return response.status(404).json({ message:'رسالة التأكيد غير موجودة.' });
+    if (message.auto_confirm_status !== 'confirmed' && !message.confirmed_at && request.body?.confirmedManually !== true) {
+      return response.status(409).json({ message:'أكمل التأكيد في Gmail أولًا، ثم سجّله في لوحة الإدارة.' });
+    }
     const field = message.source_gmail ? 'source_gmail' : 'target_account_email';
     const value = message.source_gmail || message.target_account_email;
     const saved = await db(`inbound_verification_messages?${field}=eq.${encodeURIComponent(value)}&message_type=eq.forwarding_confirmation`, {
@@ -312,8 +329,12 @@ export default async function handler(request, response) {
     if (!result.ok) return response.status(503).json({ message:'تعذر تحميل ملفات الحساب.' });
     const [account] = await result.json();
     if (!account) return response.status(404).json({ message:'الحساب غير موجود.' });
-    const profiles = account.crunchyroll_profiles?.map((profile, index) =>
-      profileForAssignment({ profile_number:index + 1 }, account));
+    const stored = account.crunchyroll_profiles;
+    if (stored == null || (Array.isArray(stored) && stored.length === 0)) {
+      return response.status(200).setHeader('Cache-Control','private, no-store').json({ profiles:[] });
+    }
+    const profiles = Array.isArray(stored) ? stored.map((profile, index) =>
+      profileForAssignment({ profile_number:index + 1 }, account)) : null;
     if (profiles?.length !== 4 || profiles.some(profile => !/^\d{4}$/.test(profile?.pin || '')))
       return response.status(503).json({ message:'ملفات الحساب تحتاج ترحيل التشفير.' });
     return response.status(200).setHeader('Cache-Control','private, no-store').json({ mailbox_alias:account.mailbox_alias, profiles });
@@ -352,7 +373,7 @@ export default async function handler(request, response) {
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_tv_reset_count,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      db('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
+      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
@@ -373,7 +394,7 @@ export default async function handler(request, response) {
         counts[item.email_account_id] = (counts[item.email_account_id] || 0) + 1;
       return counts;
     }, {});
-    const accountRows = (await accounts.json()).map(({ totp_secret, encrypted_connection, ...account }) => {
+    const accountRows = accounts.items.map(({ totp_secret, encrypted_connection, ...account }) => {
       const attempts = reauthCounts[account.id] || 0;
       const quarantined = !account.is_active || Boolean(account.archived_at) || account.operational_status === 'quarantined' || (account.integrity_status && account.integrity_status !== 'healthy');
       return {
@@ -399,16 +420,32 @@ export default async function handler(request, response) {
       violation_count: dossierTimeline(order, orderHistory?.get(order.id)).violationCount,
     }));
     const enrichedCompensations = compensationRows.map(item => ({ ...item, customer_reputation: reputations[item.order_id] }));
-    const inboundResult = await db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200');
+    const [inboundResult, confirmations] = await Promise.all([
+      db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200'),
+      dashboardList(gmailConfirmationFields),
+    ]);
     const inboundVerificationMessages = inboundResult.ok ? (await inboundResult.json()).map(row => ({ ...row, encrypted_payload: undefined, ...revealInboundPayload(row) })) : [];
     const sallaConnection = await sallaConnectionStatus().catch(() => ({ connected:false, source:'unavailable' }));
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
+    if (action === 'record_existing_gmail_confirmation') {
+      if (!uuid(emailAccountId) || request.body?.confirmedManually !== true)
+        return response.status(400).json({ message:'أكّد إتمام التوجيه في Gmail وحدّد الحساب المحفوظ.' });
+      const found = await db('email_accounts?' + new URLSearchParams({select:'mailbox_alias',id:'eq.'+emailAccountId,archived_at:'is.null',limit:'1'}));
+      if (!found.ok) return response.status(502).json({ message:'تعذر تحميل حساب المخزون.' });
+      const [account] = await found.json();
+      const email = String(account?.mailbox_alias || '').trim().toLowerCase();
+      if (!isGmailAddress(email)) return response.status(404).json({ message:'حساب Gmail غير متاح في المخزون.' });
+      const saved = await db('gmail_forwarding_confirmations?on_conflict=email', {
+        method:'POST', headers:{Prefer:'resolution=ignore-duplicates,return=minimal'}, body:JSON.stringify({email,confirmed_by:admin.email}),
+      });
+      return saved.ok ? response.status(200).json({ ok:true }) : response.status(503).json({ message:'تعذر حفظ التأكيد الدائم.' });
+    }
     if (action === 'save_crunchyroll_profiles') {
       const pins = request.body?.pins;
       if (!uuid(emailAccountId) || !Array.isArray(pins) || pins.length !== 4 ||
@@ -497,12 +534,13 @@ export default async function handler(request, response) {
     } else if (action === 'confirm_gmail_forwarding') {
       const messageId = String(request.body?.messageId || '');
       if (!uuid(messageId)) return response.status(400).json({ message:'معرّف رسالة التأكيد غير صالح.' });
-      const found = await db(`inbound_verification_messages?select=id,encrypted_payload,message_type&id=eq.${encodeURIComponent(messageId)}&limit=1`);
+      const found = await db(`inbound_verification_messages?select=id,encrypted_payload,message_type,auto_confirm_status,confirmed_at&id=eq.${encodeURIComponent(messageId)}&limit=1`);
       const [message] = found.ok ? await found.json() : [];
       if (!message || message.message_type !== 'forwarding_confirmation') return response.status(404).json({ message:'رسالة التأكيد غير موجودة.' });
       const confirmationUrl = revealInboundPayload(message).confirmationUrl;
       const confirmation = await attemptGoogleForwardingConfirmation(confirmationUrl);
-      await db(`inbound_verification_messages?id=eq.${encodeURIComponent(messageId)}`, { method:'PATCH', body:JSON.stringify({ auto_confirm_status:confirmation.status, auto_confirm_http_status:confirmation.httpStatus, confirmed_at:confirmation.status==='confirmed'?new Date().toISOString():null }) });
+      const saved = await db(`inbound_verification_messages?id=eq.${encodeURIComponent(messageId)}&confirmed_at=is.null&auto_confirm_status=neq.confirmed`, { method:'PATCH', body:JSON.stringify({ auto_confirm_status:confirmation.status, auto_confirm_http_status:confirmation.httpStatus, confirmed_at:confirmation.status==='confirmed'?new Date().toISOString():null }) });
+      if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ نتيجة تأكيد Gmail.' });
       return response.status(200).json({ ok:confirmation.status==='confirmed', status:confirmation.status, httpStatus:confirmation.httpStatus });
     } else if (action === 'create_manual_order') {
       const clean = {
@@ -765,28 +803,35 @@ export default async function handler(request, response) {
       if (bulk.serviceType !== 'chatgpt' && entries.some(item => item.secret)) return response.status(400).json({ message: 'مفتاح 2FA متاح لحسابات ChatGPT فقط.' });
       if (!process.env.CREDENTIALS_ENCRYPTION_KEY && (bulk.serviceType === 'crunchyroll' || entries.some(item => item.password || item.secret)))
         return response.status(503).json({ message:'تشفير بيانات الحسابات غير مهيأ.' });
-      result = await db('rpc/bulk_import_email_accounts', { method: 'POST', body: JSON.stringify({ p_store_id: bulk.storeId, p_service_type: bulk.serviceType, p_max_slots: Number(bulk.maxSlots) || 1, p_aliases: aliases }) });
+      const accountMode=bulk?.accountMode==='private'?'private':'shared';
+      const durationDays=[30,90,180,365].includes(Number(bulk?.durationDays))?Number(bulk.durationDays):30;
+      const subscriptionExpiresAt=new Date(Date.now()+durationDays*86400000).toISOString();
+      const credentialScope=accountMode==='shared'?'managed_external':bulk.serviceType==='crunchyroll'?'crunchyroll_native':bulk?.credentialScope==='google_identity'?'google_identity':bulk?.credentialScope==='service_account'?'service_account':'managed_external';
+      const accountSettings={ account_mode:accountMode,credential_scope:credentialScope,max_slots:accountMode==='private'?1:4,
+        subscription_expires_at:subscriptionExpiresAt,operational_status:'available',health_failure_reason:null };
+      if (bulk.serviceType === 'crunchyroll') {
+        let accounts;
+        try {
+          accounts = entries.map(entry => ({
+            ...accountSettings, store_id:bulk.storeId, mailbox_alias:entry.email, service_type:'crunchyroll',
+            is_active:true, crunchyroll_profiles:createCrunchyrollProfiles(),
+            ...(entry.password ? {encrypted_connection:{password:encryptPassword(entry.password)},password_updated_at:new Date().toISOString()} : {}),
+          }));
+        } catch { return response.status(503).json({ message:'تشفير ملفات Crunchyroll غير متاح.' }); }
+        result = await db('email_accounts?on_conflict=mailbox_alias&select=id', {
+          method:'POST', headers:{Prefer:'resolution=ignore-duplicates,return=representation'}, body:JSON.stringify(accounts),
+        });
+      } else {
+        result = await db('rpc/bulk_import_email_accounts', { method:'POST', body:JSON.stringify({
+          p_store_id:bulk.storeId,p_service_type:bulk.serviceType,p_max_slots:Number(bulk.maxSlots)||1,p_aliases:aliases,
+        }) });
+      }
       if (result.ok) {
-        const report = (await result.json())[0];
-        const accountMode=bulk?.accountMode==='private'?'private':'shared';
-        const durationDays=[30,90,180,365].includes(Number(bulk?.durationDays))?Number(bulk.durationDays):30;
-        const subscriptionExpiresAt=new Date(Date.now()+durationDays*86400000).toISOString();
-        const credentialScope=accountMode==='shared'?'managed_external':bulk.serviceType==='crunchyroll'?'crunchyroll_native':bulk?.credentialScope==='google_identity'?'google_identity':bulk?.credentialScope==='service_account'?'service_account':'managed_external';
-        for (const alias of aliases) await db(`email_accounts?mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}`,{method:'PATCH',body:JSON.stringify({account_mode:accountMode,credential_scope:credentialScope,max_slots:accountMode==='private'?1:4,subscription_expires_at:subscriptionExpiresAt,operational_status:'available',health_failure_reason:null})});
-        if (bulk.serviceType === 'crunchyroll') {
-          for (const alias of aliases) {
-            const found = await db(`email_accounts?select=id,crunchyroll_profiles&mailbox_alias=eq.${encodeURIComponent(alias)}&service_type=eq.crunchyroll&limit=1`);
-            if (!found.ok) return response.status(502).json({ message: 'تعذر تجهيز ملفات Crunchyroll.' });
-            const [account] = await found.json();
-            if (!account) continue;
-            if (Array.isArray(account.crunchyroll_profiles) && account.crunchyroll_profiles.length === 4) continue;
-            let profiles;
-            try { profiles = createCrunchyrollProfiles(); }
-            catch { return response.status(503).json({ message: 'تشفير ملفات Crunchyroll غير متاح.' }); }
-            const saved = await db(`email_accounts?id=eq.${encodeURIComponent(account.id)}`, { method:'PATCH', body:JSON.stringify({ crunchyroll_profiles:profiles }) });
-            if (!saved.ok) return response.status(502).json({ message:'تعذر حفظ ملفات Crunchyroll.' });
-          }
-        }
+        const rows = await result.json();
+        const report = bulk.serviceType === 'crunchyroll' ? {inserted_count:rows.length,duplicate_count:aliases.length-rows.length} : rows[0];
+        for (const alias of aliases) await db('email_accounts?' + new URLSearchParams({
+          mailbox_alias:'eq.'+alias,service_type:'eq.'+bulk.serviceType,
+        }),{method:'PATCH',body:JSON.stringify(accountSettings)});
         let credentialsUpdated = 0;
         for (const entry of entries.filter(item => item.password || item.secret)) {
           const found = await db(`email_accounts?select=id,encrypted_connection&mailbox_alias=eq.${encodeURIComponent(entry.email)}&service_type=eq.${encodeURIComponent(bulk.serviceType)}&limit=1`);
