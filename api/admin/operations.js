@@ -22,6 +22,7 @@ import { pingImapAccount } from '../../lib/inventory-health.js';
 import { attemptGoogleForwardingConfirmation, reparseStoredInboundVerification, revealInboundPayload } from '../../lib/inbound-verification.js';
 import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
+import { analyzeAccountSuspects, suspectReasonsAr } from '../../lib/security/suspect-scorer.js';
 
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -347,23 +348,24 @@ export default async function handler(request, response) {
     return result?.success ? response.status(200).json({ ok: true, freeResetsRemaining: result.free_resets_remaining }) : response.status(404).json({ message: 'الطلب غير موجود.' });
   }
   if (request.method === 'GET') {
-    const [capacity, rotations, mappings, settings, mailLogs, stores, orders, accounts, mailSecurityEvents, reviews, compensations, deviceEvents, reauthSessions, referralCoupons, adminNotifications] = await Promise.all([
+    const [capacity, rotations, mappings, settings, mailLogs, stores, orders, accounts, mailSecurityEvents, reviews, compensations, deviceEvents, reauthSessions, referralCoupons, adminNotifications, portalActivity] = await Promise.all([
       db('admin_capacity_radar?select=*'), db('admin_password_rotation_queue?select=*'),
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
-      db('orders?select=id,order_number,product_name,service_type,customer_phone,phone_country,bound_country,geo_review_required,geo_review_score,geo_review_country,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
+      db('orders?select=id,order_number,product_name,service_type,customer_phone,phone_country,bound_country,geo_review_required,geo_review_score,geo_review_country,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,locked_device_fingerprint_hash,registered_city_name,bound_stream_device_type,bound_stream_device_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
       db('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
-      db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
+      db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,event_metadata,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
-      db('device_access_events?select=order_id,physical_core_hash&order=occurred_at.desc&limit=5000'),
+      db('device_access_events?select=order_id,physical_core_hash,decision,occurred_at&order=occurred_at.desc&limit=5000'),
       db(`service_reauth_sessions?select=email_account_id,started_at&started_at=gte.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&limit=5000`),
       db('referral_coupons?select=id,referrer_order_id,milestone,code,salla_coupon_id,status,expiry_date,issued_at,used_at,failure_reason,created_at,orders(order_number,customer_email)&order=created_at.desc&limit=500'),
       db('admin_notifications?select=id,category,severity,title,message,source,entity_type,entity_id,action_tab,action_ref_id,is_read,read_at,created_at&order=created_at.desc&limit=30'),
+      db(`portal_activity_events?select=order_id,activity_type,occurred_at&occurred_at=gte.${encodeURIComponent(new Date(Date.now()-48*3600000).toISOString())}&order=occurred_at.desc&limit=5000`),
     ]);
     if (!capacity.ok || !rotations.ok || !mappings.ok || !settings.ok || !mailLogs.ok || !stores.ok || !orders.ok || !accounts.ok || !mailSecurityEvents.ok || !deviceEvents.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات التشغيل.' });
-    const orderRows = await orders.json(), compensationRows = compensations.ok ? await compensations.json() : [], deviceRows = await deviceEvents.json(), reviewRows = reviews.ok ? await reviews.json() : [];
+    const orderRows = await orders.json(), compensationRows = compensations.ok ? await compensations.json() : [], deviceRows = await deviceEvents.json(), portalRows = portalActivity.ok ? await portalActivity.json() : [], reviewRows = reviews.ok ? await reviews.json() : [];
     const reauthRows = reauthSessions.ok ? await reauthSessions.json() : [];
     const reauthCounts = reauthRows.reduce((counts, item) => {
       if (item.email_account_id) counts[item.email_account_id] = (counts[item.email_account_id] || 0) + 1;
@@ -393,6 +395,26 @@ export default async function handler(request, response) {
       customer_reputation: reputations[order.id],
       violation_count: dossierTimeline(order, orderHistory?.get(order.id)).violationCount,
     }));
+    const securityRows = await mailSecurityEvents.json();
+    for (const account of accountRows) {
+      const assignedOrders = enrichedOrders.filter(order =>
+        order.service_type === 'crunchyroll'
+        && ['delivered', 'active'].includes(order.status)
+        && (!order.expires_at || Date.parse(order.expires_at) > Date.now())
+        && (order.account_assignments || []).some(assignment =>
+          !assignment.released_at && assignment.email_accounts?.id === account.id
+        )
+      ).map(order => ({
+        id: order.id, order_number: order.order_number, accountId: account.id, active: true,
+        security_strikes: order.customer_reputation?.cumulative_strikes ?? order.security_strikes,
+        locked_device_fingerprint_hash: order.locked_device_fingerprint_hash,
+        registered_city_name: order.registered_city_name,
+      }));
+      account.suspects = analyzeAccountSuspects(account.id, {
+        orders: assignedOrders, portalActivity: portalRows, mailEvents: securityRows,
+        deviceEvents: deviceRows,
+      }).map(item => ({ ...item, reasons_ar: suspectReasonsAr(item.reasons) }));
+    }
     const enrichedCompensations = compensationRows.map(item => ({ ...item, customer_reputation: reputations[item.order_id] }));
     const inboundResult = await db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200');
     const inboundVerificationMessages = inboundResult.ok ? (await inboundResult.json()).map(row => ({ ...row, encrypted_payload: undefined, ...revealInboundPayload(row) })) : [];
@@ -400,7 +422,7 @@ export default async function handler(request, response) {
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
     const geoLogs = await db('audit_logs?select=entity_id,action,metadata,created_at&entity_type=eq.order&action=in.(suspected_geo_verified,geo_country_selection_mismatch,geo_review_approved,crunchyroll_geo_declaration,crunchyroll_geo_approval_held,trusted_device_country_changed)&order=created_at.desc&limit=300').catch(()=>null);
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, geoLogs:geoLogs?.ok?await geoLogs.json():[], accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, geoLogs:geoLogs?.ok?await geoLogs.json():[], accounts: accountRows, mailSecurityEvents: securityRows, inboundVerificationMessages, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};

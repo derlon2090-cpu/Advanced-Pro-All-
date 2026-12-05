@@ -107,10 +107,13 @@ export default async function handler(request, response) {
   // customer snippet, OTP/approval target, and device hint are encrypted at rest.
   const inspected = `${subject || ""}\n${textBody || ""}`.slice(0, 4000).toLowerCase();
   const passwordChanged = /password (?:was )?changed|your password has been changed|تم تغيير كلمة المرور|تغيّرت كلمة المرور/.test(inspected);
+  const passwordReset = /password reset|reset your password|reset password|إعادة تعيين كلمة المرور|نسيت كلمة المرور/.test(inspected);
   const emailChanged = /email (?:was )?changed|email address changed|تم تغيير البريد|تغيير عنوان البريد/.test(inspected);
+  const deviceManagement = /manage devices|device management|remove (?:a |the )?device|إدارة الأجهزة|إزالة جهاز/.test(inspected);
   const logoutAll = /logged out of all|signed out of all|all devices.*signed out|تسجيل الخروج من جميع|الخروج من جميع الأجهزة/.test(inspected);
-  const unusualSignin = /unusual (?:login|sign.in)|new (?:login|device)|دخول غير معتاد|جهاز جديد/.test(inspected);
-  const blocked = passwordChanged || emailChanged || logoutAll;
+  const webLogin = /web login|login from (?:a )?web|signed in (?:using|from) (?:a )?browser|browser sign.in|تسجيل دخول من المتصفح|دخول عبر المتصفح/.test(inspected);
+  const unusualSignin = /unusual (?:login|sign.in)|new (?:login|device)|دخول غير معتاد|جهاز جديد/.test(inspected) || webLogin;
+  const blocked = passwordChanged || passwordReset || emailChanged || deviceManagement || logoutAll;
   const serviceType = /crunchyroll/.test(inspected + ' ' + normalizeAddress(from)) ? "crunchyroll" : /chatgpt|openai/.test(inspected) ? "chatgpt" : "general_subscription";
   const isVerification = /verification code|security code|one.time code|رمز التحقق|رمز التأكيد/.test(inspected);
   const isLogin = /new (login|device)|login verification|verify|sign-in|تأكيد دخول|جهاز جديد/.test(inspected);
@@ -137,15 +140,23 @@ export default async function handler(request, response) {
     catch { return response.status(502).json({ error: 'Crunchyroll mail processing failed' }); }
   }
   let securityEvent = null;
-  const eventType = passwordChanged ? 'password_changed' : emailChanged ? 'email_changed' : logoutAll ? 'logout_all' : unusualSignin ? 'unusual_signin' : null;
+  const eventType = passwordChanged ? 'password_changed' : passwordReset ? 'password_reset' : emailChanged ? 'email_changed' : deviceManagement ? 'device_management' : logoutAll ? 'logout_all' : webLogin ? 'web_login' : unusualSignin ? 'unusual_signin' : null;
   if (eventType && account?.id && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     // Correlate only metadata and timing. A recent portal visit is a review
     // lead, not proof that the customer caused the external account change.
     const subjectHash = createHash("sha256").update(String(subject || "")).digest("hex");
+    const messageText = `${subject || ''}\n${textBody || ''}`.slice(0, 4000);
+    const browserMatch = messageText.match(/\b(Chrome|Safari|Firefox|Edge|Opera)\b/i);
+    const cityMatch = messageText.match(/(?:from|in|near|من مدينة|في مدينة)\s+([\p{L}][\p{L}\p{M} .'-]{1,50})/iu);
+    const eventMetadata = {
+      browser: browserMatch?.[1]?.toLowerCase() || null,
+      city_mentioned: cityMatch?.[1]?.trim().replace(/[.,;:]+$/, '').slice(0, 60) || null,
+      signal_source: 'trusted_provider_email',
+    };
     const result = await fetch(`${databaseUrl()}/rest/v1/rpc/record_mail_security_event`, {
       method: "POST",
       headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ p_provider_message_id: messageId, p_email_account_id: account.id, p_event_type: eventType, p_sender_domain: senderDomain, p_subject_hash: subjectHash }),
+      body: JSON.stringify({ p_provider_message_id: messageId, p_email_account_id: account.id, p_event_type: eventType, p_sender_domain: senderDomain, p_subject_hash: subjectHash, p_event_metadata: eventMetadata }),
     });
     if (result.ok) securityEvent = (await result.json())[0] || null;
   }
