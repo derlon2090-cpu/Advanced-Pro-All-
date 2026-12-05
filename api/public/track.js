@@ -24,6 +24,26 @@ const database = (path, options = {}) => {
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) },
   });
 };
+async function readCrunchyrollViolations(order, deviceVerified) {
+  if (!deviceVerified || !isCrunchyrollOrder(order)) return null;
+  const count = Math.max(0, Number(order.security_strikes) || 0);
+  if (!count) return { count, recent: [] };
+  const query = new URLSearchParams({
+    select: 'created_at,reason:metadata->>reason',
+    entity_type: 'eq.order', entity_id: 'eq.' + order.id,
+    action: 'eq.auto_security_strike', order: 'created_at.desc', limit: '10',
+  });
+  try {
+    const response = await database('audit_logs?' + query, { signal: AbortSignal.timeout(2500) });
+    const rows = response.ok ? await response.json() : [];
+    const recent = rows.map(({ created_at, reason }) => ({
+      date: created_at,
+      reason: reason === 'DEVICE_MISMATCH' ? 'استخدام جهاز غير معتمد'
+        : reason === 'ORDER_ENUMERATION_ATTACK' ? 'محاولات استعلام مخالفة' : 'مخالفة أمنية مسجّلة',
+    }));
+    return { count, recent };
+  } catch { return { count, recent: [] }; }
+}
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : '';
 const deviceSecret = () => process.env.DEVICE_BINDING_SECRET;
 const legacyDeviceSecrets = () => [process.env.DEVICE_DNA_SECRET, process.env.ENCRYPTION_KEY].filter(Boolean);
@@ -223,9 +243,10 @@ export default async function handler(request, response) {
   }
 
   const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
-  const [reviewResponse, referralResponse] = await Promise.all([
+  const [reviewResponse, referralResponse, violations] = await Promise.all([
     order.acknowledged_at && deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
     deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
+    readCrunchyrollViolations(order, deviceVerified),
   ]);
   const [existingReview] = reviewResponse?.ok ? await reviewResponse.json() : [];
   const referralCount = referralResponse?.ok ? (await referralResponse.json()).length : 0;
@@ -319,6 +340,7 @@ export default async function handler(request, response) {
     successfulReferrals: referralCount,
     referralCoupon: order.referral_assigned_coupon || null,
   };
+  if (violations) order.security_activity.violations = violations;
   order.security_cooldown_until = cooldownActive ? order.cooldown_until : null;
   delete order.cooldown_until;
   order.device_verified = deviceVerified;

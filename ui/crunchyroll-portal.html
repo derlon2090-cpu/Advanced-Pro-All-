@@ -193,12 +193,33 @@
     .warranty-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}.warranty-actions a{color:#e8ecf3;text-decoration:underline;text-underline-offset:4px;font-size:.8rem}
     .details-footer {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px 18px; min-height: 66px; padding: 10px 18px;
+      gap: 12px 18px; min-height: 66px; padding: 10px max(18px, calc((100% - 1320px) / 2));
       padding-bottom: max(10px, env(safe-area-inset-bottom));
-      border: 1px solid #ffffff20; border-radius: 14px;
+      border-block-start: 1px solid #ffffff20; margin-block-start: auto;
       background: linear-gradient(90deg,#101b2e,#0c172a 60%,#0a1426);
       color: #d7dce6; direction: ltr; box-shadow: 0 10px 26px #02081770;
     }
+    .anime-page.order-details-open .service-shell { min-height: 100vh; display: flex; flex-direction: column; }
+    .service-page.anime-page.order-details-open .stage { margin-block-end: 24px; }
+    .device-reset-controls { display: grid; gap: 8px; margin-block-start: 10px; }
+    .device-reset-toggle {
+      width: 100%; min-height: 42px; padding: 8px; border: 1px solid #ffb377; border-radius: 10px;
+      background: linear-gradient(115deg,#f38a43,#ffc08b 48%,#f1893f);
+      color: #301605; font-weight: 900; font-size: clamp(.68rem,1.4vw,.95rem);
+    }
+    .device-reset-toggle:disabled { border-color: #ffffff2b; background: #ffffff0d; color: #cbd5e1; cursor: default; }
+    .device-reset-controls .self-reset { margin: 0; }
+    .device-reset-feedback { color: #f8dcc7; font-size: .77rem; line-height: 1.55; }
+    .device-reset-feedback:empty { display: none; }
+    .warranty-count { font-weight: 800; }
+    .warranty-count.has-violations { color: #fda4af; }
+    .warranty-actions { align-items: center; }
+    .warranty-actions button {
+      padding: 6px 10px; border: 1px solid #ffffff33; border-radius: 8px;
+      background: #ffffff0c; color: #f8fafc; font-size: .8rem;
+    }
+    .warranty-violations { margin-block-start: 12px; border-block-start: 1px solid #ffffff24; }
+    .warranty-violations ol { padding-inline-start: 20px; font-size: .8rem; line-height: 1.7; }
     .details-footer>*{width:auto;min-width:0;padding:0!important;border:0!important;border-radius:0!important;background:none!important;text-align:inherit;font-size:.77rem}
     .footer-protection{padding:7px 10px!important;border:1px solid #ffffff29!important;border-radius:10px!important;background:#ffffff0d!important;white-space:nowrap}
     .footer-payment,.footer-links{display:flex;align-items:center;gap:9px;direction:rtl}.footer-payment{direction:ltr}.footer-audit{padding:4px 8px;border:1px solid #ffffff30;border-radius:7px;direction:rtl;font-size:.7rem}
@@ -267,7 +288,11 @@
           </section>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
           <div id="reauthGate" class="approval-gate" hidden><strong id="streamSeatName">بانتظار اختيار جهاز المشاهدة</strong><small id="streamSeatStatus" class="device-id"></small></div>
-          <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">سُجّل خروجك؟ أدخل آخر 4 أرقام من جوال الطلب لتصفير جلسة الدخول مرة واحدة. يبقى الجهاز المعتمد نفسه باسمه ومعرّفه المحفوظين.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تصفير جلسة الدخول (متاح 1/1)</button><small id="selfResetStatus" role="status"></small></form>
+          <div id="deviceResetControls" class="device-reset-controls" hidden>
+            <button id="toggleSelfReset" class="device-reset-toggle" type="button" aria-expanded="false" aria-controls="selfResetForm">⟳ تصفير الشاشة (متاح 1/1)</button>
+            <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">سُجّل خروجك؟ أدخل آخر 4 أرقام من جوال الطلب لتصفير جلسة الدخول مرة واحدة. يبقى الجهاز المعتمد نفسه باسمه ومعرّفه المحفوظين.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تأكيد التصفير</button></form>
+            <small id="selfResetStatus" class="device-reset-feedback" role="status"></small>
+          </div>
         </section>
         <section class="card decor-card activation-card approval-card">
           <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
@@ -278,10 +303,10 @@
   <p>جهاز المشاهدة معتمد نهائيًا لهذا الطلب. سجّل الدخول من الجهاز المعتمد.</p>
 </div><div id="featured" class="featured"><div><span id="featureLabel" class="feature-label">رمز التحقق المستخرج تلقائيًا</span><strong id="featureCode" class="feature-code"></strong></div><div class="feature-actions"><button id="featureAction" class="primary">اعتماد جهازي الآن بنقرة واحدة ✓</button></div></div><div class="inbox-toolbar"><span id="inboxStatus" class="inbox-status">افتح بيانات الحساب وأكّد الإقرار لبدء المراقبة</span><button id="refreshButton" class="soft refresh" disabled>تحديث الآن ↻</button></div><div id="messages" class="messages"><div class="empty">تظهر هنا الرسالة الواردة بعد إرسال موافقتك فقط.</div></div><div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. نافذة الموافقة لمحاولة واحدة (1/1) ولمدة 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>بدء نافذة الموافقة · محاولة واحدة 1/1</button><small class="approval-explain">بعد فتح النافذة، سجّل الدخول من التطبيق الرسمي؛ يرسل Crunchyroll رسالة التحقق إلى بريد الحساب وستظهر هنا تلقائيًا.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         </div>
-        <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary">الضمان مرتبط بطلبك وجهازك المعتمد.</p><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div></section></div>
-        <footer class="details-footer" aria-label="روابط وثقة البوابة"><div class="footer-protection">🌐 حماية من دولة أخرى / VPN</div><div class="footer-payment"><span id="auditBadge" class="footer-audit">رقم الطلب —</span><span class="payment-mark visa-mark">VISA</span><span class="payment-mark mastercard-mark" aria-label="Mastercard"><i></i><i></i></span></div><nav class="footer-links" aria-label="مساعدة البوابة"><a id="footerHelp" href="#crunchyroll-help">المساعدة ⓘ</a><a id="footerWarranty" href="#">قواعد التعويض ♧</a><span>الدفع الآمن ♢</span></nav></footer>
+        <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
     </section>
+    <footer id="detailsFooter" class="details-footer" hidden aria-label="روابط وثقة البوابة"><div class="footer-protection">🌐 حماية من دولة أخرى / VPN</div><div class="footer-payment"><span id="auditBadge" class="footer-audit">رقم الطلب —</span><span class="payment-mark visa-mark">VISA</span><span class="payment-mark mastercard-mark" aria-label="Mastercard"><i></i><i></i></span></div><nav class="footer-links" aria-label="مساعدة البوابة"><a id="footerHelp" href="#crunchyroll-help">المساعدة ⓘ</a><a id="footerWarranty" href="#">قواعد التعويض ♧</a><span>الدفع الآمن ♢</span></nav></footer>
     <!--lookup-footer-->
   </main>
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
@@ -299,7 +324,7 @@
     import { mountCredentialReveal } from '/lib/credential-reveal-client.js';
     const $=id=>document.getElementById(id);
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{};
-    const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
+    const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;$('detailsFooter').hidden=!details;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
     const copy=async(value,button,success='تم النسخ ✓')=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     function showBlockedToast(alert) {
       if (!alert?.eventId || alert.eventId===lastBlockedEventId) return;
@@ -496,10 +521,7 @@
       if (selector) selector.hidden = !selecting || selectedSeatMode!=='other';
       $('reauthGate').hidden=!seat?.category;
       $('approvalAction').hidden=consumed||cooldown||!seat?.available;
-      const reset=order.same_device_reset||{used:0};
-      $('selfResetForm').hidden=!seat?.category||!seat?.verified||!consumed;
-      $('selfResetButton').disabled=Number(reset.used)>=1;
-      $('selfResetButton').textContent=Number(reset.used)>=1?'تصفير جلسة الدخول (مستهلك 1/1)':'تصفير جلسة الدخول (متاح 1/1)';
+      renderResetControls(order);
       $('credentialGate').hidden=!active||cooldown;
       $('credentialFields').hidden=true;
       if (pending) pending.hidden = active&&!cooldown;
@@ -520,7 +542,7 @@
       $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
       $('footerWarranty').href=$('helpLink').href;
-      $('warrantySummary').textContent=active?'الضمان مرتبط بهذا الطلب، وتظهر الإجراءات المتاحة في بوابة الضمان.':'تظهر تفاصيل الضمان بعد تجهيز الطلب.';
+      renderViolations(order.security_activity?.violations);
       renderSeat(seat);
       $('currentDeviceMode').disabled=consumed||cooldown||!seat?.available;
       $('otherDeviceMode').disabled=consumed||cooldown||!seat?.available||Boolean(seat?.category);
@@ -621,7 +643,11 @@
         if (expiredView||token!==activeToken) return;
         if (!response.ok) throw expiryError(result,'تعذر تحديث الرسائل.');
         $('screenAlert').hidden=true;
-        if (result.seat) { Object.assign(orderData.order.streaming_seat,result.seat); renderSeat(orderData.order.streaming_seat); }
+        if (result.seat) {
+          Object.assign(orderData.order.streaming_seat, result.seat);
+          renderSeat(orderData.order.streaming_seat);
+          renderResetControls(orderData.order);
+        }
         renderMessages(result);
         if (result.featured || result.messages?.length) {
           approvalArrived=true;
@@ -726,6 +752,52 @@
       finally { approvalSubmitting=false;updateApprovalButton(); }
     };
     $('refreshButton').onclick=()=>refreshMessages(true);
+    function renderResetControls(order) {
+      const seat = order.streaming_seat;
+      const used = Number(order.same_device_reset?.used) >= 1;
+      const approved = Boolean(seat?.category && seat.verified);
+      const available = approved && Boolean(seat.available && order.approval_once?.consumed) &&
+        !used && !order.security_cooldown_until;
+      const toggle = $('toggleSelfReset');
+      $('deviceResetControls').hidden = !approved;
+      toggle.disabled = !available;
+      toggle.textContent = used ? '✓ تصفير الشاشة (مستهلك 1/1)' : available
+        ? '⟳ تصفير الشاشة (متاح 1/1)' : 'تصفير الشاشة · غير متاح حاليًا';
+      $('selfResetButton').disabled = !available;
+      if (!available) {
+        $('selfResetForm').hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    }
+    $('toggleSelfReset').onclick = () => {
+      const form = $('selfResetForm');
+      form.hidden = !form.hidden;
+      $('toggleSelfReset').setAttribute('aria-expanded', String(!form.hidden));
+      if (!form.hidden) $('resetPhoneLast4').focus();
+    };
+    function renderViolations(violations) {
+      const count = violations?.count;
+      const entries = violations?.recent || [];
+      $('warrantySummary').textContent = count == null ? 'عدد المخالفات غير متاح' : 'عدد المخالفات: ' + count;
+      $('warrantySummary').classList.toggle('has-violations', count > 0);
+      $('violationsNote').textContent = count === 0 ? 'لا توجد مخالفات مسجّلة لهذا الطلب.'
+        : entries.length ? 'أحدث المخالفات المسجّلة لهذا الطلب.' : 'تفاصيل المخالفات غير متاحة حاليًا.';
+      const list = $('violationsList');
+      list.replaceChildren(...entries.map(entry => {
+        const item = document.createElement('li');
+        const time = new Date(entry.date);
+        const date = Number.isFinite(time.getTime()) ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(time) : '';
+        item.textContent = [entry.reason, date].filter(Boolean).join(' · ');
+        return item;
+      }));
+      list.hidden = !entries.length;
+    }
+    $('showViolations').onclick = event => {
+      const panel = $('warrantyViolations');
+      panel.hidden = !panel.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+      event.currentTarget.textContent = panel.hidden ? 'عرض المخالفات' : 'إخفاء المخالفات';
+    };
     $('selfResetForm').onsubmit=async event=>{
       event.preventDefault();
       const button=$('selfResetButton'),status=$('selfResetStatus');
@@ -734,12 +806,14 @@
       try{
         const result=await seatRequest('reset-screen',{phoneLast4:$('resetPhoneLast4').value});
         if(!result)return;
+        orderData.order.same_device_reset = { used: 1, limit: 1 };
+        renderResetControls(orderData.order);
         $('resetPhoneLast4').value='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;
+        status.textContent='صُفّرت جلسة الدخول. افتح البيانات وأكّد الإقرار، ثم سجّل الدخول بالجهاز المعتمد نفسه لتصلك الموافقة.';
         const payload=await fetchOrder();
         renderDashboard(payload);
-        status.textContent='صُفّرت جلسة الدخول مرة واحدة. افتح البيانات وأكّد الإقرار، ثم سجّل الدخول بالجهاز المعتمد نفسه لتصلك الموافقة.';
-      }catch(error){if(!showExpired(error.data))status.textContent=error.message}
-      finally{button.disabled=Boolean(orderData?.order?.same_device_reset?.used)}
+      }catch(error){if(!showExpired(error.data) && !orderData?.order?.same_device_reset?.used)status.textContent=error.message}
+      finally{if(orderData)renderResetControls(orderData.order)}
     };
 
     document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
