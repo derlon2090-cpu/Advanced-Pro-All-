@@ -34,7 +34,7 @@ test('customer portals display the verified device and hide pending credentials'
   }
   assert.match(crunchyroll, /id="resetAllowance" dir="ltr"/);
   assert.match(crunchyroll, /id="primaryDeviceDescription"/);
-  assert.match(crunchyroll, /id="deviceResetShortcut"[^>]+aria-controls="selfResetForm"/);
+  assert.match(crunchyroll, /id="deviceResetShortcut"[^>]+aria-controls="deviceResetControls"/);
   assert.doesNotMatch(crunchyroll, /class="verified-device-card"/);
   assert.match(chatgpt, /1 \/ 1 موثّق/);
   assert.match(track, /فرصة النقل ['"]?\+transferRemaining\+['"]? \/ 1/);
@@ -164,8 +164,8 @@ test('service and warranty forms wait for submission and verify only after a mat
 test('Crunchyroll shows the visitor country rather than the serving data center', async () => {
   const source = await readFile(new URL('../lib/network-country.js', import.meta.url), 'utf8');
   let trace = 'colo=MRS\r\nloc=SA\r\n';
-  const { fetchNetworkCountry, networkCountryName } = runInNewContext(
-    source.replaceAll('export ', '') + '\n({ fetchNetworkCountry, networkCountryName });',
+  const { fetchNetworkCountry, networkCountryName, networkCountryBadge } = runInNewContext(
+    source.replaceAll('export ', '') + '\n({ fetchNetworkCountry, networkCountryName, networkCountryBadge });',
     {
       AbortSignal, Intl,
       fetch: async (path, options) => {
@@ -177,6 +177,10 @@ test('Crunchyroll shows the visitor country rather than the serving data center'
   );
   assert.equal(await fetchNetworkCountry(), 'SA');
   assert.equal(networkCountryName('SA'), 'المملكة العربية السعودية');
+  assert.equal(networkCountryBadge('SA').flag, '🇸🇦');
+  assert.equal(networkCountryBadge('SA').accent, '#35c46b');
+  assert.equal(networkCountryBadge('FR').accent, '#739dff');
+  assert.equal(networkCountryBadge('XX').accent, null);
   trace = 'colo=MRS\nloc=XX\n';
   assert.equal(await fetchNetworkCountry(), null);
   trace = 'colo=MRS\nloc=T1\n';
@@ -211,4 +215,34 @@ test('Crunchyroll displays the matched approval only while its window is valid',
   assert.equal(preview.hidden, true);
   assert.equal(styles.has('is-arrived'), false);
   assert.equal(element('featureAction').onclick, null);
+});
+
+test('Crunchyroll discloses the same-device reset beneath the approved viewing device', async () => {
+  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
+  const fields = new Map(), focused = [];
+  const field = id => {
+    if (!fields.has(id)) fields.set(id, { hidden: true, disabled: false, querySelector: () => field('allowance'),
+      setAttribute(name, value) { this[name] = value; }, focus: () => focused.push(id),
+      classList: { contains: () => id === 'viewingDeviceRow', toggle() {} } });
+    return fields.get(id);
+  };
+  const start = source.indexOf('    let resetInProgress = false;');
+  const end = source.indexOf('    function renderViolations', start);
+  const render = runInNewContext(source.slice(start, end) + '\nrenderResetControls;', { $: field });
+  const order = { streaming_seat: { category: 'tv', verified: true, available: true },
+    approval_once: { consumed: true }, same_device_reset: { used: 0 } };
+  render(order);
+  assert.equal(field('deviceResetControls').hidden, true);
+  assert.equal(field('deviceResetShortcut').hidden, false);
+  field('deviceResetShortcut').onclick();
+  assert.equal(field('deviceResetControls').hidden, false);
+  assert.equal(field('selfResetForm').hidden, true);
+  field('toggleSelfReset').onclick();
+  assert.equal(field('selfResetForm').hidden, false);
+  assert.equal(focused.at(-1), 'resetPhoneLast4');
+  order.same_device_reset.used = 1;
+  render(order);
+  assert.equal(field('deviceResetControls').hidden, true);
+  assert.equal(field('deviceResetShortcut').disabled, true);
+  assert.equal(field('allowance').textContent, '1/0');
 });

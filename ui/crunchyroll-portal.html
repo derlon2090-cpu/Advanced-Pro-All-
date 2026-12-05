@@ -157,7 +157,7 @@
     .anime-page.order-details-open .hero-copy:before{display:none}
     .hero-status{grid-column:1;grid-row:1/3;justify-self:start;display:grid;gap:8px;justify-items:start}
     .hero-pill{display:inline-flex;align-items:center;max-width:100%;min-height:35px;padding:6px 12px;border:1px solid #ffffff50;border-radius:999px;background:#17202fc9;color:#fff;font-size:.8rem;font-weight:800;white-space:nowrap;box-shadow:inset 0 1px #ffffff28,0 5px 15px #0004;backdrop-filter:blur(14px)}
-    .geo-pill.is-match{border-color:#32c65f;color:#a6f0b8;box-shadow:0 0 11px #20c25e44,inset 0 1px #ffffff20}.geo-pill.is-mismatch{border-color:#fb7185;color:#fecdd3}
+    .geo-pill.has-country-accent { border-color: var(--country-accent); box-shadow: 0 0 10px color-mix(in srgb, var(--country-accent) 35%, transparent), inset 0 1px #ffffff20; }
     .radar-pill.is-active{color:#b3f3bf}.hero-brand{grid-column:2;grid-row:1;display:inline-flex;align-items:center;justify-content:center;gap:12px;color:#fff;font-weight:900;font-size:clamp(1.15rem,1.6vw,1.7rem);white-space:nowrap;text-align:right}.hero-brand small{display:block;font-size:.55em;letter-spacing:.08em;direction:ltr;text-align:left}
     .brand-mark{position:relative;display:block;flex:none;width:47px;height:47px;border:7px solid #f77b1d;border-radius:50%;box-shadow:0 0 14px #f4752159}.brand-mark:after{content:"";position:absolute;width:30px;height:30px;top:-4px;right:-11px;border-radius:50%;background:#54251c}
     .anime-page.order-details-open .hero h1{grid-column:2;grid-row:2;white-space:nowrap;font-size:clamp(1.5rem,2.6vw,2.6rem);text-shadow:0 3px 14px #0007}
@@ -206,12 +206,25 @@
     .current-device-row .seat-mode { grid-column: 1; min-height: 44px; padding: 4px; border: 0; background: transparent; }
     .current-device-row .seat-mode:disabled { opacity: 1; }
     .current-device-row .seat-mode[aria-pressed="true"] { border: 0; box-shadow: none; background: #f973161c; }
-    .current-device-row .seat-mode-copy, .seat-mode.is-approved-device .seat-mode-copy { display: block; }
-    .current-device-row .seat-mode-copy small, .seat-mode.is-approved-device .seat-mode-copy small { display: block; text-align: start; }
-    .device-reset-shortcut { grid-column: 2; padding: 5px 7px; border: 1px solid #fb923c55; border-radius: 8px; background: #ffffff09; color: #fdba8c; font-size: clamp(.58rem,1.2vw,.76rem); line-height: 1.3; }
-    .device-reset-shortcut:disabled { opacity: .48; cursor: default; }
-    .seat-mode.is-approved-device { opacity: 1; border-color: #fa8e53; background: linear-gradient(135deg,#fb923c20,#102036); box-shadow: inset 0 0 0 1px #fb923c25; }
-    .seat-mode.is-approved-device .seat-mode-icon { color: #ffe0b7; font-size: .78rem; border-color: #f8a05a; background: #b0592d; }
+    .current-device-row .seat-mode-copy { display: block; }
+    .current-device-row .seat-mode-copy small { display: block; text-align: start; }
+    .viewing-device-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; }
+    .viewing-device-row .seat-mode { grid-column: 1/-1; }
+    .viewing-device-row.is-approved-device { border: 1px solid #fa8e53; border-radius: 12px; background: linear-gradient(135deg,#fb923c20,#102036); box-shadow: inset 0 0 0 1px #fb923c25; }
+    .viewing-device-row.is-approved-device .seat-mode { grid-column: 1; min-width: 0; border: 0; background: transparent; box-shadow: none; opacity: 1; }
+    .viewing-device-row.is-approved-device .seat-mode-copy { display: block; min-width: 0; }
+    .viewing-device-row.is-approved-device .seat-mode-copy small { display: inline; text-align: start; }
+    .viewing-device-row.is-approved-device .seat-mode-icon { color: #ffe0b7; font-size: .78rem; border-color: #f8a05a; background: #b0592d; }
+    .device-reset-shortcut { grid-column: 2; margin-inline-end: 6px; padding: 6px 7px; border: 1px solid #fb923c75; border-radius: 999px; background: #ffffff0b; color: #fdba8c; font-size: clamp(.62rem,1.2vw,.80rem); white-space: nowrap; }
+    .device-reset-shortcut:disabled { opacity: .58; cursor: default; }
+    .viewing-device-row.is-reset-open .seat-mode { grid-column: 1/-1; }
+    .reset-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #fdb58b; font-size: .78rem; }
+    .device-reset-close { border: 0; padding: 2px 6px; background: transparent; color: #fbd3bd; font-size: 1.15rem; }
+    @media (max-width: 420px) {
+      .viewing-device-row.is-approved-device .seat-mode { gap: 3px; padding: 5px; }
+      .viewing-device-row.is-approved-device .seat-mode-icon { width: 16px; height: 16px; }
+      .device-reset-shortcut { margin-inline-end: 3px; padding-inline: 3px; }
+    }
     .device-locked-note { margin: 8px 0 12px; text-align: center; color: #b6c5d5; font-size: .72rem; }
     .device-locked-note strong { color: #86efac; }
     .details-columns>.approval-card.is-arrived { border: 1px solid #57d3a5!important; box-shadow: inset 0 0 24px #34d39920, 0 0 24px #34d39945!important; }
@@ -231,7 +244,7 @@
     .approval-verification-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
     .approval-preview #featureAction { width: 100%; min-height: 44px; border: 1px solid #ffc18d; background: linear-gradient(100deg,#ff693c,#ffc775 55%,#fb7838); color: #241207; font-weight: 900; }
     .approval-preview #featureHint { color: #bfcbd7; font-size: .7rem; text-align: center; }
-    .device-reset-controls { display: grid; gap: 8px; margin-block-start: 10px; }
+    .device-reset-controls { grid-column: 1/-1; display: grid; gap: 8px; padding: 8px; border-block-start: 1px solid #f88f5188; border-radius: 10px; background: #b653211c; }
     .device-reset-toggle {
       width: 100%; min-height: 42px; padding: 8px; border: 1px solid #ffb377; border-radius: 10px;
       background: linear-gradient(115deg,#f38a43,#ffc08b 48%,#f1893f);
@@ -239,7 +252,7 @@
     }
     .device-reset-toggle:disabled { border-color: #ffffff2b; background: #ffffff0d; color: #cbd5e1; cursor: default; }
     .device-reset-controls .self-reset { margin: 0; }
-    .device-reset-feedback { color: #f8dcc7; font-size: .77rem; line-height: 1.55; }
+    .device-reset-feedback { grid-column: 1/-1; padding: 0 8px 8px; color: #f8dcc7; font-size: .77rem; line-height: 1.55; }
     .device-reset-feedback:empty { display: none; }
     .warranty-count { font-weight: 800; }
     .warranty-count.has-violations { color: #fda4af; }
@@ -313,14 +326,17 @@
           <div id="seatModeOptions" class="seat-mode-options" hidden>
             <div class="current-device-row">
               <button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-copy"><strong>جهازي الحالي</strong><small id="primaryDeviceDescription">—</small></span></button>
-              <button id="deviceResetShortcut" class="device-reset-shortcut" type="button" aria-controls="selfResetForm" aria-expanded="false" hidden>⟳ تصفير الجهاز</button>
             </div>
-            <button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">✓</span><span class="seat-mode-copy"><strong id="viewingDeviceTitle">جهاز آخر</strong><small id="viewingDeviceName">اختر جهاز المشاهدة الآخر</small><em id="seatDeviceProof" class="seat-device-proof" hidden>🔒 معتمد</em></span></button>
-          </div>
-          <div id="deviceResetControls" class="device-reset-controls" hidden>
-            <button id="toggleSelfReset" class="device-reset-toggle" type="button" aria-expanded="false" aria-controls="selfResetForm">⟳ تصفير الشاشة (متاح 1/1)</button>
-            <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">سُجّل خروجك؟ أدخل آخر 4 أرقام من جوال الطلب لتصفير جلسة الدخول مرة واحدة. يبقى الجهاز المعتمد نفسه باسمه ومعرّفه المحفوظين.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تأكيد التصفير</button></form>
-            <small id="selfResetStatus" class="device-reset-feedback" role="status"></small>
+            <div id="viewingDeviceRow" class="viewing-device-row">
+              <button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">✓</span><span class="seat-mode-copy"><strong id="viewingDeviceTitle">جهاز آخر</strong><small id="viewingDeviceName">اختر جهاز المشاهدة الآخر</small><em id="seatDeviceProof" class="seat-device-proof" hidden>🔒 معتمد</em></span></button>
+              <button id="deviceResetShortcut" class="device-reset-shortcut" type="button" aria-controls="deviceResetControls" aria-expanded="false" hidden>⟳ تصفير <bdi dir="ltr">1/1</bdi> ⌄</button>
+              <div id="deviceResetControls" class="device-reset-controls" hidden>
+                <div class="reset-panel-heading"><strong>إعادة فتح الدخول لنفس الجهاز فقط</strong><button id="closeSelfReset" class="device-reset-close" type="button" aria-label="طي خيارات التصفير">×</button></div>
+                <button id="toggleSelfReset" class="device-reset-toggle" type="button" aria-expanded="false" aria-controls="selfResetForm">⟳ تصفير متاح (1/1)</button>
+                <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">أدخل آخر 4 أرقام من جوال الطلب لتأكيد تصفير جلسة الدخول.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تأكيد التصفير</button></form>
+              </div>
+              <small id="selfResetStatus" class="device-reset-feedback" role="status"></small>
+            </div>
           </div>
           <p id="deviceLockedNote" class="device-locked-note" hidden>🔒 <strong>معتمد نهائيًا</strong> — لا يمكن تغييره</p>
           <div class="client-guard"><strong>⚠ سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. إذا وصلت رسالة موافقة ناتجة عن تسجيل دخول من المتصفح، فستُحجب تلقائيًا.</div>
@@ -358,7 +374,7 @@
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
-    import { fetchNetworkCountry, networkCountryName } from '/lib/network-country.js';
+    import { fetchNetworkCountry, networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { isCrunchyrollOrder } from '/lib/service-product.js';
@@ -475,8 +491,7 @@
     function renderSeat(seat) {
       const selected = Boolean(seat?.category);
       const hint = $('mailMatchHint');
-      const viewing = $('otherDeviceMode');
-      viewing.classList.toggle('is-approved-device', selected);
+      $('viewingDeviceRow').classList.toggle('is-approved-device', selected);
       $('viewingDeviceTitle').textContent = selected ? seatNames[seat.category] || 'جهاز المشاهدة المعتمد' : 'جهاز آخر';
       $('viewingDeviceName').textContent = selected ? seat.name || (seat.verified ? 'جهاز المشاهدة المعتمد' : 'بانتظار أول رسالة مطابقة') : 'اختر جهاز المشاهدة الآخر';
       $('seatDeviceProof').hidden = !selected;
@@ -547,21 +562,16 @@
         countryCheckedAt = Date.now();
         countryCheck = fetchNetworkCountry();
         badge.textContent = '🌐 الموقع: يتم التحقق';
-        badge.classList.remove('is-match', 'is-mismatch');
-        badge.removeAttribute('title');
+        badge.classList.remove('has-country-accent');
+        badge.style.removeProperty('--country-accent');
       }
       const country = await countryCheck;
       if (orderToken !== token || !orderData) return;
-      const registered = orderData.order.geo_status?.registeredCountry;
-      const matches = country && registered ? country === registered : null;
-      badge.textContent = country
-        ? (country === 'SA' ? '🇸🇦' : '🌐') + ' الموقع: ' + networkCountryName(country) +
-          (matches === true ? ' • متطابق' : matches === false ? ' • بلد التوثيق: ' + networkCountryName(registered) : '')
-        : '🌐 الموقع: تعذّر تحديد البلد';
-      badge.classList.toggle('is-match', matches === true);
-      badge.classList.toggle('is-mismatch', matches === false);
-      if (registered) badge.title = 'بلد التوثيق: ' + networkCountryName(registered);
-      else badge.removeAttribute('title');
+      const { flag, name, accent } = networkCountryBadge(country);
+      badge.textContent = name ? flag + ' الموقع: ' + name : '🌐 الموقع: تعذّر تحديد البلد';
+      badge.classList.toggle('has-country-accent', Boolean(accent));
+      if (accent) badge.style.setProperty('--country-accent', accent);
+      else badge.style.removeProperty('--country-accent');
     }
     function renderDashboard(payload, reveal = true) {
       if (expiredView) return;
@@ -837,33 +847,46 @@
     };
     $('refreshButton').onclick=()=>refreshMessages(true);
     let resetInProgress = false;
+    function setResetPanel(open, restoreFocus = false) {
+      const shortcut = $('deviceResetShortcut');
+      $('deviceResetControls').hidden = !open;
+      $('viewingDeviceRow').classList.toggle('is-reset-open', open);
+      shortcut.hidden = open || !$('viewingDeviceRow').classList.contains('is-approved-device');
+      shortcut.setAttribute('aria-expanded', String(open));
+      if (!open) {
+        $('selfResetForm').hidden = true;
+        $('toggleSelfReset').setAttribute('aria-expanded', 'false');
+        if (restoreFocus) shortcut.focus();
+      }
+    }
     function renderResetControls(order) {
       const seat = order.streaming_seat;
       const used = Number(order.same_device_reset?.used) >= 1;
-      const approved = Boolean(seat?.category && seat.verified);
-      const available = approved && Boolean(seat.available && order.approval_once?.consumed) &&
+      const approved = Boolean(seat?.category);
+      const available = approved && Boolean(seat.verified && seat.available && order.approval_once?.consumed) &&
         !used && !order.security_cooldown_until;
       const toggle = $('toggleSelfReset'), shortcut = $('deviceResetShortcut');
-      $('deviceResetControls').hidden = !approved;
-      shortcut.hidden = !approved;
-      shortcut.disabled = !available || resetInProgress;
       const allowance = used ? '1/0' : '1/1';
       $('resetAllowance').textContent = allowance;
       $('resetAllowance').setAttribute('aria-label', used ? 'صفر فرص متبقية من واحدة' : 'فرصة واحدة متبقية');
+      shortcut.querySelector('bdi').textContent = allowance;
+      shortcut.setAttribute('aria-label', used ? 'تم استهلاك فرصة التصفير' : available ? 'عرض خيار تصفير الشاشة' : 'تصفير الشاشة غير متاح حاليًا');
+      shortcut.disabled = !available || resetInProgress;
       toggle.disabled = !available || resetInProgress;
-      toggle.textContent = used ? '✓ التصفير مستهلك (' + allowance + ')' : available
-        ? '⟳ تصفير الشاشة (متاح 1/1)' : 'تصفير الشاشة · غير متاح حاليًا';
+      $('closeSelfReset').disabled = resetInProgress;
       $('selfResetButton').disabled = !available || resetInProgress;
-      if (!available) {
-        $('selfResetForm').hidden = true;
-        toggle.setAttribute('aria-expanded', 'false');
-        shortcut.setAttribute('aria-expanded', 'false');
-      }
+      if (!available) setResetPanel(false);
+      shortcut.hidden = !approved || !$('deviceResetControls').hidden;
     }
-    $('toggleSelfReset').onclick = $('deviceResetShortcut').onclick = () => {
+    $('deviceResetShortcut').onclick = () => {
+      setResetPanel(true);
+      $('toggleSelfReset').focus();
+    };
+    $('closeSelfReset').onclick = () => setResetPanel(false, true);
+    $('toggleSelfReset').onclick = () => {
       const form = $('selfResetForm');
       form.hidden = !form.hidden;
-      for (const id of ['toggleSelfReset', 'deviceResetShortcut']) $(id).setAttribute('aria-expanded', String(!form.hidden));
+      $('toggleSelfReset').setAttribute('aria-expanded', String(!form.hidden));
       if (!form.hidden) $('resetPhoneLast4').focus();
     };
     function renderViolations(violations) {
