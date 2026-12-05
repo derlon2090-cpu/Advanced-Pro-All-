@@ -157,3 +157,25 @@ test('service and warranty forms wait for submission and verify only after a mat
     assert.deepEqual(calls, ['search', '123457', 'search', '123457', 'search', '123457', 'verify'], file);
   }
 });
+
+test('Crunchyroll shows the visitor country rather than the serving data center', async () => {
+  const source = await readFile(new URL('../lib/network-country.js', import.meta.url), 'utf8');
+  let trace = 'colo=MRS\r\nloc=SA\r\n';
+  const { fetchNetworkCountry, networkCountryName } = runInNewContext(
+    source.replaceAll('export ', '') + '\n({ fetchNetworkCountry, networkCountryName });',
+    {
+      AbortSignal, Intl,
+      fetch: async (path, options) => {
+        assert.equal(path, '/cdn-cgi/trace');
+        assert.equal(options.cache, 'no-store');
+        return { ok: true, text: async () => trace };
+      },
+    },
+  );
+  assert.equal(await fetchNetworkCountry(), 'SA');
+  assert.equal(networkCountryName('SA'), 'المملكة العربية السعودية');
+  trace = 'colo=MRS\nloc=XX\n';
+  assert.equal(await fetchNetworkCountry(), null);
+  trace = 'colo=MRS\nloc=T1\n';
+  assert.equal(await fetchNetworkCountry(), null);
+});

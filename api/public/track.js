@@ -262,9 +262,13 @@ export default async function handler(request, response) {
   };
   const registeredCountry = String(order.registered_country_code || '').toUpperCase();
   const edgeCountry = String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
-  order.geo_status = deviceVerified && /^[A-Z]{2}$/.test(registeredCountry) && /^[A-Z]{2}$/.test(edgeCountry)
-    ? { country:edgeCountry, matches:registeredCountry === edgeCountry }
-    : { country:null, matches:null };
+  const knownRegisteredCountry = deviceVerified && /^[A-Z]{2}$/.test(registeredCountry) && registeredCountry !== 'XX' ? registeredCountry : null;
+  const knownEdgeCountry = deviceVerified && /^[A-Z]{2}$/.test(edgeCountry) && edgeCountry !== 'XX' ? edgeCountry : null;
+  order.geo_status = {
+    country: knownEdgeCountry,
+    registeredCountry: knownRegisteredCountry,
+    matches: knownRegisteredCountry && knownEdgeCountry ? knownRegisteredCountry === knownEdgeCountry : null,
+  };
   order.same_device_reset = { used: Number(order.tv_reset_count || 0), limit: 1 };
   delete order.tv_reset_count;
   delete order.crunchyroll_approval_consumed_at;

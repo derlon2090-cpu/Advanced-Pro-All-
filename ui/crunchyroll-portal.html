@@ -270,6 +270,7 @@
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
+    import { fetchNetworkCountry, networkCountryName } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { isCrunchyrollOrder } from '/lib/service-product.js';
@@ -431,16 +432,34 @@
     function updateOtpDisplay(value='') {
       document.querySelectorAll('.otp-display span').forEach((cell,index)=>{cell.textContent=value[index]||'—'});
     }
+    let countryCheck, countryCheckedAt = 0;
+    async function renderNetworkCountry(orderToken) {
+      const badge = $('geoBadge');
+      if (!countryCheck || Date.now() - countryCheckedAt >= 60_000) {
+        countryCheckedAt = Date.now();
+        countryCheck = fetchNetworkCountry();
+        badge.textContent = '🌐 الموقع: يتم التحقق';
+        badge.classList.remove('is-match', 'is-mismatch');
+        badge.removeAttribute('title');
+      }
+      const country = await countryCheck;
+      if (orderToken !== token || !orderData) return;
+      const registered = orderData.order.geo_status?.registeredCountry;
+      const matches = country && registered ? country === registered : null;
+      badge.textContent = country
+        ? (country === 'SA' ? '🇸🇦' : '🌐') + ' الموقع: ' + networkCountryName(country) +
+          (matches === true ? ' • متطابق' : matches === false ? ' • بلد التوثيق: ' + networkCountryName(registered) : '')
+        : '🌐 الموقع: تعذّر تحديد البلد';
+      badge.classList.toggle('is-match', matches === true);
+      badge.classList.toggle('is-mismatch', matches === false);
+      if (registered) badge.title = 'بلد التوثيق: ' + networkCountryName(registered);
+      else badge.removeAttribute('title');
+    }
     function renderDashboard(payload) {
       if (expiredView) return;
       orderData=payload;
       const order=payload.order, seat=order.streaming_seat;
-      const geo=order.geo_status||{};
-      const countryName=geo.country==='SA'?'السعودية':geo.country||'غير متاح';
-      $('geoBadge').textContent=geo.matches===true?`${geo.country==='SA'?'🇸🇦':'🌐'} الموقع: ${countryName} • متطابق`
-        :geo.matches===false?`⚠ الموقع: ${countryName} • مختلف`:'🌐 الموقع: قيد التحقق';
-      $('geoBadge').classList.toggle('is-match',geo.matches===true);
-      $('geoBadge').classList.toggle('is-mismatch',geo.matches===false);
+      void renderNetworkCountry(token);
       $('radarBadge').textContent=seat?.available?'⚡ رادار البريد: جاهز':'⚡ رادار البريد: بانتظار الحساب';
       $('radarBadge').classList.remove('is-active');
       stopExpiryWatch();
