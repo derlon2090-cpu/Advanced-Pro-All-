@@ -98,7 +98,6 @@
   .order-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 15px; }
   .order-actions a { padding: 14px; border-radius: 12px; text-align: center; font-weight: 900; }
   .crunchy-action { color: #fff; background: #c2410c; }
-  .support-action { color: #bbf7d0; border: 1px solid #166534; background: #052e2040; }
   .compensation-link-line { margin: 15px 0 0; color: #64748b; text-align: center; font-size: .76rem; }
   .compensation-link-line a { color: #94a3b8; text-decoration: underline; text-decoration-color: #475569; text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
   .compensation-link-line a:hover { color: #ea580c; text-decoration-color: #ea580c; }
@@ -305,99 +304,203 @@
   .compensation-link-line a:hover{border-color:rgba(249,115,22,.66);background:#7c2d122e;color:#fff}
   @media(max-width:650px){.loyalty-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-cell:last-child{grid-column:auto}}
   @media(prefers-reduced-motion:reduce){.track-stack>*,.order-info-grid>*,.loyalty-grid>*,.state-badge i,.crunchy-action::after{animation:none!important}.glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{transition:none}}
-  /* Compact order details dashboard */
-  .order-details .track-hero{min-height:0;padding:26px 16px 55px;background:#ea580c}
-  .order-details .track-hero:before{opacity:1;background-size:24px 24px;background-image:radial-gradient(rgba(255,255,255,.16) 1.5px,transparent 1.5px)}
-  .order-details .track-hero-copy{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 auto}
-  .order-details .track-hero-copy h1{margin:0;font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.2;text-shadow:0 2px 15px #6f240b42}
-  .order-details .switch-order-button{margin-top:2px;padding:8px 18px;background:#0d1322e6;border-color:#ffffff38;backdrop-filter:none}
-  .order-details .track-night{min-height:0;padding:0 16px 36px;background:#070b14}
-  .order-details .track-night .order-wrap{max-width:1160px}
-  .order-details .track-stack{position:relative;top:-28px;margin-bottom:-28px;gap:14px}
-  .order-details .identity-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:19px 22px}
-  .order-details .identity-top{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
-  .order-details .identity-top>div:first-child{gap:14px;justify-content:flex-start}
-  .order-details .identity-card h1{font-size:1.35rem}
-  .order-details .identity-badges{gap:7px}
-  .order-details .identity-badges .state-badge,.order-details .identity-badges .salla-verified{margin:0;padding:5px 10px;font-size:.69rem}
-  .order-details .identity-action{flex:0 1 360px;min-width:250px}
-  .order-details .identity-action .crunchy-action{display:flex;align-items:center;justify-content:center;min-height:54px;padding:12px 18px;border-radius:13px;line-height:1.55;text-align:center;text-decoration:none;box-shadow:0 12px 28px #ea580c33}
-  .order-details .order-info-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:14px;align-items:stretch}
-  .order-details .order-info-grid>.status-card{height:auto;margin:0;padding:20px}
-  .order-details .order-side-stack{display:flex;flex-direction:column;gap:14px;min-width:0}
-  .order-details .trusted-device-card{min-height:0;height:auto;padding:16px 18px;gap:8px}
-  .order-details .trusted-device-head{gap:8px}
-  .order-details .trusted-device-count{font-size:.67rem;direction:ltr;unicode-bidi:isolate}
-  .order-details .trusted-device-copy strong{margin:0 0 2px}
-  .order-details .reminder-card{flex:1;min-height:0;margin:0;padding:16px 18px}
-  .order-details .reminder-compact{margin-bottom:8px}
-  .order-details .reminder-card p{margin:0;font-size:.76rem;line-height:1.5}
-  .order-details .reminder-form input,.order-details .reminder-form button{height:40px;padding:8px 11px}
-  .order-details .reminder-status:empty{display:none}
-  .order-details .account-card{position:relative;overflow:hidden;margin:0;padding:18px 20px;border:1px solid #ffffff1a;border-radius:16px;background:#0d1322}
-  .order-details .account-card::before{content:"";position:absolute;inset:0 12% auto;height:1px;background:linear-gradient(90deg,transparent,#f9731680,transparent)}
-  .order-details .account-card:hover,.order-details .quick-action-dock>*:hover{border-color:#f9731659;transform:translateY(-2px)}
-  .order-details .quick-action-dock>*{transition:transform .3s ease,border-color .3s ease}
-  .order-details .renewal-card{margin-top:12px;padding:12px;border-radius:12px}
-  .order-details .status-head{margin:0 0 10px}
-  .order-details .status-head h2{margin:0 0 4px}
-  .order-details .status-overview{display:flex;align-items:center;gap:14px}
-  .order-details .progress-ring{position:relative;display:grid;place-items:center;width:78px;height:78px;flex:0 0 78px}
-  .order-details .progress-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
-  .order-details .progress-ring .ring-track{stroke:#263449}
-  .order-details .progress-ring .ring-value{stroke:url(#orderRingGradient);stroke-linecap:round;filter:drop-shadow(0 0 4px #f9731677)}
-  .order-details .progress-ring strong{display:block;color:#fff;font-size:1.22rem;line-height:1}
-  .order-details .progress-ring small{display:block;color:#94a3b8;font-size:.59rem;text-align:center}
-  .order-details .status-summary{min-width:0;flex:1}
-  .order-details .status-summary>span{display:block;color:#94a3b8;font-size:.76rem;line-height:1.55}
-  .order-details .status-summary>strong{display:inline-block;margin:5px 0 9px;color:#86efac;font-size:.77rem}
-  .order-details .progress{height:6px}
-  .order-details .status-card .time-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:13px}
-  .order-details .status-card .time-cell,.order-details .status-card .time-cell:last-child{grid-column:auto;min-height:0;padding:10px 11px;border-color:#ffffff12;border-radius:11px}
-  .order-details .time-cell span{margin-bottom:3px;font-size:.7rem}
-  .order-details .time-cell strong{font-size:.8rem}
-  .order-details .warranty-card{margin-top:12px;padding:10px 13px;border-radius:12px}
-  .order-details .warranty-card h2{margin:0;font-size:.83rem}
-  .order-details .warranty-card p{margin-top:3px;font-size:.72rem;line-height:1.45}
-  .order-details .loyalty-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-  .order-details .loyalty-grid.solo{grid-template-columns:1fr}
-  .order-details .loyalty-grid>.referral-card,.order-details .loyalty-grid>.review-card{height:100%;margin:0;padding:18px 20px}
-  .order-details .referral-card p{margin:7px 0;font-size:.77rem;line-height:1.5}
-  .order-details .referral-title-row>strong{direction:ltr;unicode-bidi:isolate}
-  .order-details .referral-meter{margin:8px 0}
-  .order-details .referral-url{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;padding:8px 10px}
-  .order-details .referral-actions button,.order-details .referral-actions a{min-height:38px;padding:7px 10px}
-  .order-details .referral-actions button.copied{border-color:#22c55e88;color:#86efac;background:#052e2b;animation:copyPulse .35s ease-out}
-  .order-details .copy-button.copied{animation:copyPulse .35s ease-out}
-  @keyframes copyPulse{50%{box-shadow:0 0 0 6px #22c55e22}}
-  .order-details .review-card{display:flex;flex-direction:column;justify-content:center}
-  .order-details .review-card h2{margin-bottom:5px}
-  .order-details .review-card>p{margin:0 0 5px;font-size:.76rem}
-  .order-details .review-stars{justify-content:flex-end;margin:2px 0}
-  .order-details .review-star{font-size:1.85rem}
-  .order-details .review-rating-label{min-height:0;margin:3px 0!important;text-align:right;font-size:.72rem}
-  .order-details .review-extra[hidden],.order-details .review-message:empty{display:none}
-  .order-details .review-extra{animation:accordionIn .25s ease both}
-  .order-details .review-extra label{margin-top:8px}
-  .order-details .review-card textarea{min-height:62px}
-  .order-details .review-suggestion{margin-top:8px}
-  .order-details .review-submit{margin-top:8px;padding:10px}
-  .order-details .quick-action-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  .order-details .quick-action-dock.two-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .order-details .quick-action-dock .ap-security-log,.order-details .quick-action-dock .policy-details,.order-details .quick-action-dock .support-action{box-sizing:border-box;min-width:0;margin:0;padding:0;border:1px solid #ffffff1f;border-radius:13px;background:#0d1322;color:#fdba74}
-  .order-details .quick-action-dock summary,.order-details .quick-action-dock .support-action{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 12px;box-sizing:border-box;text-align:center;font-size:.8rem;font-weight:900;cursor:pointer}
-  .order-details .quick-action-dock .support-action{text-decoration:none}
-  .order-details .quick-action-dock .policy-details .policy-body{padding:0 14px 14px}
-  .order-details .quick-action-dock .ap-security-log{order:0}
-  .order-details .quick-action-dock .policy-details{order:1}
-  .order-details .quick-action-dock .support-action{order:2}
-  .order-details .quick-action-dock .ap-security-log[open],.order-details .quick-action-dock .policy-details[open]{grid-column:span 2}
-  .order-details .card-watermark{position:absolute!important;z-index:0!important;left:22px;bottom:15px;color:#fff;opacity:.035;font-size:4rem;line-height:1;pointer-events:none}
-  .order-details .glass-card::after,.order-details .trusted-device-card::after,.order-details .reminder-card::after,.order-details .review-card::after,.order-details .referral-card::after{left:-70px;right:auto;box-shadow:0 0 0 28px #f9731608,0 0 45px #f9731610}
-  .order-details .account-card,.order-details .renewal-card{transition:transform .3s ease,border-color .3s ease}
-  .order-details .account-card .card-watermark,.order-details .renewal-card .card-watermark{z-index:0!important}
-  @media(max-width:800px){.order-details .order-info-grid{grid-template-columns:1fr}.order-details .order-side-stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.order-details .loyalty-grid{grid-template-columns:1fr 1fr}}
-  @media(max-width:650px){.order-details .track-hero{padding:22px 12px 52px}.order-details .switch-order-button{width:auto;padding:8px 14px;font-size:.72rem}.order-details .track-night{padding:0 12px 28px}.order-details .identity-card{flex-direction:column;align-items:stretch;padding:17px}.order-details .identity-action{flex:auto;min-width:0}.order-details .identity-action .crunchy-action{min-height:48px}.order-details .identity-badges .state-badge{width:auto;border-radius:999px}.order-details .identity-badges .state-badge small{display:none}.order-details .order-side-stack,.order-details .loyalty-grid,.order-details .loyalty-grid.solo{grid-template-columns:1fr}.order-details .status-card .time-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.order-details .status-card .time-cell{padding:8px 6px}.order-details .time-cell span{font-size:.64rem}.order-details .time-cell strong{font-size:.72rem}.order-details .reminder-form,.order-details .referral-actions{grid-template-columns:minmax(0,1fr) auto}.order-details .reminder-form button{width:auto}.order-details .quick-action-dock,.order-details .quick-action-dock.two-actions{grid-template-columns:1fr}.order-details .quick-action-dock .ap-security-log[open],.order-details .quick-action-dock .policy-details[open]{grid-column:auto}}
+  /* Verified order dashboard */
+  .order-details {
+    --dashboard-width: 1240px;
+    --dashboard-bg: #0a111b;
+    --card-shine: radial-gradient(ellipse at 3% 0%, #58616d58, transparent 47%), linear-gradient(145deg,#1a222d,#131a24 76%);
+    min-height:100svh;
+    display:flex;
+    flex-direction:column;
+    background:var(--dashboard-bg);
+    color:#f8f5f0;
+  }
+  .order-details .order-wrap { width:min(var(--dashboard-width), 100% - clamp(24px,9.6vw,120px)); max-width:none; }
+  .order-details .track-hero {
+    min-height:0;
+    padding:0;
+    border-bottom:1px solid #ff995156;
+    background:linear-gradient(95deg,#fe8513 0%,#c94c08 40%,#532c22 69%,#151c2a 100%);
+  }
+  .order-details .track-hero::before { background-size:10px 10px; opacity:.46; mask-image:linear-gradient(90deg,#000,transparent 37%,transparent 75%,#000); }
+  .order-details .dashboard-heading {
+    position:relative;
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    align-items:center;
+    gap:14px;
+    min-height:clamp(80px,8.4vw,105px);
+    padding-block:10px;
+  }
+  .order-details .dashboard-badges { display:grid; justify-items:start; gap:5px; }
+  .order-details .dashboard-badges > span { margin:0; border-radius:999px; padding:3px 9px; font-size:.75rem; line-height:1.35; font-weight:700; }
+  .order-details .salla-verified { color:#c3f8cc; border-color:#7cbc8d80; background:#19552dda; }
+  .order-details .dashboard-status { display:inline-flex; align-items:center; gap:6px; border:1px solid #ffffff39; background:#202731b8; color:#fff3e2; }
+  .order-details .dashboard-status::before,.order-details .summary-state::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:#dfaa63; }
+  .order-details .summary-state.active::before { background:#54c977; box-shadow:0 0 12px #54c97750; }
+  .order-details .summary-state.expired::before { background:#a5afbf; }
+  .order-details .dashboard-brand { display:flex; align-items:center; justify-content:center; gap:clamp(10px,1.5vw,22px); }
+  .order-details .dashboard-brand h1 { margin:0; color:#fff4e5; font-size:clamp(1.9rem,3.6vw,2.75rem); line-height:1.15; white-space:nowrap; text-shadow:0 2px 10px #48190a75; }
+  .order-details .dashboard-wordmark { display:flex; align-items:center; gap:8px; color:#fff4e5; font-size:clamp(.84rem,1.5vw,1.2rem); font-weight:800; line-height:1.12; white-space:nowrap; }
+  .order-details .dashboard-wordmark small { display:block; margin-top:3px; font-size:.61em; letter-spacing:.05em; }
+  .order-details .brand-symbol { position:relative; width:1.95em; aspect-ratio:1; border-radius:50%; background:linear-gradient(135deg,#ff9e50,#e25e2a); }
+  .order-details .brand-symbol::after { content:""; position:absolute; inset:17% 17% 13% 13%; border-radius:50%; background:#713315; box-shadow:inset -.38em .14em #e97c3e; }
+  .order-details .switch-order-button { justify-self:end; width:auto; min-height:38px; padding:7px 12px; border-radius:9px; background:#ffe0ab42; border-color:#ffdf9e70; color:#fff5e8; box-shadow:0 4px 14px #58300852,inset 0 0 9px #ffdea531; }
+  .order-details .switch-order-button span { color:inherit; }
+  .order-details .dashboard-summary { background:linear-gradient(90deg,#3b241c,#151b26 76%); border-bottom:1px solid #343d49; }
+  .order-details .dashboard-summary .order-wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 9px; padding-block:6px; color:#e0d5cb; font-size:.77rem; line-height:1.5; }
+  .order-details .dashboard-summary .order-wrap > span { min-width:0; overflow-wrap:anywhere; }
+  .order-details .dashboard-summary .order-wrap > span + span { border-inline-start:1px solid #ffffff32; padding-inline-start:9px; }
+  .order-details .summary-state { display:inline-flex; align-items:center; gap:6px; }
+  .order-details .summary-state.active { color:#9de6ac; }
+  .order-details .dashboard-summary .copy-button { padding:2px 6px; }
+  .order-details .track-night { min-height:0; padding:clamp(24px,3.65vw,46px) 0 18px; background:radial-gradient(ellipse at 50% 32%,#17202d70,transparent 70%),var(--dashboard-bg); }
+  .order-details .track-stack { gap:clamp(12px,1.45vw,18px); }
+  .order-details .order-info-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:inherit; align-items:stretch; }
+  .order-details .order-info-grid.without-account { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .order-details .order-side-stack { display:grid; grid-template-rows:auto 1fr; gap:clamp(12px,1.45vw,18px); min-width:0; }
+  .order-details :is(.account-card,.status-card,.trusted-device-card,.reminder-card,.referral-card,.review-card) {
+    position:relative;
+    min-width:0;
+    margin:0;
+    padding:clamp(13px,1.5vw,20px);
+    border:1px solid #63708059 !important;
+    border-radius:15px;
+    background:var(--card-shine) !important;
+    box-shadow:inset 0 1px #ffffff0e;
+    transform:none;
+  }
+  .order-details :is(.status-card,.trusted-device-card,.reminder-card,.referral-card,.review-card)::before { content:none; }
+  .order-details :is(.status-card,.trusted-device-card,.reminder-card,.referral-card,.review-card)::after { inset:auto auto -93px -72px; box-shadow:0 0 0 24px #f6852910; }
+  .order-details .card-watermark { display:none; }
+  .order-details :is(.account-card,.status-card,.trusted-device-card,.reminder-card,.referral-card,.review-card) h2 { margin:0; line-height:1.4; font-size:clamp(.93rem,1.55vw,1.28rem); }
+  .order-details .card-number { display:inline; color:#f3976a; margin-inline-end:.3em; font-size:.9em; }
+  .order-details .account-card { border-color:#e4824c !important; box-shadow:0 0 0 1px #ff985341,inset 0 0 16px #f7773b38,0 0 17px #ff7a3029; }
+  .order-details .account-card .credential-unlock { margin-top:12px; padding:0; border:0; background:none; gap:12px; }
+  .order-portal #credentialGate[hidden],.order-details [hidden] { display:none!important; }
+  .order-details .credential-unlock p { color:#c6c8d0; font-size:.8rem; line-height:1.55; }
+  .order-details .credential-unlock-form { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .order-details .credential-unlock-form small:empty,.order-details .reminder-status:empty,.order-details .review-message:empty { display:none; }
+  .order-details .credential-otp { position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(6px,1vw,12px); direction:ltr; }
+  .order-details .credential-otp span { display:grid; place-items:center; min-height:clamp(48px,5.8vw,68px); border:1px solid #ff995e; border-radius:10px; background:linear-gradient(#252831,#101620); color:#f9f5ed; font-size:1.55rem; line-height:1; font-weight:800; box-shadow:inset 0 0 12px #ffa05b4d,0 0 0 1px #f4783d75,0 0 12px #fa702b59; }
+  .order-details .credential-otp input { position:absolute; inset:0; z-index:1; width:100%; height:100%; padding:0; border:0; background:transparent; color:transparent; caret-color:transparent; cursor:text; }
+  .order-details .credential-otp:focus-within { outline:2px solid #ffd5a3; outline-offset:4px; border-radius:10px; }
+  .order-details .credential-otp input:focus { outline:none; }
+  .order-details .credential-unlock-form button { min-height:42px; border-color:#ffb078; border-radius:10px; background:linear-gradient(103deg,#fb602d,#ffab61 42%,#ffc782 56%,#fb663a); color:#301808; box-shadow:0 0 15px #ff71384d,inset 0 0 12px #ffdf9b75; }
+  .order-details .credential-unlock-form button:disabled { cursor:default; color:#48240f; }
+  .order-details #credentialFields { margin-top:12px; }
+  .order-details .account-line > div { min-width:0; }
+  .order-details .account-line strong { display:block; }
+  .order-details .status-card { display:flex; flex-direction:column; }
+  .order-details .status-head { margin:0 0 14px; }
+  .order-details .status-overview { display:flex; align-items:center; gap:8px; }
+  .order-details .progress-ring { position:relative; display:grid; place-items:center; flex:0 0 auto; width:clamp(65px,8vw,91px); aspect-ratio:1; text-align:center; }
+  .order-details .progress-ring svg { position:absolute; width:100%; inset:0; transform:rotate(-90deg); }
+  .order-details .ring-track { stroke:#364051; }
+  .order-details .ring-value { stroke:url(#orderRingGradient); stroke-linecap:round; filter:drop-shadow(0 0 4px #eea85065); }
+  .order-details .progress-ring strong { display:block; font-size:clamp(1.15rem,2vw,1.55rem); line-height:1.05; }
+  .order-details .progress-ring small { color:#ded9d2; font-size:.61rem; }
+  .order-details .status-card .time-grid { flex:1; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; margin:0; }
+  .order-details .status-card .time-cell { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:1px 6px; min-height:0; padding:0; border:0; background:none; }
+  .order-details .time-cell span { margin:0; color:#c4c8cf; font-size:.73rem; }
+  .order-details .time-cell strong { color:#f5f3ee; font-size:.83rem; line-height:1.45; }
+  .order-details .status-card .progress { margin:12px 0 0; height:7px; direction:ltr; }
+  .order-details .progress i { background:linear-gradient(90deg,#ec7956,#c9b758 46%,#40b776); }
+  .order-details .warranty-card { margin:14px 0 0; padding:10px 8px; text-align:center; border-radius:10px; border-color:#5b9a8299; background:#11342cbb; }
+  .order-details .warranty-card.off { border-color:#a57a42; background:#402c1c; }
+  .order-details .warranty-card.expired { border-color:#637080; background:#273241; }
+  .order-details .status-card .warranty-card h2 { font-size:.82rem; }
+  .order-details .warranty-card a { display:block; color:inherit; border-radius:5px; }
+  .order-details .warranty-card a:hover { text-decoration:underline; text-underline-offset:3px; }
+  .order-details .trusted-device-card { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; align-content:start; }
+  .order-details .trusted-device-head { flex-wrap:wrap; gap:5px 8px; }
+  .order-details .trusted-device-count { padding:4px 7px; font-size:.64rem; }
+  .order-details .trusted-device-copy { display:flex; align-items:center; justify-content:center; gap:6px; min-height:42px; border:1px solid #707c894f; border-radius:10px; background:#a2afbc0b; text-align:center; direction:ltr; }
+  .order-details .trusted-device-copy strong { margin:0; font-size:.9rem; font-weight:600; }
+  .order-details .trusted-device-icon { background:none; width:auto; height:auto; flex:none; font-style:normal; font-size:.9rem; }
+  .order-details .device-transfer-instructions { margin:0; font-size:.72rem; }
+  .order-details .device-transfer-button { padding:4px 7px; }
+  .order-details .reminder-compact { margin-bottom:7px; }
+  .order-details .reminder-card p { margin:2px 0 0; font-size:.73rem; line-height:1.5; color:#c5c7cc; overflow-wrap:anywhere; }
+  .order-details .reminder-form,.order-details .referral-actions { grid-template-columns:minmax(0,1fr) auto; gap:7px; }
+  .order-details .reminder-form input,.order-details .reminder-form button { width:auto; height:36px; padding:6px 8px; border-radius:9px; font-size:.74rem; }
+  .order-details .reminder-form input::placeholder { direction:rtl; text-align:right; color:#aeb6c3; }
+  .order-details .reminder-form button { background:linear-gradient(#d16b2b,#a54114); }
+  .order-details .loyalty-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:inherit; }
+  .order-details .loyalty-grid.solo { grid-template-columns:minmax(0,1fr); }
+  .order-details .loyalty-grid > section { min-height:clamp(144px,16.4vw,196px); }
+  .order-details .referral-card { display:flex; flex-direction:column; }
+  .order-details .referral-title-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; }
+  .order-details .referral-title-row h2 { color:#ffd0aa; font-size:clamp(.88rem,1.47vw,1.19rem); }
+  .order-details .referral-title-row > strong { padding:4px 8px; font-size:.7rem; }
+  .order-details .referral-meter { margin:auto 0 0; padding-top:14px; padding-bottom:7px; }
+  .order-details .referral-progress { height:6px; background:#334052; }
+  .order-details .referral-url { display:flex; justify-content:space-between; gap:8px; margin:0 0 7px; padding:5px 8px; direction:rtl; color:#cbd1d9; text-align:start; }
+  .order-details .referral-url bdi { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; user-select:all; }
+  .order-details .referral-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .order-details .referral-actions > * { min-height:36px; padding:5px 8px; border-color:#93675366; background:#7c38283d; }
+  .order-details .referral-actions .copied { border-color:#22c55e88; color:#a7f3d0; background:#052e2b; }
+  .order-details .review-card { display:flex; flex-direction:column; justify-content:center; }
+  .order-details .review-stars { justify-content:flex-end; gap:3px; margin:4px 0 0; }
+  .order-details .review-star { padding:4px; color:#ffda77; font-size:clamp(1.45rem,2.5vw,2rem); text-shadow:0 0 10px #ffac3d7a; }
+  .order-details .review-stars:has(.on) .review-star:not(.on):not(.is-preview) { color:#7d8696; text-shadow:none; }
+  .order-details .review-rating-label { margin:8px 0 !important; min-height:0; text-align:start; }
+  .order-details .dashboard-service { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:10px; min-width:0; padding:10px 13px; border:1px solid #ffffff21; border-radius:10px; color:#d6dce4; font-size:.79rem; overflow-wrap:anywhere; }
+  .order-details .dashboard-service a { padding:7px 10px; border-radius:8px; color:#ffe0c6; background:#76391f80; }
+  .order-details .dashboard-footer { width:100%; margin-top:auto; border-top:1px solid #313b48; background:#0a101a; }
+  .order-details .dashboard-footer .order-wrap { display:grid; grid-template-columns:1fr auto 1fr; align-items:start; gap:10px; padding-block:7px; }
+  .order-details .quick-action-dock { display:flex; align-items:flex-start; flex-wrap:wrap; gap:2px 14px; grid-column:1; min-width:0; }
+  .order-details .quick-action-dock :is(.ap-security-log,.policy-details) { margin:0; padding:0; border:0!important; border-radius:0; background:none!important; box-shadow:none; transform:none; }
+  .order-details .quick-action-dock .ap-security-log { order:-1; }
+  .order-details .quick-action-dock .ap-security-log::before { content:none; }
+  .order-details .quick-action-dock summary { padding:6px 0; color:#d1d6df; font-size:.74rem; font-weight:500; cursor:pointer; }
+  .order-details .quick-action-dock .ap-security-log summary { list-style:none; }
+  .order-details .quick-action-dock details[open] { flex-basis:100%; }
+  .order-details .quick-action-dock .ap-security-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); overflow-wrap:anywhere; }
+  .order-details .quick-action-dock .policy-body { padding:3px 0 8px; }
+  .order-details .dashboard-payments { display:flex; justify-content:center; align-items:center; gap:6px; direction:ltr; }
+  .order-details .dashboard-audit { display:grid; place-items:center; padding:3px 6px; border:1px solid #59616e73; border-radius:4px; color:#e5e8ee; font-size:.61rem; line-height:1.15; }
+  .order-details .dashboard-audit bdi { font-size:.66rem; }
+  .order-details .dashboard-product { justify-self:end; align-self:center; color:#c5cbd3; font-size:.73rem; overflow-wrap:anywhere; }
+  .order-details .payment-mark { display:grid; place-items:center; width:35px; height:23px; border-radius:4px; background:#f9f8f4; color:#131923; font:bold italic .69rem Arial,sans-serif; }
+  .order-details .mastercard-mark { display:flex; justify-content:center; }
+  .order-details .mastercard-mark i { width:13px; height:13px; border-radius:50%; background:#292c31; }
+  .order-details .mastercard-mark i + i { margin-left:-4px; background:#777b80; }
+  .order-details :is(button,a,input,summary):focus-visible { outline:2px solid #ffd5a3; outline-offset:2px; }
+
+  @media (max-width:1050px) {
+    .order-details .order-wrap { width:min(var(--dashboard-width),100% - 36px); }
+    .order-details .trusted-device-head h2 { font-size:1rem; }
+  }
+  @media (700px <= width <= 850px) {
+    .order-details .progress-ring { width:58px; }
+    .order-details .time-cell span { font-size:.66rem; }
+    .order-details .time-cell strong { font-size:.76rem; }
+    .order-details .trusted-device-head h2 { font-size:.89rem; }
+    .order-details .trusted-device-count { font-size:.56rem; }
+    .order-details .referral-title-row h2 { font-size:.81rem; }
+  }
+  @media (max-width:699px) {
+    .order-details .order-wrap { width:calc(100% - 28px); }
+    .order-details .dashboard-heading { grid-template-columns:1fr auto; gap:8px 10px; padding-block:12px; }
+    .order-details .dashboard-brand { grid-row:1; grid-column:1/-1; min-height:42px; }
+    .order-details .dashboard-badges { grid-row:2; }
+    .order-details .switch-order-button { min-height:44px; padding-inline:9px; font-size:.7rem; }
+    .order-details .dashboard-badges > span { padding-inline:6px; font-size:.68rem; }
+    .order-details .dashboard-summary .order-wrap { gap:4px 6px; justify-content:flex-start; }
+    .order-details .dashboard-summary .order-wrap > span + span { padding-inline-start:6px; }
+    .order-details .track-night { padding-block:18px; }
+    .order-details .order-info-grid,.order-details .order-info-grid.without-account,.order-details .loyalty-grid { grid-template-columns:minmax(0,1fr); }
+    .order-details .status-overview { gap:13px; }
+    .order-details .status-card .time-cell { max-width:260px; }
+    .order-details .credential-otp span { min-height:57px; }
+    .order-details .credential-unlock-form button,.order-details .referral-actions > * { min-height:44px; }
+    .order-details .reminder-form input,.order-details .reminder-form button { height:44px; }
+    .order-details .review-star { min-width:44px; min-height:44px; }
+    .order-details .dashboard-footer .order-wrap { grid-template-columns:minmax(0,1fr) auto; }
+    .order-details .dashboard-product { grid-column:1/-1; justify-self:start; }
+  }
+
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
@@ -424,16 +527,37 @@
     let statusRefreshTimer, stopCredentialReveal = () => {};
     let compensationMismatchLogged=false;const logCompensationMismatch=()=>{if(compensationMismatchLogged||!location.pathname.startsWith('/compensate/'))return;compensationMismatchLogged=true;fetch('/api/public/compensate/'+encodeURIComponent(token),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reason:'other'})}).catch(()=>{})};
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-    const date = value => value ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }).format(new Date(value)) : '—';
     const dateTime = value => value ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' }).format(new Date(value)) : '—';
+    const dashboardDate = new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Riyadh' });
+    const formatDashboardDate = value => {
+      const timestamp = Date.parse(value);
+      return Number.isFinite(timestamp) ? dashboardDate.format(timestamp).replaceAll('-', '/') : '—';
+    };
     const daysLeft = value => value ? Math.max(0, Math.ceil((new Date(value) - Date.now()) / 86400000)) : 0;
     const copyButton = (value, label = 'نسخ', activity = '') => '<button class="copy-button" type="button" data-copy="' + escapeHtml(value) + '" data-copy-label="' + escapeHtml(label) + '"' + (activity ? ' data-copy-activity="' + escapeHtml(activity) + '"' : '') + ' aria-label="' + escapeHtml(label) + '">' + escapeHtml(label) + ' ⧉</button>';
+    const copyToClipboard = async value => {
+      if (navigator.clipboard && window.isSecureContext) {
+        try { await navigator.clipboard.writeText(value); return; } catch {}
+      }
+      const focused = document.activeElement;
+      const field = document.createElement('textarea');
+      field.value = value;
+      field.readOnly = true;
+      field.style.cssText = 'position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none';
+      document.body.append(field);
+      try {
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('تعذر النسخ');
+      } finally {
+        field.remove();
+        focused?.focus({ preventScroll:true });
+      }
+    };
     const bindCopyButtons = () => document.querySelectorAll('[data-copy]').forEach(button => {
       button.onclick = async () => {
         const value = button.dataset.copy || '';
         try {
-          if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
-          else { const field = document.createElement('textarea'); field.value = value; field.style.position = 'fixed'; field.style.opacity = '0'; document.body.append(field); field.select(); document.execCommand('copy'); field.remove(); }
+          await copyToClipboard(value);
           navigator.vibrate?.(25);
           if (button.dataset.copyActivity) fetch('/api/public/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, activity: button.dataset.copyActivity }), keepalive: true }).catch(() => {});
           const original = button.innerHTML; button.classList.add('copied'); button.textContent = 'تم النسخ ✓';
@@ -486,15 +610,36 @@
       const productName = String(order.product_name || 'اشتراك رقمي');
       const servicePortalUrl = servicePortalBase ? servicePortalBase.replace(/\/$/, '') + '/' + encodeURIComponent(token) : '';
       const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لطلب كود الدخول / الموافقة ↗</a>' : '';
-      const accountCard = order.credentials_available ? '<section class="account-card"><span class="card-watermark" aria-hidden="true">⌁</span><h2>بيانات الحساب</h2><div id="credentialGate" class="credential-unlock"><strong>🔒 عرض بيانات الحساب لمدة دقيقة</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة.</p><form class="credential-unlock-form" data-credential-unlock><label for="accountPhoneLast4">آخر 4 أرقام من الجوال</label><input id="accountPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" placeholder="••••" required><button type="submit">تحقق وأظهر البيانات</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div><div id="credentialFields" hidden><small class="credential-countdown" data-credential-countdown></small></div></section>' : '';
-      const trustedDevice=order.trusted_device||{},trustedName=String(trustedDevice.name||'جهازك الحالي'),trustedIcon=/iphone|android|mobile/i.test(trustedName)?'▯':/ipad|tablet/i.test(trustedName)?'▭':'▣';
+      const directCompensation = location.pathname.startsWith('/compensate/');
+      const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
+      const phoneInput = '<input id="accountPhoneLast4" data-phone-last4 type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" aria-label="آخر أربعة أرقام من الجوال" required>';
+      const phoneField = directCompensation ? phoneInput : `<div class="credential-otp" dir="ltr">${phoneInput}${'<span aria-hidden="true">–</span>'.repeat(4)}</div>`;
+      const accountCard = order.credentials_available ? `<section class="account-card">
+        <h2>${cardNumber('01')}بيانات الحساب <span aria-hidden="true">🔒</span></h2>
+        <div id="credentialGate" class="credential-unlock">
+          <p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة (عرض لمدة دقيقة).</p>
+          <form class="credential-unlock-form" data-credential-unlock>
+            ${phoneField}
+            <button type="submit" disabled>تحقق وأظهر البيانات</button>
+            <small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small>
+          </form>
+        </div>
+        <div id="credentialFields" hidden><small class="credential-countdown" data-credential-countdown></small></div>
+      </section>` : '';
+      const trustedDevice = order.trusted_device || {};
+      const trustedName = String(trustedDevice.name || 'جهازك الحالي');
+      const trustedIcon = /iphone|android|mobile/i.test(trustedName) ? '📱' : /ipad|tablet/i.test(trustedName) ? '▭' : '💻';
       const transferRemaining = Math.max(0, Math.min(1, Number(order.security_activity?.deviceTransferRemaining ?? trustedDevice.deviceTransferRemaining ?? 0) || 0));
-      const trustedDeviceCard = '<section class="trusted-device-card"><span class="card-watermark" aria-hidden="true">▣</span><div class="trusted-device-head"><span class="trusted-device-title"><i class="trusted-device-icon">'+trustedIcon+'</i> الجهاز الموثّق</span><span class="trusted-device-count">فرصة النقل '+transferRemaining+' / 1</span></div><div class="trusted-device-copy"><strong>'+escapeHtml(trustedName)+'</strong><small>البصمة: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small></div></section>';
+      const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
+      const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
+      const trustedDeviceCard = `<section class="trusted-device-card">
+        <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
+        <div class="trusted-device-copy"><i class="trusted-device-icon" aria-hidden="true">${trustedIcon}</i><strong><bdi>${escapeHtml(trustedName)}</bdi></strong>${directCompensation ? '<small>البصمة: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small>' : ''}</div>
+      </section>`;
       const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
       const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 48*60*60*1000);
       const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 48 ساعة' : 'انتهى اشتراكك') + '</h2><p>جدّد الآن لتفادي انقطاع الخدمة.</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">تجديد الاشتراك الآن ←</a></section>' : '';
-      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>تذكير التجديد بالبريد</h2><p>' + (order.reminder_email_masked ? 'مفعّل على <strong>' + escapeHtml(order.reminder_email_masked) + '</strong>' : 'أضف بريدك لاستلام تنبيه قبل انتهاء الاشتراك.') + '</p></div></div><form id="reminderEmailForm" class="reminder-form"><input id="reminderEmailInput" type="email" maxlength="254" required autocomplete="email" placeholder="name@example.com" aria-label="البريد الإلكتروني للتذكير"><button type="submit">' + (order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير') + '</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
-      const directCompensation = location.pathname.startsWith('/compensate/');
+      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>تذكير التجديد بالبريد</h2><p>' + (order.reminder_email_masked ? 'مفعّل على <strong>' + escapeHtml(order.reminder_email_masked) + '</strong>' : 'أضف بريدك لاستلام تنبيه قبل انتهاء الاشتراك.') + '</p></div></div><form id="reminderEmailForm" class="reminder-form"><input id="reminderEmailInput" type="email" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">' + (order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير') + '</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
       const showCompensation = directCompensation && (actions.compensationEligible || actions.compensationManualAvailable);
       const compensationCard = showCompensation ? '<section class="compensation-card"><h2>مشكلة في الحساب؟</h2><p>'+(actions.compensationEligible?'سجلك الحالي نظيف وضمانك سارٍ. أرفق لقطة شاشة حقيقية، وسيفحص النظام السجل والصورة قبل الاستبدال.':'ضمانك سارٍ، لكن الطلب يحتاج مراجعة بشرية بسبب السجل الأمني. أرفق الإثبات وسيصل الطلب للإدارة دون استبدال آلي.')+'</p><button id="compensationOpen" class="compensation-open" type="button">'+(actions.compensationEligible?'طلب استبدال فوري':'إرسال طلب للمراجعة')+'</button><form id="compensationForm" class="compensation-form" hidden><select id="compensationReason" required><option value="">اختر سبب المشكلة</option><option value="password_changed">تغيّرت كلمة المرور</option><option value="account_not_working">الحساب لا يعمل</option><option value="signed_out">تم تسجيل خروجي</option><option value="other">مشكلة أخرى</option></select><label class="compensation-file">لقطة شاشة للإثبات — PNG/JPG/WEBP حتى 5MB<input id="compensationEvidence" type="file" accept="image/png,image/jpeg,image/webp" required></label><img id="compensationPreview" class="compensation-preview" alt="معاينة صورة الإثبات"><input id="compensationEmail" type="email" maxlength="254" placeholder="بريدك للإشعار (اختياري)"><textarea id="compensationNote" maxlength="1000" placeholder="ملاحظة إضافية (اختياري)"></textarea><button type="submit">فحص الأهلية وإرسال الطلب</button></form><p id="compensationResult" role="status"></p></section>' : '';
       const offer = actions.upsellOffer;
@@ -504,31 +649,104 @@
       const referral = actions.referralProgram || (actions.referralUrl ? { url:actions.referralUrl, count:0, target:5, enabled:true } : null);
       const referralCount = Math.max(0, Number(referral?.count)||0), referralTarget = Math.max(1, Number(referral?.target)||5), referralPercent = Math.min(100, referralCount/referralTarget*100);
       const couponBox = referral?.coupon ? '<div class="coupon-unlocked"><span>تهانينا! اكتملت '+referralTarget+' دعوات بنجاح ✓</span><strong>'+escapeHtml(referral.coupon)+'</strong><small>'+escapeHtml(referral.discountLabel||'كود خصم خاص لعملائنا السفراء')+'</small><div class="coupon-actions"><button type="button" data-copy="'+escapeHtml(referral.coupon)+'" data-copy-label="كود الخصم">نسخ الكود ✓</button>'+(referral.storeUrl?'<a target="_blank" rel="noopener" href="'+escapeHtml(referral.storeUrl)+'">استخدام الكود في المتجر</a>':'')+'</div></div>' : '';
-      const referralCard=referral&&referral.enabled?'<section class="referral-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="referral-title-row"><h2>ادعُ '+referralTarget+' أصدقاء واحصل على كود خصم خاص</h2><strong>'+referralCount+' / '+referralTarget+' مكتمل</strong></div><p>ادعُ أصدقاءك للشراء عبر رابطك، وعند اكتمال الهدف تحصل على كود خصم مخصص لطلبك القادم دون تغيير مدة اشتراكك الحالية.</p><div class="referral-meter"><div class="referral-progress"><i style="width:'+referralPercent.toFixed(0)+'%"></i></div></div><div class="referral-url">'+escapeHtml(referral.url)+'</div><div class="referral-actions"><button id="copyReferral" type="button" data-url="'+escapeHtml(referral.url)+'">نسخ رابط الدعوة</button><a target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent('أدعوك للشراء من بوابة أدفانسد برو عبر رابط دعوتي والحصول على تجربة موثوقة: '+referral.url)+'">مشاركة عبر واتساب</a></div>'+couponBox+'</section>':'';
+      const referralCard=referral&&referral.enabled?'<section class="referral-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="referral-title-row"><h2>ادعُ '+referralTarget+' أصدقاء واحصل على كود خصم خاص</h2><strong>مكتمل <bdi dir="ltr">'+referralCount+'/'+referralTarget+'</bdi></strong></div><div class="referral-meter"><div class="referral-progress"><i style="width:'+referralPercent.toFixed(0)+'%"></i></div></div><div class="referral-url"><span>رابط الدعوة</span><bdi dir="ltr">'+escapeHtml(referral.url)+'</bdi></div><div class="referral-actions"><button id="copyReferral" type="button" data-url="'+escapeHtml(referral.url)+'">نسخ رابط الدعوة</button><a target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent('أدعوك للشراء من بوابة أدفانسد برو عبر رابط دعوتي والحصول على تجربة موثوقة: '+referral.url)+'">مشاركة عبر واتساب</a></div>'+couponBox+'</section>':'';
       const stars = [1,2,3,4,5].map(n => '<button class="review-star" type="button" role="radio" aria-checked="false" data-rating="'+n+'" aria-label="'+n+' نجوم">★</button>').join('');
       const reviewCard = review.submitted
         ? '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك واقتراحات التطوير</h2><div class="review-existing">✓ وصلنا تقييمك وهو الآن ' + (review.status === 'published' ? 'منشور بعد الاعتماد.' : review.status === 'hidden' ? 'محفوظ لدى فريق الجودة.' : 'بانتظار مراجعة فريق الجودة.') + '</div></section>'
         : '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك</h2><form id="reviewForm"><div class="review-stars" role="radiogroup" aria-label="تقييم الخدمة">'+stars+'</div><p id="reviewRatingLabel" class="review-rating-label" aria-live="polite" hidden></p><div id="reviewExtra" class="review-extra" hidden><label>ملاحظة اختيارية<textarea id="reviewComment" maxlength="2000" placeholder="اكتب تجربتك هنا (اختياري)"></textarea></label><details class="review-suggestion"><summary>أضف اقتراحًا لتطوير البوابة ▾</summary><div><label>تصنيف الاقتراح<select id="suggestionCategory"><option value="">اختر التصنيف</option><option value="activation_speed">سرعة التفعيل</option><option value="portal_ux">سهولة البوابة</option><option value="new_feature">إضافة ميزة جديدة</option><option value="support">الدعم الفني</option><option value="other">أخرى</option></select></label><label>تفاصيل الاقتراح<textarea id="suggestionText" maxlength="2000" placeholder="ما الذي تحب أن نطوره؟"></textarea></label></div></details><button class="review-submit" type="submit">إرسال التقييم بأمان</button></div><p id="reviewMessage" class="review-message" role="status"></p></form><div id="reviewResult" hidden></div></section>';
-      const timingSummary = state.active ? 'اشتراكك سارٍ حاليًا — متبقي '+remaining+' يوم' : state.expired ? 'اكتملت مدة الاشتراك — يمكنك التجديد الآن' : 'مدة اشتراكك محفوظة بالكامل ولن تُحتسب إلا لحظة التنفيذ';
       const deliveryEstimate = String(payload.defaultDeliveryEstimate || 'فوري خلال 5 – 18 ساعة').trim();
       const deliveryCard = !state.active && !state.expired
         ? '<section class="glass-card delivery-card pending"><span class="card-watermark" aria-hidden="true">◷</span><span class="delivery-icon">◷</span><div class="delivery-copy"><h2>الوقت المتوقع للتسليم والتفعيل</h2><strong>'+escapeHtml(deliveryEstimate)+'</strong><small>'+(order.created_at?'استلمنا طلبك في '+dateTime(order.created_at)+' — ':'')+'نتحقق من اكتمال التفعيل تلقائيًا كل 30 ثانية.</small></div></section>'
         : '';
       const policyCard = points.length ? '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>' : '';
       const identityCard = '<section class="glass-card identity-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+(servicePortalAction?'<div class="identity-action">'+servicePortalAction+'</div>':'')+'</section>';
-      const ringDash = (Math.max(0,Math.min(100,remainingProgress))*2.01).toFixed(1);
-      const statusCard = '<section class="glass-card status-card"><span class="card-watermark" aria-hidden="true">♢</span><div class="status-head"><h2>الوقت المتبقي والضمان</h2></div><div class="status-overview"><div class="progress-ring" role="img" aria-label="'+(state.active?'متبقي '+remaining+' يوم':state.expired?'انتهت مدة الاشتراك':'بانتظار بدء الاشتراك')+'"><svg viewBox="0 0 78 78" aria-hidden="true"><defs><linearGradient id="orderRingGradient"><stop offset="0%" stop-color="#fb923c"/><stop offset="100%" stop-color="#22c55e"/></linearGradient></defs><circle class="ring-track" cx="39" cy="39" r="32" fill="none" stroke-width="6"/><circle class="ring-value" cx="39" cy="39" r="32" fill="none" stroke-width="6" stroke-dasharray="'+ringDash+' 201"/></svg><span><strong>'+remaining+'</strong><small>'+(state.active?'يوم متبقٍ':state.expired?'انتهى':'قيد التجهيز')+'</small></span></div><div class="status-summary"><span>'+timingSummary+'</span><strong>'+(state.active?'متبقي '+remaining+' يوم':state.expired?'انتهت مدة الاشتراك':'بانتظار بدء الاشتراك')+'</strong><div class="progress" aria-label="نسبة المدة المتبقية"><i style="width:'+remainingProgress.toFixed(1)+'%"></i></div></div></div><section class="time-grid"><div class="time-cell"><span>بداية السريان</span><strong>'+(state.active?date(activationDate):'عند اكتمال التنفيذ')+'</strong></div><div class="time-cell"><span>تاريخ الانتهاء</span><strong>'+(state.active||state.expired?date(order.expires_at):'يُحسب بعد التنفيذ')+'</strong></div><div class="time-cell"><span>المدة الكلية</span><strong>'+escapeHtml(order.duration_days||30)+' يوم</strong></div></section><section class="warranty-card '+warranty.cls+'"><h2>✦ '+warranty.title+'</h2><p>'+warranty.text+'</p></section>'+renewalCard+'</section>';
-      const infoGrid = '<div class="order-info-grid">'+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+reminderCard+'</div></div>';
+      const ringDash = (remainingProgress * 2.01).toFixed(1);
+      const remainingLabel = state.active ? 'متبقي '+remaining+' يوم' : state.expired ? 'انتهت مدة الاشتراك' : 'بانتظار بدء الاشتراك';
+      const warrantyLabel = `<span aria-hidden="true">✦</span> ${warranty.title}`;
+      const warrantyHeading = directCompensation ? warrantyLabel : `<a href="https://warranty.advpro.app/${encodeURIComponent(token)}" aria-label="${escapeHtml(warranty.title)}. فتح بوابة الضمان والتعويض">${warrantyLabel}</a>`;
+      const statusCard = `<section class="glass-card status-card">
+        <div class="status-head"><h2>${cardNumber('02')}الوقت المتبقي والضمان</h2></div>
+        <div class="status-overview">
+          <div class="progress-ring" role="img" aria-label="${remainingLabel}">
+            <svg viewBox="0 0 78 78" aria-hidden="true">
+              <defs><linearGradient id="orderRingGradient" x1="1" y1="1" x2="0" y2="0"><stop stop-color="#46ba69"/><stop offset=".45" stop-color="#83be57"/><stop offset=".87" stop-color="#f89b46"/><stop offset="1" stop-color="#df7946"/></linearGradient></defs>
+              <circle class="ring-track" cx="39" cy="39" r="32" fill="none" stroke-width="6"/>
+              <circle class="ring-value" cx="39" cy="39" r="32" fill="none" stroke-width="6" stroke-dasharray="${ringDash} 201" ${remainingProgress ? '' : 'hidden'}/>
+            </svg>
+            <span><strong>${state.active || state.expired ? remaining : '–'}</strong><small>${state.active ? 'يوم متبقٍ' : state.expired ? 'انتهى' : 'قيد التجهيز'}</small></span>
+          </div>
+          <div class="time-grid">
+            <div class="time-cell"><span>بداية السريان</span><strong><bdi>${formatDashboardDate(activationDate)}</bdi></strong></div>
+            <div class="time-cell"><span>تاريخ الانتهاء</span><strong><bdi>${formatDashboardDate(order.expires_at)}</bdi></strong></div>
+            <div class="time-cell"><span>المدة الكلية</span><strong>${escapeHtml(order.duration_days || 30)} يوم</strong></div>
+          </div>
+        </div>
+        <div class="progress" role="progressbar" aria-label="نسبة المدة المتبقية" aria-valuenow="${Math.round(remainingProgress)}"><i style="width:${remainingProgress.toFixed(1)}%"></i></div>
+        <section class="warranty-card ${warranty.cls}" title="${escapeHtml(warranty.text)}"><h2>${warrantyHeading}</h2>${directCompensation ? `<p>${warranty.text}</p>` : ''}</section>
+        ${renewalCard}
+      </section>`;
+      const infoGrid = '<div class="order-info-grid'+(accountCard?'':' without-account')+'">'+accountCard+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+reminderCard+'</div></div>';
       const loyaltyGrid = '<div class="loyalty-grid'+(referralCard?'':' solo')+'">'+referralCard+reviewCard+'</div>';
-      const quickActions = '<div class="quick-action-dock'+(policyCard?'':' two-actions')+'" id="quickActionDock">'+policyCard+'<a class="support-action" href="https://warranty.advpro.app/'+encodeURIComponent(token)+'">تواصل مع الدعم الفني ↗</a></div>';
-      const regularCards = identityCard+accountCard+infoGrid+deliveryCard+upsellCard+loyaltyGrid+quickActions;
+      const quickActions = '<div class="quick-action-dock" id="quickActionDock">'+policyCard+'</div>';
+      const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">↶</span></button>';
+      const regularCards = infoGrid+deliveryCard+loyaltyGrid+
+        (servicePortalAction ? '<div class="dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+servicePortalAction+'</div>' : '')+upsellCard;
       const compensationCards = identityCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
-      portal.innerHTML = '<main class="order-portal'+(directCompensation?'':' order-details')+'"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+(directCompensation?compensationCards:regularCards)+'</div></div></section></main>';
+      const summaryState = state.active ? 'سارٍ' : state.expired ? 'منتهي' : 'قيد التجهيز';
+      portal.innerHTML = directCompensation
+        ? '<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1>'+switchButton+'</div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+compensationCards+'</div></div></section></main>'
+        : `<main class="order-portal order-details" dir="rtl">
+          <header class="track-hero">
+            <div class="order-wrap dashboard-heading">
+              <div class="dashboard-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="dashboard-status">حالة الطلب: ${summaryState}</span></div>
+              <div class="dashboard-brand"><div class="dashboard-wordmark"><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span><span class="brand-symbol" aria-hidden="true"></span></div><h1>بوابة الطلب</h1></div>
+              ${switchButton}
+            </div>
+          </header>
+          <div class="dashboard-summary">
+            <div class="order-wrap">
+              <span class="copy-inline"><bdi>#${escapeHtml(order.order_number)}</bdi> ${copyButton(order.order_number,'نسخ الرقم')}</span>
+              <span class="summary-state ${statusClass}">${summaryState}</span>
+              <span>${remainingLabel}</span>
+              <span>الجهاز الموثّق: <bdi>${escapeHtml(trustedName)}</bdi></span>
+              <span>فرصة النقل: ${transferCount}</span>
+            </div>
+          </div>
+          <section class="track-night"><div class="order-wrap"><div class="track-stack">${regularCards}</div></div></section>
+          <footer class="dashboard-footer"><div class="order-wrap">
+            ${quickActions}
+            <div class="dashboard-payments"><span class="dashboard-audit"><span dir="rtl">رقم الطلب</span><bdi>#${escapeHtml(order.order_number)}</bdi></span><span class="payment-mark">VISA</span><span class="payment-mark mastercard-mark" role="img" aria-label="Mastercard"><i></i><i></i></span></div>
+            ${servicePortalAction ? '' : '<span class="dashboard-product">'+escapeHtml(productName)+'</span>'}
+          </div></footer>
+        </main>`;
+
       bindCopyButtons();
       stopCredentialReveal();
       const credentialGate=document.getElementById('credentialGate'),credentialFields=document.getElementById('credentialFields');
-      if(credentialGate&&credentialFields)stopCredentialReveal=mountCredentialReveal({gate:credentialGate,fields:credentialFields,token,onReveal:details=>{const rows=[details.account_email&&['البريد الإلكتروني',details.account_email,'نسخ البريد','account_email_copied'],details.account_password&&['كلمة المرور',details.account_password,'نسخ كلمة المرور',''],details.profile_name&&['اسم الملف الشخصي',details.profile_name,'نسخ اسم الملف',''],details.profile_pin&&['الرمز السري',details.profile_pin,'نسخ الرمز','']].filter(Boolean);credentialFields.innerHTML='<small class="credential-countdown" data-credential-countdown></small>'+rows.map(([label,value,copyLabel,activity])=>'<div class="account-line" style="margin-top:8px"><div><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>'+copyButton(value,copyLabel,activity)+'</div>').join('');bindCopyButtons()},onHide:()=>{credentialFields.innerHTML='<small class="credential-countdown" data-credential-countdown></small>'}});
-      mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset);
+      if (credentialGate && credentialFields) {
+        const digitSlots = credentialGate.querySelectorAll('.credential-otp span');
+        const countdownMarkup = '<small class="credential-countdown" data-credential-countdown></small>';
+        stopCredentialReveal = mountCredentialReveal({
+          gate:credentialGate, fields:credentialFields, token,
+          onValueChange(value) {
+            digitSlots.forEach((slot, index) => { slot.textContent = value[index] || '–'; });
+          },
+          onReveal(details) {
+            const rows = [
+              ['البريد الإلكتروني', details.account_email, 'نسخ البريد', 'account_email_copied'],
+              ['كلمة المرور', details.account_password, 'نسخ كلمة المرور'],
+              ['اسم الملف الشخصي', details.profile_name, 'نسخ اسم الملف'],
+              ['الرمز السري', details.profile_pin, 'نسخ الرمز'],
+            ].filter(([, value]) => value);
+            credentialFields.innerHTML = countdownMarkup + rows.map(([label, value, copyLabel, activity]) =>
+              `<div class="account-line" style="margin-top:8px"><div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>${copyButton(value,copyLabel,activity)}</div>`
+            ).join('');
+            bindCopyButtons();
+          },
+          onHide() { credentialFields.innerHTML = countdownMarkup; },
+        });
+      }
+      mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
       mountCustomerSecurityLog(portal.querySelector('#quickActionDock') || portal.querySelector('.track-stack'), token, order);
       clearTimeout(statusRefreshTimer);
       if (!state.active && !state.expired && !directCompensation) {
@@ -541,15 +759,22 @@
         }, 30000);
       }
       const countdown=document.getElementById('offerCountdown');if(countdown){const tick=()=>{const left=Math.max(0,new Date(countdown.dataset.expires)-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);countdown.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');if(!left)countdown.closest('.upsell-card').hidden=true};tick();const timer=setInterval(()=>{if(!countdown.isConnected){clearInterval(timer);return}tick()},1000)}
-      const copyReferral=document.getElementById('copyReferral');if(copyReferral)copyReferral.onclick=async()=>{try{await navigator.clipboard.writeText(copyReferral.dataset.url);copyReferral.classList.add('copied');copyReferral.textContent='تم النسخ ✓';setTimeout(()=>{copyReferral.classList.remove('copied');copyReferral.textContent='نسخ رابط الدعوة'},2000)}catch{copyReferral.textContent='تعذر النسخ — انسخ الرابط يدويًا'}};
-      const reminderToggle=document.getElementById('reminderToggle');if(reminderToggle)reminderToggle.onclick=()=>{document.getElementById('reminderEmailForm').hidden=false;reminderToggle.hidden=true;document.getElementById('reminderEmailInput').focus()};
+      const copyReferral = document.getElementById('copyReferral');
+      if (copyReferral) copyReferral.onclick = async () => {
+        try {
+          await copyToClipboard(copyReferral.dataset.url);
+          copyReferral.classList.add('copied');
+          copyReferral.textContent = 'تم النسخ ✓';
+          setTimeout(() => { copyReferral.classList.remove('copied'); copyReferral.textContent = 'نسخ رابط الدعوة'; }, 2000);
+        } catch { copyReferral.textContent = 'تعذر النسخ — انسخ الرابط يدويًا'; }
+      };
       const reminderForm = document.getElementById('reminderEmailForm');
       if (reminderForm) reminderForm.onsubmit = async event => {
         event.preventDefault(); const input = document.getElementById('reminderEmailInput'), status = document.getElementById('reminderEmailStatus'), button = reminderForm.querySelector('button');
         if (!input || !status || !button) return;
         button.disabled = true; button.textContent = 'جارِ التفعيل…'; status.textContent = '';
         try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر تفعيل التذكير.'); status.textContent = 'تم تفعيل التذكير بنجاح! أرسلنا نسخة من رابط اشتراكك ورابط التجديد إلى بريدك الإلكتروني الآن.'; input.value = ''; button.textContent = 'تم التفعيل ✓'; }
-        catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'تغيير الإيميل' : 'تفعيل التذكير'; }
+        catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير'; }
       };
       const reviewForm = document.getElementById('reviewForm');
       if (reviewForm) {

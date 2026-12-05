@@ -28,10 +28,11 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source, /order\.days_remaining \?\? order\.remaining_days/);
   assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
   assert.match(source, /const policyCard = points\.length \?/);
-  assert.match(source, /const infoGrid = .*statusCard.*order-side-stack.*trustedDeviceCard\+reminderCard/);
+  assert.match(source, /const infoGrid = .*accountCard\+statusCard.*order-side-stack.*trustedDeviceCard\+reminderCard/);
   assert.match(source, /const loyaltyGrid = .*referralCard\+reviewCard/);
   assert.match(source, /const quickActions = .*quick-action-dock/);
-  assert.match(source, /تواصل مع الدعم الفني/);
+  assert.doesNotMatch(source, /class="support-action"|تواصل مع الدعم الفني/);
+  assert.match(source, /class="dashboard-footer"[\s\S]*?\$\{quickActions\}/);
   assert.match(source, /progress-ring/);
   assert.match(source, /reviewExtra.*hidden/);
   assert.match(source, /نسخ الرقم'\)/);

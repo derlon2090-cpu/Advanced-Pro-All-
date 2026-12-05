@@ -37,7 +37,8 @@ test('customer portals display the verified device and hide pending credentials'
   assert.match(crunchyroll, /id="deviceResetShortcut"[^>]+aria-controls="deviceResetControls"/);
   assert.doesNotMatch(crunchyroll, /class="verified-device-card"/);
   assert.match(chatgpt, /1 \/ 1 موثّق/);
-  assert.match(track, /فرصة النقل ['"]?\+transferRemaining\+['"]? \/ 1/);
+  assert.match(track, /class="trusted-device-count">فرصة النقل .*\$\{transferCount\}/);
+  assert.match(track, /\$\{transferRemaining\}\/1/);
   assert.match(crunchyroll, /deliveryPending/);
   assert.match(chatgpt, /pendingDelivery/);
   assert.match(api, /trusted_device/);
