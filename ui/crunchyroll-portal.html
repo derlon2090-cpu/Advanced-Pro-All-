@@ -201,6 +201,11 @@
     }
     .anime-page.order-details-open .service-shell { min-height: 100vh; display: flex; flex-direction: column; }
     .service-page.anime-page.order-details-open .stage { margin-block-end: 24px; }
+    .verified-device-card { display: grid; gap: 5px; padding: 10px; margin-block-end: 8px; border: 1px solid #4ade8040; border-radius: 12px; background: #0b1f28; color: #e2e8f0; font-size: .8rem; overflow-wrap: anywhere; }
+    .verified-device-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+    .verified-device-heading span { color: #86efac; font-size: .72rem; font-weight: 800; }
+    .verified-device-card small { color: #a6b6c9; }
+    #resetAllowance { display: inline-block; font-variant-numeric: tabular-nums; }
     .device-reset-controls { display: grid; gap: 8px; margin-block-start: 10px; }
     .device-reset-toggle {
       width: 100%; min-height: 42px; padding: 8px; border: 1px solid #ffb377; border-radius: 10px;
@@ -266,7 +271,7 @@
         <p id="accessMessage" class="message" role="status"></p><div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
       </div>
       <div id="dashboard" class="dashboard" hidden>
-        <div class="dashboard-head"><div><span id="dashboardOrder">طلب #—</span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item" id="deviceFingerprint">فرصة النقل: 0 / 1</span></div></div>
+        <div class="dashboard-head"><div><span id="dashboardOrder">طلب #—</span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span></div></div>
         <ol class="portal-steps" aria-label="خطوات تفعيل الطلب"><li id="stepVault" class="is-current"><span class="step-number">01</span><span class="step-label">بيانات الحساب والملف</span></li><li id="stepDevice"><span class="step-number">02</span><span class="step-label">جهاز المشاهدة المعتمد</span></li><li id="stepApproval"><span class="step-number">03</span><span class="step-label">استقبال موافقة الدخول</span></li></ol>
         <div class="details-columns">
         <section class="card decor-card vault-card">
@@ -280,7 +285,17 @@
 
         <section class="card decor-card device-card">
           <div class="activation-head"><div><h2>جهاز المشاهدة المعتمد 📺</h2><p>اختر الجهاز الذي ستستخدمه في تطبيق Crunchyroll الرسمي.</p></div></div>
-          <div id="seatModeOptions" class="seat-mode-options" hidden><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">▣</span><span class="seat-mode-copy"><strong>جهازي الحالي</strong><small id="primaryDeviceDescription">جارِ تحديد الجهاز الموثّق…</small><em class="seat-device-proof">موثّق في البوابة ✓</em></span></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">▣</span><span class="seat-mode-copy"><strong>جهاز آخر</strong><small>اختر جهاز المشاهدة الآخر</small></span></button></div>
+          <div class="verified-device-card">
+            <div class="verified-device-heading"><strong id="verifiedDeviceTitle">جهاز التوثيق الأول</strong><span>موثّق ✓</span></div>
+            <bdi id="verifiedDeviceDescription">—</bdi>
+            <small id="verifiedDeviceFingerprint" hidden></small>
+          </div>
+          <div id="deviceResetControls" class="device-reset-controls" hidden>
+            <button id="toggleSelfReset" class="device-reset-toggle" type="button" aria-expanded="false" aria-controls="selfResetForm">⟳ تصفير الشاشة (متاح 1/1)</button>
+            <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">سُجّل خروجك؟ أدخل آخر 4 أرقام من جوال الطلب لتصفير جلسة الدخول مرة واحدة. يبقى الجهاز المعتمد نفسه باسمه ومعرّفه المحفوظين.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تأكيد التصفير</button></form>
+            <small id="selfResetStatus" class="device-reset-feedback" role="status"></small>
+          </div>
+          <div id="seatModeOptions" class="seat-mode-options" hidden><button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">▣</span><span class="seat-mode-copy"><strong id="primaryDeviceTitle">جهازي الحالي</strong><small id="primaryDeviceDescription">جارِ تحديد الجهاز الموثّق…</small><em id="seatDeviceProof" class="seat-device-proof"></em></span></button><button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">▣</span><span class="seat-mode-copy"><strong>جهاز آخر</strong><small>اختر جهاز المشاهدة الآخر</small></span></button></div>
           <div class="client-guard"><strong>⚠ سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. إذا وصلت رسالة موافقة ناتجة عن تسجيل دخول من المتصفح، فستُحجب تلقائيًا.</div>
           <section id="seatSelector" class="seat-selector-panel" hidden>
             <h3>جهاز المشاهدة · مقعد 1 / 1</h3><p>اختر جهازًا واحدًا لمشاهدة كرانشي رول.</p>
@@ -288,11 +303,6 @@
           </section>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
           <div id="reauthGate" class="approval-gate" hidden><strong id="streamSeatName">بانتظار اختيار جهاز المشاهدة</strong><small id="streamSeatStatus" class="device-id"></small></div>
-          <div id="deviceResetControls" class="device-reset-controls" hidden>
-            <button id="toggleSelfReset" class="device-reset-toggle" type="button" aria-expanded="false" aria-controls="selfResetForm">⟳ تصفير الشاشة (متاح 1/1)</button>
-            <form id="selfResetForm" class="self-reset" hidden><label for="resetPhoneLast4">سُجّل خروجك؟ أدخل آخر 4 أرقام من جوال الطلب لتصفير جلسة الدخول مرة واحدة. يبقى الجهاز المعتمد نفسه باسمه ومعرّفه المحفوظين.</label><input id="resetPhoneLast4" name="phoneLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required><button id="selfResetButton" class="soft" type="submit">تأكيد التصفير</button></form>
-            <small id="selfResetStatus" class="device-reset-feedback" role="status"></small>
-          </div>
         </section>
         <section class="card decor-card activation-card approval-card">
           <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div><span class="one-shot-badge">نافذة محمية 1 / 1</span></div>
@@ -425,7 +435,6 @@
         setOrderProgress();
       }
     }
-    function currentBrowser(){const ua=navigator.userAgent;if(/Edg\//.test(ua))return'Edge';if(/CriOS|Chrome\//.test(ua))return'Chrome';if(/FxiOS|Firefox\//.test(ua))return'Firefox';if(/Safari\//.test(ua))return'Safari';return'Mobile'}
     function deviceIcon(name){return /iphone|android|mobile/i.test(name)?'▯':/ipad|tablet/i.test(name)?'▭':'▣'}
     const seatNames = {tv:'📺 شاشة تلفاز ذكية', apple:'🍎 أجهزة آبل', android:'📱 جوال / تابلت أندرويد', console:'🎮 جهاز ألعاب'};
     function renderSeat(seat) {
@@ -532,11 +541,18 @@
       const pendingTitle = pending?.querySelector('strong'), pendingDetail = pending?.querySelector('small');
       if (pendingTitle) pendingTitle.textContent = cooldown ? 'عرض البيانات معلّق مؤقتًا' : 'طلبك قيد التجهيز';
       if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : 'الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.';
-      const device=order.trusted_device||{},name=String(device.name||'جهازك الحالي'),displayName=name.includes('•')?name:name+' • '+currentBrowser();
-      $('trustedDevice').textContent=deviceIcon(displayName)+' '+displayName;
-      $('primaryDeviceDescription').textContent=displayName;
-      const transfersRemaining=Math.max(0,Math.min(1,Number(order.security_activity?.deviceTransferRemaining??(1-Number(device.deviceReset?.used||0)))));
-      $('deviceFingerprint').textContent='فرصة النقل: '+transfersRemaining+' / 1';
+      const device = order.trusted_device || {};
+      const name = device.name || 'الجهاز الموثّق';
+      const displayName = device.browser && !name.includes('•') ? name + ' • ' + device.browser : name;
+      $('trustedDevice').textContent = deviceIcon(displayName) + ' ' + displayName;
+      $('verifiedDeviceTitle').textContent = device.deviceReset?.used ? 'جهاز التوثيق بعد النقل المعتمد' : 'جهاز التوثيق الأول';
+      $('verifiedDeviceDescription').textContent = displayName;
+      $('verifiedDeviceFingerprint').textContent = device.fingerprintId ? 'معرّف التوثيق: ' + device.fingerprintId : '';
+      $('verifiedDeviceFingerprint').hidden = !device.fingerprintId;
+      $('seatDeviceProof').hidden = Boolean(seat?.category && !seat.verified);
+      $('seatDeviceProof').textContent = seat?.category ? 'معتمد للمشاهدة ✓' : 'موثّق في البوابة ✓';
+      $('primaryDeviceTitle').textContent = seat?.category ? 'جهاز المشاهدة المعتمد' : 'جهازي الحالي';
+      $('primaryDeviceDescription').textContent = seat?.category ? seat.name || seatNames[seat.category] || 'جهاز المشاهدة المعتمد' : displayName;
       $('daysRemaining').textContent=days+' يوم';
       $('dashboardStatus').textContent=active?'سارٍ ✓':'قيد التجهيز';
       $('dashboardStatus').classList.toggle('is-pending',!active);
@@ -752,6 +768,7 @@
       finally { approvalSubmitting=false;updateApprovalButton(); }
     };
     $('refreshButton').onclick=()=>refreshMessages(true);
+    let resetInProgress = false;
     function renderResetControls(order) {
       const seat = order.streaming_seat;
       const used = Number(order.same_device_reset?.used) >= 1;
@@ -760,10 +777,13 @@
         !used && !order.security_cooldown_until;
       const toggle = $('toggleSelfReset');
       $('deviceResetControls').hidden = !approved;
-      toggle.disabled = !available;
-      toggle.textContent = used ? '✓ تصفير الشاشة (مستهلك 1/1)' : available
+      const allowance = used ? '1/0' : '1/1';
+      $('resetAllowance').textContent = allowance;
+      $('resetAllowance').setAttribute('aria-label', used ? 'صفر فرص متبقية من واحدة' : 'فرصة واحدة متبقية');
+      toggle.disabled = !available || resetInProgress;
+      toggle.textContent = used ? '✓ التصفير مستهلك (' + allowance + ')' : available
         ? '⟳ تصفير الشاشة (متاح 1/1)' : 'تصفير الشاشة · غير متاح حاليًا';
-      $('selfResetButton').disabled = !available;
+      $('selfResetButton').disabled = !available || resetInProgress;
       if (!available) {
         $('selfResetForm').hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
@@ -802,7 +822,7 @@
       event.preventDefault();
       const button=$('selfResetButton'),status=$('selfResetStatus');
       if(button.disabled)return;
-      button.disabled=true;status.textContent='جارٍ التحقق وإعادة فتح النافذة…';
+      resetInProgress=true;renderResetControls(orderData.order);status.textContent='جارٍ التحقق وإعادة فتح النافذة…';
       try{
         const result=await seatRequest('reset-screen',{phoneLast4:$('resetPhoneLast4').value});
         if(!result)return;
@@ -813,7 +833,7 @@
         const payload=await fetchOrder();
         renderDashboard(payload);
       }catch(error){if(!showExpired(error.data) && !orderData?.order?.same_device_reset?.used)status.textContent=error.message}
-      finally{if(orderData)renderResetControls(orderData.order)}
+      finally{resetInProgress=false;if(orderData)renderResetControls(orderData.order)}
     };
 
     document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});

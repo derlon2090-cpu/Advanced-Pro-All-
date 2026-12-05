@@ -254,8 +254,10 @@ export default async function handler(request, response) {
   if (accountEmail) await database('portal_activity_events', { method: 'POST', body: JSON.stringify({ order_id: order.id, activity_type: 'account_details_viewed', physical_core_hash: verifiedSession.physicalHash }) });
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const trustedDevice = deviceVerified ? {
-    name: String(order.locked_device_name || 'جهازك الحالي').replace(/[<>\r\n]/g, '').slice(0, 100),
-    fingerprintId: `#${String(verifiedSession.physicalHash || order.locked_device_fingerprint_hash || '').slice(0, 4).toUpperCase()}…`,
+    name: String(order.locked_device_name || 'الجهاز الموثّق').replace(/[<>\r\n]/g, '').slice(0, 140),
+    browser: String(order.locked_browser_family || '').replace(/[<>\r\n]/g, '').slice(0, 50) || null,
+    fingerprintId: order.locked_device_fingerprint_hash
+      ? `#${String(order.locked_device_fingerprint_hash).slice(0, 4).toUpperCase()}…` : null,
     used: 1,
     limit: 1,
     deviceReset: deviceResetStatus(order),
