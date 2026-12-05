@@ -403,7 +403,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,128})\/?$/);
     if (!directOrderMatch && !location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
-    const { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } = await import('/lib/order-progress.js');
+    const { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
     const { expiryError, mountRenewalCard, watchSubscriptionExpiry } = await import('/lib/subscription-renewal-client.js');
     const showExpired = data => {
@@ -612,7 +612,7 @@
       return data;
     };
     const loadOrder = async (trackingToken = token) => {
-      const orderResponse = await fetch(orderEndpoint(trackingToken), { headers: await bindingHeaders(trackingToken, { accept: 'application/json' }) });
+      const orderResponse = await fetchOrderRequest(orderEndpoint(trackingToken), { headers: await bindingHeaders(trackingToken, { accept: 'application/json' }) });
       const data = await orderResponse.json().catch(() => ({}));
       if (!orderResponse.ok) throw expiryError(data, 'تعذر تحميل الطلب.');
       return withDeliveryEstimate(data);
@@ -625,6 +625,7 @@
       try {
         const payload = resumed || (confirmed ? await revealVerified(loadOrder) : await loadOrder());
         enterVerified(payload);
+        await confirmOrderOpened();
         portal.firstElementChild?.classList.add('verification-reveal');
       } catch (error) {
         if (showExpired(error.data)) return;

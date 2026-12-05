@@ -76,7 +76,7 @@
     import { isAdministrativeOrderBlock, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
     import { formatCredentials, openOfficialApp } from '/lib/official-app-launch.js';
-    import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
+    import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
     import { isChatgptOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
@@ -91,7 +91,7 @@
     function startCodePolling(){stopCodePolling();codePollEndsAt=Date.now()+600000;$('refreshTotp').hidden=false;const draw=()=>{const left=Math.max(0,Math.ceil((codePollEndsAt-Date.now())/1000));$('totpPollStatus').textContent=left?`جارٍ فحص البريد تلقائيًا كل 5 ثوانٍ · ${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`:'انتهت مراقبة البريد بعد 10 دقائق. يمكنك الضغط على «تحديث الآن».';if(!left)stopCodePolling()};draw();codePollCountdown=setInterval(draw,1000);codePoll=setInterval(()=>{if(Date.now()<codePollEndsAt)loadTotp()},5000)}
     const show=id=>{views.forEach(view=>{const element=$(view),visible=view===id;if(!element)return;element.classList.toggle('hidden',!visible);if(visible){element.classList.remove('flow-view-enter');requestAnimationFrame(()=>element.classList.add('flow-view-enter'))}});$('switchOrder').hidden=id!=='dashboard'};
     const message=(id,text,type='bad',link)=>{const box=$(id);box.className=text?`message show ${type}`:'message';box.toggleAttribute('data-lookup-pending',type==='pending');box.textContent=text;if(link){const a=document.createElement('a');a.className='redirect';a.href=link;a.textContent='فتح البوابة المناسبة ←';box.append(document.createElement('br'),a)}};
-    const json=async(url,options={},lookup=false)=>{const response=await fetch(url,options);const data=await response.json().catch(()=>({}));if(!response.ok && !(lookup && data.code==='DEVICE_MISMATCH')){const error=new Error(data.message||'تعذر إكمال الطلب.');error.status=response.status;error.data=data;throw error}return data};
+    const json=async(url,options={},lookup=false)=>{const response=await (options.method ? fetch : fetchOrderRequest)(url,options);const data=await response.json().catch(()=>({}));if(!response.ok && !(lookup && data.code==='DEVICE_MISMATCH')){const error=new Error(data.message||'تعذر إكمال الطلب.');error.status=response.status;error.data=data;throw error}return data};
     function pathToken(){const pattern=location.hostname==='gpt.advpro.app'?/^\/([a-zA-Z0-9_-]{16,128})\/?$/:/^\/chatgpt\/([a-zA-Z0-9_-]{16,128})\/?$/;const match=location.pathname.match(pattern);return match?match[1]:''}
     async function openOrder(event) {
       event?.preventDefault();
@@ -153,6 +153,7 @@
           stopCredentialWatch = watchPortalCredentials(token, { onExpired: showExpired, onCredentials: updateCredentials });
         }
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,portalData.order);
+        await confirmOrderOpened();
       } catch (error) {
         if (showExpired(error.data)) return;
         show('lookup');

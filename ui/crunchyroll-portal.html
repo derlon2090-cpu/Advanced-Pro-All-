@@ -271,7 +271,7 @@
     import { isAdministrativeOrderBlock, expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
-    import { setOrderProgress, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
+    import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { isCrunchyrollOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
@@ -342,7 +342,7 @@
         input.readOnly = false;
       }
     };
-    async function fetchOrder(reauth=false){const headers=await bindingHeaders(token,{accept:'application/json',...(reauth?{'x-reauth-window':'1'}:{})}),response=await fetch('/api/public/track?token='+encodeURIComponent(token),{headers,cache:'no-store'}),result=await response.json().catch(()=>({}));if(!response.ok)throw expiryError(result,'تعذر تحميل بيانات الاشتراك.');return result}
+    async function fetchOrder(reauth=false){const headers=await bindingHeaders(token,{accept:'application/json',...(reauth?{'x-reauth-window':'1'}:{})}),response=await fetchOrderRequest('/api/public/track?token='+encodeURIComponent(token),{headers,cache:'no-store'}),result=await response.json().catch(()=>({}));if(!response.ok)throw expiryError(result,'تعذر تحميل بيانات الاشتراك.');return result}
     async function openPortal() {
       try {
         const resumed = await resumeOrderDetails(token, '/api/public/track?token=' + encodeURIComponent(token));
@@ -371,6 +371,7 @@
           [...securityLog.querySelectorAll('.ap-security-grid>div')]
             .find(item=>item.querySelector('small')?.textContent==='فرصة نقل الجهاز')?.remove();
         }
+        await confirmOrderOpened();
       } catch (error) {
         if (showExpired(error.data)) return;
         show('entry');

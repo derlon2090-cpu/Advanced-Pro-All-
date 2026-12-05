@@ -46,7 +46,7 @@
     <!--lookup-footer-->
   </main>
   <script type="module">
-    import { setOrderProgress, verifyOrderDevice, revealVerified, previewOrder, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
+    import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, verifyOrderDevice, revealVerified, previewOrder, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { mountRenewalCard } from '/lib/subscription-renewal-client.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
@@ -61,7 +61,7 @@
     const statusText=item=>item.status==='approved'?'تم التعويض':item.status==='rejected'?'مرفوض'+(item.reason?' — '+item.reason:''):'قيد المراجعة';
     $('pasteButton').onclick=async()=>{try{$('orderNumber').value=await navigator.clipboard.readText();$('orderNumber').dispatchEvent(new Event('input'));$('orderNumber').focus()}catch{$('entryMessage').textContent='تعذر الوصول إلى الحافظة. الصق الرقم يدويًا.'}};
     $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?'#'+value:'';$('entryMessage').textContent=''};
-    async function api(url,options,lookup=false){const response=await fetch(url,options),data=await response.json().catch(()=>({}));if(!response.ok && !(lookup && data.code==='DEVICE_MISMATCH')){const error=new Error(data.message||'تعذر إكمال العملية.');error.payload=data;throw error}return data}
+    async function api(url,options,lookup=false){const response=await (options.method ? fetch : fetchOrderRequest)(url,options),data=await response.json().catch(()=>({}));if(!response.ok && !(lookup && data.code==='DEVICE_MISMATCH')){const error=new Error(data.message||'تعذر إكمال العملية.');error.payload=data;throw error}return data}
     async function resolveOrder(orderNumber) {
       const data = await api('/api/public/warranty/lookup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})()})},true);
       if (!/^[a-zA-Z0-9_-]{16,128}$/.test(data.trackingToken || '')) throw new Error('تعذر تجهيز رابط الطلب.');
@@ -79,6 +79,7 @@
         }
         const loadDetails = async () => api(endpoint,{headers:await bindingHeaders(token,{accept:'application/json'}),cache:'no-store'});
         render(resumed || await revealVerified(loadDetails));
+        await confirmOrderOpened();
       } catch (error) {
         show('result');
         if (mountRenewalCard($('result'), error.payload || error.data)) return;

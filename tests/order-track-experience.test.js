@@ -186,6 +186,7 @@ test('the shared card offers a transfer only when the verifier reports an unused
   const form = fields.get('[data-device-transfer]');
   const used = fields.get('[data-transfer-used]');
   const authorized = fields.get('[data-authorized-device]');
+  const browser = fields.get('[data-authorized-browser]');
   const otherOrder = fields.get('[data-verification-other]');
   form.querySelector = () => ({ disabled: false });
   const posts = [];
@@ -204,10 +205,11 @@ test('the shared card offers a transfer only when the verifier reports an unused
       },
     },
   );
-  const mismatch = { code: 'DEVICE_MISMATCH', bound_device_label: 'كمبيوتر Linux • Chrome', resets_used: 0, resets_limit: 1 };
+  const mismatch = { code: 'DEVICE_MISMATCH', verified_device: { device: 'Linux', browser: 'Chrome' }, resets_used: 0, resets_limit: 1 };
   const context = { token: 'tracking-token', dna: { browserDna: 'device-dna' }, handoff: true };
   const transfer = requestMismatchAction({ ...mismatch, can_reset_device: true }, context);
-  assert.equal(authorized.textContent, mismatch.bound_device_label);
+  assert.equal(authorized.textContent, 'Linux');
+  assert.equal(browser.textContent, 'Chrome');
   assert.equal(form.hidden, false);
   assert.equal(used.hidden, true);
   fields.get('[data-transfer-proof]').value = '9944';
@@ -218,7 +220,9 @@ test('the shared card offers a transfer only when the verifier reports an unused
   assert.equal(posts[1][1].verificationInput, '9944');
   assert.equal(posts[1][1].transferConfirmed, true);
   assert.equal(posts[1][1].challenge, 'fresh-challenge');
-  const exhausted = requestMismatchAction({ ...mismatch, resets_used: 1, can_reset_device: false }, context);
+  const exhausted = requestMismatchAction({ ...mismatch, verified_device: undefined, resets_used: 1, can_reset_device: false }, context);
+  assert.equal(authorized.textContent, '');
+  assert.equal(browser.textContent, '');
   assert.equal(form.hidden, true);
   assert.equal(used.hidden, false);
   assert.equal(form.onsubmit, null);
@@ -542,6 +546,7 @@ test('all public portals serve a shared loader and order details require explici
     assert.equal(html.match(/id="orderProgress"/g)?.length, 1, name);
     assert.equal(html.match(/class="verification-orbit"/g)?.length, 1, name);
     assert.match(html, /جارٍ التحقق من الطلب…/);
+    assert.match(html, /verification-done-label">تم العثور على طلبك/);
     assert.match(html, /class="clean-footer"/);
     assert.match(html, /لا تجد رقم الطلب؟/);
     assert.match(html, /© بوابة أدفانسد برو/);

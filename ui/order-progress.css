@@ -33,12 +33,22 @@ html[data-order-progress] #orderProgress {
   backdrop-filter: blur(18px);
 }
 .verification-card [data-verification-view] { gap: 14px; min-width: 0; }
-html:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="details"]) .verification-status,
+html:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="details"],[data-order-progress="done"]) .verification-status,
 html[data-order-progress="mismatch"] .verification-mismatch,
 html[data-order-progress="webview"] .verification-webview { display: grid; }
 
 .verification-status, .verification-mismatch, .verification-webview { justify-items: center; text-align: center; }
 .verification-status { align-content: center; }
+.verification-headline, .verification-done-icon { display: none; }
+html[data-order-progress="search"] .verification-search-label,
+html[data-order-progress="verify"] .verification-device-label,
+html[data-order-progress="details"] .verification-details-label,
+html[data-order-progress="done"] .verification-done-label { display: block; }
+html[data-order-progress="done"] .verification-orbit { display: none; }
+html[data-order-progress="done"] .verification-done-icon {
+  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  color: #86efac; background: #064e3b; border: 1px solid #34d39980; font-size: 26px;
+}
 .verification-card svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .verification-orbit, .verification-lock {
   position: relative;

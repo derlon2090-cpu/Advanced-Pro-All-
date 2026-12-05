@@ -58,6 +58,8 @@ test('the shared cookie verifies across all portals and repairs missing or stale
         locked_device_fingerprint_hash:claim.p_device.physical_hash,
         locked_browser_fingerprint_hash:claim.p_device.browser_hash,
         locked_device_name:claim.p_device.name,
+        locked_browser_family:claim.p_device.browser_family,
+        locked_os_name:claim.p_device.os,
         trusted_browser_hashes:[claim.p_device.browser_hash],
       });
       return Response.json({code:'OK'});
@@ -153,14 +155,19 @@ test('the shared cookie verifies across all portals and repairs missing or stale
   const secondBrowser = await verify(dna, '', 'anime.advpro.app');
   assert.equal(secondBrowser.code, 403);
   assert.equal(secondBrowser.data.code, 'DEVICE_MISMATCH');
-  assert.equal(secondBrowser.data.trustedDevice, 'الجهاز والمتصفح الموثّقان');
+  assert.deepEqual(secondBrowser.data.verified_device, { device: 'Windows 10/11', browser: 'Chrome' });
+  assert.equal(secondBrowser.data.locked_device_name, undefined);
+  assert.equal(secondBrowser.data.trackingToken, undefined);
   assert.equal(secondBrowser.headers['Set-Cookie'], undefined);
   const changedSignal = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, cookie, 'warranty.advpro.app');
   assert.equal(changedSignal.code, 200);
   order.customer_device_resets_used = 1;
+  order.locked_os_name = 'custom private label';
+  order.locked_browser_family = 'unrecognized browser';
   const secondDevice = await verify({ ...dna, physicalCoreDna:'d'.repeat(64) }, '', 'warranty.advpro.app');
   assert.equal(secondDevice.code, 403);
   assert.equal(secondDevice.data.code, 'DEVICE_MISMATCH');
+  assert.deepEqual(secondDevice.data.verified_device, { device: null, browser: null });
   assert.equal(strikeCalls, 0);
   assert.equal(bindingWrites, 1);
   assert.equal((await request({ action:'transfer' })).code, 400);
