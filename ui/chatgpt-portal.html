@@ -145,7 +145,7 @@
         stopExpiryWatch();
         stopExpiryWatch = watchSubscriptionExpiry(portalData.order, showExpired);
         expiredView = false;
-        renderDashboard();
+        renderDashboard(false);
         stopCredentialReveal();
         if (portalData.order.credentials_available) stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onReveal:details=>{credentialsOpened=true;updateCredentials(details);renderSteps()},onHide:()=>{rawPassword='';if(portalData?.order){portalData.order.account_email=null;portalData.order.account_password=null}$('emailValue').textContent='';$('passwordValue').textContent=''}});
         stopCredentialWatch();
@@ -154,6 +154,7 @@
         }
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,portalData.order);
         await confirmOrderOpened();
+        show('dashboard');
       } catch (error) {
         if (showExpired(error.data)) return;
         show('lookup');
@@ -171,7 +172,7 @@
       badge.textContent='1 / 1 موثّق ✓';
       pill.replaceChildren(document.createTextNode(deviceIcon(name)+' الجهاز الموثّق'),document.createElement('br'),document.createTextNode(name),small,badge);
     }
-    function renderDashboard(){const order=portalData.order;rawPassword='';const ready=Boolean(order.credentials_available);$('credentialGate').hidden=!ready;$('credentialFields').hidden=true;$('pendingDelivery').classList.toggle('hidden',ready);if(order.security_cooldown_until){$('credentialGate').hidden=true;$('pendingDelivery').classList.remove('hidden');$('pendingDelivery').innerHTML='<strong>عرض البيانات معلّق مؤقتًا</strong><small>تم التجميد لمدة 12 ساعة بعد تكرار مخالفة شروط الدخول. يمكنك العودة لاحقًا أو التواصل مع الإدارة.</small>'}const device=order.trusted_device||{},base=String(device.name||'جهازك الحالي'),name=base.includes('•')?base:`${base} • ${currentBrowser()}`;renderDevicePill(name,device.fingerprintId);$('daysPill').textContent=`${daysLeft(order.expires_at)} يوم متبقٍ`;$('warrantyPill').textContent=order.has_warranty?'الضمان سارٍ':'دون ضمان';$('supportLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);$('footer').classList.remove('hidden');mountDeviceTransfer($('devicePill'),token,device.deviceReset);show('dashboard')}
+    function renderDashboard(reveal = true){const order=portalData.order;rawPassword='';const ready=Boolean(order.credentials_available);$('credentialGate').hidden=!ready;$('credentialFields').hidden=true;$('pendingDelivery').classList.toggle('hidden',ready);if(order.security_cooldown_until){$('credentialGate').hidden=true;$('pendingDelivery').classList.remove('hidden');$('pendingDelivery').innerHTML='<strong>عرض البيانات معلّق مؤقتًا</strong><small>تم التجميد لمدة 12 ساعة بعد تكرار مخالفة شروط الدخول. يمكنك العودة لاحقًا أو التواصل مع الإدارة.</small>'}const device=order.trusted_device||{},base=String(device.name||'جهازك الحالي'),name=base.includes('•')?base:`${base} • ${currentBrowser()}`;renderDevicePill(name,device.fingerprintId);$('daysPill').textContent=`${daysLeft(order.expires_at)} يوم متبقٍ`;$('warrantyPill').textContent=order.has_warranty?'الضمان سارٍ':'دون ضمان';$('supportLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);$('footer').classList.remove('hidden');mountDeviceTransfer($('devicePill'),token,device.deviceReset);if(reveal)show('dashboard')}
     function updateCredentials(details) {
       const order = portalData?.order;
       if (!order) return;

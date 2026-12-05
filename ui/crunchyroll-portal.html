@@ -212,6 +212,19 @@
     @media(max-width:699px){#credentialFields .cred-row{padding:8px;border-radius:10px}#credentialFields .cred-row label{font-size:.62rem}#credentialFields .cred-value{display:flex;flex-wrap:wrap;gap:5px}#credentialFields .cred-value code{flex-basis:100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;font-size:.72rem}#credentialFields .mini{padding:5px 7px;font-size:.62rem}.credential-quick-actions .primary{font-size:.76rem;min-height:44px;padding:6px}.self-reset{padding:7px}.self-reset label{font-size:.66rem}.self-reset button{font-size:.7rem;padding:5px}}
     @media(max-width:359px){.footer-audit{display:none}.footer-protection{width:90px;max-width:90px}.footer-links button{font-size:.65rem}}
     @media(max-width:699px){.anime-page.order-details-open .hero-copy{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto}.hero-status{grid-column:1;grid-row:1;justify-self:end}.hero-brand{grid-column:1/-1;grid-row:2}.hero-brand .brand-mark{width:38px;height:38px}.anime-page.order-details-open .hero h1{grid-column:1/-1;grid-row:3}.anime-page.order-details-open .hero-switch-order{grid-column:2;grid-row:1}.details-secondary{grid-template-columns:1fr}.glass-note{min-height:0;padding:18px}.details-footer{height:58px;min-height:58px;padding:6px 8px!important;gap:4px;flex-wrap:nowrap;justify-content:space-between}.footer-protection{order:0;width:95px;max-width:95px;padding:4px!important;white-space:normal;font-size:.56rem;line-height:1.2}.footer-payment{order:1;gap:3px}.footer-audit{max-width:60px;padding:3px;font-size:.52rem;white-space:nowrap}.payment-mark{width:27px;height:20px}.visa-mark{font-size:.59rem}.mastercard-mark i{width:11px;height:11px}.footer-links{order:2;width:auto;gap:0}.footer-links button{font-size:.62rem}.footer-links a,.footer-links span{display:none}.anime-page.order-details-open{padding-bottom:58px}}
+    .anime-page.order-details-open .hero-copy {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.65fr) auto;
+    }
+    .anime-page.order-details-open .hero h1 { min-width: 0; white-space: normal; }
+    .hero-status { width: 100%; min-width: 0; gap: 5px; text-align: start; }
+    .hero-pill {
+      display: block; min-height: 0; padding: 4px 8px; font-size: .72rem;
+      line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+    }
+    @media (max-width: 699px) {
+      .anime-page.order-details-open .hero-copy { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+      .hero-pill { padding: 3px 6px; font-size: .65rem; }
+    }
     @media(prefers-reduced-motion:reduce){.details-columns>.card{transition:none}}
   </style>
 </head>
@@ -281,7 +294,7 @@
     import { mountCredentialReveal } from '/lib/credential-reveal-client.js';
     const $=id=>document.getElementById(id);
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{};
-    const show=name=>{const details=name==='dashboard';document.documentElement.dataset.orderProgress=details?'details':'search';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
+    const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
     const copy=async(value,button,success='تم النسخ ✓')=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     function showBlockedToast(alert) {
       if (!alert?.eventId || alert.eventId===lastBlockedEventId) return;
@@ -363,7 +376,7 @@
         if(payload.order.approval_once?.consumed&&Date.parse(payload.order.approval_once.expiresAt)>Date.now()&&!payload.order.credentials_available)payload=await fetchOrder(true);
         void saveVerifiedResume({ order: payload.order, token });
         expiredView = false;
-        renderDashboard(payload);
+        renderDashboard(payload, false);
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);
         const securityLog=$('dashboard').querySelector('.ap-security-log');
         if(securityLog){
@@ -373,6 +386,7 @@
             .find(item=>item.querySelector('small')?.textContent==='فرصة نقل الجهاز')?.remove();
         }
         await confirmOrderOpened();
+        show('dashboard');
       } catch (error) {
         if (showExpired(error.data)) return;
         show('entry');
@@ -455,7 +469,7 @@
       if (registered) badge.title = 'بلد التوثيق: ' + networkCountryName(registered);
       else badge.removeAttribute('title');
     }
-    function renderDashboard(payload) {
+    function renderDashboard(payload, reveal = true) {
       if (expiredView) return;
       orderData=payload;
       const order=payload.order, seat=order.streaming_seat;
@@ -513,7 +527,7 @@
       updateDeviceConfirmButton();
       $('seatCategories').hidden=selecting && selectedSeatMode!=='other';
       renderApprovalState(approval);
-      show('dashboard');
+      if (reveal) show('dashboard');
       updatePortalSteps();
       if(consumed&&Date.parse(approval.expiresAt)>Date.now())watchSeatWindow({expiresAt:approval.expiresAt});
       stopCredentialReveal();

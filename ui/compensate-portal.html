@@ -80,6 +80,7 @@
         const loadDetails = async () => api(endpoint,{headers:await bindingHeaders(token,{accept:'application/json'}),cache:'no-store'});
         render(resumed || await revealVerified(loadDetails));
         await confirmOrderOpened();
+        show('result');
       } catch (error) {
         show('result');
         if (mountRenewalCard($('result'), error.payload || error.data)) return;
@@ -89,7 +90,7 @@
         setOrderProgress();
       }
     }
-    function render(data){show('result');const previous=data.previousRequest,blocked=!data.eligible||Boolean(previous&&previous.status!=='rejected'),expired=data.errorCode==='WARRANTY_EXPIRED',expiry=data.order?.expiresAt?new Date(data.order.expiresAt).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'غير محدد';let body='<div class="panel-head"><div><h2>نتيجة فحص الأهلية</h2><p>اكتملت مطابقة الطلب والجهاز والضمان.</p></div><div class="result-head-actions"><span class="badge">طلب #'+esc(data.order.orderNumber)+'</span>'+switchMarkup+'</div></div><div class="summary"><div class="summary-card"><span>المنتج</span><strong>'+esc(data.order.productName)+'</strong></div><div class="trust"><span>الضمان</span><strong>'+esc(data.order.warrantyDaysRemaining)+' يوم متبقٍ</strong></div></div><div class="trust" style="margin-bottom:16px"><span>نتيجة بصمة الجهاز والسجل</span><strong>تم التحقق من الجهاز الموثّق ✓</strong></div>';
+    function render(data){const previous=data.previousRequest,blocked=!data.eligible||Boolean(previous&&previous.status!=='rejected'),expired=data.errorCode==='WARRANTY_EXPIRED',expiry=data.order?.expiresAt?new Date(data.order.expiresAt).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'غير محدد';let body='<div class="panel-head"><div><h2>نتيجة فحص الأهلية</h2><p>اكتملت مطابقة الطلب والجهاز والضمان.</p></div><div class="result-head-actions"><span class="badge">طلب #'+esc(data.order.orderNumber)+'</span>'+switchMarkup+'</div></div><div class="summary"><div class="summary-card"><span>المنتج</span><strong>'+esc(data.order.productName)+'</strong></div><div class="trust"><span>الضمان</span><strong>'+esc(data.order.warrantyDaysRemaining)+' يوم متبقٍ</strong></div></div><div class="trust" style="margin-bottom:16px"><span>نتيجة بصمة الجهاز والسجل</span><strong>تم التحقق من الجهاز الموثّق ✓</strong></div>';
       if(previous)body+='<div class="previous '+esc(previous.status)+'"><strong>طلب تعويض سابق: '+esc(statusText(previous))+'</strong><p>آخر تحديث: '+esc(new Date(previous.createdAt).toLocaleString('ar-SA'))+'</p></div>';
       if(expired)body+='<div class="notice danger"><strong>انتهت مدة الاشتراك والضمان لهذا الطلب</strong><br>تاريخ انتهاء الاشتراك: '+esc(expiry)+'<br>عذرًا، لا يمكن إصدار تعويض فوري لأن مدة الاشتراك الأساسية قد انتهت.'+(data.order.renewalUrl?'<a class="portal-link" target="_blank" rel="noopener" href="'+esc(data.order.renewalUrl)+'">تجديد الاشتراك الآن من المتجر</a>':'')+'</div>';
       else if(!data.eligible)body+='<div class="notice danger">'+esc(data.ineligibleReason||'هذا الطلب غير مؤهل للتعويض حاليًا.')+'</div>';
