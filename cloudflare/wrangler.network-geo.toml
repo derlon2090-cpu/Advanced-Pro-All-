@@ -1,0 +1,8 @@
+name = "advpro-network-geo"
+main = "network-geo-worker.js"
+compatibility_date = "2026-12-05"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "anime.advpro.app/api/public/*", zone_name = "advpro.app" }]
+
+# Set NETWORK_GEO_EDGE_SECRET as a secret on this Worker and in Vercel.

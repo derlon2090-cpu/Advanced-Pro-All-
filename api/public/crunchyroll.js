@@ -13,7 +13,7 @@ import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
-import { anchorMatches, approvalCountryDecision, assessGeoRisk, countryChoices, countryName, detectedCountry, geoCountries, needsGeoGate, notifyHighGeoRisk, readGeoTicket, recentGeoFailures, requireGeoReview, setGeoTicket } from '../../lib/geo-gate.js';
+import { anchorMatches, approvalCountryDecision, assessGeoRisk, countryChoices, countryName, detectedCountry, geoCountries, needsGeoGate, networkLocation, notifyHighGeoRisk, readGeoTicket, recentGeoFailures, requireGeoReview, setGeoTicket } from '../../lib/geo-gate.js';
 
 const allowed = (request, limit, windowMs = 60_000) => takePublicRateLimit({
   db, request, scope: `crunchyroll_${String(request.query?._route || 'access').replace(/[^a-z_]/g, '_')}`,
@@ -243,7 +243,7 @@ async function handleVerifyCountry(request, response) {
   const found = await db(`orders?${query}`);
   if (!found.ok) return response.status(502).json({ message:'تعذر التحقق من الطلب.' });
   const [order] = await found.json();
-  const country = detectedCountry(request);
+  const { country, source: locationSource } = networkLocation(request);
   const pending = order && readGeoTicket(request, order, 'pending');
   if (!order?.tracking_token || !anchorMatches(pending, request.body?.lookupAnchor))
     return response.status(403).json({ message:'انتهت جلسة تأكيد الموقع. أعد إدخال رقم الطلب.' });
@@ -274,7 +274,7 @@ async function handleVerifyCountry(request, response) {
   const audit=await db('audit_logs', {method:'POST',body:JSON.stringify({ actor_type:'customer', action:'suspected_geo_verified',
     entity_type:'order', entity_id:order.id, metadata:{ phone_country:phone, bound_country:bound,
       verified_country:networkOnly ? null : country, network_country:country, declared_country:selected,
-      location_source:'ip_estimate',
+      location_source:locationSource,
       risk_score:risk.score,device_binding_hash:order.device_bind_token_hash || null,
       device_timezone:String(request.body?.device_timezone || '').slice(0,80) } })}).catch(()=>null);
   if(!audit?.ok)return response.status(503).json({message:'تعذر تسجيل تأكيد الموقع. حاول مجددًا.'});

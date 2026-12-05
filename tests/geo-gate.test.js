@@ -1,18 +1,54 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
 import { bindingCookieName, inspectBinding } from '../lib/device-binding.js';
 import { anchorMatches, approvalCountryDecision, assessGeoRisk, detectedCountry, extractCountryFromWhatsApp, geoCountries,
-  needsGeoGate, normalizeSallaPhone, readGeoTicket, requireGeoReview, setGeoTicket } from '../lib/geo-gate.js';
+  needsGeoGate, networkLocation, normalizeSallaPhone, readGeoTicket, requireGeoReview, setGeoTicket } from '../lib/geo-gate.js';
+import networkGeoWorker from '../cloudflare/network-geo-worker.js';
 import { parseCrunchyrollScreen, sameCrunchyrollScreenName } from '../lib/crunchyroll-seat.js';
 import crunchyroll from '../api/public/crunchyroll.js';
 import chatgpt from '../api/public/chatgpt.js';
 
 const order = { id:'a1b2c3d4-aaaa-4aaa-aaaa-aaaaaaaaaaaa',customer_phone:'966512345678',
   phone_country:'SA',bound_country:'SA' };
+
+test('signed Cloudflare visitor location wins over the Vercel proxy location', async context => {
+  const previous = process.env.NETWORK_GEO_EDGE_SECRET;
+  const secret = 'network-test-secret-32-characters';
+  process.env.NETWORK_GEO_EDGE_SECRET = secret;
+  context.after(() => {
+    if (previous === undefined) delete process.env.NETWORK_GEO_EDGE_SECRET;
+    else process.env.NETWORK_GEO_EDGE_SECRET = previous;
+  });
+  const edgeRequest = new Request('https://anime.advpro.app/api/public/crunchyroll/lookup', {
+    method:'POST', headers:{ 'x-advpro-network-geo':'untrusted', 'cf-ipcountry':'US' },
+  });
+  Object.defineProperty(edgeRequest, 'cf', { value:{ country:'SA', city:'الرياض' } });
+  let upstream;
+  context.mock.method(globalThis, 'fetch', request => {
+    upstream = request;
+    return Promise.resolve(new Response());
+  });
+  await networkGeoWorker.fetch(edgeRequest, { NETWORK_GEO_EDGE_SECRET:secret });
+  const request = { method:'POST', headers:{
+    ...Object.fromEntries(upstream.headers), host:'anime.advpro.app',
+    'x-vercel-ip-country':'FR', 'x-vercel-ip-city':'Paris',
+  } };
+  assert.deepEqual(networkLocation(request), { country:'SA', city:'الرياض', source:'cloudflare_ip' });
+  assert.equal(detectedCountry({ ...request, method:'GET' }), 'FR');
+  const proofName = 'x-advpro-network-geo';
+  request.headers[proofName] += 'tampered';
+  assert.equal(detectedCountry(request), 'FR');
+  request.headers[proofName] = encodeURIComponent(JSON.stringify({
+    host:'anime.advpro.app', method:'POST', timestamp:Date.now()-60_000, country:'SA',
+  }));
+  request.headers['x-advpro-network-geo-signature'] = createHmac('sha256', secret)
+    .update(request.headers[proofName]).digest('hex');
+  assert.equal(detectedCountry(request), 'FR');
+});
 
 test('Salla phone country silently passes matching Gulf and Arab connections', () => {
   for (const [phone,code] of [['+966 512345678','SA'],['+965 55555555','KW'],
