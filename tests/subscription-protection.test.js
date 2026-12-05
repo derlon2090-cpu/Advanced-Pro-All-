@@ -253,3 +253,75 @@ test('Crunchyroll banner verifies the network against the Salla phone country', 
   record.salla_order_id = 'manual:123';
   assert.equal((await location('SA')).body.sallaMatches,null);
 });
+
+test('Crunchyroll keeps a profile through grace, groups dates and rotates only after the last seat', async context => {
+  const pg=new PGlite();
+  context.after(()=>pg.close());
+  await pg.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create type order_status as enum ('active','expired','cancelled','received','suspended','suspended_security');
+    create table orders(id uuid primary key, store_id uuid, service_type text, payment_status text, status order_status,
+      expires_at timestamptz, updated_at timestamptz, duration_days integer, requested_account_mode text);
+    create table email_accounts(id uuid primary key, store_id uuid, mailbox_alias text, service_type text,
+      account_mode text, credential_scope text default 'managed_external',is_active boolean default true, archived_at timestamptz,
+      integrity_status text default 'healthy',operational_status text default 'available',subscription_expires_at timestamptz,
+      max_slots integer default 4,last_provisioned_at timestamptz,health_score integer,created_at timestamptz default now(),
+      password_updated_at timestamptz,archive_reason text,encrypted_connection jsonb);
+    create table account_assignments(id uuid primary key default gen_random_uuid(),order_id uuid unique,email_account_id uuid,
+      assigned_at timestamptz default now(),released_at timestamptz,profile_number smallint);
+    create table audit_logs(store_id uuid, actor_type text, actor_id text, action text, entity_type text, entity_id uuid);
+  `);
+  await pg.exec(await migration('031_admin_notification_bell.sql'));
+  await pg.exec("alter table admin_notifications add column category text not null default 'system'");
+  await pg.exec(await migration('20261205140000_crunchyroll_expiry_grace_and_cohorts.sql'));
+  await pg.exec('create trigger assign_profile before insert or update of email_account_id,released_at on account_assignments for each row execute function assign_crunchyroll_profile()');
+  const other='44444444-4444-4444-8444-444444444444', buyer='55555555-5555-4555-8555-555555555555';
+  await pg.query(`insert into email_accounts(id,store_id,mailbox_alias,service_type,account_mode)
+    values($1,$1,'near@example.test','crunchyroll','shared'),($2,$1,'empty@example.test','crunchyroll','shared')`,[sharedAccount,other]);
+  await pg.query(`insert into orders values
+    ($1,$3,'crunchyroll','paid','active',now()+interval '29 days',now(),30,'shared'),
+    ($2,$3,'crunchyroll','paid','active',now()-interval '1 hour',now(),30,'shared'),
+    ($4,$3,'crunchyroll','paid','received',null,now(),30,'shared')`,[order,expiredSeat,sharedAccount,buyer]);
+  await pg.query('insert into account_assignments(order_id,email_account_id) values($1,$3),($2,$3)',[order,expiredSeat,sharedAccount]);
+  await pg.exec('select reconcile_account_assignments()');
+  assert.ok((await pg.query('select crunchyroll_reserved_seat($1) booking',[expiredSeat])).rows[0].booking.reserved_until);
+  assert.equal((await pg.query('select status from orders where id=$1',[expiredSeat])).rows[0].status,'expired');
+  const rotate = () => pg.query("select store_crunchyroll_cohort_rotation($1,'{\"alg\":\"aes-256-gcm\",\"ciphertext\":\"fixture\"}','admin') result",[sharedAccount]).then(x=>x.rows[0].result.code);
+  assert.equal(await rotate(),'ROTATION_NOT_READY');
+  assert.equal((await pg.query('select * from admin_password_rotation_queue')).rows.length,0);
+  const assigned=await pg.query('select claim_order_inventory_seat(o) id from orders o where id=$1',[buyer]);
+  assert.equal(assigned.rows[0].id,sharedAccount);
+  assert.equal((await pg.query('select profile_number from account_assignments where order_id=$1',[buyer])).rows[0].profile_number,3);
+  await pg.query("update orders set expires_at=now()-interval '12 hours' where id in ($1,$2,$3)",[order,expiredSeat,buyer]);
+  const released=await pg.query('select * from reclaim_expired_account_slots()');
+  assert.equal(released.rows[0].released_slots,3);
+  const finalReservation=await pg.query('select crunchyroll_reserved_seat($1) booking',[expiredSeat]);
+  assert.equal(finalReservation.rows[0].booking,null);
+  assert.equal((await pg.query('select id from admin_password_rotation_queue')).rows[0]?.id,sharedAccount);
+  assert.equal(await rotate(),'OK');
+  assert.equal((await pg.query('select * from admin_password_rotation_queue')).rows.length,0);
+  assert.equal(await rotate(),'ROTATION_NOT_READY');
+});
+
+test('expired Crunchyroll actions expose only server-confirmed reservation and renewal fields', async context => {
+  configure(context);
+  const expires=new Date(Date.now()-1000).toISOString(), until=new Date(Date.now()+43200000-1000).toISOString();
+  context.mock.method(globalThis,'fetch',async input => {
+    const {pathname}=new URL(input);
+    if (pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
+    if (pathname.endsWith('/orders')) return Response.json([{
+      id:order, service_type:'crunchyroll',status:'delivered',expires_at:expires,account_password:'private-secret',
+    }]);
+    if (pathname.endsWith('/system_settings')) return Response.json([]);
+    if (pathname.endsWith('/crunchyroll_reserved_seat')) return Response.json({reserved_until:until});
+    assert.fail('Expired order reached '+pathname);
+  });
+  for (const [route,method] of [['messages','GET'],['reset-screen','POST'],['reopen-window','POST'],['open-approval','POST']]) {
+    const denied=responseStub();
+    await crunchyroll({method,query:{_route:route,token},body:{token},headers:{host:'anime.advpro.app'}},denied);
+    assert.equal(denied.statusCode,410);
+    assert.equal(denied.body.seat_reserved_until,until);
+    assert.equal(denied.body.expires_at,expires);
+    assert.equal(denied.body.account_password,undefined);
+  }
+});

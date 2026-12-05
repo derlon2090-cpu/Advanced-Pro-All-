@@ -777,6 +777,21 @@ export default async function handler(request, response) {
       return response.status(200).json({ ok: true, configured: Boolean(normalized) });
     } else if (['generate_shared_rotation_password', 'sync_shared_rotation_password'].includes(action)) {
       return handleSharedPasswordRotation({ request, response, db, action });
+    } else if (action === 'save_crunchyroll_cohort_rotation') {
+      if (!uuid(emailAccountId) || typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.length > 200 ||
+          request.body?.providerUpdated !== true || request.body?.sessionsRevoked !== true) {
+        return response.status(400).json({message:'أكّد تغيير كلمة المرور وإنهاء الجلسات في Crunchyroll ثم أدخل كلمة المرور الجديدة.'});
+      }
+      let encrypted;
+      try { encrypted=encryptPassword(newPassword); }
+      catch { return response.status(503).json({message:'تعذر تشفير كلمة المرور.'}); }
+      const saved=await db('rpc/store_crunchyroll_cohort_rotation',{method:'POST',body:JSON.stringify({
+        p_account_id:emailAccountId,p_encrypted_password:encrypted,p_admin:admin.email,
+      })});
+      if (!saved.ok) return response.status(503).json({message:'تعذر حفظ تدوير الحساب.'});
+      const outcome=await saved.json();
+      return outcome.code==='OK' ? response.status(200).json({ok:true}) :
+        response.status(409).json({message:'الحساب غير جاهز للتدوير أو لا يزال عليه مشترك سارٍ أو مقعد محجوز.'});
     } else if (action === 'rotate_password_notify') {
       if(!emailAccountId||String(newPassword||'').length<6||String(newPassword).length>200)return response.status(400).json({message:'أدخل كلمة مرور جديدة من 6 أحرف على الأقل.'});
       let encrypted;try{encrypted=encryptPassword(String(newPassword))}catch(error){return response.status(503).json({message:error.message})}

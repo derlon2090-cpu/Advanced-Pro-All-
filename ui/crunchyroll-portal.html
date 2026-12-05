@@ -303,6 +303,34 @@
     .hero-pill.geo-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
     .geo-match { flex: none; color: #9ef5a6; white-space: nowrap; }
     .geo-match::before { content: "•"; color: #ffffff75; margin-inline-end: 5px; }
+
+    .anime-page.is-subscription-expired #dashboardStatus,.anime-page.is-subscription-expired #dashboardOrder { color:#ff9584; background:transparent; }
+    .is-subscription-expired #dashboard { position:relative; }
+    .is-subscription-expired .portal-steps,.is-subscription-expired .details-columns,.is-subscription-expired .details-secondary { opacity:.43; filter:saturate(.5); }
+    .is-subscription-expired .details-columns { min-height:410px; }
+    .is-subscription-expired .details-secondary { margin-block-start:38px; }
+    .is-subscription-expired .portal-steps .step-label::before { content:"🔒"; margin-inline-end:6px; }
+    .expired-vault-copy { display:none; }
+    .is-subscription-expired .expired-vault-copy { display:grid; gap:12px; margin-block:18px; }
+    .expired-vault-copy b { padding:12px; border-radius:12px; border:1px solid #b1bdcd55; background:#253145bb; }
+    .expired-vault-copy i { display:block; height:13px; margin:5px 10%; border-radius:10px; background:#9caac653; filter:blur(3px); }
+    .crunchy-expiry-layer { position:absolute; z-index:3; inset:clamp(105px,16vh,155px) 0 auto; display:grid; place-items:center; padding:16px 8px; pointer-events:none; }
+    .crunchy-expiry-layer[hidden], .is-subscription-expired #deviceResetShortcut { display:none!important; }
+    .crunchy-expiry-modal { pointer-events:auto; width:min(100%,490px); box-sizing:border-box; padding:clamp(19px,4vw,32px); text-align:center; border:2px solid #fb765a; border-radius:25px; color:#f6f8fd; background:radial-gradient(ellipse at 14% 0%,#455263ad,transparent 65%),linear-gradient(143deg,#202c3be9,#101726f7 72%); box-shadow:0 0 32px #f553443d,inset 0 0 22px #e95c412d; backdrop-filter:blur(16px); }
+    .crunchy-expiry-modal:focus { outline:none; }
+    .crunchy-expiry-icon { position:relative; display:grid; place-items:center; width:105px; height:96px; margin:0 auto 13px; color:#ff7d54; font-size:4rem; line-height:1; text-shadow:0 0 22px #fa513c8c; }
+    .crunchy-expiry-icon::after { content:""; position:absolute; inset:auto 15% 18% auto; width:20px; height:16px; border:3px solid currentColor; border-radius:5px; background:#1a2231; box-shadow:0 -10px 0 -3px #1a2231,0 -10px 0 0 #ff7d54; }
+    .crunchy-expiry-modal h2 { color:inherit; font-size:clamp(1.27rem,3.8vw,1.9rem); margin:0 0 8px; }
+    .crunchy-expiry-modal p { margin:8px 0; color:#d8deea; line-height:1.6; }
+    .crunchy-expiry-modal .expiry-date { color:#ffd5c9; font-size:.88rem; }
+    .expiry-reservation { margin:14px 0; padding:10px 12px; border:1px solid #ff8b5466; border-radius:12px; background:#d3643023; }
+    .expiry-reservation progress { width:100%; height:8px; accent-color:#fc8c54; }
+    .expiry-reservation bdi { font-variant-numeric:tabular-nums; color:#ffd7bb; }
+    .expiry-actions { display:grid; gap:8px; margin-block-start:15px; }
+    .expiry-actions a { display:block; border:1px solid #d4dceb44; padding:12px 10px; border-radius:12px; font-weight:800; text-decoration:none; }
+    .expiry-actions .expiry-renew { background:linear-gradient(110deg,#ff633e,#ffc373 49%,#ff592f); color:#211209; box-shadow:0 0 16px #e976456b; }
+    .expiry-actions .expiry-support { background:#33405880; color:#f8faff; }
+    @media(max-width:699px){ .crunchy-expiry-layer { position:relative; inset:auto; margin-block:0 14px; padding:4px 0; } .is-subscription-expired .details-columns { min-height:0; } .crunchy-expiry-icon{width:70px;height:61px;font-size:3rem} }
     .portal-steps { padding-block-start: 14px; }
     .portal-steps:before { top: 38px; }
     .portal-steps #stepApproval .step-label { width: fit-content; margin-inline: auto; white-space: normal; }
@@ -379,7 +407,7 @@
         <div class="details-columns">
         <section class="card decor-card vault-card">
           <div class="vault-head"><div><h2>خزنة بيانات حساب Crunchyroll</h2><p id="orderLabel">بيانات الدخول محمية ولا تظهر إلا بعد مطابقة رقم الجوال.</p></div><span class="vault-lock-badge">🔒 محمي برقم الواتساب المسجل</span></div>
-          <div id="deliveryPending" class="delivery-pending" hidden><strong>طلبك قيد التجهيز</strong><small>الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.</small></div>
+          <div class="expired-vault-copy" aria-hidden="true"><i></i><b>تم إخفاء البيانات لانتهاء الاشتراك</b><i></i></div><div id="deliveryPending" class="delivery-pending" hidden><strong>طلبك قيد التجهيز</strong><small>الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.</small></div>
           <div id="credentialGate" class="credential-unlock" hidden><strong>🔑 أدخل آخر 4 أرقام من رقم الواتساب المسجّل</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة. تُطابَق قبل عرض بيانات الحساب، ولديك 5 محاولات قبل القفل الأمني.</p><form class="credential-unlock-form" data-credential-unlock><label for="crunchyPhoneLast4">آخر 4 أرقام من الجوال</label><div class="otp-display" dir="ltr"><input id="crunchyPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="آخر أربعة أرقام من رقم الجوال" required><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span></div>
             <label class="strict-consent"><input type="checkbox" data-vault-consent required><span>أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.</span></label>
             <button type="submit" disabled>فتح بيانات الحساب</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div>
@@ -451,6 +479,23 @@
         <details id="sessionActivity" class="glass-note" hidden><summary>سجل الجلسة</summary><ol id="sessionActivityList"></ol></details>
         </div>
         </div>
+        <div id="crunchyExpiryLayer" class="crunchy-expiry-layer" hidden>
+          <section id="crunchyExpiryCard" class="crunchy-expiry-modal" tabindex="-1" aria-labelledby="crunchyExpiryTitle">
+            <span class="crunchy-expiry-icon" aria-hidden="true">⧖</span>
+            <h2 id="crunchyExpiryTitle">انتهت مدة اشتراكك في هذا الطلب</h2>
+            <p>أُغلق الوصول إلى بيانات الحساب ورادار الموافقة تلقائيًا. جدّد اشتراكك لاستعادة الوصول.</p>
+            <p class="expiry-date">وقت الانتهاء <time id="crunchyExpiryDate">—</time></p>
+            <div id="expirySeatHold" class="expiry-reservation" hidden>
+              <p id="expirySeatStatus"></p>
+              <bdi id="expirySeatTime" dir="ltr"></bdi>
+              <progress id="expirySeatProgress" max="43200" value="0" aria-label="الوقت المتبقي لحجز المقعد"></progress>
+            </div>
+            <div class="expiry-actions">
+              <a id="crunchyExpiryRenew" class="expiry-renew" target="_blank" rel="noopener noreferrer">تجديد الاشتراك الآن عبر سلة ↺</a>
+              <a id="crunchyExpirySupport" class="expiry-support" target="_blank" rel="noopener noreferrer" hidden>تواصل مع الدعم عبر واتساب</a>
+            </div>
+          </section>
+        </div>
         <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
     </section>
@@ -459,7 +504,7 @@
   </main>
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
-    import { isAdministrativeOrderBlock, expiryError, mountRenewalCard, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
+    import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { watchPortalCredentials } from '/lib/portal-credentials.js';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
@@ -501,7 +546,7 @@
       input.readOnly = true;
       message.setAttribute('data-lookup-pending','');
       message.textContent = 'جارٍ مطابقة رقم الطلب…';
-      $('entry')?.querySelector?.('.subscription-renewal')?.remove();
+
       let navigating = false;
       setOrderProgress('search');
       try {
@@ -1265,9 +1310,67 @@
 
     document.querySelector('[data-quick-rating]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const headers=await bindingHeaders(token,{'content-type':'application/json'}),response=await fetch('/api/public/track/'+encodeURIComponent(token)+'/review',{method:'POST',headers,body:JSON.stringify({rating:5,comment:'تم التفعيل بنجاح عبر بوابة كرانشي رول'})});if(!response.ok)throw new Error();button.textContent='شكرًا لتقييمك ★★★★★'}catch{button.textContent='تعذر إرسال التقييم الآن';button.disabled=false}});
     let stopExpiryWatch = () => {}, stopCredentialWatch = () => {}, expiredView = false;
+    let seatHoldTimer = null;
+    function renderExpiryReservation(data) {
+      clearInterval(seatHoldTimer);
+      seatHoldTimer = null;
+      const hold = $('expirySeatHold'), deadline = Date.parse(data.seat_reserved_until);
+      hold.hidden = !Number.isFinite(deadline);
+      if (hold.hidden) return;
+      const clockOffset = Date.parse(data.server_now) - Date.now();
+      const draw = () => {
+        const remaining = Math.max(0, Math.ceil((deadline-Date.now()-(Number.isFinite(clockOffset)?clockOffset:0))/1000));
+        $('expirySeatStatus').textContent = remaining ? 'مقعدك محجوز للتجديد لمدة 12 ساعة من وقت الانتهاء' : 'انتهت مهلة حجز المقعد';
+        $('expirySeatTime').textContent = [Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60].map(value=>String(value).padStart(2,'0')).join(':');
+        $('expirySeatProgress').value = Math.min(43200,remaining);
+        if (!remaining) { clearInterval(seatHoldTimer); seatHoldTimer = null; }
+        return remaining;
+      };
+      if (draw()) seatHoldTimer = setInterval(draw,1000);
+    }
+    function paintExpiredOrder(data, previous) {
+      const first = $('crunchyExpiryLayer').hidden;
+      document.body.classList.add('is-subscription-expired');
+      show('dashboard');
+      if (first) {
+        document.querySelectorAll('#dashboard .portal-steps,#dashboard .details-columns,#dashboard .details-secondary,#detailsFooter')
+          .forEach(element=>{element.inert=true;});
+        document.querySelectorAll('.portal-steps li').forEach(step=>step.classList.remove('is-current','is-done'));
+        $('credentialFields').hidden=$('credentialGate').hidden=$('deviceResetControls').hidden=true;
+        $('deviceResetShortcut').hidden=$('approvalAction').hidden=$('quickRenewal').hidden=true;
+        $('approvalRecovery').hidden=$('approvalDelay').hidden=$('screenAlert').hidden=$('reviewPrompt').hidden=true;
+        $('inboxStatus').textContent='رادار الموافقة متوقف';
+        $('approvalCountdown').hidden=false;
+        $('approvalCountdown').textContent='00:00';
+        $('dashboardStatus').textContent='منتهي الصلاحية';
+        $('daysRemaining').textContent='0 يوم';
+        $('resetAllowance').textContent='مقفل';
+        $('radarBadge').textContent='⚡ رادار البريد: متوقف';
+        $('radarBadge').classList.remove('is-active');
+        if (!previous) $('geoBadge').hidden=true;
+        $('crunchyExpiryLayer').hidden=false;
+        $('crunchyExpiryCard').focus();
+      }
+      const number = String(data.order_number || '').replace(/^#/, '');
+      if (number) { $('dashboardOrder').textContent='طلب #'+number; $('auditBadge').textContent='طلب #'+number; }
+      const expires = Date.parse(data.expires_at);
+      if (Number.isFinite(expires)) {
+        $('crunchyExpiryDate').dateTime = new Date(expires).toISOString();
+        $('crunchyExpiryDate').textContent = new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{
+          dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh',
+        }).format(expires) + ' بتوقيت الرياض';
+      }
+      $('crunchyExpiryRenew').href = renewalUrl(data.renewal_url || previous?.order?.renewal_url || previous?.actions?.renewalStoreUrl);
+      const support = $('crunchyExpirySupport');
+      const phone = String(data.support_whatsapp || previous?.actions?.supportWhatsapp || '').replace(/\D/g,'');
+      support.hidden = !phone;
+      if (phone) support.href = 'https://wa.me/'+phone+'?text='+encodeURIComponent('أرغب بتجديد اشتراك Crunchyroll للطلب #'+number);
+      if (data.server_now || first) renderExpiryReservation(data);
+    }
     function showExpired(data) {
       const blocked = isAdministrativeOrderBlock(data);
       if (!blocked && data?.code !== 'SUBSCRIPTION_EXPIRED') return false;
+      const previous = orderData;
       expiredView = true;
       stopExpiryWatch();
       stopCredentialWatch(); stopCredentialReveal();
@@ -1275,10 +1378,18 @@
       orderData = null; plainPassword = '';
       $('messages').replaceChildren(); $('featureCode').textContent = '';
       clearApproval();
-      $('accountEmail').textContent = ''; $('accountPassword').textContent = '';
-      show('entry');
-      if (blocked) { $('accessMessage').textContent = data.message; return true; }
-      return mountRenewalCard($('entry'), data);
+      for (const field of ['accountEmail','accountPassword','profileName','profilePin','vaultOrderMark','credentialWatermark','featureCode']) $(field).textContent='';
+      $('crunchyPhoneLast4').value='';
+      $('refreshButton').disabled=true;
+      if (blocked) { show('entry'); $('accessMessage').textContent=data.message; return true; }
+      paintExpiredOrder(data,previous);
+      if (!data.server_now && token && previous) {
+        const expiredToken=token;
+        void fetchOrder().catch(error=>{
+          if (expiredView && expiredToken===token && error.data?.code==='SUBSCRIPTION_EXPIRED') paintExpiredOrder(error.data,previous);
+        });
+      }
+      return true;
     }
     $('copyCredentials').onclick = event => {
       const email = $('accountEmail').textContent;
@@ -1289,7 +1400,7 @@
     };
     $('openOfficialApp').onclick = () => openOfficialApp('crunchyroll');
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
-    const resetOrder=()=>{stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;approvalWindowState=null;approvalClockOffset=0;dismissedDelayFor='';auditedDelayFor='';$('entry')?.querySelector?.('.subscription-renewal')?.remove();token='';orderData=null;plainPassword='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;approvalSubmitting=false;lastBlockedEventId=null;clearTimeout(toastTimer);$('blockedMismatchToast').hidden=true;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
+    const resetOrder=()=>{clearInterval(seatHoldTimer);document.body.classList.remove('is-subscription-expired');$('crunchyExpiryLayer').hidden=true;$('geoBadge').hidden=false;document.querySelectorAll('#dashboard [inert],#detailsFooter[inert]').forEach(element=>{element.inert=false});stopExpiryWatch();stopCredentialWatch();stopCredentialReveal();expiredView=false;approvalWindowState=null;approvalClockOffset=0;dismissedDelayFor='';auditedDelayFor='';token='';orderData=null;plainPassword='';selectedSeatMode=null;deviceChoiceConfirmed=false;vaultConfirmedAt=0;approvalArrived=false;approvalSubmitting=false;lastBlockedEventId=null;clearTimeout(toastTimer);$('blockedMismatchToast').hidden=true;clearInterval(autoTimer);autoTimer=null;clearInterval(approvalCountdownTimer);approvalCountdownTimer=null;clearTimeout(passwordMaskTimer);clearApproval();$('screenAlert').hidden=true;$('seatForm')?.reset();if($('approvalConsent'))$('approvalConsent').checked=false;history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');$('orderNumber').value='';$('accessMessage').textContent='';show('entry');mountResume();$('orderNumber').focus()};
     $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('securityLog');if(log){log.open=!log.open;event.currentTarget.setAttribute('aria-expanded',String(log.open));if(log.open)log.scrollIntoView({behavior:'smooth',block:'start'})}});
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
     const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()

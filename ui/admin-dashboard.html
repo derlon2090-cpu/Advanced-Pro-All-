@@ -898,6 +898,18 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   async function resolveCompensation(id,decision,b){var rejectionReason='';if(decision==='reject'){rejectionReason=prompt('اكتب سبب الرفض الذي سيظهر للعميل:')||'';if(rejectionReason.trim().length<3)return;if(!confirm('سيتم رفض الطلب وتسجيل مخالفة أمنية على الطلب. هل تريد المتابعة؟'))return}b.disabled=true;try{await api('/api/admin/compensations/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({decision:decision,rejectionReason:rejectionReason})});toast(decision==='approve'?'تم اعتماد التعويض وتسكين الحساب.':'تم رفض الطلب وتسجيل المخالفة.');await reloadData()}catch(e){toast(e.message,true);b.disabled=false}}
   function renderAccounts(){var p=document.getElementById('apPanel'),d=state.data,capacity=d.capacity||[],accounts=inventoryRows(d.accounts||[]);p.innerHTML='<div class="ap-section-head"><div><h2>الحسابات والمخزون</h2><p>السعة المتاحة والاستيراد الجماعي وسلامة الحسابات.</p></div><button id="apArchive" class="ap-btn">أرشفة المنتهي</button></div><div class="ap-cards">'+capacity.map(function(c){return '<div class="ap-mini"><span>'+esc(c.service_type)+'</span><strong>'+Number(c.available_slots||0)+' متاح</strong><span class="ap-sub">'+Number(c.occupied_slots||0)+' مستخدم من '+Number(c.total_slots||0)+'</span></div>'}).join('')+'</div><div class="ap-grid"><div class="ap-card"><h3>استيراد جماعي سريع (200+ حساب)</h3><div class="ap-form"><label class="ap-field wide">email:password أو email — سطر لكل حساب<textarea id="apBulkEntries" class="ap-textarea" placeholder="account1@gmail.com:password\naccount2@gmail.com"></textarea></label><label class="ap-field">الخدمة<select id="apBulkService" class="ap-select"><option value="crunchyroll">Crunchyroll</option><option value="chatgpt">ChatGPT</option><option value="general_subscription">Gemini</option></select></label><label class="ap-field">سعة المقاعد<input id="apBulkSlots" class="ap-input" type="number" min="1" value="1"></label><button id="apBulkSend" class="ap-btn primary">استيراد جماعي سريع</button></div><p id="apBulkResult" class="ap-result"></p></div><div class="ap-card"><h3>ملخص السلامة</h3><p class="ap-note">الحساب السليم يظهر باللون الأخضر. التنبيهات تعني أن الحساب يحتاج مراجعة قبل التسكين.</p><div class="ap-cards"><div class="ap-mini"><span>نشط</span><strong>'+accounts.filter(function(a){return a.is_active&&!a.archived_at}).length+'</strong></div><div class="ap-mini"><span>تنبيه نزاهة</span><strong>'+accounts.filter(function(a){return a.integrity_status&&a.integrity_status!=='healthy'}).length+'</strong></div></div></div></div><div class="ap-scroll" style="margin-top:15px"><table class="ap-table"><thead><tr><th>البريد</th><th>الخدمة</th><th>السعة</th><th>نزاهة الحساب</th><th>آخر تدوير</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>'+((accounts.map(function(a){return '<tr data-inventory-id="'+esc(a.id)+'"><td>'+esc(a.mailbox_alias)+'</td><td>'+esc(a.service_type)+'</td><td>'+Number(a.max_slots||1)+'</td><td><span class="ap-badge '+(a.integrity_status==='healthy'||!a.integrity_status?'good':'bad')+'">'+esc(a.integrity_status||'healthy')+'</span></td><td>'+fmt(a.password_updated_at)+'</td><td>'+esc(a.archived_at?'مؤرشف':a.is_active?'نشط':'متوقف')+'</td><td><button class="ap-btn small primary" data-rotate="'+a.id+'">حفظ وتحديث المشتركين الصادقين</button></td></tr>'}).join(''))||'<tr><td colspan="7" class="ap-empty">لا توجد حسابات.</td></tr>')+'</tbody></table></div>';
+    const readyToRotate=new Set((d.rotations||[]).filter(item=>item.service_type==='crunchyroll').map(item=>item.id));
+    for(const row of p.querySelectorAll('[data-inventory-id]')){
+      const account=accounts.find(item=>item.id===row.dataset.inventoryId);
+      if(!account||account.account_mode!=='shared'||!account.is_active||account.archived_at||!readyToRotate.has(account.id))continue;
+      if(['google_identity','service_account'].includes(account.credential_scope))continue;
+      const rotate=document.createElement('button');
+      rotate.className='ap-btn small';
+      rotate.type='button';
+      rotate.textContent='تسجيل تدوير الدفعة';
+      row.lastElementChild.append(rotate);
+      rotate.onclick=()=>openCrunchyrollCohortRotation(account.id);
+    }
     if(state.accountFocusId||selectedKpi('accounts')){
       const table=p.querySelector('.ap-scroll');
       if(table)p.querySelector('.ap-section-head').after(table);
@@ -909,6 +921,21 @@ document.addEventListener('DOMContentLoaded',function(){
       p.querySelector('.ap-section-head').append(clear);
     }
     var healthHead=p.querySelector('thead th:nth-child(4)');if(healthHead)healthHead.textContent='صحة الحساب الحيّة';p.querySelectorAll('tbody tr').forEach(function(row,index){var a=accounts[index],cell=row.children[3];if(!a||!cell)return;var cls=a.health_status==='excellent'?'good':a.health_status==='watch'?'orange':'bad';const imapButton=selectedKpi('accounts')==='imap'?'<button type="button" class="ap-btn small" data-recheck-imap="'+esc(a.id)+'">إعادة فحص الآن ↻</button>':'';cell.innerHTML='<span class="ap-badge '+cls+'">'+esc(a.health_label||'غير محسوب')+'</span><span class="ap-health-meta">'+Number(a.active_reauth_sessions||0)+' نافذة دخول نشطة</span>'+imapButton});p.querySelectorAll('[data-recheck-imap]').forEach(button=>{button.onclick=()=>recheckImap(button)});document.getElementById('apBulkSend').onclick=bulkImport;document.getElementById('apArchive').onclick=archiveExpired;p.querySelectorAll('[data-rotate]').forEach(function(b){b.onclick=function(){showRotation(b.dataset.rotate)};var account=accounts.find(function(row){return row.id===b.dataset.rotate});if(!account||account.account_mode!=='shared'||!account.is_active||account.archived_at||['google_identity','service_account'].includes(account.credential_scope))return;var button=document.createElement('button');button.className='ap-btn small';button.type='button';button.dataset.sharedRotation=account.id;button.textContent='توليد كلمة مرور جديدة وتحديثها للعملاء السارين ↻';button.onclick=function(){generateSharedRotation(account.id,button)};b.after(button)});
+  }
+  function openCrunchyrollCohortRotation(accountId) {
+    openModal('تسجيل تدوير دفعة Crunchyroll','<form id="apCohortRotation" class="ap-form"><p class="ap-note wide">غيّر كلمة المرور وأنهِ الجلسات القديمة من إعدادات Crunchyroll، ثم احفظ كلمة المرور الجديدة هنا.</p><label class="ap-field wide">كلمة المرور الجديدة<input name="password" type="password" class="ap-input" minlength="6" maxlength="200" autocomplete="new-password" required></label><label class="ap-check wide"><input name="providerUpdated" type="checkbox" required> غيّرت كلمة المرور في Crunchyroll</label><label class="ap-check wide"><input name="sessionsRevoked" type="checkbox" required> أنهيت جلسات الأجهزة القديمة</label><button type="submit" class="ap-btn primary">حفظ التدوير</button></form>');
+    document.getElementById('apCohortRotation').onsubmit=async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,button=form.querySelector('[type="submit"]');
+      button.disabled=true;
+      try {
+        await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+          action:'save_crunchyroll_cohort_rotation',emailAccountId:accountId,newPassword:form.elements.password.value,
+          providerUpdated:form.elements.providerUpdated.checked,sessionsRevoked:form.elements.sessionsRevoked.checked,
+        })});
+        closeModal();toast('تم حفظ تدوير الدفعة.');await reloadData();
+      } catch(error){toast(error.message,true);button.disabled=false;}
+    };
   }
   async function generateSharedRotation(id,trigger){
     setSaving(trigger,true,'جارِ التوليد…');
