@@ -24,11 +24,16 @@ import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oaut
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 import { analyzeAccountSuspects, suspectReasonsAr } from '../../lib/security/suspect-scorer.js';
 
-async function db(path, options = {}) {
+function db(path, options = {}) {
+  return fetchAdminDatabase(path, options);
+}
+
+async function fetchAdminDatabase(path, options, actorEmail) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   return fetch(`${url}/rest/v1/${path}`, {
     ...options,
-    headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'content-type': 'application/json', ...(options.headers || {}) },
+    headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'content-type': 'application/json', ...(options.headers || {}),
+      ...(actorEmail && { 'x-advpro-audit-actor': encodeURIComponent(actorEmail) }) },
   });
 }
 
@@ -162,10 +167,13 @@ export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   if (!await guardAdminRequest(request, response)) return;
   if (request.method === 'POST' && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
-  if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const admin = await authenticatedAdmin(request);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
   const route = request.query?._route;
+  if (admin.role !== 'owner' && !(request.method === 'GET' && route === 'device-history'))
+    return response.status(403).json({ message: 'هذه العملية متاحة لمالك الإدارة فقط.' });
+  if (route === 'dispute-report') return disputeReportHandler(request, response);
+  const db = (path, options = {}) => fetchAdminDatabase(path, options, admin.email);
   if (route === 'inbound-emails' && request.method === 'GET') {
     const [result, accountsResult, assignmentsResult] = await Promise.all([
       db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=1000'),
@@ -355,7 +363,7 @@ export default async function handler(request, response) {
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,phone_country,bound_country,geo_review_required,geo_review_score,geo_review_country,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,locked_device_fingerprint_hash,registered_city_name,bound_stream_device_type,bound_stream_device_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
       db('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc&limit=200' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
-      db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,event_metadata,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
+      db('mail_security_events?select=id,email_account_id,event_type,received_at,suspected_order_id,attribution_basis,event_metadata,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
       db('device_access_events?select=order_id,physical_core_hash,decision,occurred_at&order=occurred_at.desc&limit=5000'),
@@ -408,13 +416,14 @@ export default async function handler(request, response) {
         id: order.id, order_number: order.order_number, accountId: account.id, active: true,
         security_strikes: order.customer_reputation?.cumulative_strikes ?? order.security_strikes,
         locked_device_fingerprint_hash: order.locked_device_fingerprint_hash,
-        registered_city_name: order.registered_city_name,
       }));
       account.suspects = analyzeAccountSuspects(account.id, {
-        orders: assignedOrders, portalActivity: portalRows, mailEvents: securityRows,
+        orders: assignedOrders, portalActivity: portalRows,
+        mailEvents: securityRows.filter(event => event.email_account_id === account.id),
         deviceEvents: deviceRows,
       }).map(item => ({ ...item, reasons_ar: suspectReasonsAr(item.reasons) }));
     }
+    for (const order of enrichedOrders) delete order.locked_device_fingerprint_hash;
     const enrichedCompensations = compensationRows.map(item => ({ ...item, customer_reputation: reputations[item.order_id] }));
     const inboundResult = await db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200');
     const inboundVerificationMessages = inboundResult.ok ? (await inboundResult.json()).map(row => ({ ...row, encrypted_payload: undefined, ...revealInboundPayload(row) })) : [];

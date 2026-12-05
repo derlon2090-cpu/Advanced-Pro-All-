@@ -10,6 +10,40 @@ import { generateTotp } from '../lib/totp.js';
 
 const migration = filename => readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8');
 
+test('configuration audit keeps the server actor and excludes account credentials', async context => {
+  const db = new PGlite();
+  context.after(() => db.close());
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+    create table stores (id uuid);
+    create table email_accounts (id uuid, store_id uuid, is_active boolean, totp_secret text, crunchyroll_profiles jsonb);
+    create table salla_product_mappings (id uuid);
+    create table system_settings (singleton boolean);
+    create table audit_logs (id bigint generated always as identity, store_id uuid,
+      actor_type text, actor_id text, action text, entity_type text, entity_id uuid,
+      metadata jsonb, created_at timestamptz);
+  `);
+  await db.exec(await migration('20261205090000_immutable_audit_and_privileges.sql'));
+  await db.exec(await migration('20261205110000_audit_actor_and_safe_snapshots.sql'));
+  await db.exec(`
+    set role service_role;
+    set request.headers = '{"x-advpro-audit-actor":"owner%40example.com"}';
+    insert into email_accounts values ('00000000-0000-4000-8000-000000000001', null, true, 'test-secret', '[{"pin":"9876"}]');
+    update email_accounts set is_active = false;
+    reset role;
+  `);
+  const { rows:[event] } = await db.query('select actor_type, actor_id, metadata from audit_logs order by id desc limit 1');
+  assert.equal(event.actor_type, 'admin');
+  assert.equal(event.actor_id, 'owner%40example.com');
+  assert.equal(event.metadata.old.is_active, true);
+  assert.equal(event.metadata.new.is_active, false);
+  assert.doesNotMatch(JSON.stringify(event.metadata), /totp_secret|crunchyroll_profiles|test-secret|9876/);
+  await db.exec('set role service_role');
+  await assert.rejects(db.exec('delete from audit_logs'), { code:'42501' });
+});
+
 function responseStub() {
   const headers = new Map();
   return {
@@ -22,6 +56,42 @@ function responseStub() {
     send(body) { this.body = body; return this; },
   };
 }
+
+test('sessions for support cannot change account settings or access profile PINs', async context => {
+  const env = {
+    ADMIN_EMAILS:'owner@example.com,support@example.com',
+    ADMIN_SESSION_SECRET:'test-admin-secret',
+    DEVICE_BINDING_SECRET:'test-device-secret',
+    SUPABASE_URL:'https://database.example',
+    SUPABASE_SERVICE_ROLE_KEY:'test-service',
+  };
+  for (const [key,value] of Object.entries(env)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    context.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  context.mock.method(globalThis, 'fetch', async input => {
+    const path = new URL(input).pathname;
+    if (path.endsWith('/check_admin_owner_device')) return Response.json('trusted');
+    if (path.endsWith('/check_admin_login_block')) return Response.json(false);
+    assert.fail('Support request reached a protected database operation');
+  });
+  const loginResponse = responseStub();
+  setSession(loginResponse, { email:'support@example.com', deviceHash:'a'.repeat(64) });
+  const headers = { host:'waleed.advpro.app', 'x-forwarded-for':'192.0.2.1',
+    cookie:loginResponse.getHeader('Set-Cookie').split(';')[0] };
+  for (const request of [
+    { method:'POST', body:{ action:'save_settings' } },
+    { method:'GET', query:{ _route:'profile-pins' } },
+  ]) {
+    const response = responseStub();
+    await operations({ ...request, headers }, response);
+    assert.equal(response.statusCode, 403);
+  }
+});
 
 test('three failed admin logins persist one permanent ban, alert and audit event', async context => {
   const db = new PGlite();

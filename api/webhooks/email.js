@@ -141,7 +141,9 @@ export default async function handler(request, response) {
   }
   let securityEvent = null;
   const eventType = passwordChanged ? 'password_changed' : passwordReset ? 'password_reset' : emailChanged ? 'email_changed' : deviceManagement ? 'device_management' : logoutAll ? 'logout_all' : webLogin ? 'web_login' : unusualSignin ? 'unusual_signin' : null;
-  if (eventType && account?.id && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (eventType && account?.id && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      ((serviceType === 'crunchyroll' && trustedCrunchyrollSender) ||
+       (serviceType === 'chatgpt' && trustedChatgptSender))) {
     // Correlate only metadata and timing. A recent portal visit is a review
     // lead, not proof that the customer caused the external account change.
     const subjectHash = createHash("sha256").update(String(subject || "")).digest("hex");

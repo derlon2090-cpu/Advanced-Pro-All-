@@ -146,7 +146,9 @@ async function handleStartReauth(request, response, selecting) {
   }
   const { phone, bound } = geoCountries(order);
   const currentCountry = detectedCountry(request);
-  if (currentCountry && currentCountry !== phone && currentCountry !== bound && locationMode !== 'other')
+  const networkTicket = currentCountry && readGeoTicket(request, order, 'verified', currentCountry);
+  if (currentCountry && currentCountry !== phone && currentCountry !== bound &&
+      !networkTicket?.networkOnly && locationMode !== 'other')
     return response.status(400).json({ code:'LOCATION_DECLARATION_REQUIRED',
       message:'اتصالك الحالي من خارج دولة رقمك أو دولة الارتباط. اختر «خارج السعودية / VPN» وأكّد أن الجهاز لك.' });
   const verifiedSince = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -170,7 +172,7 @@ async function handleStartReauth(request, response, selecting) {
   if (locationMode === 'other') {
     const audit = await db('audit_logs', {method:'POST',body:JSON.stringify({actor_type:'customer', action:'crunchyroll_geo_declaration',
       entity_type:'order', entity_id:order.id, metadata:{declared:true, detected_country:detectedCountry(request),
-        verified_country:readGeoTicket(request, order, 'verified', detectedCountry(request))?.country || null,
+        verified_country:networkTicket?.networkOnly ? null : networkTicket?.country || null,
         device_binding_hash:order.device_bind_token_hash, personal_device_confirmed:true}})}).catch(()=>null);
     if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل إقرار موقع الدخول. حاول مجددًا.' });
   }
@@ -219,8 +221,8 @@ async function handleAccess(request, response) {
     const risk=assessGeoRisk(order,country,String(request.body?.device_timezone||''),await recentGeoFailures(db,order.id));
     return response.status(200).json({ geo_gate_required:true,
       countries:countryChoices.map(code=>({ code, name:countryName(code) })),risk_score:risk.score,
-      risk_level:risk.level,phone_last4_required:risk.phone_last4_required,
-      message:'رصدنا اتصالًا من دولة مختلفة عن رقم الطلب أو دولة ارتباط الجهاز. أكّد دولة اتصالك الحالي للمتابعة.' });
+      risk_level:risk.level,phone_last4_required:true,
+      message:'ظهر بلد اتصال مختلف عن بلد الطلب. إذا كنت في بلد الطلب، اختره وأدخل آخر ٤ أرقام من جوال سلة للمتابعة.' });
   }
   const normalAnchor=String(request.body?.lookupAnchor||'');
   if(country && /^[a-f0-9]{32,128}$/i.test(normalAnchor))
@@ -237,7 +239,7 @@ async function handleVerifyCountry(request, response) {
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message:'رقم الطلب غير صالح.' });
   const query = new URLSearchParams({select:'id,order_number,tracking_token,customer_phone,phone_country,bound_country,registered_country_code,device_bind_token_hash,geo_review_required,geo_review_score,geo_review_country,geo_review_resolved_at',
-    or:`(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,limit:'1'});
+    or:`(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,service_type:'eq.crunchyroll',limit:'1'});
   const found = await db(`orders?${query}`);
   if (!found.ok) return response.status(502).json({ message:'تعذر التحقق من الطلب.' });
   const [order] = await found.json();
@@ -252,16 +254,17 @@ async function handleVerifyCountry(request, response) {
   }
   const selected = String(request.body?.selected_country || '').toUpperCase();
   const { phone, bound } = geoCountries(order);
+  const networkOnly = selected !== country && selected === (phone || bound);
   const risk=assessGeoRisk(order,country,String(request.body?.device_timezone||''),await recentGeoFailures(db,order.id));
   await notifyHighGeoRisk(db,order,country,risk.score);
-  if (selected !== country) {
+  if (selected !== country && !networkOnly) {
     await db('audit_logs',{method:'POST',body:JSON.stringify({actor_type:'system',action:'geo_country_selection_mismatch',
       entity_type:'order',entity_id:order.id,metadata:{phone_country:phone,bound_country:bound,
         selected_country:selected,detected_country:country,risk_score:risk.score}})}).catch(()=>null);
     return response.status(400).json({ ok:false,
       error:'الدولة المختارة لا تطابق اتصالك الحالي. اختر الدولة الصحيحة، أو أطفئ الـ VPN / Private Relay ثم اضغط إعادة الفحص.' });
   }
-  if(risk.phone_last4_required){
+  if(networkOnly || risk.phone_last4_required){
     const digits=String(request.body?.phone_last4||'').replace(/\D/g,'');
     if(!/^\d{4}$/.test(digits))return response.status(400).json({code:'PHONE_LAST4_REQUIRED',message:'أدخل آخر 4 أرقام من جوال سلة لتأكيد ملكية الطلب.'});
     const proof=await db('rpc/verify_order_phone_last4',{method:'POST',body:JSON.stringify({p_order_id:order.id,p_last4:digits})}).catch(()=>null);
@@ -269,15 +272,17 @@ async function handleVerifyCountry(request, response) {
     if(result?.status!=='verified')return response.status(result?.status==='locked'?423:403).json({code:'PHONE_LAST4_INVALID',message:'آخر 4 أرقام لا تطابق رقم الجوال المسجل في الطلب.'});
   }
   const audit=await db('audit_logs', {method:'POST',body:JSON.stringify({ actor_type:'customer', action:'suspected_geo_verified',
-    entity_type:'order', entity_id:order.id, metadata:{ phone_country:phone, bound_country:bound, verified_country:country,
+    entity_type:'order', entity_id:order.id, metadata:{ phone_country:phone, bound_country:bound,
+      verified_country:networkOnly ? null : country, network_country:country, declared_country:selected,
+      location_source:'ip_estimate',
       risk_score:risk.score,device_binding_hash:order.device_bind_token_hash || null,
       device_timezone:String(request.body?.device_timezone || '').slice(0,80) } })}).catch(()=>null);
   if(!audit?.ok)return response.status(503).json({message:'تعذر تسجيل تأكيد الموقع. حاول مجددًا.'});
-  if(!await requireGeoReview(db,order,country,risk))
+  if(!networkOnly && !await requireGeoReview(db,order,country,risk))
     return response.status(503).json({message:'تعذر حفظ مراجعة الموقع. حاول مجددًا.'});
-  setGeoTicket(response, request, order, 'verified', country, request.body.lookupAnchor);
+  setGeoTicket(response, request, order, 'verified', country, request.body.lookupAnchor, { networkOnly });
   const ticket = issueLookupTicket(request, order.tracking_token);
-  return sendDeviceCheckedLookup(request, response, order, { ok:true, geo_gate_required:false, token:ticket, redirectTo:`/${encodeURIComponent(ticket)}` });
+  return sendDeviceCheckedLookup(request, response, order, { ok:true, geo_gate_required:false, network_country_disagrees:networkOnly, token:ticket, redirectTo:`/${encodeURIComponent(ticket)}` });
 }
 
 async function latestScreenMessage(order) {
@@ -315,7 +320,8 @@ async function handleMessages(request, response, swapping = false) {
   const screen = payload.screen;
   const messageCountry = screen.country;
   const { phone, bound } = geoCountries(order);
-  const approvedCountry = readGeoTicket(request, order, 'verified', detectedCountry(request))?.country;
+  const geoTicket = readGeoTicket(request, order, 'verified', detectedCountry(request));
+  const approvedCountry = geoTicket?.networkOnly ? null : geoTicket?.country;
   const fields = { p_message_id: row.id, p_name: screen.name || screen.clientAgent,
     p_category: screen.category,
     p_fingerprint: sameCrunchyrollScreenName(screen.name,order.bound_stream_device_name) && order.bound_stream_device_fingerprint

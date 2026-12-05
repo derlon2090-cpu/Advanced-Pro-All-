@@ -107,6 +107,9 @@ test('country verification rejects a wrong selection and opens after confirmatio
     if(path.endsWith('/system_settings'))return Response.json([]);
     if(path.includes('/system_settings?'))return Response.json([]);
     if(path.endsWith('/rpc/take_public_rate_limit'))return Response.json(true);
+    if(path.endsWith('/rpc/verify_order_phone_last4'))return Response.json({
+      status:JSON.parse(options.body).p_last4 === '5678' ? 'verified' : 'invalid',
+    });
     if(path.endsWith('/orders')){
       if(options.method==='PATCH'){Object.assign(stored,JSON.parse(options.body));return Response.json([stored]);}
       return Response.json([stored]);
@@ -148,6 +151,27 @@ test('country verification rejects a wrong selection and opens after confirmatio
     request.method='GET';request.query={_route:'messages',token:stored.tracking_token};
     const blocked=makeResponse();await crunchyroll(request,blocked);
     assert.equal(blocked.statusCode,423,JSON.stringify(blocked.body));assert.equal(blocked.body.code,'GEO_ADMIN_REVIEW_REQUIRED');
+
+    stored.geo_review_required=false;
+    request.method='POST';request.query={_route:'verify-country'};
+    request.headers['x-vercel-ip-country']='FR';
+    request.body={order_number:'12345',lookupAnchor:anchor,selected_country:'SA'};
+    const francePending=makeResponse();setGeoTicket(francePending,request,stored,'pending','FR',anchor);
+    request.headers.cookie=francePending.headers['Set-Cookie'].split(';')[0];
+    const missingProof=makeResponse();await crunchyroll(request,missingProof);
+    assert.equal(missingProof.body.code,'PHONE_LAST4_REQUIRED');
+    request.body.phone_last4='0000';
+    const wrongProof=makeResponse();await crunchyroll(request,wrongProof);
+    assert.equal(wrongProof.statusCode,403);
+    request.body.phone_last4='5678';
+    const saudi=makeResponse();await crunchyroll(request,saudi);
+    assert.equal(saudi.statusCode,200);
+    assert.equal(saudi.body.network_country_disagrees,true);
+    request.headers.cookie=saudi.headers['Set-Cookie'].split(';')[0];
+    assert.equal(readGeoTicket(request,stored,'verified','FR').networkOnly,true);
+    assert.equal(readGeoTicket(request,stored,'verified','DE'),null);
+    assert.equal(events.at(-1).metadata.verified_country,null);
+    assert.equal(stored.bound_country,'SA');
   } finally {
     globalThis.fetch=previous.fetch;
     for(const [name,value] of [['DEVICE_BINDING_SECRET',previous.secret],['DEVICE_DNA_SECRET',previous.dna],
