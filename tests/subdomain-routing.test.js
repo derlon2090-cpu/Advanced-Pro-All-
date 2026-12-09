@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { blockAdminOutsideOfficialHost, isAdminHost, requestHost } from '../lib/host-routing.js';
 import { servePortalPage } from '../lib/portal-page.js';
+import worker from '../worker/index.js';
+
+test('old hosting links redirect to the current portals without rendering a page', async () => {
+  const routes = {
+    '/': 'https://advpro.app/',
+    '/track/example': 'https://advpro.app/track/example',
+    '/crunchyroll/example?order=42': 'https://anime.advpro.app/example?order=42',
+    '/chatgpt/example': 'https://gpt.advpro.app/example',
+    '/compensate/example': 'https://warranty.advpro.app/example',
+    '/loyalty': 'https://my.advpro.app/',
+    '/admin': 'https://waleed.advpro.app/',
+  };
+  for (const [path, destination] of Object.entries(routes)) {
+    const response = await worker.fetch(new Request('https://old-portal.example' + path), {});
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get('location'), destination);
+    assert.equal(await response.text(), '');
+  }
+});
 import { referencedScriptText } from './helpers/built-scripts.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -112,15 +131,18 @@ test('public admin path is rewritten to a real 404 response handler', async () =
 });
 
 test('build emits host-specific pages and official environment defaults', async () => {
-  const [home, admin, crunchyroll, chatgpt, compensate, env] = await Promise.all([
+  const [home, admin, crunchyroll, chatgpt, compensate, env, track] = await Promise.all([
     read('public/home.html'), read('dist/admin.html'), read('public/crunchyroll.html'),
-    read('public/chatgpt.html'), read('public/compensate.html'), read('.env.example'),
+    read('public/chatgpt.html'), read('public/compensate.html'), read('.env.example'), read('public/track.html'),
   ]);
   assert.match(home, /singleOrderLookup/);
   assert.match(admin, /لوحة الإدارة/);
   assert.match(crunchyroll, /بوابة كرانشي رول/);
   assert.match(chatgpt, /بوابة تفعيل وإدارة اشتراك ChatGPT/);
   assert.match(compensate, /بوابة التعويض والاستبدال الفوري/);
+  assert.doesNotMatch(home, /id="lookup"|id="admin"|id="signIn"|id="service"/);
+  assert.doesNotMatch(track, /id="lookup"|id="admin"|id="service"/);
+  assert.doesNotMatch(admin, /id="lookup"|id="portal"|id="service"/);
   for (const line of [
     'APP_BASE_URL=https://advpro.app',
     'ADMIN_BASE_URL=https://waleed.advpro.app',

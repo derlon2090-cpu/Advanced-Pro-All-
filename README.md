@@ -68,19 +68,17 @@ Lookup responses contain order- and phone-derived data, so they use private
 short-lived caching rather than shared `public` caching. This avoids exposing
 customer results through a shared edge cache.
 
-## Worker starter notes
+## Portal builds
 
-Use this starter for a static microsite, click counter, or simple internal UI whose state is browser-scoped. It has no dependencies and needs no install.
+Edit the current portal templates under `ui/`. Run `npm run build` to generate the Vercel documents in `public/` and the protected administration document in `dist/admin.html`.
 
-Edit `worker/index.js`, then publish through the Sites hosting workflow with this starter's build and validation in `commands`.
-
-The build copies only `worker/index.js` and `.openai/hosting.json`. Do not add standalone asset files. Embed any essential raster bytes in `worker/index.js` and serve or reference them as a data URL.
+The Sites Worker in `worker/index.js` redirects portal links to the official hosts. It also handles its existing email webhook route.
 
 Pass these argument arrays as `commands`:
 
 ```json
 [
-  ["bash", "scripts/build.sh"],
+  ["node", "scripts/build.mjs"],
   ["node", "scripts/validate-artifact.mjs"]
 ]
 ```

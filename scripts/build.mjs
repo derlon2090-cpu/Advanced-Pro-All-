@@ -25,25 +25,12 @@ await cp(resolve(root, "lib/order-number.js"), resolve(dist, "server/lib/order-n
 await cp(resolve(root, "lib/order-number.js"), resolve(dist, "lib/order-number.js"));
 await cp(resolve(root, ".openai/hosting.json"), resolve(dist, ".openai/hosting.json"));
 
-// Vercel serves static files from public/. Keep this generated copy in sync with
-// the Worker page so both deployments show the same interface.
-const page = workerSource.match(/const page\s*=\s*`([\s\S]*?)`;\r?\n(?:const|export)/);
-if (!page) throw new Error("Could not extract the HTML page from worker/index.js");
-// The Vercel target serves host-specific static documents, while the Cloudflare target
-// renders the Worker response. Keep customer-facing enhancements identical
-// in both targets by extracting the same HTML fragments at build time.
-const fragments = ["settingsUi"]
-  .map((name) => {
-    const match = workerSource.match(new RegExp("const " + name + "=`([\\s\\S]*?)`;"));
-    if (!match) throw new Error(`Could not extract ${name} from worker/index.js`);
-    // Keep the public maintenance banner, but do not let the legacy fragment
-    // mount a second interface on the administration route.
-    return name === "settingsUi"
-      ? match[1].replace("if(!location.pathname.startsWith('/admin'))return;", "if(location.pathname.startsWith('/admin'))return;")
-      : match[1];
-  })
-  .join("");
+const page = (title, body) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#fff}*{box-sizing:border-box}body{margin:0;min-height:100vh}a{color:inherit;text-decoration:none}button,input{font:inherit}button{cursor:pointer}
+</style></head><body>${body}</body></html>`;
 const singleOrderHome = await readFile(resolve(root, "ui/single-order-home.html"), "utf8");
+const lookupStyle = singleOrderHome.match(/<style>[\s\S]*?<\/style>/)?.[0];
+if (!lookupStyle) throw new Error("Missing lookup styles");
 const singleOrderHomeShell = await readFile(resolve(root, "ui/single-order-home-shell.html"), "utf8");
 const orderTrack = await readFile(resolve(root, "ui/order-track.html"), "utf8");
 const orderTrackShell = await readFile(resolve(root, "ui/order-track-shell.html"), "utf8");
@@ -56,6 +43,7 @@ const crunchyrollPortal = await readFile(resolve(root, "ui/crunchyroll-portal.ht
 const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "utf8");
 const compensatePortal = await readFile(resolve(root, "ui/compensate-portal.html"), "utf8");
 const adminDashboard = await readFile(resolve(root, "ui/admin-dashboard.html"), "utf8");
+const adminShell = await readFile(resolve(root, "ui/admin-shell.html"), "utf8");
 const maintenanceMode = await readFile(resolve(root, "ui/maintenance-mode.html"), "utf8");
 const palette = "<style>:root{--bg:#071A35!important;--panel:#0A1428!important;--line:#1B3158!important;--blue:#C2410C!important;--cyan:#9A3412!important;--accent:#C2410C!important}body{background:radial-gradient(circle at 85% 0,#9A341233,transparent 32rem),#071A35!important}.top .logo{display:flex!important;align-items:center!important;gap:11px!important;min-width:0}.top .logo>span{display:block;min-width:0;line-height:1.2}.top .logo strong{display:inline-block;color:#F8FAFC}.top .logo b{color:#FB923C}.top .logo .logo-art{width:42px!important;height:42px!important;aspect-ratio:1/1!important;object-fit:cover!important;object-position:50% 37%!important;flex:0 0 42px!important;border-radius:11px!important;display:block!important}.tag.gpt,.status{color:#FDBA74!important;background:#9A341233!important;border-color:#C2410C66!important}.chip{color:#FDBA74!important;background:#9A34121f!important;border-color:#C2410C55!important}.bar i{background:#C2410C!important}</style>";
 const currentHomeBoot = "<script>if(location.pathname==='/')document.documentElement.classList.add('current-home')</script>";
@@ -81,29 +69,35 @@ await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: tru
 await cp(resolve(root, "lib"), resolve(publicDir, "lib"), { recursive: true });
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
-const currentPage = page[1].replace(/<main id="portal">[\s\S]*?<\/main>/, singleOrderHomeShell);
-const trackPage = page[1].replace(/<main id="portal">[\s\S]*?<\/main>/,
-  () => orderTrackShell.replace("<!--lookup-hero-->", () => lookupHero));
-const adminPage = page[1]
-  .replace("path=location.pathname", "path='/admin'")
+const currentPage = page("استعلام الطلب | أدفانسد برو", singleOrderHomeShell);
+const trackPage = page("متابعة الطلب | أدفانسد برو", orderTrackShell.replace("<!--lookup-hero-->", () => lookupHero));
+const adminPage = adminShell
   .replace("if(!r.ok)return;$('login')", "if(!r.ok){document.documentElement.classList.add('admin-session-ready');return;}$('login')")
   .replace("$('dashboard').classList.add('show');if(path", "$('dashboard').classList.add('show');document.documentElement.classList.add('admin-session-ready');if(path")
   .replace("</head>", "<style>html:not(.admin-session-ready) #admin{visibility:hidden}html:not(.admin-session-ready) body:after{content:'جارِ التحقق من الجلسة…';position:fixed;inset:0;display:grid;place-items:center;background:#050a18;color:#fdba74;font:700 14px Tahoma,Arial}</style></head>")
   .replaceAll("location.href='/admin'", "location.href='/'")
   .replace("else $('loginMsg').textContent=d.message||'تعذر تسجيل الدخول.';",
     "else if(d.code==='ADMIN_DEVICE_BANNED')location.replace('/');else $('loginMsg').textContent=(d.message||'تعذر تسجيل الدخول.')+(d.attemptsRemaining===1?' متبقي محاولة واحدة قبل الحظر النهائي.':d.attemptsRemaining===2?' متبقي محاولتان قبل الحظر النهائي.':'');");
-const additions = fragments + maintenanceMode + singleOrderHome + orderTrack + adminDashboard;
+const customerBanner = `<style>.maintenance-banner{margin:16px auto;padding:13px 16px;border:1px solid #c2410c;border-radius:12px;background:#9a341233;color:#fed7aa;max-width:760px}</style>
+<script>fetch('/api/public/system-settings').then(response=>response.ok?response.json():null).then(settings=>{
+  if(!settings?.bannerActive)return;
+  const banner=document.createElement('p');
+  banner.className='maintenance-banner';
+  banner.setAttribute('role','status');
+  banner.textContent=settings.bannerMessage||'يجري حاليًا تحديث دوري للخدمة.';
+  document.getElementById('portal')?.prepend(banner);
+}).catch(()=>{});</script>`;
 const adminAdditions = adminDashboard
   .replaceAll("location.pathname.startsWith('/admin')", "true")
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
-const finishPage = (source, boot, injected = additions) => withRecaptcha(source
+const finishPage = (source, boot, injected) => withRecaptcha(source
   .replace("</head>", browserIcon + boot + palette + "</head>")
   .replace("</body>", injected + "</body>")
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
-await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot)), "utf8");
+await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + singleOrderHome)), "utf8");
 await writeFile(resolve(dist, "admin.html"), finishPage(adminPage, "", adminAdditions), "utf8");
-await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot), trackSearchBoot), "utf8");
+await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, lookupStyle + maintenanceMode + orderTrack), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");

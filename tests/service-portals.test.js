@@ -44,7 +44,7 @@ test('customer portals display the verified device and hide pending credentials'
   assert.match(api, /trusted_device/);
   assert.match(api, /fingerprintId/);
   assert.match(crunchyroll, /mailMatchHint/);
-  assert.match(crunchyroll, /مطابق لجهازك/);
+  assert.match(crunchyroll, /id="matchedDeviceLabel"/);
   assert.match(crunchyroll, /order-details-open \.clean-footer\{display:none!important\}/);
   assert.match(crunchyroll, /classList\.toggle\('order-details-open',details\)/);
 });
@@ -241,6 +241,7 @@ test('Crunchyroll toggles the approved-device drawer and consumes the server res
     $: field, orderData: { order }, token: 'fixture-order', expiredView: false,
     seatRequest: (route, body) => { requests.push([route, body.phoneLast4]); return new Promise(resolve => { finishReset = resolve; }); },
     selectedSeatMode: 'trusted', deviceChoiceConfirmed: true, vaultConfirmedAt: 1, autoTimer: null,
+    approvalWindowState: {}, approvalWindowSync: null, inboxRequest: null,
     clearInterval() {}, clearApproval() {}, renderApprovalState() {}, updatePortalSteps() {},
     fetchOrder: async () => ({ order }), renderDashboard() {},
   });
@@ -282,22 +283,34 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
   const fields = new Map(), calls = [];
   const field = id => { if (!fields.has(id)) fields.set(id, { classList: { toggle() {} } }); return fields.get(id); };
   const now = Date.now();
-  const state = { status: 'waiting', expiresAt: new Date(now + 299000).toISOString() };
+  const state = { status: 'ready', expiresAt: new Date(now + 299000).toISOString() };
+  assert.doesNotMatch(source, /id="messages"|id="approvalConsumed"|class="inbox-toolbar"/);
   const paint = runInNewContext(source.slice(start, end) + '\npaintApprovalWindow;', {
     $: field, approvalWindowState: state, approvalNow: () => now, approvalArrived: false,
+    expiredView: false, autoTimer: 1, inboxRequest: null, approvalWindowSync: null, vaultConfirmedAt: 0, deviceChoiceConfirmed: false,
+    isWindowLive: current => ['waiting', 'arrived'].includes(current.status),
     dismissedDelayFor: '', auditedDelayFor: '', requestingReopen: false,
     expiredWindow: current => current.status.startsWith('expired') || current.status === 'exhausted',
     syncApprovalWindow: () => calls.push('delay'),
-    orderData: { order: { order_number: '33', streaming_seat: { name: 'Samsung Smart TV' } }, actions: { supportWhatsapp: '966500000000' } },
+    orderData: { order: { order_number: '33', streaming_seat: { name: 'Samsung Smart TV', available: true } }, actions: { supportWhatsapp: '966500000000' } },
   });
   paint();
+  assert.match(field('inboxStatus').textContent, /الخطوة الأولى/);
+  assert.equal(field('refreshButton').hidden, true);
+  state.status = 'waiting';
   paint();
+  paint();
+  assert.equal(field('approvalAction').hidden, true);
+  assert.equal(field('approvalCountdown').hidden, false);
   assert.equal(field('approvalDelay').hidden, false);
   assert.deepEqual(calls, ['delay']);
   state.status = 'expired_empty';
   state.retryAt = new Date(now + 60000).toISOString();
   state.emptyRemaining = 2;
   paint();
+  assert.equal(field('inboxStatus').hidden, true);
+  assert.equal(field('approvalCountdown').hidden, true);
+  assert.equal(field('approvalRecovery').hidden, false);
   assert.equal(field('approvalDelay').hidden, true);
   assert.equal(field('reopenApprovalWindow').disabled, true);
   state.retryAt = new Date(now - 1000).toISOString();
@@ -309,4 +322,9 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
   assert.equal(field('reopenApprovalWindow').hidden, true);
   assert.equal(field('approvalSupport').hidden, false);
   assert.match(new URL(field('approvalSupport').href).searchParams.get('text'), /33[\s\S]*Samsung Smart TV/);
+  state.status = 'link_opened';
+  paint();
+  assert.match(field('inboxStatus').textContent, /فُتح رابط الموافقة الرسمي/);
+  assert.equal(field('approvalRecovery').hidden, true);
+  assert.equal(field('refreshButton').hidden, true);
 });
