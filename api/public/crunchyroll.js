@@ -1,4 +1,5 @@
-import { crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
+import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
+import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { seatCategories, screenCountryCode } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
@@ -38,7 +39,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,registered_country_code,account_assignments(email_account_id,released_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -139,8 +140,9 @@ async function handleStartReauth(request, response, selecting) {
   const body = request.body || {};
   const order = await verifiedSeatOrder(request, response, cleanToken(body.token), selecting ? 'select-device' : 'start-reauth');
   if (!order) return;
-  if (!verifiedCountry(request, order)) return sendSeatError(response, { code:'RESET_COUNTRY_MISMATCH' });
   const network = crunchyrollNetwork(request);
+  const countryError = connectionCountryError(network, order);
+  if (countryError) return sendSeatError(response, { code:countryError });
   if (network.source === 'verified_proxy' && network.country !== network.edgeCountry) {
     await db('audit_logs', { method:'POST', body:JSON.stringify({
       store_id:order.store_id, actor_type:'system', action:'crunchyroll_verified_proxy',
@@ -216,21 +218,28 @@ async function handleAccess(request, response) {
   return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
 }
 
-const connectionCountry = request => {
-  const network = crunchyrollNetwork(request);
-  return network.risk ? null : network.country;
+const connectionCountryError = (network, order) => {
+  const status = crunchyrollCountryStatus(network, order.registered_country_code);
+  return status === 'matched' ? null : status === 'unavailable' ? 'RESET_COUNTRY_UNAVAILABLE' : 'RESET_COUNTRY_MISMATCH';
 };
-const verifiedCountry = (request, order) => {
-  const country = connectionCountry(request) || '';
-  return /^[A-Z]{2}$/.test(country) && country !== 'XX' && country === String(order.registered_country_code || '').toUpperCase();
-};
+const mailCountry = screen => Object.hasOwn(screen, 'countryCode')
+  ? normalizeNetworkCountry(screen.countryCode) : screenCountryCode(screen.location);
+
+function matchesApproval(order, payload) {
+  const screen = payload.screen;
+  const registered = normalizeNetworkCountry(order.registered_country_code);
+  return Boolean(registered && mailCountry(screen) === registered && !screen.browserBlocked && screen.approval &&
+    screen.fingerprint && screen.category === order.bound_stream_device_type &&
+    (!order.bound_stream_device_fingerprint || screen.fingerprint === order.bound_stream_device_fingerprint) &&
+    (safeApprovalUrl(payload.approvalUrl) || /^\d{4,8}$/.test(payload.code || '')));
+}
 
 async function approvalWindow(request, order, action, messageId) {
   try {
     const response = await db('rpc/crunchyroll_approval_window_v2', { method: 'POST', body: JSON.stringify({
       p_action: action, p_order_id: order.id, p_account_id: activeAssignment(order).email_account_id,
       p_token: order.tracking_token, p_binding_hash: order.device_bind_token_hash,
-      p_country: connectionCountry(request), p_message_id: messageId || null,
+      p_country: crunchyrollNetwork(request).country, p_message_id: messageId || null,
     }) });
     const data = await response.json().catch(() => ({}));
     if (response.ok) return data;
@@ -295,9 +304,8 @@ async function screenMailbox(order, pinnedId) {
 
 async function inspectScreenMessage(order, { row, payload }, pinned = false) {
   const screen = payload.screen;
-  const approvedCountry = /^[A-Z]{2}$/.test(String(order.registered_country_code || '').toUpperCase())
-    ? String(order.registered_country_code).toUpperCase() : null;
-  const messageCountry = screen.countryCode || screenCountryCode(screen.location);
+  const approvedCountry = normalizeNetworkCountry(order.registered_country_code);
+  const messageCountry = mailCountry(screen);
   if (approvedCountry && messageCountry && approvedCountry !== messageCountry) {
     const sourceRef = 'crunchyroll-geo:' + row.id;
     const previous = await db('customer_evidence_logs?' + new URLSearchParams({
@@ -322,6 +330,11 @@ async function inspectScreenMessage(order, { row, payload }, pinned = false) {
       message:'تم حجب رسالة دخول من دولة مختلفة.',
       blocked_mismatch_alert:{ eventId:row.id, reason:'country', approvedCountry, attemptedCountry:messageCountry } };
   }
+  const deviceMismatch = screen.browserBlocked || (screen.category && screen.category !== order.bound_stream_device_type) ||
+    (screen.fingerprint && order.bound_stream_device_fingerprint && screen.fingerprint !== order.bound_stream_device_fingerprint);
+  // The seat RPC can establish the permanent binding. Send it only a verified
+  // approval candidate or a device mismatch that cannot establish a binding.
+  if (!deviceMismatch && !matchesApproval(order, payload)) return { code:'SCREEN_UNVERIFIED' };
   const fields = { p_message_id: row.id, p_name: screen.name || screen.clientAgent,
     p_category: screen.category, p_fingerprint: screen.fingerprint, p_browser: screen.browserBlocked };
   const checked = pinned ? { code:'OK' } : await applySeat(order, 'check', fields);
@@ -345,20 +358,13 @@ async function handleMessages(request, response) {
   if (!allowedRefresh) return response.status(429).setHeader('Retry-After','4').json({ message:'طلبات كثيرة، حاول بعد قليل.' });
   const order = await verifiedSeatOrder(request, response, cleanToken(request.query?.token), 'messages');
   if (!order) return;
-  if (!verifiedCountry(request, order)) return sendSeatError(response, { code:'RESET_COUNTRY_MISMATCH' });
+  const countryError = connectionCountryError(crunchyrollNetwork(request), order);
+  if (countryError) return sendSeatError(response, { code:countryError });
   if (!order.bound_stream_device_type) return sendSeatError(response, { code:'SEAT_SELECTION_REQUIRED' });
   const { items, pinned, code } = await screenMailbox(order);
   if (code) return sendSeatError(response, { code });
-  const matches = ({payload}) => {
-    const screen = payload.screen;
-    const country = screen.countryCode || screenCountryCode(screen.location);
-    return !screen.browserBlocked && screen.approval && screen.fingerprint &&
-      country === String(order.registered_country_code || '').toUpperCase() &&
-      screen.category === order.bound_stream_device_type &&
-      (!order.bound_stream_device_fingerprint || screen.fingerprint === order.bound_stream_device_fingerprint) &&
-      (safeApprovalUrl(payload.approvalUrl) || /^\d{4,8}$/.test(payload.code || ''));
-  };
-  const match = pinned ? items.find(item => item.row.id === pinned) : items.find(matches);
+  const matches = ({payload}) => matchesApproval(order, payload);
+  const match = pinned ? items.find(item => item.row.id === pinned && matches(item)) : items.find(matches);
   const cutoff = match ? Date.parse(match.row.received_at) : -Infinity;
   const rejected = items.find(item => item.row.id !== pinned && Date.parse(item.row.received_at) >= cutoff && !matches(item));
   const warning = rejected ? await inspectScreenMessage(order, rejected) : null;
@@ -395,7 +401,7 @@ async function handleSameDeviceReset(request, response) {
   if (!rate) return response.status(429).setHeader('Retry-After','1800').json({ message:'محاولات كثيرة. حاول بعد 30 دقيقة.' });
   const order = await verifiedSeatOrder(request, response, cleanToken(request.body?.token), 'reset-screen');
   if (!order) return;
-  const country = connectionCountry(request);
+  const country = crunchyrollNetwork(request).country;
   const last4 = normalizeOrderNumber(request.body?.phoneLast4 || '');
   const result = await db('rpc/execute_protected_tv_reset', { method:'POST', body:JSON.stringify({
     p_order_id:order.id, p_token:order.tracking_token, p_binding_hash:order.device_bind_token_hash,
@@ -415,19 +421,18 @@ async function handleApprovalOpen(request, response) {
   const order = await verifiedSeatOrder(request, response, cleanToken(request.body?.token), 'open-approval');
   if (!order) return;
   if (!order.bound_stream_device_type) return sendSeatError(response, { code:'SEAT_SELECTION_REQUIRED' });
-  if (!verifiedCountry(request, order)) {
-    return sendSeatError(response, { code:'RESET_COUNTRY_MISMATCH' });
-  }
+  const countryError = connectionCountryError(crunchyrollNetwork(request), order);
+  if (countryError) return sendSeatError(response, { code:countryError });
   if (!request.body?.messageId) return sendSeatError(response, { code:'MAIL_CHANGED' });
   const { code, items } = await screenMailbox(order, request.body.messageId);
   if (code) return sendSeatError(response, { code });
   const { row, payload } = items[0] || {};
   if (!row || row.id !== request.body?.messageId) return sendSeatError(response, { code:'MAIL_CHANGED' });
-  const screen = payload.screen;
-  const country = screen.countryCode || screenCountryCode(screen.location);
-  if (country && order.registered_country_code && country !== String(order.registered_country_code).toUpperCase())
-    return response.status(403).json({ code:'GEO_MESSAGE_MISMATCH', message:'تم حجب رسالة دخول من دولة مختلفة.' });
-  const url = !screen.browserBlocked && screen.approval ? safeApprovalUrl(payload.approvalUrl) : null;
+  if (mailCountry(payload.screen) !== normalizeNetworkCountry(order.registered_country_code)) {
+    return response.status(403).json({ code:'GEO_MESSAGE_MISMATCH', message:'تعذّر مطابقة دولة رسالة الموافقة مع دولة الطلب.' });
+  }
+  if (!matchesApproval(order, payload)) return sendSeatError(response, { code:'SCREEN_UNVERIFIED' });
+  const url = safeApprovalUrl(payload.approvalUrl);
   if (!url) return response.status(409).json({ message:'لا يتوفر رابط موافقة معتمد لهذه الرسالة.' });
   const opened = await approvalWindow(request, order, 'open', row.id);
   if (opened.code !== 'OK') return sendSeatError(response, opened);

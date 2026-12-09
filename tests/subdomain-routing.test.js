@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { blockAdminOutsideOfficialHost, isAdminHost, requestHost } from '../lib/host-routing.js';
 import { servePortalPage } from '../lib/portal-page.js';
 import worker from '../worker/index.js';
@@ -128,6 +128,25 @@ test('public admin path is rewritten to a real 404 response handler', async () =
   const lookup = await read('api/public/lookup.js');
   assert.match(lookup, /_route === 'not-found'/);
   assert.match(lookup, /response\.status\(404\)/);
+});
+
+test('the public artifact only includes browser code', async () => {
+  for (const file of ['admin-auth.js', 'account-credentials.js', 'inbound-verification.js', 'crunchyroll-network.js']) {
+    await assert.rejects(access(new URL('../public/lib/' + file, import.meta.url)), { code:'ENOENT' });
+  }
+  const publicRoot = new URL('../public/', import.meta.url);
+  const moduleDir = new URL('lib/', publicRoot);
+  const generated = new URL('assets/', publicRoot);
+  for (const moduleUrl of [
+    ...(await readdir(moduleDir)).filter(file => file.endsWith('.js')).map(file => new URL(file, moduleDir)),
+    ...(await readdir(generated)).filter(file => /^inline-.*\.js$/.test(file)).map(file => new URL(file, generated)),
+  ]) {
+    const source = await readFile(moduleUrl, 'utf8');
+    for (const [, target] of source.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*)["']((?:\.\/|\/lib\/)[\w-]+\.js)(?:\?[^"']*)?["']/g)) {
+      const dependency = target.startsWith('/lib/') ? new URL(target.slice(1), publicRoot) : new URL(target, moduleUrl);
+      assert.ok(await access(dependency).then(() => true, () => false), moduleUrl.pathname + ' imports missing ' + target);
+    }
+  }
 });
 
 test('build emits host-specific pages and official environment defaults', async () => {

@@ -18,6 +18,9 @@ test('uses labeled device and location fields, normalizes them and rejects incom
   assert.equal(samsung.category, 'tv');
   assert.equal(samsung.countryCode, 'SA');
   assert.equal(parse('Samsung Tizen TV','Dallas, United States').countryCode, 'US');
+  assert.equal(parse('Samsung Tizen TV','Paris, France').countryCode, 'FR');
+  assert.equal(parse('Samsung Tizen TV','Indiana').countryCode, null);
+  assert.equal(parseCrunchyrollScreen(mailSubject, 'Device: Samsung Tizen TV\nLocation: Riyadh\nCountry: SA').countryCode, 'SA');
   assert.equal(samsung.fingerprint, parse('SAMSUNG TIZEN TV', 'Riyadh Saudi Arabia').fingerprint);
   assert.notEqual(samsung.fingerprint, parse('LG WebOS TV').fingerprint);
   assert.notEqual(samsung.fingerprint, parse('Samsung Tizen TV', 'Jeddah').fingerprint);
@@ -227,6 +230,9 @@ test('verified customer selects and permanently retains a streaming screen', asy
     await sendMail(device);
     assertBlocked(await request('messages'),'STREAM_DEVICE_CATEGORY_MISMATCH');
   }
+  await sendMail('Samsung Tizen TV','Riyadh');
+  assert.equal((await request('messages')).body.featured, null);
+  assert.equal((await pg.query('select bound_stream_device_fingerprint from orders where id=$1',[orderId])).rows[0].bound_stream_device_fingerprint, null);
   const html = '<table><tr><th>Device:</th><td>Samsung Tizen TV</td></tr><tr><th>Location:</th><td>Riyadh, Saudi Arabia</td></tr></table>' +
     '<p>Verification code: 654321</p><a href="https://www.crunchyroll.com/verify?ticket=secret">Verify</a>';
   const rawMail = ['From: mail@crunchyroll.com','Subject: Verify your new login','Content-Type: text/html; charset=UTF-8',

@@ -101,6 +101,9 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   const recoveryCookies = [].concat(recovered.headers.get('set-cookie'));
   assert.ok(recoveryCookies.some(value => /^admin_trusted_device=/.test(value)));
   assert.ok(!recoveryCookies.some(value => /^__Host-admin_session=/.test(value)));
+  const originalSession = responseStub();
+  await session({ method:'GET', headers:requestHeaders(windows, cookies), query:{} }, originalSession);
+  assert.equal(originalSession.statusCode, 200);
 
   const recoveryEntry = responseStub();
   await session({ method: 'GET', headers: requestHeaders(windows), query: { _route: 'admin-page' } }, recoveryEntry);
@@ -111,6 +114,9 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   await login({ method: 'POST', headers: requestHeaders(windows, recoveryBrowser), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, reclaimed);
   assert.equal(reclaimed.statusCode, 200);
   assert.ok([].concat(reclaimed.headers.get('set-cookie')).some(value => /^__Host-admin_session=/.test(value)));
+  const replacedDevice = responseStub();
+  await session({ method:'GET', headers:requestHeaders(windows, recoveryBrowser + '; ' + sessionOnly), query:{} }, replacedDevice);
+  assert.equal(replacedDevice.statusCode, 401);
 
   const iphone = responseStub();
   await session({ method: 'GET', headers: requestHeaders('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/605.1'), query: { _route: 'admin-page' } }, iphone);

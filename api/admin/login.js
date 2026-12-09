@@ -24,7 +24,6 @@ export default async function handler(request, response) {
   if (isCrossOriginAdminRequest(request)) return response.status(403).json({ message: "طلب غير مسموح." });
   if (!process.env.ADMIN_MFA_TOTP_SECRET) return response.status(503).json({ code: 'ADMIN_MFA_NOT_CONFIGURED', message: 'المصادقة الثنائية للإدارة غير مهيأة.' });
   if (!await requireRecaptcha(request, response)) return;
-  if (!validMfaCode(request.body?.mfaCode)) return response.status(401).json({ code: 'ADMIN_MFA_INVALID', message: 'رمز المصادقة الثنائية غير صحيح.' });
   const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey, allowOwnerRecovery:true });
   if (!identity) return;
   if (!configured()) return response.status(503).json({ message: "لم تُضبط بيانات Supabase أو قائمة المشرفين بعد." });
@@ -35,6 +34,13 @@ export default async function handler(request, response) {
   }
   const supabase = supabaseConfig();
   try {
+    if (!validMfaCode(request.body?.mfaCode)) {
+      const [attempt] = await adminSecurityRpc('record_admin_login', {
+        p_ip:identity.p_ip, p_device_hash:identity.p_device_hash, ...describeAdminLogin(request), p_failed:true,
+      });
+      if (attempt.banned) return rejectBannedAdmin(response);
+      return response.status(401).json({ code:'ADMIN_MFA_INVALID', message:'رمز المصادقة الثنائية غير صحيح.', attemptsRemaining:attempt.attempts_remaining });
+    }
     const auth = await fetch(`${supabase.url}/auth/v1/token?grant_type=password`, {
       method: "POST", headers: { apikey: supabase.key, "content-type": "application/json" },
       body: JSON.stringify({ email: email.trim(), password }), signal: AbortSignal.timeout(7000),

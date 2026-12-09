@@ -1,0 +1,13 @@
+name = "advpro-portal-network"
+main = "portal-network-worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "advpro.app/api/public/*", zone_name = "advpro.app" },
+  { pattern = "anime.advpro.app/api/public/*", zone_name = "advpro.app" },
+  { pattern = "gpt.advpro.app/api/public/*", zone_name = "advpro.app" },
+  { pattern = "warranty.advpro.app/api/public/*", zone_name = "advpro.app" },
+  { pattern = "my.advpro.app/api/public/*", zone_name = "advpro.app" }
+]

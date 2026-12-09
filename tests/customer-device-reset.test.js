@@ -10,6 +10,7 @@ import crunchyrollLookup from '../api/public/crunchyroll.js';
 import { canonicalDeviceCore, isInAppBrowser } from '../lib/browser-context.js';
 import { bindingCookieName, inspectBinding } from '../lib/device-binding.js';
 import { setSession } from '../lib/admin-auth.js';
+import { trustedAdminBrowser } from './helpers/admin-browser.js';
 import { preauthCookie } from './helpers/preauth-cookie.js';
 
 const orderId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -65,19 +66,20 @@ test('embedded browser verification is refused before any database or cookie wri
   assert.equal(response.headers['Set-Cookie'], undefined);
 });
 
-test('an authenticated admin previews a manual order without a challenge, binding, or cookie', async t => {
+test('an authenticated admin previews a manual order without creating a customer challenge or browser binding', async t => {
   withTestEnv(t, { SUPABASE_ANON_KEY: 'test-anon', ADMIN_EMAILS: 'admin@example.com' });
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('/check_admin_owner_device')) return Response.json('unclaimed');
+    if (path.endsWith('/check_admin_owner_device')) return Response.json('trusted');
     if (path.endsWith('/check_admin_login_block')) return Response.json(false);
     assert.equal(path, '/rest/v1/orders');
     assert.equal(options.method, undefined);
     return Response.json([{ order_number: '80', product_name: 'Manual ChatGPT', locked_device_name: null }]);
   });
   const signed = responseStub();
-  setSession(signed, { email: 'admin@example.com', deviceHash: 'a'.repeat(64) });
-  const headers = { host: 'waleed.advpro.app', cookie: signed.headers['Set-Cookie'].split(';')[0] };
+  const trusted = trustedAdminBrowser();
+  setSession(signed, { email:'admin@example.com', deviceHash:trusted.deviceHash });
+  const headers = { host:'waleed.advpro.app', cookie: trusted.cookie + '; ' + signed.headers['Set-Cookie'].split(';')[0] };
   for (const [handler, body] of [[lookup, { orderNumber: '80' }], [verifyDevice, { token: trackingToken, action: 'challenge' }]]) {
     const response = responseStub();
     await handler({ method: 'POST', body, headers }, response);

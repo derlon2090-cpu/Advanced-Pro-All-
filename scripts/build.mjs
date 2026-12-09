@@ -66,7 +66,15 @@ const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets
 await mkdir(publicDir, { recursive: true });
 await writeFile(resolve(publicDir, 'customer-hub.html'), withRecaptcha(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
-await cp(resolve(root, "lib"), resolve(publicDir, "lib"), { recursive: true });
+const browserModules = [
+  'browser-context.js', 'credential-reveal-client.js', 'customer-security-log.js',
+  'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
+  'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
+  'portal-credentials.js', 'portal-stepper.js', 'recaptcha-client.js', 'service-product.js',
+  'subscription-renewal-client.js', 'verified-resume.js',
+];
+await mkdir(resolve(publicDir, "lib"), { recursive: true });
+await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 const currentPage = page("استعلام الطلب | أدفانسد برو", singleOrderHomeShell);

@@ -1,4 +1,4 @@
-import { configured, verifyAdminSession } from "../../lib/admin-auth.js";
+import { authenticatedAdmin, configured } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -8,8 +8,7 @@ import { setHtmlSecurityHeaders } from '../../lib/security-headers.js';
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   const page = request.query?._route === 'admin-page' && ['GET', 'HEAD'].includes(request.method);
-  const existingSession=verifyAdminSession(request);
-  const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, recoveryDeviceHash:existingSession?.device_id, allowOwnerRecovery:page });
+  const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, allowOwnerRecovery:page });
   if (!identity) return;
   if (page) {
     const html = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
@@ -18,7 +17,7 @@ export default async function handler(request, response) {
   if (request.query?._route === 'not-found') return response.status(404).json({ message: 'Not Found' });
   if (request.method !== "GET") return response.status(405).json({ message: "الطريقة غير مسموحة." });
   if (!configured()) return response.status(503).json({ message: "Supabase غير مهيأ." });
-  const session=existingSession;
+  const session=authenticatedAdmin(request, identity);
   if(!session)return response.status(401).json({message:'جلسة غير صالحة.'});
   return response.status(200).setHeader('Cache-Control','private, no-store').json({email:session.email,expiresAt:session.expires_at});
 }

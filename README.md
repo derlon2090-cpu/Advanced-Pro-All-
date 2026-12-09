@@ -68,6 +68,14 @@ Lookup responses contain order- and phone-derived data, so they use private
 short-lived caching rather than shared `public` caching. This avoids exposing
 customer results through a shared edge cache.
 
+## Location trust
+
+The customer portal uses the country of the connection reported by Vercel. It is an estimate from the network address. The country inferred from the Salla phone is shown as a separate comparison and never supplies the country for an authorization decision.
+
+For domains proxied through Cloudflare, `cloudflare/wrangler.portal-network.toml` defines the Worker for public portal APIs. The Worker replaces incoming proof headers and signs the country and client IP Cloudflare observed. Use the same randomly generated `CRUNCHYROLL_GEO_PROXY_SECRET` (at least 32 characters) in the Worker and Vercel. Deploy Vercel proof support first, then deploy the Worker and confirm the signed results on the official hosts before enabling `CRUNCHYROLL_GEO_PROXY_REQUIRED`. A missing required proof or an invalid presented proof prevents location-sensitive actions. Country-only IP estimates do not generally detect VPNs.
+
+A new or transferred Crunchyroll device requires an available connection country. The credential vault, approval, and reset require the stored order country. A message must also match the selected device and have a known matching country before it can supply a code or approval link. Previously registered orders with missing location need an authorized support review.
+
 ## Portal builds
 
 Edit the current portal templates under `ui/`. Run `npm run build` to generate the Vercel documents in `public/` and the protected administration document in `dist/admin.html`.

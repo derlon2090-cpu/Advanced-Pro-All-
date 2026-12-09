@@ -1,5 +1,6 @@
 import { sallaOrderPhoneCountry } from '../../lib/salla-order-phone.js';
-import { crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
+import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
+import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
@@ -27,11 +28,9 @@ const database = (path, options = {}) => {
   });
 };
 async function trackLocation(request, order, deviceVerified, streaming) {
-  const registered = String(order.registered_country_code || '').toUpperCase();
   const network = crunchyrollNetwork(request);
-  const edge = streaming ? network.country || '' : String(request.headers['x-vercel-ip-country'] || request.headers['cf-ipcountry'] || '').toUpperCase();
-  const known = code => deviceVerified && /^[A-Z]{2}$/.test(code) && code !== 'XX' ? code : null;
-  const country = known(edge), registeredCountry = known(registered);
+  const country = deviceVerified ? network.country : null;
+  const registeredCountry = deviceVerified ? normalizeNetworkCountry(order.registered_country_code) : null;
   let sallaMatches = null;
   if (streaming && country && !network.risk) {
     const sallaCountry = await sallaOrderPhoneCountry(order);
@@ -187,10 +186,14 @@ export default async function handler(request, response) {
     const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
     if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
     if (streaming && (strictBinding.legacy || !order.device_bind_token_hash)) return bindingError(response, order);
-    const registered = String(order.registered_country_code || '').toUpperCase();
-    const network = crunchyrollNetwork(request);
-    if (streaming && (network.risk || network.country !== registered)) {
-      return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'افتح الخزنة من دولة الجهاز الموثّق.' });
+    if (streaming) {
+      const location = crunchyrollCountryStatus(crunchyrollNetwork(request), order.registered_country_code);
+      if (location === 'unavailable') {
+        return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذّر تأكيد دولة الاتصال أو الدولة المسجّلة للطلب. أعد المحاولة من اتصالك المعتاد.' });
+      }
+      if (location === 'mismatch') {
+        return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'افتح الخزنة من دولة الجهاز الموثّق.' });
+      }
     }
     const verification = await database(streaming ? 'rpc/verify_crunchyroll_vault_last4' : 'rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
     if (!verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });

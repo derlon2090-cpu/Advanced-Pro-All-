@@ -172,11 +172,12 @@ async function handleTabKpis(request, response) {
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
-  if (!await guardAdminRequest(request, response)) return;
   if (request.method === 'POST' && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
-  if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
-  const admin = await authenticatedAdmin(request);
+  const identity = await guardAdminRequest(request, response);
+  if (!identity) return;
+  const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const route = request.query?._route;
   if (route === 'inbound-emails' && request.method === 'GET') {
     const [result, accountsResult, assignmentsResult, confirmations] = await Promise.all([

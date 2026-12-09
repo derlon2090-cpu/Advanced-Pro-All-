@@ -6,6 +6,7 @@ import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
 import operations from '../api/admin/operations.js';
 import { setSession } from '../lib/admin-auth.js';
+import { trustedAdminBrowser } from './helpers/admin-browser.js';
 import { generateTotp } from '../lib/totp.js';
 
 const migration = filename => readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8');
@@ -59,6 +60,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     process.env[key] = value;
   }
 
+  const trusted = trustedAdminBrowser();
   let authCalls = 0;
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
@@ -69,7 +71,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
       authCalls++;
       return Response.json({ error_code: 'invalid_credentials' }, { status: 400 });
     }
-    if (url.pathname.endsWith('/check_admin_owner_device')) return Response.json('unclaimed');
+    if (url.pathname.endsWith('/check_admin_owner_device')) return Response.json(body.p_device_hash === trusted.deviceHash ? 'trusted' : 'unclaimed');
     if (url.pathname.endsWith('/check_admin_login_block')) {
       const { rows } = await db.query('select public.check_admin_login_block($1, $2) as banned', [body.p_ip, body.p_device_hash]);
       return Response.json(rows[0].banned);
@@ -117,8 +119,9 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   assert.equal(first.body.attemptsRemaining, 2);
   const browserCookie = first.headers.get('set-cookie').split(';')[0];
   headers.cookie = browserCookie;
-  const second = await submit();
+  const second = await submit({ body:{ ...credentials, mfaCode:'invalid' } });
   assert.equal(second.statusCode, 401);
+  assert.equal(second.body.code, 'ADMIN_MFA_INVALID');
   assert.equal(second.body.attemptsRemaining, 1);
   const third = await submit();
   assert.equal(third.statusCode, 403);
@@ -127,12 +130,12 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   const fourth = await submit();
   assert.equal(fourth.statusCode, 403);
   assert.equal(fourth.body.code, 'ADMIN_DEVICE_BANNED');
-  assert.equal(authCalls, 3);
+  assert.equal(authCalls, 2);
   const changedAddress = await submit({ headers: { ...headers, 'x-vercel-forwarded-for': '203.0.113.10' } });
   const changedBrowser = await submit({ headers: { ...headers, cookie: '' } });
   assert.equal(changedAddress.statusCode, 403);
   assert.equal(changedBrowser.statusCode, 403);
-  assert.equal(authCalls, 3);
+  assert.equal(authCalls, 2);
 
   const blocks = await db.query('select * from public.admin_security_blocks');
   assert.equal(blocks.rows.length, 2);
@@ -153,8 +156,8 @@ test('three failed admin logins persist one permanent ban, alert and audit event
 
   const cleanHeaders = { ...headers, cookie: '', 'x-vercel-forwarded-for': '203.0.113.99' };
   const signedSession = responseStub();
-  setSession(signedSession, { email: 'owner@example.com', deviceHash: 'a'.repeat(64) });
-  const adminHeaders = { ...cleanHeaders, cookie: signedSession.headers.get('set-cookie').split(';')[0] };
+  setSession(signedSession, { email:'owner@example.com', deviceHash:trusted.deviceHash });
+  const adminHeaders = { ...cleanHeaders, cookie: trusted.cookie + '; ' + signedSession.headers.get('set-cookie').split(';')[0] };
   const bell = responseStub();
   await operations({ method: 'GET', headers: adminHeaders, query: { _route: 'security-alerts' } }, bell);
   assert.equal(bell.statusCode, 200);

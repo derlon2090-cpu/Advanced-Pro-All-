@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import worker from '../worker/index.js';
+import { crunchyrollNetwork } from '../lib/crunchyroll-network.js';
+import { verifyAdminSession } from '../lib/admin-auth.js';
+import { validRecaptchaPreauth } from '../lib/recaptcha-preauth.js';
+import { attemptGoogleForwardingConfirmation } from '../lib/inbound-verification.js';
+import { takePublicRateLimit, trustedClientIp } from '../lib/shared-rate-limit.js';
+import portalNetworkWorker from '../cloudflare/portal-network-worker.js';
 
 test('legacy Worker cannot disclose order links or issue an MFA-free admin session', async t => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Worker must not query upstream'); });
@@ -10,6 +16,85 @@ test('legacy Worker cannot disclose order links or issue an MFA-free admin sessi
     const result = await worker.fetch(new Request('https://advpro.app' + path, { method: path.endsWith('login') || path.endsWith('lookup') ? 'POST' : 'GET' }), {});
     assert.equal(result.status,503,path);
   }
+});
+
+test('network decisions discard invalid proxy evidence and recognize no-country results', t => {
+  t.mock.method(Date, 'now', () => 1_797_000_000_000);
+  const previous = process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED;
+  delete process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED;
+  t.after(() => previous === undefined ? delete process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED : process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED = previous);
+  const headers = { host:'anime.advpro.app', 'x-vercel-ip-country':'SA' };
+  assert.equal(crunchyrollNetwork({ headers }).country, 'SA');
+  assert.equal(crunchyrollNetwork({ headers:{ ...headers, 'x-advpro-geo-assertion':'invalid' } }).country, null);
+  for (const country of ['XX', 'ZZ', 'T1', '']) {
+    assert.equal(crunchyrollNetwork({ headers:{ ...headers, 'x-vercel-ip-country':country } }).risk, true);
+  }
+  process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED = 'true';
+  assert.equal(crunchyrollNetwork({ headers }).country, null);
+});
+
+test('Cloudflare Worker signs its visitor country and address for each public portal', async t => {
+  const secret = 'test-portal-network-key-long-enough-to-sign';
+  const previous = process.env.CRUNCHYROLL_GEO_PROXY_SECRET;
+  process.env.CRUNCHYROLL_GEO_PROXY_SECRET = secret;
+  t.after(() => previous === undefined ? delete process.env.CRUNCHYROLL_GEO_PROXY_SECRET : process.env.CRUNCHYROLL_GEO_PROXY_SECRET = previous);
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (request, options) => {
+    assert.equal(request.redirect, 'manual');
+    assert.equal(options.cache, 'no-store');
+    const headers = Object.fromEntries(request.headers);
+    headers.host = new URL(request.url).host;
+    headers['x-vercel-ip-country'] = 'FR';
+    seen.push({ headers, method:request.method });
+    return new Response(null, { status:204 });
+  });
+  for (const host of ['anime.advpro.app', 'gpt.advpro.app', 'warranty.advpro.app', 'my.advpro.app', 'advpro.app']) {
+    const request = new Request('https://' + host + '/api/public/track', {
+      headers:{ 'cf-connecting-ip':'2001:db8::10', 'x-advpro-geo-assertion':'unverified', 'x-advpro-geo-signature':'unverified' },
+    });
+    Object.defineProperty(request, 'cf', { value:{ country:'SA' } });
+    const result = await portalNetworkWorker.fetch(request, { CRUNCHYROLL_GEO_PROXY_SECRET:secret });
+    assert.equal(result.status, 204);
+    const atVercel = seen.at(-1);
+    assert.equal(crunchyrollNetwork(atVercel).country, 'SA');
+    assert.equal(trustedClientIp(atVercel), '2001:db8::10');
+    assert.equal(crunchyrollNetwork({ ...atVercel, method:'POST' }).country, null);
+    assert.equal(crunchyrollNetwork(atVercel, Date.now() + 31_000).country, null);
+  }
+  assert.equal((await portalNetworkWorker.fetch(new Request('https://waleed.advpro.app/api/public/track'), {})).status, 404);
+  assert.equal(seen.length, 5);
+});
+
+test('invalid security cookies are rejected and do not change the rate-limit key', async t => {
+  for (const [key,value] of Object.entries({ DEVICE_BINDING_SECRET:'fixture-device-key', ADMIN_SESSION_SECRET:'fixture-session-key' })) {
+    const previous=process.env[key];
+    process.env[key]=value;
+    t.after(() => previous === undefined ? delete process.env[key] : process.env[key]=previous);
+  }
+  assert.equal(verifyAdminSession({ headers:{ cookie:'__Host-admin_session=%' } }), null);
+  assert.equal(validRecaptchaPreauth({ headers:{ host:'anime.advpro.app', cookie:'advpro_public_preauth=%' } }), false);
+  const keys=[];
+  const db = (_, options) => {
+    keys.push(JSON.parse(options.body).p_key_hash);
+    return Response.json(true);
+  };
+  for (const cookie of ['', 'advpro_public_preauth=one', 'advpro_public_preauth=two']) {
+    await takePublicRateLimit({ db, request:{ headers:{ cookie, 'x-vercel-forwarded-for':'192.0.2.5' }, socket:{ remoteAddress:'192.0.2.5' } }, scope:'track', limit:10, windowSeconds:60 });
+  }
+  assert.equal(keys.length, 3);
+  assert.equal(new Set(keys).size, 1);
+});
+
+test('forwarding confirmation leaves unapproved redirect targets for manual review', async t => {
+  const requests=[];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push(String(url));
+    assert.equal(options.redirect, 'manual');
+    return new Response(null, { status:302, headers:{ location:'https://other.example/confirmation' } });
+  });
+  const result = await attemptGoogleForwardingConfirmation('https://mail-settings.google.com/mail/verify');
+  assert.equal(result.status, 'manual_required');
+  assert.equal(requests.length, 1);
 });
 
 test('hardening migration restricts legacy tables and serializes first device claims', async t => {

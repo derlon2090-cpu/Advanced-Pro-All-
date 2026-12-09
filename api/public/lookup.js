@@ -20,15 +20,14 @@ const database = (path, options = {}) => {
 const ipHash = (request, order) => {
   const ip = trustedClientIp(request);
   if (!ip) return null;
-  const session = String(request.headers?.cookie || '').split(';').map(value => value.trim())
-    .find(value => value.startsWith('advpro_public_preauth=')) || '';
-  return createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(JSON.stringify([order, session, ip])).digest('hex');
+  return createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(JSON.stringify([order, ip])).digest('hex');
 };
 
 async function limitState(hash) {
   const result = await database(`public_lookup_limits?select=failed_attempts,blocked_until,updated_at&ip_hash=eq.${hash}&limit=1`);
-  if (!result.ok) return { failed_attempts: 0, blocked_until: null, updated_at: null };
+  if (!result.ok) throw new Error('Lookup rate limit unavailable');
   const state = (await result.json())[0] || { failed_attempts: 0, blocked_until: null, updated_at: null };
+  if (Date.parse(state.blocked_until) > Date.now()) return state;
   if (state.updated_at && Date.now() - new Date(state.updated_at).getTime() > 5 * 60_000) return { failed_attempts: 0, blocked_until: null, updated_at: null };
   return state;
 }
