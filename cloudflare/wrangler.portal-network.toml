@@ -1,4 +1,4 @@
-name = "advpro-portal-network"
+name = "advpro-network-geo"
 main = "portal-network-worker.js"
 compatibility_date = "2025-01-01"
 workers_dev = false

@@ -9,7 +9,8 @@ export default {
     if (url.protocol !== 'https:' || !hosts.has(url.hostname) || !url.pathname.startsWith('/api/public/')) {
       return new Response(null, { status:404 });
     }
-    if (typeof env.CRUNCHYROLL_GEO_PROXY_SECRET !== 'string' || env.CRUNCHYROLL_GEO_PROXY_SECRET.length < 32) {
+    const secret = env.CRUNCHYROLL_GEO_PROXY_SECRET || env.NETWORK_GEO_EDGE_SECRET;
+    if (typeof secret !== 'string' || secret.length < 32) {
       return new Response(null, { status:503, headers:{ 'cache-control':'no-store' } });
     }
     const detected = request.cf?.country;
@@ -19,7 +20,7 @@ export default {
     const ip = /^[0-9a-f:.]{2,45}$/i.test(address) ? address : '';
     const timestamp = Date.now();
     const assertion = ['v2', timestamp, country, status, ip].join(';');
-    const key = await crypto.subtle.importKey('raw', encoder.encode(env.CRUNCHYROLL_GEO_PROXY_SECRET),
+    const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
       { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
     const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(url.host + '\n' + request.method + '\n' + assertion));
     const headers = new Headers(request.headers);

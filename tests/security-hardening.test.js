@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import worker from '../worker/index.js';
+import lookup from '../api/public/lookup.js';
 import { crunchyrollNetwork } from '../lib/crunchyroll-network.js';
 import { verifyAdminSession } from '../lib/admin-auth.js';
 import { validRecaptchaPreauth } from '../lib/recaptcha-preauth.js';
@@ -35,9 +36,21 @@ test('network decisions discard invalid proxy evidence and recognize no-country 
 
 test('Cloudflare Worker signs its visitor country and address for each public portal', async t => {
   const secret = 'test-portal-network-key-long-enough-to-sign';
-  const previous = process.env.CRUNCHYROLL_GEO_PROXY_SECRET;
-  process.env.CRUNCHYROLL_GEO_PROXY_SECRET = secret;
-  t.after(() => previous === undefined ? delete process.env.CRUNCHYROLL_GEO_PROXY_SECRET : process.env.CRUNCHYROLL_GEO_PROXY_SECRET = previous);
+  const previous = process.env.NETWORK_GEO_EDGE_SECRET;
+  const primary = process.env.CRUNCHYROLL_GEO_PROXY_SECRET;
+  delete process.env.CRUNCHYROLL_GEO_PROXY_SECRET;
+  process.env.NETWORK_GEO_EDGE_SECRET = secret;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NETWORK_GEO_EDGE_SECRET;
+    else process.env.NETWORK_GEO_EDGE_SECRET = previous;
+    if (primary !== undefined) process.env.CRUNCHYROLL_GEO_PROXY_SECRET = primary;
+  });
+  const probe = async request => {
+    const response = { status(code) { this.code = code; return this; }, setHeader() {}, end() {} };
+    await lookup({ ...request, query:{ _route:'network-status' } }, response);
+    return response.code;
+  };
+  assert.equal(await probe({ method:'GET', headers:{ host:'anime.advpro.app', 'x-vercel-ip-country':'SA' } }), 503);
   const seen = [];
   t.mock.method(globalThis, 'fetch', async (request, options) => {
     assert.equal(request.redirect, 'manual');
@@ -53,11 +66,12 @@ test('Cloudflare Worker signs its visitor country and address for each public po
       headers:{ 'cf-connecting-ip':'2001:db8::10', 'x-advpro-geo-assertion':'unverified', 'x-advpro-geo-signature':'unverified' },
     });
     Object.defineProperty(request, 'cf', { value:{ country:'SA' } });
-    const result = await portalNetworkWorker.fetch(request, { CRUNCHYROLL_GEO_PROXY_SECRET:secret });
+    const result = await portalNetworkWorker.fetch(request, { NETWORK_GEO_EDGE_SECRET:secret });
     assert.equal(result.status, 204);
     const atVercel = seen.at(-1);
     assert.equal(crunchyrollNetwork(atVercel).country, 'SA');
     assert.equal(trustedClientIp(atVercel), '2001:db8::10');
+    assert.equal(await probe(atVercel), 204);
     assert.equal(crunchyrollNetwork({ ...atVercel, method:'POST' }).country, null);
     assert.equal(crunchyrollNetwork(atVercel, Date.now() + 31_000).country, null);
   }

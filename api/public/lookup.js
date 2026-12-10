@@ -12,6 +12,8 @@ import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-b
 import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { trustedClientIp } from '../../lib/shared-rate-limit.js';
+import { crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
+import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
 
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -46,6 +48,15 @@ async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
+  if (request.query?._route === 'network-status') {
+    response.setHeader('Cache-Control', 'private, no-store');
+    const host = requestHost(request);
+    if (!isOfficialHost(host) || isAdminHost(host)) return response.status(404).end();
+    if (!['GET', 'HEAD'].includes(request.method)) return response.status(405).end();
+    const network = crunchyrollNetwork(request);
+    const verified = network.source === 'verified_proxy' && !network.risk && network.country && network.clientIp;
+    return response.status(verified ? 204 : 503).end();
+  }
   if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
   if (request.query?._route === 'not-found') {
