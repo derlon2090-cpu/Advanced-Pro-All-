@@ -328,3 +328,36 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
   assert.equal(field('approvalRecovery').hidden, true);
   assert.equal(field('refreshButton').hidden, true);
 });
+
+test('Crunchyroll resolves step three and its session history before showing an order', async () => {
+  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
+  const start = source.indexOf('    async function openPortal()');
+  const end = source.indexOf('    function deviceIcon(', start);
+  assert.ok(start > 0 && end > start);
+  assert.match(source, /id="sessionActivity" class="glass-note"><summary>سجل الجلسة/);
+  const events = [];
+  let resolveStatus;
+  const statusResponse = new Promise(resolve => { resolveStatus = resolve; });
+  const payload = { order: { device_verified: true, service_type: 'crunchyroll' } };
+  const openPortal = runInNewContext(source.slice(start, end) + '\nopenPortal;', {
+    token: 'fixture-token', resumeOrderDetails: async () => payload,
+    isCrunchyrollOrder: () => true, saveVerifiedResume: async () => {},
+    bindingHeaders: async () => ({}), fetchOrderRequest: async url => {
+      events.push(url.includes('window-status') ? 'status request' : 'message request');
+      return url.includes('window-status') ? statusResponse : { ok: true, json: async () => ({ featured: { code: '123456' } }) };
+    },
+    renderDashboard: () => events.push('render'), applyApprovalWindow: () => events.push('apply'),
+    renderMessages: () => events.push('messages'), updatePortalSteps: () => {},
+    mountCustomerSecurityLog: () => {}, document: { querySelector: () => null },
+    $: id => id === 'dashboard' ? { querySelector: () => null } : id === 'featured' ? { hidden: false } : {},
+    show: view => events.push('show ' + view), confirmOrderOpened: () => {},
+    syncApprovalWindow: () => {}, setOrderProgress: () => {},
+    AbortSignal, Date, Number, encodeURIComponent,
+  });
+  const opening = openPortal();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['status request']);
+  resolveStatus({ ok: true, json: async () => ({ status: 'arrived', matchedMessageId: 'mail-1', serverNow: new Date().toISOString() }) });
+  await opening;
+  assert.deepEqual(events, ['status request', 'message request', 'render', 'apply', 'messages', 'show dashboard']);
+});

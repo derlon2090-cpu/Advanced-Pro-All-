@@ -467,7 +467,7 @@
   <small id="recoveryResult" role="status"></small>
 </div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         <button id="refreshButton" class="approval-refresh" type="button" disabled>تحديث الآن ↻</button>
-        <details id="sessionActivity" class="glass-note" hidden><summary>سجل الجلسة</summary><ol id="sessionActivityList"></ol></details>
+        <details id="sessionActivity" class="glass-note"><summary>سجل الجلسة</summary><ol id="sessionActivityList"><li id="sessionActivityEmpty">لا توجد أحداث لهذه الجلسة حتى الآن.</li></ol></details>
         </div>
         </div>
         <div id="crunchyExpiryLayer" class="crunchy-expiry-layer" hidden>
@@ -589,7 +589,35 @@
         if (!isCrunchyrollOrder(payload.order)) throw new Error('هذا الطلب تابع لبوابة أخرى. ارجع إلى بوابة الاستعلام الرئيسية واختر البوابة المناسبة.');
         void saveVerifiedResume({ order: payload.order, token });
         expiredView = false;
+        // Resolve the authoritative window state before the dashboard becomes visible.
+        // The order snapshot can lag behind a completed or reopened approval window.
+        let initialWindow = null, initialMessages = null;
+        try {
+          const headers = await bindingHeaders(token);
+          const response = await fetchOrderRequest('/api/public/crunchyroll/window-status?token=' + encodeURIComponent(token),
+            { headers, cache:'no-store', signal:AbortSignal.timeout(8000) });
+          if (response.ok) {
+            initialWindow = await response.json();
+            if (initialWindow.status === 'arrived' && initialWindow.matchedMessageId) {
+              const messageResponse = await fetchOrderRequest('/api/public/crunchyroll/messages?token=' + encodeURIComponent(token) +
+                '&messageId=' + encodeURIComponent(initialWindow.matchedMessageId),
+                { headers, cache:'no-store', signal:AbortSignal.timeout(8000) });
+              if (messageResponse.ok) initialMessages = await messageResponse.json();
+            }
+          }
+        } catch {}
+        // On a failed status request, keep the action locked until the normal retry succeeds.
+        initialWindow ||= { status:'sync_pending', expiresAt:null };
+        approvalWindowState = initialWindow;
+        const server = Date.parse(initialWindow.serverNow);
+        if (Number.isFinite(server)) approvalClockOffset = server - Date.now();
         renderDashboard(payload, false);
+        applyApprovalWindow(initialWindow);
+        if (initialMessages?.featured) {
+          renderMessages(initialMessages);
+          approvalArrived = !$('featured').hidden;
+          updatePortalSteps();
+        }
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);
         const securityLog=$('dashboard').querySelector('.ap-security-log');
         if(securityLog){
@@ -743,7 +771,7 @@
       const server = Date.parse(state.serverNow);
       if (Number.isFinite(server)) approvalClockOffset = server - Date.now();
       if (Array.isArray(state.activity)) {
-        $('sessionActivity').hidden = state.activity.length === 0;
+        $('sessionActivity').hidden = false;
         $('sessionActivityList').replaceChildren(...state.activity.map(({ label, at }) => {
           const item = document.createElement('li'), time = document.createElement('time');
           time.dateTime = at;
@@ -751,6 +779,12 @@
           item.append(time, ' • ', label);
           return item;
         }));
+        if (!state.activity.length) {
+          const item = document.createElement('li');
+          item.id = 'sessionActivityEmpty';
+          item.textContent = 'لا توجد أحداث لهذه الجلسة حتى الآن.';
+          $('sessionActivityList').append(item);
+        }
       }
       approvalWindowState = state;
       if (!orderData) return;
@@ -1472,7 +1506,12 @@
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
       clearTimeout(passwordMaskTimer);
       clearApproval();
-      $('sessionActivity').hidden=$('screenAlert').hidden=true;
+      $('sessionActivityList').replaceChildren();
+      const emptyActivity = document.createElement('li');
+      emptyActivity.id = 'sessionActivityEmpty';
+      emptyActivity.textContent = 'لا توجد أحداث لهذه الجلسة حتى الآن.';
+      $('sessionActivityList').append(emptyActivity);
+      $('screenAlert').hidden=true;
       $('seatForm')?.reset();
       $('approvalConsent').checked=false;
       history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');
