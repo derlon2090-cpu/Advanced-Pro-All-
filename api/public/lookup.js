@@ -54,8 +54,11 @@ export default async function handler(request, response) {
     if (!isOfficialHost(host) || isAdminHost(host)) return response.status(404).end();
     if (!['GET', 'HEAD'].includes(request.method)) return response.status(405).end();
     const network = crunchyrollNetwork(request);
-    const verified = network.source === 'verified_proxy' && !network.risk && network.country && network.clientIp;
-    return response.status(verified ? 204 : 503).end();
+    const status = network.source !== 'verified_proxy'
+      ? request.headers?.['x-advpro-geo-assertion'] ? 'invalid-proof' : 'missing-proof'
+      : network.risk || !network.country ? 'country-unavailable' : !network.clientIp ? 'address-unavailable' : 'verified';
+    response.setHeader('X-Advpro-Network-Status', status);
+    return response.status(status === 'verified' ? 204 : 503).end();
   }
   if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));

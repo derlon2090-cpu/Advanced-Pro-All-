@@ -26,6 +26,10 @@ export default {
     const headers = new Headers(request.headers);
     headers.set('x-advpro-geo-assertion', assertion);
     headers.set('x-advpro-geo-signature', Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join(''));
-    return fetch(new Request(request, { headers, redirect:'manual' }), { cache:'no-store' });
+    const origin = await fetch(new Request(request, { headers, redirect:'manual' }), { cache:'no-store' });
+    if (url.pathname !== '/api/public/network-status') return origin;
+    const proofResponse = new Response(origin.body, origin);
+    proofResponse.headers.set('X-Advpro-Network-Edge', 'cloudflare');
+    return proofResponse;
   },
 };
