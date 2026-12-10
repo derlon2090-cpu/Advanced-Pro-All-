@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { generateKeyPairSync } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -77,6 +78,14 @@ test('Cloudflare Worker signs its visitor country and address for each public po
   }
   assert.equal((await portalNetworkWorker.fetch(new Request('https://waleed.advpro.app/api/public/track'), {})).status, 404);
   assert.equal(seen.length, 5);
+  const pair = generateKeyPairSync('ed25519');
+  const privateKey = pair.privateKey.export({format:'der',type:'pkcs8'}).toString('base64');
+  const request = new Request('https://anime.advpro.app/api/public/track', { headers:{'cf-connecting-ip':'192.0.2.20'} });
+  Object.defineProperty(request, 'cf', { value:{ country:'SA' } });
+  assert.equal((await portalNetworkWorker.fetch(request, { PORTAL_NETWORK_SIGNING_KEY:privateKey })).status, 204);
+  const forwarded = seen.at(-1);
+  assert.equal(crunchyrollNetwork(forwarded, Date.now(), pair.publicKey).country, 'SA');
+  assert.equal(crunchyrollNetwork(forwarded, Date.now(), generateKeyPairSync('ed25519').publicKey).country, null);
 });
 
 test('invalid security cookies are rejected and do not change the rate-limit key', async t => {

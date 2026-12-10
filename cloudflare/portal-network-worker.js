@@ -9,8 +9,9 @@ export default {
     if (url.protocol !== 'https:' || !hosts.has(url.hostname) || !url.pathname.startsWith('/api/public/')) {
       return new Response(null, { status:404 });
     }
+    const privateKey = env.PORTAL_NETWORK_SIGNING_KEY;
     const secret = env.CRUNCHYROLL_GEO_PROXY_SECRET || env.NETWORK_GEO_EDGE_SECRET;
-    if (typeof secret !== 'string' || secret.length < 32) {
+    if (!privateKey && (typeof secret !== 'string' || secret.length < 32)) {
       return new Response(null, { status:503, headers:{ 'cache-control':'no-store' } });
     }
     const detected = request.cf?.country;
@@ -19,10 +20,12 @@ export default {
     const address = request.headers.get('cf-connecting-ip') || '';
     const ip = /^[0-9a-f:.]{2,45}$/i.test(address) ? address : '';
     const timestamp = Date.now();
-    const assertion = ['v2', timestamp, country, status, ip].join(';');
-    const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
-      { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
-    const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(url.host + '\n' + request.method + '\n' + assertion));
+    const assertion = [privateKey ? 'v3' : 'v2', timestamp, country, status, ip].join(';');
+    const key = privateKey
+      ? await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(privateKey), char => char.charCodeAt(0)), 'Ed25519', false, ['sign'])
+      : await crypto.subtle.importKey('raw', encoder.encode(secret), { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+    const signature = await crypto.subtle.sign(privateKey ? 'Ed25519' : 'HMAC', key,
+      encoder.encode(url.host + '\n' + request.method + '\n' + assertion));
     const headers = new Headers(request.headers);
     headers.set('x-advpro-geo-assertion', assertion);
     headers.set('x-advpro-geo-signature', Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join(''));
