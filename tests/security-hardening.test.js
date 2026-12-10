@@ -33,6 +33,14 @@ test('network decisions discard invalid proxy evidence and recognize no-country 
   }
   process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED = 'true';
   assert.equal(crunchyrollNetwork({ headers }).country, null);
+  delete process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED;
+  const oldEnvironment = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'production';
+  t.after(() => oldEnvironment === undefined ? delete process.env.VERCEL_ENV : process.env.VERCEL_ENV = oldEnvironment);
+  assert.equal(crunchyrollNetwork({ headers }).country, null);
+  assert.equal(crunchyrollNetwork({ headers:{ ...headers, host:'waleed.advpro.app' } }).country, 'SA');
+  process.env.CRUNCHYROLL_GEO_PROXY_REQUIRED = 'false';
+  assert.equal(crunchyrollNetwork({ headers }).country, 'SA');
 });
 
 test('Cloudflare Worker signs its visitor country and address for each public portal', async t => {

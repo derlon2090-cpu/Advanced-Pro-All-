@@ -12,7 +12,7 @@ import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-b
 import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { trustedClientIp } from '../../lib/shared-rate-limit.js';
-import { crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
+import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
 
 const database = (path, options = {}) => {
@@ -58,6 +58,7 @@ export default async function handler(request, response) {
       ? request.headers?.['x-advpro-geo-assertion'] ? 'invalid-proof' : 'missing-proof'
       : network.risk || !network.country ? 'country-unavailable' : !network.clientIp ? 'address-unavailable' : 'verified';
     response.setHeader('X-Advpro-Network-Status', status);
+    response.setHeader('X-Advpro-Network-Policy', requiresNetworkProof(request) ? 'required' : 'optional');
     return response.status(status === 'verified' ? 204 : 503).end();
   }
   if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
