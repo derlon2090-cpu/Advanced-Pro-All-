@@ -467,7 +467,7 @@
   <small id="recoveryResult" role="status"></small>
 </div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         <button id="refreshButton" class="approval-refresh" type="button" disabled>تحديث الآن ↻</button>
-        <section id="sessionActivity" class="glass-note" aria-labelledby="sessionActivityTitle"><h2 id="sessionActivityTitle">سجل الجلسة</h2><p>آخر أحداث الدخول والموافقة المرتبطة بهذا الطلب.</p><ol id="sessionActivityList" aria-live="polite"><li id="sessionActivityEmpty">لا توجد أحداث لهذه الجلسة حتى الآن.</li></ol></section>
+        <section id="sessionActivity" class="glass-note" aria-labelledby="sessionActivityTitle"><h2 id="sessionActivityTitle">سجل الجلسة</h2><p>آخر 3 أحداث للدخول والموافقة مرتبطة بهذا الطلب.</p><ol id="sessionActivityList" aria-live="polite"><li id="sessionActivityEmpty">لا توجد أحداث لهذه الجلسة حتى الآن.</li></ol></section>
         </div>
         </div>
         <div id="crunchyExpiryLayer" class="crunchy-expiry-layer" hidden>
@@ -771,7 +771,7 @@
       const server = Date.parse(state.serverNow);
       if (Number.isFinite(server)) approvalClockOffset = server - Date.now();
       if (Array.isArray(state.activity)) {
-        $('sessionActivityList').replaceChildren(...state.activity.map(({ label, at }) => {
+        $('sessionActivityList').replaceChildren(...state.activity.slice(0, 3).map(({ label, at }) => {
           const item = document.createElement('li'), time = document.createElement('time'), event = document.createElement('span');
           const date = new Date(at);
           if (Number.isFinite(date.getTime())) {

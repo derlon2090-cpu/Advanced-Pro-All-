@@ -269,7 +269,7 @@ async function handleApprovalWindow(request, response, reopen) {
   };
   const events = await db('audit_logs?' + new URLSearchParams({
     select:'action,created_at', entity_type:'eq.order', entity_id:'eq.' + order.id,
-    action:'in.(' + Object.keys(labels).join(',') + ')', order:'created_at.desc,id.desc', limit:'8',
+    action:'in.(' + Object.keys(labels).join(',') + ')', order:'created_at.desc,id.desc', limit:'3',
   })).catch(() => null);
   const rows = events?.ok ? await events.json().catch(() => []) : [];
   return response.status(200).json({ ...result, activity:rows.filter(row => labels[row.action])
