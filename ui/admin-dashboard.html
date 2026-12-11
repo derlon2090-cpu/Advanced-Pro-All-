@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded',function(){
     }
     return d;
   };
-  var host=function(){var h=document.getElementById('dashboard');return h&&h.classList.contains('show')?h:null};
+  var host=function(){return document.querySelector('#admin[data-admin-view="dashboard"] #dashboard')};
   async function load(){
     var h=host();if(!h)return false;
     clearTimeout(state.securityTimer);state.securityRefresh++;
@@ -1436,7 +1436,7 @@ document.addEventListener('DOMContentLoaded',function(){
     renderShell(dashboard);
   }
   setInterval(()=>{if(host()&&state.data)refreshTabKpis(true)},30000);
-  var observer=new MutationObserver(function(){if(host()){observer.disconnect();load()}});observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});if(host()){observer.disconnect();load()}
+  if(host())load();
 });
 </script>
 <style>

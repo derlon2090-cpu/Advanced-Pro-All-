@@ -84,11 +84,18 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.equal(refreshed.body.email, 'owner@example.com');
   assert.equal(userLookups, 0, 'F5 validation must not depend on Supabase Auth or server memory');
 
+  const dashboard = responseStub();
+  await session({ method: 'GET', headers: requestHeaders(windows, cookies), query: { _route: 'admin-page' } }, dashboard);
+  assert.equal(dashboard.statusCode, 200);
+  assert.match(dashboard.body, /<main[^>]+data-admin-view="dashboard"/);
+  assert.equal(dashboard.headers.get('cache-control'), 'private, no-store');
+
   const trustedOnly = cookieParts(first).find(value => value.startsWith('admin_trusted_device='));
   const direct = responseStub();
   await session({ method: 'GET', headers: requestHeaders(windows, trustedOnly), query: { _route: 'admin-page' } }, direct);
   assert.equal(direct.statusCode, 200);
   assert.match(direct.body, /id="dashboard"/);
+  assert.match(direct.body, /<main[^>]+data-admin-view="login"/);
   assert.ok(![].concat(direct.headers.get('set-cookie') || []).some(value => /^__Host-admin_session=/.test(value)));
   const trustedOnlyApi = responseStub();
   await session({ method: 'GET', headers: requestHeaders(windows, trustedOnly), query: {} }, trustedOnlyApi);
@@ -98,6 +105,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   const recovered = responseStub();
   await session({ method: 'GET', headers: requestHeaders(windows, sessionOnly), query: { _route: 'admin-page' } }, recovered);
   assert.equal(recovered.statusCode, 200);
+  assert.match(recovered.body, /<main[^>]+data-admin-view="login"/);
   const recoveryCookies = [].concat(recovered.headers.get('set-cookie'));
   assert.ok(recoveryCookies.some(value => /^admin_trusted_device=/.test(value)));
   assert.ok(!recoveryCookies.some(value => /^__Host-admin_session=/.test(value)));
@@ -130,10 +138,15 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.equal(denied, 2);
 });
 
-test('generated admin page hides login until the session check finishes', async () => {
-  const build = await readFile(new URL('../scripts/build.mjs', import.meta.url), 'utf8');
-  assert.match(build, /html:not\(\.admin-session-ready\) #admin\{visibility:hidden\}/);
-  assert.match(build, /جارِ التحقق من الجلسة/);
+test('generated admin page displays the server-selected view without a session overlay', async () => {
+  const html = await readFile(new URL('../dist/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /#admin\[data-admin-view="dashboard"\] #login\{display:none\}/);
+  assert.match(html, /#admin\[data-admin-view="dashboard"\] #dashboard\{display:block\}/);
+  assert.doesNotMatch(html, /جارِ التحقق من الجلسة/);
+  const scripts = await Promise.all([...html.matchAll(/src="(\/assets\/inline-[a-f0-9]+\.js)"/g)]
+    .map(([, path]) => readFile(new URL('../public' + path, import.meta.url), 'utf8')));
+  assert.ok(scripts.some(script => script.includes('/api/admin/login')));
+  assert.ok(scripts.every(script => !script.includes('/api/admin/session')));
   const auth = await readFile(new URL('../lib/admin-auth.js', import.meta.url), 'utf8');
   assert.match(auth, /7 \* 24 \* 60 \* 60/);
   const sessionRoute = await readFile(new URL('../api/admin/session.js', import.meta.url), 'utf8');

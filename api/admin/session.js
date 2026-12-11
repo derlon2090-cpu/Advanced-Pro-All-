@@ -11,7 +11,9 @@ export default async function handler(request, response) {
   const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, allowOwnerRecovery:page });
   if (!identity) return;
   if (page) {
-    const html = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
+    const template = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
+    const view = configured() && authenticatedAdmin(request, identity) ? 'dashboard' : 'login';
+    const html = template.replace('data-admin-view=""', `data-admin-view="${view}"`);
     return setHtmlSecurityHeaders(response).status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   }
   if (request.query?._route === 'not-found') return response.status(404).json({ message: 'Not Found' });

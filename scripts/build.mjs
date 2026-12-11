@@ -79,13 +79,6 @@ await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-h
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 const currentPage = page("استعلام الطلب | أدفانسد برو", singleOrderHomeShell);
 const trackPage = page("متابعة الطلب | أدفانسد برو", orderTrackShell.replace("<!--lookup-hero-->", () => lookupHero));
-const adminPage = adminShell
-  .replace("if(!r.ok)return;$('login')", "if(!r.ok){document.documentElement.classList.add('admin-session-ready');return;}$('login')")
-  .replace("$('dashboard').classList.add('show');if(path", "$('dashboard').classList.add('show');document.documentElement.classList.add('admin-session-ready');if(path")
-  .replace("</head>", "<style>html:not(.admin-session-ready) #admin{visibility:hidden}html:not(.admin-session-ready) body:after{content:'جارِ التحقق من الجلسة…';position:fixed;inset:0;display:grid;place-items:center;background:#050a18;color:#fdba74;font:700 14px Tahoma,Arial}</style></head>")
-  .replaceAll("location.href='/admin'", "location.href='/'")
-  .replace("else $('loginMsg').textContent=d.message||'تعذر تسجيل الدخول.';",
-    "else if(d.code==='ADMIN_DEVICE_BANNED')location.replace('/');else $('loginMsg').textContent=(d.message||'تعذر تسجيل الدخول.')+(d.attemptsRemaining===1?' متبقي محاولة واحدة قبل الحظر النهائي.':d.attemptsRemaining===2?' متبقي محاولتان قبل الحظر النهائي.':'');");
 const customerBanner = `<style>.maintenance-banner{margin:16px auto;padding:13px 16px;border:1px solid #c2410c;border-radius:12px;background:#9a341233;color:#fed7aa;max-width:760px}</style>
 <script>fetch('/api/public/system-settings').then(response=>response.ok?response.json():null).then(settings=>{
   if(!settings?.bannerActive)return;
@@ -104,7 +97,7 @@ const finishPage = (source, boot, injected) => withRecaptcha(source
   .replace("</body>", injected + "</body>")
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + singleOrderHome)), "utf8");
-await writeFile(resolve(dist, "admin.html"), finishPage(adminPage, "", adminAdditions), "utf8");
+await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions), "utf8");
 await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, lookupStyle + maintenanceMode + orderTrack), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
