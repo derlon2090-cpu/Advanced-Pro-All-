@@ -189,7 +189,9 @@ test('the shared card offers a transfer only when the verifier reports an unused
   const authorized = fields.get('[data-authorized-device]');
   const browser = fields.get('[data-authorized-browser]');
   const otherOrder = fields.get('[data-verification-other]');
-  form.querySelector = () => ({ disabled: false });
+  const formButton = { disabled: false };
+  const formExplanation = { textContent: '' };
+  form.querySelector = selector => selector === 'p' ? formExplanation : formButton;
   const posts = [];
   const requestMismatchAction = runInNewContext(
     source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nrequestMismatchAction;',
@@ -199,10 +201,12 @@ test('the shared card offers a transfer only when the verifier reports an unused
       window: { addEventListener() {} },
       officialHosts: {},
       isInAppBrowser: () => false,
+      getBindAnchor: async () => null,
       AbortSignal,
       fetch: async (url, options) => {
-        posts.push([url, JSON.parse(options.body)]);
-        return { ok: true, json: async () => url.endsWith('/verify-device') ? { challenge: 'fresh-challenge' } : { allowed: true } };
+        const body = JSON.parse(options.body);
+        posts.push([url, body]);
+        return { ok: true, json: async () => body.action === 'challenge' ? { challenge: 'fresh-challenge' } : { allowed: true } };
       },
     },
   );
@@ -221,6 +225,16 @@ test('the shared card offers a transfer only when the verifier reports an unused
   assert.equal(posts[1][1].verificationInput, '9944');
   assert.equal(posts[1][1].transferConfirmed, true);
   assert.equal(posts[1][1].challenge, 'fresh-challenge');
+  const firstClaim = requestMismatchAction({ code: 'FIRST_BIND_PHONE_REQUIRED' }, context);
+  assert.equal(form.hidden, false);
+  assert.equal(fields.get('[data-transfer-confirm-row]').hidden, true);
+  assert.equal(fields.get('[data-transfer-confirm]').required, false);
+  assert.equal(formExplanation.textContent.includes('فرصة نقل'), false);
+  fields.get('[data-transfer-proof]').value = '9944';
+  await form.onsubmit({ preventDefault() {} });
+  assert.equal((await firstClaim).allowed, true);
+  assert.equal(posts.at(-1)[0], '/api/public/verify-device');
+  assert.equal(posts.at(-1)[1].phoneLast4, '9944');
   const exhausted = requestMismatchAction({ ...mismatch, verified_device: undefined, resets_used: 1, can_reset_device: false }, context);
   assert.equal(authorized.textContent, '');
   assert.equal(browser.textContent, '');
