@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { handleOrderSessionLogs, maskSessionIp, requestSessionDetails } from '../lib/session-log-api.js';
 import { isConfirmedCrunchyrollLogin, recordConfirmedCrunchyrollLogin } from '../api/webhooks/email.js';
+
+test('Crunchyroll session history stays directly below approval inside its column', async () => {
+  const page = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
+  const start = page.indexOf('<button id="refreshButton"');
+  const end = page.indexOf('<div id="crunchyExpiryLayer"', start);
+  assert.ok(start > 0 && end > start);
+  assert.match(page.slice(start, end), /<\/button>\s*<section id="sessionActivity"[^>]*><\/section>\s*<\/div>\s*<\/div>\s*$/);
+});
 
 test('only an explicit post-approval provider notice confirms Crunchyroll login', () => {
   assert.equal(isConfirmedCrunchyrollLogin('New Login to Your Account', 'A new login was completed.'), true);

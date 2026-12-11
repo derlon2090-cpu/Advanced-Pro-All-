@@ -9,3 +9,49 @@
 .session-log-head{margin-bottom:13px;gap:10px}.session-log-heading{gap:10px;min-width:0}.session-log-heading-icon{width:36px;height:36px;border-radius:10px;font-size:21px}.session-log-heading h2{font-size:1.03rem}.session-log-heading p{font-size:.72rem;line-height:1.4}.session-log-live{padding:4px 8px;font-size:.65rem;white-space:nowrap}
 .session-log-list{gap:7px}.session-log-event{grid-template-columns:34px minmax(0,1fr) auto;gap:9px;min-height:62px;padding:8px 10px;border-radius:11px;background:color-mix(in srgb,var(--event) 7%,#ffffff08)}.session-log-icon{width:32px;height:32px;border-radius:9px;font-size:18px}.session-log-body{gap:2px}.session-log-body strong{font-size:.82rem;line-height:1.35}.session-log-details{font-size:.69rem;line-height:1.35}.session-log-tail{gap:4px;font-size:.65rem}.session-log-tail time{padding:3px 5px}.session-log-ref{font-size:.62rem}.session-log-flag{padding:3px 5px;font-size:.63rem}.session-log-more{margin-top:8px;padding:8px;border-radius:10px;background:#ffffff0e;font-size:.73rem}.session-log-empty{padding:15px;font-size:.77rem}
 @media(max-width:700px){.session-log-head{align-items:center}.session-log-event{grid-template-columns:32px minmax(0,1fr);gap:7px}.session-log-tail{grid-column:2;justify-content:flex-start}.session-log-tail time{border:0;background:none;padding:0}.session-log-heading p{font-size:.68rem}.session-log-live{font-size:.59rem}}
+
+/* The Crunchyroll history sits in the approval column at every viewport. */
+#sessionActivity.session-log-card{
+  width:100%;
+  min-width:0;
+  max-width:none;
+  padding:clamp(13px,1.5vw,18px);
+  border:1px solid rgba(255,255,255,.28);
+  border-radius:18px;
+  background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(33,45,67,.79) 42%,rgba(10,18,33,.88));
+  box-shadow:inset 0 1px rgba(255,255,255,.24),0 16px 36px rgba(2,6,23,.38);
+  backdrop-filter:blur(24px) saturate(150%);
+  -webkit-backdrop-filter:blur(24px) saturate(150%);
+}
+#sessionActivity .session-log-head{margin-bottom:12px}
+#sessionActivity .session-log-heading{gap:9px}
+#sessionActivity .session-log-heading-icon{width:36px;height:36px;font-size:20px}
+#sessionActivity .session-log-heading h2{font-size:1rem;line-height:1.3}
+#sessionActivity .session-log-heading p{font-size:.74rem;line-height:1.45}
+#sessionActivity .session-log-list{gap:8px}
+#sessionActivity .session-log-event{
+  grid-template-columns:34px minmax(0,1fr);
+  gap:5px 10px;
+  min-height:0;
+  padding:10px;
+  border-radius:12px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--event) 12%,transparent),rgba(255,255,255,.045));
+  box-shadow:inset 0 1px rgba(255,255,255,.07);
+}
+#sessionActivity .session-log-icon{grid-row:1 / span 2;align-self:start}
+#sessionActivity .session-log-body strong{font-size:.86rem;line-height:1.4}
+#sessionActivity .session-log-details{font-size:.75rem;line-height:1.45}
+#sessionActivity .session-log-tail{grid-column:2;justify-content:flex-start;gap:6px;font-size:.7rem}
+#sessionActivity .session-log-tail time{border:0;background:none;padding:0}
+#sessionActivity .session-log-ref{font-size:.68rem}
+#sessionActivity .session-log-flag{margin-inline-start:auto;white-space:nowrap}
+#sessionActivity .session-log-more{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24)}
+@media(max-width:420px){
+  #sessionActivity.session-log-card{padding:12px}
+  #sessionActivity .session-log-head{align-items:flex-start;gap:8px}
+  #sessionActivity .session-log-heading-icon{width:32px;height:32px}
+  #sessionActivity .session-log-heading h2{font-size:.92rem}
+  #sessionActivity .session-log-heading p{font-size:.7rem}
+  #sessionActivity .session-log-live{font-size:.62rem;padding:4px 6px}
+  #sessionActivity .session-log-event{padding:9px;gap:5px 8px}
+}
