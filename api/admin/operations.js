@@ -44,6 +44,42 @@ async function db(path, options = {}) {
   });
 }
 
+async function manualOrderFailure(response, stage, message, upstream, failure = null) {
+  failure ??= await upstream?.json().catch(() => null);
+  const code = typeof failure?.code === 'string' && /^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(failure.code)
+    ? failure.code : null;
+  console.error('Manual order database failure', { stage, status: upstream?.status, code });
+  return response.status(502).json({ code: 'MANUAL_ORDER_DATABASE_ERROR', stage, message });
+}
+
+async function encryptLegacyCrunchyrollInventory(storeId, accountMode) {
+  if (!process.env.CREDENTIALS_ENCRYPTION_KEY) return false;
+  const pinPattern = '^[0-9][0-9][0-9][0-9]$';
+  const legacy = [0, 1, 2, 3].map(index => `crunchyroll_profiles->${index}->>pin.match.${pinPattern}`).join(',');
+  const filters = {
+    store_id: 'eq.' + storeId, account_mode: 'eq.' + accountMode,
+    service_type: 'eq.crunchyroll', is_active: 'eq.true', archived_at: 'is.null',
+    or: '(' + legacy + ')',
+  };
+  const accounts = await db('email_accounts?' + new URLSearchParams({ ...filters, select: 'id,crunchyroll_profiles' }));
+  if (!accounts.ok) return false;
+  const rows = await accounts.json();
+  for (const { id, crunchyroll_profiles: profiles } of rows) {
+    if (!Array.isArray(profiles) || profiles.length !== 4 || !profiles.every(profile =>
+      /^\d{4}$/.test(typeof profile?.pin === 'string' ? profile.pin : decryptPassword(profile?.pin) || ''))) continue;
+    const encrypted = profiles.map(profile =>
+      typeof profile.pin === 'string' ? { ...profile, pin: encryptPassword(profile.pin) } : profile);
+    // An admin may have saved four encrypted PINs after the scan. Preserve that edit.
+    const updated = await db('email_accounts?' + new URLSearchParams({ ...filters, id: 'eq.' + id }), {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ crunchyroll_profiles: encrypted }),
+    });
+    if (!updated.ok) return false;
+  }
+  return true;
+}
+
 async function loadOrderReviews() {
   const fields = 'id,order_id,order_number,customer_name,product_name,rating,comment,suggestion_category,suggestion_text,status,is_negative,salla_shared_at,created_at,reviewed_at';
   const query = 'order_reviews?order=created_at.desc&limit=500&select=';
@@ -570,7 +606,7 @@ export default async function handler(request, response) {
       if (!Number.isFinite(expires.getTime()) || expires <= new Date()) return response.status(400).json({ message: 'يجب أن ينتهي الطلب في تاريخ مستقبلي.' });
       if (clean.customerEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean.customerEmail)) return response.status(400).json({ message: 'البريد الإلكتروني غير صالح.' });
       const storesResult = await db('stores?select=id&order=created_at.asc&limit=1');
-      if (!storesResult.ok) return response.status(502).json({ message: 'تعذر تحديد المتجر.' });
+      if (!storesResult.ok) return manualOrderFailure(response, 'store_lookup', 'تعذر تحديد المتجر.', storesResult);
       let [store] = await storesResult.json();
       if (!store?.id) {
         const createdStore = await db('stores?on_conflict=salla_merchant_id', {
@@ -578,12 +614,12 @@ export default async function handler(request, response) {
           headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
           body: JSON.stringify({ salla_merchant_id: 'manual-admin-store', name: 'Advanced Pro Portal' }),
         });
-        if (!createdStore.ok) return response.status(502).json({ message: 'تعذر تهيئة متجر الطلبات اليدوية.' });
+        if (!createdStore.ok) return manualOrderFailure(response, 'store_create', 'تعذر تهيئة متجر الطلبات اليدوية.', createdStore);
         [store] = await createdStore.json();
       }
-      if (!store?.id) return response.status(502).json({ message: 'تعذر تهيئة متجر الطلبات اليدوية.' });
+      if (!store?.id) return manualOrderFailure(response, 'store_create', 'تعذر تهيئة متجر الطلبات اليدوية.');
       const duplicate = await db(`orders?select=id&store_id=eq.${encodeURIComponent(store.id)}&order_number=eq.${encodeURIComponent(clean.orderNumber)}&limit=1`);
-      if (!duplicate.ok) return response.status(502).json({ message: 'تعذر التحقق من رقم الطلب.' });
+      if (!duplicate.ok) return manualOrderFailure(response, 'order_lookup', 'تعذر التحقق من رقم الطلب.', duplicate);
       if ((await duplicate.json()).length) return response.status(409).json({ message: 'رقم الطلب موجود مسبقًا.' });
       const customerKey = `manual:${clean.customerPhone.replace(/\D/g, '') || clean.orderNumber}`;
       const customerResult = await db('customers?on_conflict=store_id,salla_customer_id', {
@@ -591,15 +627,16 @@ export default async function handler(request, response) {
         headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
         body: JSON.stringify({ store_id: store.id, salla_customer_id: customerKey, name: clean.customerName, email: clean.customerEmail || null }),
       });
-      if (!customerResult.ok) return response.status(502).json({ message: 'تعذر حفظ بيانات العميل.' });
+      if (!customerResult.ok) return manualOrderFailure(response, 'customer_save', 'تعذر حفظ بيانات العميل.', customerResult);
       const [customer] = await customerResult.json();
+      if (!customer?.id) return manualOrderFailure(response, 'customer_save', 'تعذر حفظ بيانات العميل.');
       const warrantyExpires = clean.hasWarranty ? new Date(start.getTime() + clean.warrantyDays * 86400000) : null;
       const trackingToken = randomBytes(24).toString('hex');
       const accessTokenHash = createHash('sha256').update(randomBytes(32)).digest('hex');
       const acknowledgment = clean.hasWarranty
         ? 'يشمل الضمان التوقف المفاجئ طوال المدة المحددة.\nيُلغى الضمان عند تغيير البريد أو كلمة المرور أو مشاركة الحساب.\nيتم التعويض بعد التحقق من الالتزام بشروط الاستخدام.'
         : 'يُسلّم المنتج بحالة سليمة وقت الشراء.\nهذا المنتج تسليم لمرة واحدة ولا يشمله التعويض بعد التسليم.\nيتحمل العميل مسؤولية حفظ بيانات المنتج بعد استلامه.';
-      const orderResult = await db('rpc/loyalty_create_manual_order', {
+      const orderRequest = {
         method: 'POST',
         body: JSON.stringify({
           p_assign: clean.accountMode !== 'unassigned',
@@ -616,8 +653,21 @@ export default async function handler(request, response) {
             warranty_expires_at: warrantyExpires?.toISOString() || null, acknowledgment_text: acknowledgment,
           },
         }),
-      });
-      if (!orderResult.ok) return response.status(502).json({ message: 'تعذر إنشاء الطلب اليدوي.' });
+      };
+      const createOrder = () => db('rpc/loyalty_create_manual_order', orderRequest);
+      let orderResult = await createOrder();
+      if (!orderResult.ok) {
+        const failure = await orderResult.json().catch(() => ({}));
+        if (clean.serviceType === 'crunchyroll' && clean.accountMode !== 'unassigned'
+          && failure?.code === '23514' && failure.message?.includes('email_accounts_crunchyroll_pins_encrypted')
+          && await encryptLegacyCrunchyrollInventory(store.id, clean.accountMode).catch(() => false)) {
+          // PostgreSQL rolled back the failed order and seat claim as one transaction.
+          orderResult = await createOrder();
+        } else {
+          return manualOrderFailure(response, 'order_create', 'تعذر إنشاء الطلب اليدوي.', orderResult, failure);
+        }
+      }
+      if (!orderResult.ok) return manualOrderFailure(response, 'order_create', 'تعذر إنشاء الطلب اليدوي.', orderResult);
       const created = await orderResult.json();
       if (created.code === 'INVALID_PRODUCT') return response.status(400).json({ message: 'منتج الولاء المحدد غير موجود.' });
       if (created.code === 'DUPLICATE_ORDER') return response.status(409).json({ message: 'رقم الطلب موجود مسبقًا.' });

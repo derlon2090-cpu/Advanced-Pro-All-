@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { createCrunchyrollProfiles, profileForAssignment } from '../lib/crunchyroll-seat.js';
 import { decryptTotpSecret, encryptTotpSecret } from '../lib/credential-secrets.js';
+import { encryptPassword } from '../lib/account-credentials.js';
 
 test('account secrets are authenticated ciphertext and each profile gets a random PIN', () => {
   const previous = process.env.CREDENTIALS_ENCRYPTION_KEY;
@@ -64,12 +65,27 @@ test('migration restricts views and functions and rate decisions are atomic in P
   } finally { await pg.close(); }
 });
 
-test('new Crunchyroll rows reject plaintext profile PINs', async t => {
+test('encrypting legacy profile PINs restores account assignment updates', async t => {
   const pg = new PGlite();
   t.after(() => pg.close());
-  await pg.exec("create table email_accounts(id uuid primary key, service_type text, crunchyroll_profiles jsonb not null default '[]'::jsonb)");
+  const key = process.env.CREDENTIALS_ENCRYPTION_KEY;
+  process.env.CREDENTIALS_ENCRYPTION_KEY = 'legacy-pin-test-key';
+  t.after(() => {
+    if (key === undefined) delete process.env.CREDENTIALS_ENCRYPTION_KEY;
+    else process.env.CREDENTIALS_ENCRYPTION_KEY = key;
+  });
+  await pg.exec("create table email_accounts(id uuid primary key, service_type text, crunchyroll_profiles jsonb not null default '[]'::jsonb, last_provisioned_at timestamptz)");
+  const legacyId = '11111111-1111-4111-8111-111111111111';
+  const profiles = [1,2,3,4].map(n => ({name:String(n),pin:String(n).repeat(4)}));
+  await pg.query('insert into email_accounts(id,service_type,crunchyroll_profiles) values ($1,$2,$3::jsonb)',
+    [legacyId,'crunchyroll',JSON.stringify(profiles)]);
   await pg.exec(await readFile(new URL('../supabase/migrations/20261204070000_encrypted_profile_pins.sql', import.meta.url), 'utf8'));
-  const plaintext = JSON.stringify([1,2,3,4].map(n => ({name:String(n),pin:'1234'})));
   await assert.rejects(pg.query('insert into email_accounts(id,service_type,crunchyroll_profiles) values ($1,$2,$3::jsonb)',
-    ['11111111-1111-4111-8111-111111111111','crunchyroll',plaintext]));
+    ['22222222-2222-4222-8222-222222222222','crunchyroll',JSON.stringify(profiles)]), { code:'23514' });
+  const provision = () => pg.query('update email_accounts set last_provisioned_at=now() where id=$1 returning crunchyroll_profiles', [legacyId]);
+  await assert.rejects(provision(), { code:'23514' });
+  const encryptedProfiles = profiles.map(profile => ({ ...profile, pin:encryptPassword(profile.pin) }));
+  await pg.query('update email_accounts set crunchyroll_profiles=$1 where id=$2', [JSON.stringify(encryptedProfiles), legacyId]);
+  const { rows:[account] } = await provision();
+  assert.deepEqual([1,2,3,4].map(number => profileForAssignment({profile_number:number},account)), profiles);
 });

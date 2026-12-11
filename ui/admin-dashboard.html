@@ -739,7 +739,12 @@ document.addEventListener('DOMContentLoaded',function(){
       if(state.tab==='orders')renderOrders();
       toast(message);
       reloadData({preserveModal:true}).catch(function(error){toast('تم إنشاء الطلب، لكن تعذر تحديث القائمة: '+error.message,true)});
-    }catch(error){r.textContent=error.message;setSaving(b,false,'حفظ وإنشاء الطلب',true)}
+    }catch(error){
+      r.textContent=error.status===502&&error.message==='تعذر إكمال العملية.'
+        ? 'تعذر تأكيد حفظ الطلب. تحقق من قائمة الطلبات قبل إعادة المحاولة.'
+        : error.message;
+      setSaving(b,false,'حفظ وإنشاء الطلب',true);
+    }
   }
   const statusLabel=order=>({
     active:'ساري',delivered:'مسلّم',suspended:'مجمّد مؤقتًا',cancelled:'ملغي',expired:'منتهي',

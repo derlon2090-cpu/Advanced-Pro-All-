@@ -6,6 +6,7 @@ import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
 import operations from '../api/admin/operations.js';
 import { setSession } from '../lib/admin-auth.js';
+import { decryptPassword } from '../lib/account-credentials.js';
 import { trustedAdminBrowser } from './helpers/admin-browser.js';
 import { generateTotp } from '../lib/totp.js';
 
@@ -23,6 +24,69 @@ function responseStub() {
     send(body) { this.body = body; return this; },
   };
 }
+
+test('manual Crunchyroll orders encrypt legacy inventory and retry the rolled-back assignment', async context => {
+  const settings = {
+    SUPABASE_URL: 'https://database.example', SUPABASE_SERVICE_ROLE_KEY: 'test-service',
+    ADMIN_EMAILS: 'owner@example.com', ADMIN_SESSION_SECRET: 'isolated-session-key',
+    DEVICE_BINDING_SECRET: 'isolated-device-key', CREDENTIALS_ENCRYPTION_KEY: 'isolated-credential-key',
+    VERCEL_ENV: 'production',
+  };
+  for (const [key, value] of Object.entries(settings)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    context.after(() => previous === undefined ? delete process.env[key] : process.env[key] = previous);
+  }
+  const trusted = trustedAdminBrowser();
+  const signed = responseStub();
+  setSession(signed, { email: 'owner@example.com', deviceHash: trusted.deviceHash });
+  const headers = {
+    host: 'waleed.advpro.app', 'x-vercel-forwarded-for': '203.0.113.9',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
+    cookie: trusted.cookie + '; ' + signed.headers.get('set-cookie').split(';')[0],
+  };
+  const legacy = [1,2,3,4].map(n => ({ name: String(n), pin: String(n).repeat(4) }));
+  let stored = legacy;
+  const transactions = [];
+  context.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    const path = url.pathname.replace('/rest/v1/', '');
+    if (path === 'rpc/check_admin_owner_device') return Response.json('trusted');
+    if (path === 'rpc/check_admin_login_block') return Response.json(false);
+    if (path === 'stores') return Response.json([{ id: 'fixture-store' }]);
+    if (path === 'orders') return Response.json([]);
+    if (path === 'customers') return Response.json([{ id: 'fixture-customer' }]);
+    if (path === 'rpc/loyalty_create_manual_order') {
+      transactions.push(options.body);
+      if (stored === legacy) return Response.json({
+        code: '23514', message: 'violates check constraint "email_accounts_crunchyroll_pins_encrypted"',
+      }, { status: 400 });
+      return Response.json({ code: 'OK', id: 'fixture-order', assigned: true });
+    }
+    assert.equal(path, 'email_accounts');
+    assert.equal(url.searchParams.get('store_id'), 'eq.fixture-store');
+    assert.equal(url.searchParams.get('account_mode'), 'eq.shared');
+    assert.match(url.searchParams.get('or'), /pin\.match\./);
+    if (options.method === 'PATCH') {
+      assert.equal(url.searchParams.get('id'), 'eq.fixture-account');
+      stored = JSON.parse(options.body).crunchyroll_profiles;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json([{ id: 'fixture-account', crunchyroll_profiles: stored }]);
+  });
+  const reply = responseStub();
+  await operations({
+    method: 'POST', headers, body: {
+      action: 'create_manual_order',
+      manualOrder: { order_number: '12345', product_name: 'Fixture', service_type: 'crunchyroll' },
+    },
+  }, reply);
+  assert.equal(reply.statusCode, 201);
+  assert.equal(reply.body.assigned, true);
+  assert.equal(transactions.length, 2);
+  assert.equal(transactions[0], transactions[1]);
+  assert.deepEqual(stored.map(({ name, pin }) => ({ name, pin: decryptPassword(pin) })), legacy);
+});
 
 test('three failed admin logins persist one permanent ban, alert and audit event', async context => {
   const db = new PGlite();
