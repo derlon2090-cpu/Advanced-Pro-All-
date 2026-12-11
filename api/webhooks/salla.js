@@ -123,6 +123,7 @@ export default async function handler(request, response) {
   }
   if (!mapping && productId) mapping = await productMapping(productId);
   const fallbackDuration = /(?:2\s*month|شهرين|60\s*يوم)/i.test(productName) ? 60 : /(?:3\s*month|3\s*أشهر|90\s*يوم)/i.test(productName) ? 90 : 30;
+  const serviceType = mapping?.service_type || serviceFromProduct(productName);
   const args = {
     p_event_id: eventId,
     p_merchant_id: String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || ''),

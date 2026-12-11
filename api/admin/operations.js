@@ -21,6 +21,7 @@ import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
 import { attemptGoogleForwardingConfirmation, reparseStoredInboundVerification, revealInboundPayload } from '../../lib/inbound-verification.js';
 import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
+import { syncLateSallaOrders } from '../../lib/salla-late-orders.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 
 const gmailConfirmationFields = 'gmail_forwarding_confirmations?select=email,confirmed_at&order=email.asc';
@@ -377,6 +378,18 @@ export default async function handler(request, response) {
     return response.status(200).setHeader('Cache-Control','private, no-store').json({ mailbox_alias:account.mailbox_alias, profiles });
   }
   if (request.query?._route === 'sync-salla') return handleSallaProductSync(request, response);
+  if (request.query?._route === 'sync-salla-orders') {
+    if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+    const page = Number(request.body?.page || 1);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 100) return response.status(400).json({ message:'صفحة غير صالحة.' });
+    try {
+      const accessToken = await getSallaAccessToken();
+      const merchant = await db('salla_oauth_credentials?select=merchant_id&singleton=eq.true&limit=1');
+      const [record] = merchant.ok ? await merchant.json() : [];
+      if (!accessToken || !record?.merchant_id) return response.status(409).json({ message:'اتصال سلة غير مكتمل.' });
+      return response.status(200).json(await syncLateSallaOrders({ accessToken, merchantId:record.merchant_id, page }));
+    } catch(error) { console.error('Salla order reconciliation failed',String(error.message||error)); return response.status(502).json({ message:'تعذرت مزامنة طلبات سلة الآن.' }); }
+  }
   if (request.query?._route === 'device-history' && request.method === 'GET') {
     const orderId = String(request.query?.orderId || '');
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)) return response.status(400).json({ message: 'معرّف الطلب غير صالح.' });

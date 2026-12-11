@@ -30,6 +30,7 @@
     .metric,.metric.good,.metric.device,.delivery-pending,.pending-delivery{border-color:rgba(255,255,255,.12);background:#071426;color:#f8fafc}
     .metric small,.metric.good small,.metric.device small,.delivery-pending small,.guide p,.ack ul{color:#94a3b8}
 .footer{color:#64748b}
+.troubleshooter{width:min(480px,calc(100% - 24px));margin:14px auto 20px;padding:15px;border:1px solid #ffffff26;border-radius:18px;background:linear-gradient(145deg,#ffffff15,#ffffff08);box-shadow:0 16px 35px #0206175c,inset 0 1px #ffffff18;backdrop-filter:blur(18px);color:#e2e8f0}.troubleshooter[hidden]{display:none!important}.troubleshooter h3{margin:0 0 8px;font-size:.94rem}.troubleshooter p{margin:0 0 12px;color:#aebbd0;font-size:.78rem;line-height:1.7}.troubleshooter-actions{display:grid;gap:8px}.troubleshooter button,.troubleshooter a{width:100%;padding:10px 12px;border:1px solid #ffffff22;border-radius:11px;background:#ffffff0d;color:#f8fafc;text-align:right;text-decoration:none;font:inherit;font-size:.79rem;cursor:pointer}.troubleshooter button:hover,.troubleshooter a:hover{border-color:#fb923c88;background:#fb923c1b}.troubleshooter-result{min-height:1.4em;margin:10px 0 0!important;color:#fed7aa!important}.troubleshooter .transfer{border-color:#22c55e70;color:#bbf7d0}
     .top{display:none}.hero{isolation:isolate;margin-top:28px}.hero:before{z-index:-2}.hero-copy{max-width:720px;text-shadow:0 2px 18px #7c2d1266}.hero-art{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;color:#fff;opacity:.28;mix-blend-mode:soft-light;mask-image:linear-gradient(90deg,#000 0 24%,transparent 48%,transparent 62%,#000 88%);-webkit-mask-image:linear-gradient(90deg,#000 0 24%,transparent 48%,transparent 62%,#000 88%)}.hero-art svg{width:100%;height:100%;display:block}.hero-art .line{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.hero-art .fill{fill:currentColor}.hero-art .glow{fill:#fed7aa;opacity:.45;filter:blur(8px)}
     @media(max-width:820px){.hero{margin-top:18px}.hero-art{opacity:.2;mask-image:linear-gradient(90deg,#000,transparent 42%,transparent 72%,#000);-webkit-mask-image:linear-gradient(90deg,#000,transparent 42%,transparent 72%,#000)}}
     @media(max-width:520px){.hero{margin-top:10px}.hero-art{transform:scale(1.18);opacity:.16}.hero h1,.hero p{max-width:88%}}
@@ -191,6 +192,7 @@
     .glass-note{min-width:0;min-height:145px;padding:22px 24px;border:1px solid #ffffff31;border-radius:20px;background:linear-gradient(145deg,#5a66804f,#18253fcf 58%,#142035e8);box-shadow:inset 0 1px #ffffff29,0 16px 35px #0005;backdrop-filter:blur(24px);color:#f8fafc;direction:rtl;text-align:right}
     .glass-note summary{font-size:1.1rem;font-weight:800;cursor:pointer;list-style:none}.glass-note summary::-webkit-details-marker{display:none}.glass-note p{margin:10px 0 0;color:#c9d1df;font-size:.88rem;line-height:1.8}.glass-note h2{margin:0;font-size:1.1rem}
     .warranty-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}.warranty-actions a{color:#e8ecf3;text-decoration:underline;text-underline-offset:4px;font-size:.8rem}
+    .footer-links button{padding:0;border:0;background:none;color:#fdba74;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}.footer-links button:hover{color:#fff}
     .details-footer {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 12px 18px; min-height: 66px; padding: 10px max(18px, calc((100% - 1320px) / 2));
@@ -468,9 +470,9 @@
   <small id="recoveryResult" role="status"></small>
 </div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
         <button id="refreshButton" class="approval-refresh" type="button" disabled>تحديث الآن ↻</button>
+        </div>
+        </div>
         <section id="sessionActivity" aria-label="سجل الجلسة"></section>
-        </div>
-        </div>
         <div id="crunchyExpiryLayer" class="crunchy-expiry-layer" hidden>
           <section id="crunchyExpiryCard" class="crunchy-expiry-modal" tabindex="-1" aria-labelledby="crunchyExpiryTitle">
             <span class="crunchy-expiry-icon" aria-hidden="true">⧖</span>
@@ -491,7 +493,8 @@
         <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
     </section>
-    <footer id="detailsFooter" class="details-footer" hidden aria-label="روابط وثقة البوابة"><div class="footer-protection">🌐 حماية من دولة أخرى / VPN</div><div class="footer-payment"><span id="auditBadge" class="footer-audit">رقم الطلب —</span><span class="payment-mark visa-mark">VISA</span><span class="payment-mark mastercard-mark" aria-label="Mastercard"><i></i><i></i></span></div><nav class="footer-links" aria-label="مساعدة البوابة"><a id="footerHelp" href="#crunchyroll-help">المساعدة ⓘ</a><a id="footerWarranty" href="#">قواعد التعويض ♧</a><span>الدفع الآمن ♢</span></nav></footer>
+    <footer id="detailsFooter" class="details-footer" hidden aria-label="روابط وثقة البوابة"><div class="footer-protection">🌐 حماية من دولة أخرى / VPN</div><div class="footer-payment"><span id="auditBadge" class="footer-audit">رقم الطلب —</span><span class="payment-mark visa-mark">VISA</span><span class="payment-mark mastercard-mark" aria-label="Mastercard"><i></i><i></i></span></div><nav class="footer-links" aria-label="مساعدة البوابة"><button id="footerTroubleshoot" type="button">واجهت مشكلة في الدخول؟</button><a id="footerHelp" href="#crunchyroll-help">المساعدة ⓘ</a><a id="footerWarranty" href="#">قواعد التعويض ♧</a><span>الدفع الآمن ♢</span></nav></footer>
+    <section id="troubleshooter" class="troubleshooter" hidden aria-label="فحص مشاكل الدخول"><h3>فحص مشكلة الدخول</h3><p>فحوص آلية مرتبطة بحالة طلبك والحساب.</p><div class="troubleshooter-actions"><button id="troubleCode" type="button">رمز الموافقة لم يصل</button><button id="troubleCredentials" type="button">بيانات الدخول لا تعمل</button><button id="troubleReplace" class="transfer" type="button" hidden>النقل الآن إلى حساب بديل ↗</button><button id="troubleSupport" type="button">التحويل للدعم بتقرير جاهز ↗</button></div><p id="troubleResult" class="troubleshooter-result" role="status" aria-live="polite"></p></section>
     <!--lookup-footer-->
   </main>
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
@@ -510,7 +513,7 @@
     import { mountSessionLog } from '/lib/session-log-client.js';
     const $=id=>document.getElementById(id);
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{},stopSessionLog=()=>{},sessionLogToken='';
-    const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;$('detailsFooter').hidden=!details;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
+    const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;$('detailsFooter').hidden=!details;if(!details)$('troubleshooter').hidden=true;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
     const copy=async(value,button,success='تم النسخ ✓')=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     function showBlockedToast(alert) {
       if (!alert?.eventId || alert.eventId===lastBlockedEventId) return;
@@ -1176,6 +1179,28 @@
       if (!response.ok) throw expiryError(result,'تعذر إكمال العملية.');
       return token===activeToken && !expiredView ? result : null;
     }
+    $('footerTroubleshoot').onclick=()=>{const panel=$('troubleshooter');panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({behavior:'smooth',block:'nearest'})};
+    async function runTroubleshooter(action){
+      const result=$('troubleResult');result.textContent='جارٍ فحص حالة الطلب…';
+      $('troubleReplace').hidden=true;
+      try{const data=await seatRequest('troubleshoot',{action});if(!data)return;
+        result.textContent=data.message||'اكتمل الفحص.';
+        if(action==='credentials')$('troubleReplace').hidden=!data.replacementAvailable;
+        if(data.state)applyApprovalWindow(data.state);
+        if(data.replaced){window.dispatchEvent(new Event('session-log-refresh'));const refreshed=await fetchOrder();if(refreshed)renderDashboard(refreshed,false)}
+      }catch(error){result.textContent=error.message||'تعذر الفحص. حاول مجددًا.'}
+    }
+    $('troubleCode').onclick=()=>runTroubleshooter('missing_code');
+    $('troubleCredentials').onclick=()=>runTroubleshooter('credentials');
+    $('troubleReplace').onclick=()=>runTroubleshooter('replace');
+    $('troubleSupport').onclick=async()=>{
+      const phone=String(orderData?.actions?.supportWhatsapp||'').replace(/\D/g,'');
+      if(!phone){$('troubleResult').textContent='رقم الدعم غير متاح حاليًا.';return}
+      let ref='لا يوجد حدث بعد';
+      try{const response=await fetch('/api/public/orders/'+encodeURIComponent(orderData.order.id)+'/session-logs?token='+encodeURIComponent(token),{headers:await bindingHeaders(token,{accept:'application/json'}),cache:'no-store'});if(response.ok){const data=await response.json();if(data.events?.[0]?.ref)ref='#'+data.events[0].ref}}catch{}
+      const message='مرحبًا، أحتاج مساعدة في دخول Crunchyroll.\nرقم الطلب: '+orderData.order.order_number+'\nآخر مرجع حدث: '+ref;
+      window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+    };
     function resumeApprovalRadar() {
       if (!autoTimer || document.hidden) return;
       if (approvalNow() >= autoStopsAt) { void syncApprovalWindow(); return; }

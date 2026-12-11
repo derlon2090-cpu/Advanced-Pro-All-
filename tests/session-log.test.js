@@ -1,6 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleOrderSessionLogs, maskSessionIp, requestSessionDetails } from '../lib/session-log-api.js';
+import { isConfirmedCrunchyrollLogin, recordConfirmedCrunchyrollLogin } from '../api/webhooks/email.js';
+
+test('only an explicit post-approval provider notice confirms Crunchyroll login', () => {
+  assert.equal(isConfirmedCrunchyrollLogin('New Login to Your Account', 'A new login was completed.'), true);
+  assert.equal(isConfirmedCrunchyrollLogin('Verify your new login', 'Approve this request'), false);
+  assert.equal(isConfirmedCrunchyrollLogin('Login verification code', '123456'), false);
+  assert.equal(isConfirmedCrunchyrollLogin('New Login to Your Account', 'If this was not you, contact support'), true);
+  assert.equal(isConfirmedCrunchyrollLogin('New device sign-in failed', ''), false);
+});
+
+test('login confirmation is tied to exactly one opened approval session and deduplicated by provider message', async () => {
+  const sessions=[{ order_id:'order-1', approval_clicked_at:new Date().toISOString(), orders:{store_id:'store-1',bound_stream_device_name:'Samsung TV'} }];
+  const audit=[], query=async (path, options={})=>{
+    if(path.startsWith('service_reauth_sessions?'))return Response.json(sessions);
+    if(path.startsWith('audit_logs?'))return Response.json(audit);
+    if(path==='audit_logs'&&options.method==='POST'){audit.push(JSON.parse(options.body));return Response.json({});}
+    throw new Error(path);
+  };
+  const input={ messageId:'provider-42', accountId:'account-1', subject:'New Login to Your Account', query };
+  assert.equal(await recordConfirmedCrunchyrollLogin(input),true);
+  assert.equal(audit.length,1);
+  assert.equal(audit[0].action,'crunchyroll_login_confirmed_by_mail');
+  assert.equal(audit[0].metadata.device_label,'Samsung TV');
+  assert.equal(await recordConfirmedCrunchyrollLogin(input),true);
+  assert.equal(audit.length,1);
+  sessions.push({order_id:'order-2',approval_clicked_at:new Date().toISOString(),orders:{}});
+  assert.equal(await recordConfirmedCrunchyrollLogin({...input,messageId:'provider-43'}),false);
+  assert.equal(audit.length,1);
+});
 
 test('session log returns only real order events, masks IPs, sorts newest first and flags a visible event', async () => {
   const order = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' };

@@ -48,6 +48,7 @@
     { "source": "/api/public/network-status", "destination": "/api/public/lookup?_route=network-status" },
     { "source": "/api/public/pre-auth", "destination": "/api/public/lookup?_route=pre-auth" },
     { "source": "/api/admin/products/sync-salla-points", "destination": "/api/admin/operations?_route=sync-salla-points" },
+    { "source": "/api/admin/orders/sync-salla", "destination": "/api/admin/operations?_route=sync-salla-orders" },
     { "source": "/api/admin/loyalty", "destination": "/api/admin/operations?_route=loyalty" },
     { "source": "/", "has": [{ "type": "host", "value": "my.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
     { "source": "/api/public/orders/lookup", "destination": "/api/public/lookup" },
@@ -70,6 +71,7 @@
     { "source": "/api/public/crunchyroll/reset-screen", "destination": "/api/public/crunchyroll?_route=reset-screen" },
     { "source": "/api/public/crunchyroll/window-status", "destination": "/api/public/crunchyroll?_route=window-status" },
     { "source": "/api/public/crunchyroll/reopen-window", "destination": "/api/public/crunchyroll?_route=reopen-window" },
+    { "source": "/api/public/crunchyroll/troubleshoot", "destination": "/api/public/crunchyroll?_route=troubleshoot" },
     { "source": "/api/public/crunchyroll/open-approval", "destination": "/api/public/crunchyroll?_route=open-approval" },
     { "source": "/api/public/chatgpt/access", "destination": "/api/public/chatgpt?_route=access" },
     { "source": "/api/public/chatgpt/totp", "destination": "/api/public/chatgpt?_route=totp" },
@@ -99,6 +101,7 @@
     { "source": "/api/cron/daily-digest", "destination": "/api/cron?job=daily-digest" },
     { "source": "/api/cron/inventory-health", "destination": "/api/cron?job=inventory-health" },
     { "source": "/api/cron/salla-token-refresh", "destination": "/api/cron?job=salla-token-refresh" },
+    { "source": "/api/cron/email-radar-heartbeat", "destination": "/api/cron?job=email-radar-heartbeat" },
     {
       "source": "/admin/:path*",
       "has": [{ "type": "host", "value": { "re": "^(advpro\\.app|anime\\.advpro\\.app|gpt\\.advpro\\.app|warranty\\.advpro\\.app)$" } }],
@@ -118,7 +121,6 @@
   "crons": [
     { "path": "/api/cron/renewal-reminders", "schedule": "0 13 * * *" },
     { "path": "/api/cron/mail-retention", "schedule": "0 14 * * *" },
-    { "path": "/api/cron/daily-digest", "schedule": "0 18 * * *" },
     { "path": "/api/cron/inventory-health", "schedule": "0 10 * * *" },
     { "path": "/api/cron/salla-token-refresh", "schedule": "0 3 * * *" }
   ]

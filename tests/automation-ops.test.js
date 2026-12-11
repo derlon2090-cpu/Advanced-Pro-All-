@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildSallaCouponPayload } from '../lib/salla-referral-coupons.js';
+import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
+import { createHmac } from 'node:crypto';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -37,12 +39,33 @@ test('paid Salla events provision instantly and send service-specific onboarding
   assert.match(webhook, /servicePortalUrl/);
 });
 
+test('late Salla sync verifies paid orders and reuses signed idempotent webhook ingestion', async () => {
+  const previous=process.env.SALLA_WEBHOOK_SECRET;
+  process.env.SALLA_WEBHOOK_SECRET='test-secret';
+  const calls=[];
+  const fetcher=async url=>Response.json(url.endsWith('/orders?per_page=10&page=1') ? { data:[{id:42}] } : { data:{ id:42, payment_status:'paid', updated_at:'2026-12-11' } });
+  const webhook=async (request,response)=>{
+    const raw=Buffer.from(request.body);
+    assert.equal(request.headers['x-salla-signature'],createHmac('sha256','test-secret').update(raw).digest('hex'));
+    calls.push(JSON.parse(raw.toString()));
+    return response.status(200).json({ accepted:true, assigned:true });
+  };
+  try {
+    const result=await syncLateSallaOrders({ accessToken:'token', merchantId:'merchant', fetcher, webhook });
+    assert.equal(result.assigned,1);
+    assert.equal(result.nextPage,null);
+    assert.equal(calls[0].event_id,'manual-sync:42:2026-12-11');
+    assert.equal(calls[0].merchant.id,'merchant');
+  } finally { if(previous===undefined)delete process.env.SALLA_WEBHOOK_SECRET;else process.env.SALLA_WEBHOOK_SECRET=previous; }
+});
+
 test('inventory health cron is protected, quarantines failures and feeds the admin bell daily', async () => {
   const [cron, config] = await Promise.all([read('lib/cron-handlers.js'), read('vercel.json')]);
   assert.match(cron, /inventoryHealth/);
   assert.match(cron, /operational_status:quarantine\?'quarantined':'available'/);
   assert.match(cron, /admin_notifications/);
-  assert.doesNotMatch(cron, /Telegram|telegram/);
+  assert.match(cron, /emailRadarHeartbeat/);
+  assert.match(cron, /sendTelegramAlert/);
   const vercel = JSON.parse(config);
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
 });

@@ -1,4 +1,4 @@
-import { dailyDigest, inventoryHealth, mailRetention, renewalReminders } from '../lib/cron-handlers.js';
+import { dailyDigest, emailRadarHeartbeat, inventoryHealth, mailRetention, renewalReminders } from '../lib/cron-handlers.js';
 import { autoRefreshSallaToken } from '../lib/salla-oauth.js';
 
 export default async function handler(request, response) {
@@ -6,6 +6,7 @@ export default async function handler(request, response) {
   if (request.query?.job === 'mail-retention') return mailRetention(request, response);
   if (request.query?.job === 'daily-digest') return dailyDigest(request, response);
   if (request.query?.job === 'inventory-health') return inventoryHealth(request, response);
+  if (request.query?.job === 'email-radar-heartbeat') return emailRadarHeartbeat(request, response);
   if (request.query?.job === 'salla-token-refresh') {
     if (!process.env.CRON_SECRET || request.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return response.status(401).json({ error:'Unauthorized' });
     try { return response.status(200).json({ ok:Boolean(await autoRefreshSallaToken()) }); }

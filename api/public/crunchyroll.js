@@ -16,6 +16,8 @@ import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
+import { pingImapAccount } from '../../lib/inventory-health.js';
+import { reputationForOrder } from '../../lib/customer-reputation.js';
 
 const allowed = (request, limit, windowMs = 60_000) => takePublicRateLimit({
   db, request, scope: `crunchyroll_${String(request.query?._route || 'access').replace(/[^a-z_]/g, '_')}`,
@@ -40,7 +42,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -265,6 +267,54 @@ async function handleApprovalWindow(request, response, reopen) {
   if (reopen) return response.status(200).json(result);
   return response.status(200).json(result);
 }
+async function troubleshoot(request, response) {
+  if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  const action = String(request.body?.action || '');
+  if (!['missing_code','credentials','replace'].includes(action)) return response.status(400).json({ message:'نوع الفحص غير صالح.' });
+  const rate = await allowed(request, action === 'replace' ? 2 : 5);
+  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات.' });
+  if (!rate) return response.status(429).json({ message:'حاول بعد دقيقة.' });
+  const order = await verifiedSeatOrder(request, response, cleanToken(request.body?.token), 'troubleshoot');
+  if (!order) return;
+  const accountId = activeAssignment(order).email_account_id;
+  const accountResponse = await db(`email_accounts?select=id,mailbox_alias,encrypted_connection,is_active,archived_at,integrity_status,operational_status,health_checked_at,subscription_expires_at&id=eq.${encodeURIComponent(accountId)}&limit=1`);
+  if (!accountResponse.ok) return response.status(503).json({ message:'تعذر فحص الحساب الآن.' });
+  const [account] = await accountResponse.json();
+  if (!account) return response.status(503).json({ message:'الحساب غير متاح للفحص.' });
+  if (action === 'missing_code') {
+    const mail = await pingImapAccount(account).catch(() => ({ ok:false }));
+    if (mail.ok !== true) return response.status(200).json({ ok:false, code:'RADAR_UNAVAILABLE', message:'رادار البريد غير متصل حاليًا. أرسل التقرير للدعم.' });
+    const state = await approvalWindow(request, order, 'status');
+    if (state.code !== 'OK') return sendSeatError(response, state);
+    if (state.status === 'expired_empty' && !state.reopenLocked && (!state.retryAt || Date.parse(state.retryAt) <= Date.now())) {
+      const reopened = await approvalWindow(request, order, 'reopen');
+      if (reopened.code === 'OK') return response.status(200).json({ ok:true, reopened:true, state:reopened, message:'رادار البريد متصل، وأعدنا فتح نافذة الموافقة لمدة 10 دقائق.' });
+      return sendSeatError(response, reopened);
+    }
+    return response.status(200).json({ ok:true, reopened:false, state, message:state.status === 'waiting' ? 'رادار البريد متصل، والنافذة ما زالت مفتوحة.' : 'رادار البريد متصل. راجع حالة الموافقة المعروضة في البطاقة.' });
+  }
+  const unhealthy = !account.is_active || Boolean(account.archived_at) || account.integrity_status === 'rotation_required' || account.operational_status === 'quarantined' || Boolean(account.subscription_expires_at && Date.parse(account.subscription_expires_at) <= Date.now());
+  const [ordersResponse, claimsResponse, devicesResponse] = await Promise.all([
+    db(`orders?select=id,customer_phone,customer_email,reminder_email,security_strikes,customers(name)&store_id=eq.${encodeURIComponent(order.store_id)}&limit=1000`),
+    db('compensation_requests?select=order_id,status,review_mode&limit=2000'),
+    db('device_access_events?select=order_id,physical_core_hash&limit=5000'),
+  ]);
+  if (!ordersResponse.ok || !claimsResponse.ok || !devicesResponse.ok) return response.status(503).json({ message:'تعذر فحص سجل العميل.' });
+  const claims = await claimsResponse.json();
+  const reputation = reputationForOrder(order.id, await ordersResponse.json(), claims, await devicesResponse.json());
+  const clean = Number(order.security_strikes || 0) === 0 && !reputation.requires_manual_compensation && Boolean(order.has_warranty && order.warranty_expires_at && Date.parse(order.warranty_expires_at) > Date.now()) && !claims.some(item => item.order_id === order.id && ['submitted','approved'].includes(item.status));
+  if (action === 'credentials') return response.status(200).json({ ok:true, replacementAvailable:unhealthy && clean, message:!unhealthy ? 'الحساب الأم يعمل بحسب حالة المخزون. إذا استمرت المشكلة أرسل التقرير للدعم.' : !clean ? 'الحساب يحتاج مراجعة من الدعم قبل النقل.' : 'الحساب الأم معطّل وسجل الطلب سليم. يمكنك الانتقال إلى حساب بديل الآن.' });
+  if (!unhealthy || !clean) return response.status(409).json({ message:'النقل التلقائي غير متاح لهذا الطلب.' });
+  const created = await db('compensation_requests', { method:'POST', headers:{ Prefer:'return=representation' }, body:JSON.stringify({ order_id:order.id, reason:'account_not_working', customer_note:'نقل تلقائي بعد فحص تعطل الحساب الأم', review_mode:'auto_approved', status:'submitted', strikes_at_request:0, cumulative_strikes:reputation.cumulative_strikes, cumulative_orders:reputation.total_orders, cumulative_compensations:reputation.cumulative_compensations, reputation_badge:reputation.badge }) });
+  if (!created.ok) return response.status(503).json({ message:'تعذر تسجيل النقل الآن.' });
+  const [claim] = await created.json();
+  const replacement = await db('rpc/auto_replace_order_account', { method:'POST', body:JSON.stringify({ p_request_id:claim.id }) });
+  if (!replacement.ok) return response.status(503).json({ message:'تم تسجيل الطلب، ويلزم مراجعة الدعم لإكمال النقل.' });
+  const [decision] = await replacement.json();
+  if (!decision?.approved) return response.status(200).json({ ok:false, message:'لم يتوفر حساب بديل مناسب الآن. أرسل التقرير للدعم.' });
+  await recordOrderSessionEvent(db, request, order, 'troubleshooter_account_replaced', { request_id:claim.id }).catch(() => null);
+  return response.status(200).json({ ok:true, replaced:true, message:'تم النقل إلى حساب بديل. حدّث البطاقة لعرض بيانات الحساب الجديد.' });
+}
 async function screenMailbox(order, pinnedId) {
   const accountId = activeAssignment(order).email_account_id, now = new Date().toISOString();
   const sessionParams = new URLSearchParams({ select:'started_at,expires_at,matched_approval_message_id',
@@ -442,6 +492,7 @@ export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'private, no-store');
   if (request.query?._route === 'window-status') return handleApprovalWindow(request, response, false);
   if (request.query?._route === 'reopen-window') return handleApprovalWindow(request, response, true);
+  if (request.query?._route === 'troubleshoot') return troubleshoot(request, response);
   if (request.query?._route === 'select-device') return handleStartReauth(request, response, true);
   if (request.query?._route === 'reset-screen') return handleSameDeviceReset(request, response);
   if (request.query?._route === 'open-approval') return handleApprovalOpen(request, response);

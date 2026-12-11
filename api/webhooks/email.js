@@ -103,6 +103,29 @@ async function storeCrunchyrollMessage({ messageId, accountId, subject, textBody
   return true;
 }
 
+export function isConfirmedCrunchyrollLogin(subject, textBody = '') {
+  const title = String(subject || '').trim();
+  if (/verify|verification|approve|approval|confirm your|security code|one.time code|reset|failed|unusual|suspicious|تحقق|تأكيد الدخول|رمز|فشل/i.test(title)) return false;
+  return /(?:new (?:login|sign[ -]?in) to your (?:crunchyroll )?account|(?:successful|confirmed) (?:new )?(?:login|sign[ -]?in)|new device (?:has )?(?:logged|signed) in|تم تسجيل الدخول (?:إلى حسابك )?بنجاح|تسجيل دخول جديد ناجح)/i.test(title);
+}
+
+export async function recordConfirmedCrunchyrollLogin({ messageId, accountId, subject, textBody, query = db }) {
+  if (!isConfirmedCrunchyrollLogin(subject, textBody)) return false;
+  const since = new Date(Date.now() - 15 * 60000).toISOString();
+  const sessions = await query(`service_reauth_sessions?select=order_id,approval_clicked_at,orders(store_id,bound_stream_device_name)&email_account_id=eq.${encodeURIComponent(accountId)}&service_type=eq.crunchyroll&approval_clicked_at=gte.${encodeURIComponent(since)}&order=approval_clicked_at.desc&limit=2`);
+  if (!sessions.ok) throw new Error('Confirmation correlation failed');
+  const rows = await sessions.json();
+  if (rows.length !== 1) return false;
+  const session = rows[0], source = createHash('sha256').update(String(messageId)).digest('hex');
+  const existing = await query(`audit_logs?select=id&entity_type=eq.order&entity_id=eq.${encodeURIComponent(session.order_id)}&action=eq.crunchyroll_login_confirmed_by_mail&metadata->>source_ref=eq.${source}&limit=1`);
+  if (!existing.ok) throw new Error('Confirmation deduplication failed');
+  if ((await existing.json()).length) return true;
+  const order = Array.isArray(session.orders) ? session.orders[0] : session.orders;
+  const saved = await query('audit_logs', { method:'POST', body:JSON.stringify({ store_id:order?.store_id || null, actor_type:'system', action:'crunchyroll_login_confirmed_by_mail', entity_type:'order', entity_id:session.order_id, metadata:{ source_ref:source, source:'official_crunchyroll_email', device_label:order?.bound_stream_device_name || null } }) });
+  if (!saved.ok) throw new Error('Confirmation audit failed');
+  return true;
+}
+
 export default async function handler(request, response) {
   if (request.method !== "POST") return response.status(405).json({ error: "Method not allowed" });
   const expected = process.env.INBOUND_EMAIL_WEBHOOK_SECRET || process.env.INBOUND_EMAIL_SECRET;
@@ -148,8 +171,13 @@ export default async function handler(request, response) {
   }
   let customerVisible = false;
   if (account?.id && serviceType === 'crunchyroll' && trustedCrunchyrollSender && !blocked && !officialLoginFailure) {
-    try { customerVisible = await storeCrunchyrollMessage({ messageId, accountId: account.id, subject, textBody }); }
-    catch { return response.status(502).json({ error: 'Crunchyroll mail processing failed' }); }
+    if (isConfirmedCrunchyrollLogin(subject, textBody)) {
+      try { await recordConfirmedCrunchyrollLogin({ messageId, accountId:account.id, subject, textBody }); }
+      catch { return response.status(502).json({ error:'Crunchyroll login confirmation processing failed' }); }
+    } else {
+      try { customerVisible = await storeCrunchyrollMessage({ messageId, accountId: account.id, subject, textBody }); }
+      catch { return response.status(502).json({ error: 'Crunchyroll mail processing failed' }); }
+    }
   }
   let repeatedFailure = false;
   if (officialLoginFailure && account?.id) {
