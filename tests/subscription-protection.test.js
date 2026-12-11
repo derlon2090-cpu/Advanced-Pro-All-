@@ -183,6 +183,10 @@ test('credential reveal requires phone last four digits and a verified device', 
       const body = JSON.parse(options.body);
       return Response.json(body.p_last4 === '4567' ? { status:'verified' } : { status:'invalid', attempts_remaining:4 });
     }
+    if (pathname.endsWith('/audit_logs')) {
+      assert.equal(JSON.parse(options.body).action, 'customer_credential_reveal');
+      return Response.json({});
+    }
     if (pathname.endsWith('/orders')) return Response.json([{
       id: order, order_number: '12345', product_name: 'ChatGPT Plus', service_type: 'chatgpt',
       status: 'delivered', acknowledged_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', customer_phone:'0501234567',

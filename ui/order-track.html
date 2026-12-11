@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/assets/session-log.css">
 <style>
   html.current-track body { visibility: visible !important; }
   body.order-track-ready { background: #071a35 !important; }
@@ -518,6 +519,7 @@
     let stopExpiryWatch = () => {};
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { mountCustomerSecurityLog } = await import('/lib/customer-security-log.js');
+    const { mountSessionLog } = await import('/lib/session-log-client.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
     if (await window.apMaintenanceGate?.()) { setOrderProgress(); return; }
     const portal = document.getElementById('portal');
@@ -689,7 +691,7 @@
       const loyaltyGrid = '<div class="loyalty-grid'+(referralCard?'':' solo')+'">'+referralCard+reviewCard+'</div>';
       const quickActions = '<div class="quick-action-dock" id="quickActionDock">'+policyCard+'</div>';
       const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">↶</span></button>';
-      const regularCards = infoGrid+deliveryCard+loyaltyGrid+
+      const regularCards = infoGrid+deliveryCard+loyaltyGrid+'<section id="orderSessionLog" aria-label="سجل الجلسة"></section>'+
         (servicePortalAction ? '<div class="dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+servicePortalAction+'</div>' : '')+upsellCard;
       const compensationCards = identityCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.active ? 'سارٍ' : state.expired ? 'منتهي' : 'قيد التجهيز';
@@ -742,12 +744,15 @@
               `<div class="account-line" style="margin-top:8px"><div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>${copyButton(value,copyLabel,activity)}</div>`
             ).join('');
             bindCopyButtons();
+            window.dispatchEvent(new Event('session-log-refresh'));
           },
           onHide() { credentialFields.innerHTML = countdownMarkup; },
         });
       }
       mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
       mountCustomerSecurityLog(portal.querySelector('#quickActionDock') || portal.querySelector('.track-stack'), token, order);
+      stopSessionLog();
+      stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id);
       clearTimeout(statusRefreshTimer);
       if (!state.active && !state.expired && !directCompensation) {
         const displayedToken = token;
@@ -842,6 +847,7 @@
       if (!orderResponse.ok) throw expiryError(data, 'تعذر تحميل الطلب.');
       return withDeliveryEstimate(data);
     };
+    let stopSessionLog = () => {};
     const enterVerified = payload => {
       if (!payload?.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
       render(payload);

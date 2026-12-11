@@ -14,6 +14,7 @@ import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 
 const allowed = (request, limit, windowMs = 60_000) => takePublicRateLimit({
@@ -142,7 +143,10 @@ async function handleStartReauth(request, response, selecting) {
   if (!order) return;
   const network = crunchyrollNetwork(request);
   const countryError = connectionCountryError(network, order);
-  if (countryError) return sendSeatError(response, { code:countryError });
+  if (countryError) {
+    await recordOrderSessionEvent(db, request, order, 'crunchyroll_network_blocked', { reason: countryError }).catch(() => null);
+    return sendSeatError(response, { code:countryError });
+  }
   if (network.source === 'verified_proxy' && network.country !== network.edgeCountry) {
     await db('audit_logs', { method:'POST', body:JSON.stringify({
       store_id:order.store_id, actor_type:'system', action:'crunchyroll_verified_proxy',
@@ -259,21 +263,7 @@ async function handleApprovalWindow(request, response, reopen) {
   const result = await approvalWindow(request, order, reopen ? 'reopen' : 'status');
   if (result.code !== 'OK') return sendSeatError(response, result);
   if (reopen) return response.status(200).json(result);
-  const labels = {
-    crunchyroll_vault_consent: 'فتح خزنة بيانات الحساب',
-    crunchyroll_approval_consumed: 'بدء مراقبة البريد',
-    crunchyroll_approval_window_reopened: 'إعادة فتح مراقبة البريد',
-    crunchyroll_approval_late_message_found: 'وصلت رسالة مطابقة قرب انتهاء المهلة',
-    crunchyroll_approval_link_opened: 'فتح رابط الموافقة الرسمي',
-    crunchyroll_approval_geo_blocked: 'حجب رسالة من دولة أخرى',
-  };
-  const events = await db('audit_logs?' + new URLSearchParams({
-    select:'action,created_at', entity_type:'eq.order', entity_id:'eq.' + order.id,
-    action:'in.(' + Object.keys(labels).join(',') + ')', order:'created_at.desc,id.desc', limit:'3',
-  })).catch(() => null);
-  const rows = events?.ok ? await events.json().catch(() => []) : [];
-  return response.status(200).json({ ...result, activity:rows.filter(row => labels[row.action])
-    .map(row => ({ label:labels[row.action], at:row.created_at })) });
+  return response.status(200).json(result);
 }
 async function screenMailbox(order, pinnedId) {
   const accountId = activeAssignment(order).email_account_id, now = new Date().toISOString();
@@ -302,7 +292,7 @@ async function screenMailbox(order, pinnedId) {
   return { items, pinned };
 }
 
-async function inspectScreenMessage(order, { row, payload }, pinned = false) {
+async function inspectScreenMessage(request, order, { row, payload }, pinned = false) {
   const screen = payload.screen;
   const approvedCountry = normalizeNetworkCountry(order.registered_country_code);
   const messageCountry = mailCountry(screen);
@@ -322,7 +312,7 @@ async function inspectScreenMessage(order, { row, payload }, pinned = false) {
       if (evidence?.ok) {
         await db('audit_logs', { method:'POST', body:JSON.stringify({
           store_id:order.store_id, actor_type:'system', action:'crunchyroll_approval_geo_blocked',
-          entity_type:'order', entity_id:order.id, metadata:{ message_id:row.id },
+          entity_type:'order', entity_id:order.id, metadata:{ ...requestSessionDetails(request), message_id:row.id },
         }) }).catch(() => null);
       }
     }
@@ -367,14 +357,14 @@ async function handleMessages(request, response) {
   const match = pinned ? items.find(item => item.row.id === pinned && matches(item)) : items.find(matches);
   const cutoff = match ? Date.parse(match.row.received_at) : -Infinity;
   const rejected = items.find(item => item.row.id !== pinned && Date.parse(item.row.received_at) >= cutoff && !matches(item));
-  const warning = rejected ? await inspectScreenMessage(order, rejected) : null;
+  const warning = rejected ? await inspectScreenMessage(request, order, rejected) : null;
   const blocked = warning?.blocked_mismatch_alert;
   if (!match) {
     if (blocked) return response.status(403).json(warning);
     return response.status(200).json({ messages:[], featured:null });
   }
   const {row, payload} = match, screen = payload.screen;
-  const checked = await inspectScreenMessage(order, match, Boolean(pinned));
+  const checked = await inspectScreenMessage(request, order, match, Boolean(pinned));
   if (checked.code !== 'OK') return sendSeatError(response, checked);
   const { approvedCountry, messageCountry } = checked;
   const browserBlocked = screen.browserBlocked || !screen.approval;
@@ -410,6 +400,7 @@ async function handleSameDeviceReset(request, response) {
   if (!result?.ok) return response.status(503).json({ message:'تعذر إعادة فتح النافذة حاليًا.' });
   const payload = await result.json().catch(() => null);
   if (payload?.code !== 'OK') return sendSeatError(response, payload || { code:'SEAT_TEMPORARY_ERROR' });
+  await recordOrderSessionEvent(db, request, order, 'crunchyroll_tv_self_reset').catch(() => null);
   return response.status(200).json({ ok:true, resetUsed:1, deviceCategory:payload.deviceCategory });
 }
 

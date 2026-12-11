@@ -70,7 +70,7 @@ const browserModules = [
   'browser-context.js', 'credential-reveal-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
-  'portal-credentials.js', 'portal-stepper.js', 'recaptcha-client.js', 'service-product.js',
+  'portal-credentials.js', 'portal-stepper.js', 'recaptcha-client.js', 'service-product.js', 'session-log-client.js',
   'subscription-renewal-client.js', 'verified-resume.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });

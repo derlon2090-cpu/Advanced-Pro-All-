@@ -334,7 +334,8 @@ test('Crunchyroll resolves step three and its session history before showing an 
   const start = source.indexOf('    async function openPortal()');
   const end = source.indexOf('    function deviceIcon(', start);
   assert.ok(start > 0 && end > start);
-  assert.match(source, /<section id="sessionActivity" class="glass-note"[^>]*><h2[^>]*>سجل الجلسة<\/h2>/);
+  assert.match(source, /<section id="sessionActivity" aria-label="سجل الجلسة"><\/section>/);
+  assert.match(source, /mountSessionLog\(\$\('sessionActivity'\), token, order\.id\)/);
   assert.doesNotMatch(source, /<details id="sessionActivity"/);
   const events = [];
   let resolveStatus;
