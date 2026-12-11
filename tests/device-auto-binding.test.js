@@ -6,7 +6,7 @@ import { issueLookupTicket } from '../lib/lookup-ticket.js';
 
 test('the shared cookie verifies across all portals and repairs missing or stale local anchors', async t => {
   const token = 'fixture-autobind-order-0001';
-  const order = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', status: 'delivered', locked_device_fingerprint_hash: null, device_bind_token_hash: null, acknowledged_at: null };
+  const order = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', status: 'delivered', customer_phone: '0501231234', locked_device_fingerprint_hash: null, device_bind_token_hash: null, acknowledged_at: null };
   const usedNonces = new Set();
   let bindingWrites = 0;
   let strikeCalls = 0;
@@ -76,29 +76,29 @@ test('the shared cookie verifies across all portals and repairs missing or stale
     assert.fail('Unexpected test request '+url);
   });
   const ticket = issueLookupTicket({ headers: {} }, token);
-  const request = async (body, cookie = '', host = 'advpro.app') => {
+  const request = async (body, cookie = '', host = 'advpro.app', presentedToken = ticket) => {
     const response = {
       headers: {},
       status(code) { this.code = code; return this; },
       setHeader(name, value) { this.headers[name] = value; return this; },
       json(data) { this.data = data; return this; },
     };
-    return verifyDevice({ method: 'POST', body: { token: ticket, ...body }, headers: { host, cookie, 'x-forwarded-for': '192.0.2.12', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0' } }, response);
+    return verifyDevice({ method: 'POST', body: { token: presentedToken, ...body }, headers: { host, cookie, 'x-forwarded-for': '192.0.2.12', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0' } }, response);
   };
   const physical = 'a'.repeat(64), browser = 'b'.repeat(64);
   const dna = { physicalCoreDna: physical, browserDna: browser, physicalSignals: Object.fromEntries(['gpu','screen','platform','dpr','cores'].map(key => [key, physical])) };
-  const verify = async (signals, cookie = '', host = 'advpro.app') => {
-    const challenge = await request({action:'challenge'}, cookie, host);
+  const verify = async (signals, cookie = '', host = 'advpro.app', presentedToken = ticket) => {
+    const challenge = await request({action:'challenge'}, cookie, host, presentedToken);
     assert.equal(challenge.code, 200);
     assert.equal(challenge.data.trackingToken, undefined);
-    return request({ ...signals, action:'verify', challenge:challenge.data.challenge }, cookie, host);
+    return request({ ...signals, action:'verify', challenge:challenge.data.challenge }, cookie, host, presentedToken);
   };
 
-  const unauthenticated = await verify({ ...dna, handoff: true });
+  const unauthenticated = await verify({ ...dna, handoff: true }, '', 'advpro.app', token);
   assert.equal(unauthenticated.code, 403);
   assert.equal(unauthenticated.data.code, 'FIRST_BIND_PHONE_REQUIRED');
   assert.equal(order.device_bind_token_hash, null);
-  const first = await verify({ ...dna, phoneLast4:'1234', handoff: true });
+  const first = await verify({ ...dna, handoff: true });
   assert.equal(first.code, 200);
   assert.equal(first.data.state, 'registered');
   assert.equal(first.data.trackingToken, token);
