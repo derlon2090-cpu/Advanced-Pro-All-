@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { buildSallaCouponPayload } from '../lib/salla-referral-coupons.js';
 import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
 import { createHmac } from 'node:crypto';
+import { dailyDigest, emailRadarHeartbeat } from '../lib/cron-handlers.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -65,9 +66,47 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
   assert.match(cron, /operational_status:quarantine\?'quarantined':'available'/);
   assert.match(cron, /admin_notifications/);
   assert.match(cron, /emailRadarHeartbeat/);
-  assert.match(cron, /sendTelegramAlert/);
+  assert.match(cron, /dashboardNotification/);
+  assert.doesNotMatch(cron, /sendTelegramAlert/);
   const vercel = JSON.parse(config);
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
+});
+
+test('scheduled radar alert and executive digest are saved only in the admin dashboard', async () => {
+  const originalFetch = globalThis.fetch;
+  const previous = Object.fromEntries(['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'INBOUND_EMAIL_WEBHOOK_SECRET'].map(key => [key, process.env[key]]));
+  const writes = [];
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+  process.env.INBOUND_EMAIL_WEBHOOK_SECRET = 'test-inbound-secret';
+  globalThis.fetch = async (url, options = {}) => {
+    assert.match(String(url), /^https:\/\/example\.supabase\.co\/rest\/v1\//);
+    if (options.method === 'POST') {
+      writes.push(JSON.parse(options.body));
+      return new Response(null, { status: 201 });
+    }
+    return Response.json([]);
+  };
+  const response = () => ({ status(code) { this.code = code; return this; }, setHeader() { return this; }, json(body) { this.body = body; return this; } });
+  try {
+    const request = job => ({ method: 'GET', query: { job }, headers: { 'x-inbound-secret': 'test-inbound-secret' } });
+    const heartbeat = await emailRadarHeartbeat(request('email-radar-heartbeat'), response());
+    assert.equal(heartbeat.code, 503);
+    assert.equal(heartbeat.body.dashboardNotification, true);
+    assert.equal(writes[0].source, 'email-radar-heartbeat');
+    const digest = await dailyDigest(request('daily-digest'), response());
+    assert.equal(digest.code, 200);
+    assert.equal(digest.body.dashboardNotification, true);
+    assert.equal(writes[1].source, 'daily-digest');
+    assert.match(writes[1].message, /الطلبات الجديدة: 0/);
+    assert.match(writes[1].message, /المقاعد التي تنتهي خلال 48 ساعة: 0/);
+    assert.match(writes[1].message, /المحاولات المشبوهة المحجوبة: 0/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 
 test('device mismatch is recorded without an automatic cooldown while enumeration remains guarded', async () => {
