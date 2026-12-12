@@ -429,7 +429,7 @@
           <div class="client-guard"><strong>⚠ سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. إذا وصلت رسالة موافقة ناتجة عن تسجيل دخول من المتصفح، فستُحجب تلقائيًا.</div>
           <section id="seatSelector" class="seat-selector-panel" hidden>
             <h3>جهاز المشاهدة · مقعد 1 / 1</h3><p>اختر جهازًا واحدًا لمشاهدة كرانشي رول.</p>
-            <form id="seatForm"><fieldset id="seatCategories" class="seat-choices" aria-label="فئة جهاز المشاهدة"><label class="seat-choice"><input type="radio" name="category" value="tv"><span><strong>📺 شاشة تلفاز ذكية</strong><small>Samsung / LG / Android TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="apple"><span><strong>🍎 أجهزة آبل</strong><small>iPhone / iPad / Apple TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="android"><span><strong>📱 جوال / تابلت أندرويد</strong><small>Android</small></span></label><label class="seat-choice"><input type="radio" name="category" value="console"><span><strong>🎮 جهاز ألعاب</strong><small>PlayStation / Xbox</small></span></label></fieldset><div id="devicePresets" class="device-presets" aria-label="اختيارات سريعة">
+            <form id="seatForm"><fieldset id="seatCategories" class="seat-choices" aria-label="فئة جهاز المشاهدة"><label class="seat-choice"><input type="radio" name="category" value="tv"><span><strong>📺 شاشة تلفاز ذكية</strong><small>Samsung / LG / Android TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="apple"><span><strong>🍎 أجهزة آبل</strong><small>iPhone / iPad / Apple TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="android"><span><strong>📱 جوال / تابلت أندرويد</strong><small>Android</small></span></label><label class="seat-choice"><input type="radio" name="category" value="windows"><span><strong>🖥️ جهاز Windows</strong><small>تطبيق Crunchyroll الرسمي</small></span></label><label class="seat-choice"><input type="radio" name="category" value="linux"><span><strong>🖥️ جهاز Linux</strong><small>التطبيق الرسمي فقط</small></span></label><label class="seat-choice"><input type="radio" name="category" value="chromeos"><span><strong>💻 جهاز ChromeOS</strong><small>التطبيق الرسمي فقط</small></span></label><label class="seat-choice"><input type="radio" name="category" value="console"><span><strong>🎮 جهاز ألعاب</strong><small>PlayStation / Xbox</small></span></label><label class="seat-choice"><input type="radio" name="category" value="other"><span><strong>🔹 جهاز بنظام آخر</strong><small>التطبيق الرسمي فقط</small></span></label></fieldset><div id="devicePresets" class="device-presets" aria-label="اختيارات سريعة">
               <button type="button" class="mini" data-category="tv">Samsung TV</button>
               <button type="button" class="mini" data-category="tv">LG TV</button>
               <button type="button" class="mini" data-category="tv">Android TV</button>
@@ -643,7 +643,7 @@
       }
     }
     function deviceIcon(name){return /iphone|android|mobile/i.test(name)?'▯':/ipad|tablet/i.test(name)?'▭':'▣'}
-    const seatNames = {tv:'📺 شاشة تلفاز ذكية', apple:'🍎 أجهزة آبل', android:'📱 جوال / تابلت أندرويد', console:'🎮 جهاز ألعاب'};
+    const seatNames = {tv:'📺 شاشة تلفاز ذكية', apple:'🍎 أجهزة آبل', android:'📱 جوال / تابلت أندرويد', windows:'🖥️ جهاز Windows', linux:'🖥️ جهاز Linux', chromeos:'💻 جهاز ChromeOS', console:'🎮 جهاز ألعاب', other:'🔹 جهاز بنظام آخر'};
     function renderSeat(seat) {
       const selected = Boolean(seat?.category);
       const hint = $('mailMatchHint');
@@ -1243,7 +1243,12 @@
     const selectSeatMode=mode=>{
       const category=$('seatCategories'), seat=orderData?.order?.streaming_seat;
       deviceChoiceConfirmed=false;
-      const ua=navigator.userAgent, currentCategory=/iPhone|iPad|iPod|Macintosh/i.test(ua)?'apple':/Android/i.test(ua)?'android':null;
+      const ua=navigator.userAgent;
+      const currentCategory=/play\s*station|\bPS[345]\b|xbox/i.test(ua)?'console':
+        /smart[ -]?tv|hbbtv|tizen|web[o0]s|android[ -]?tv|google[ -]?tv|roku|fire[ -]?tv/i.test(ua)?'tv':
+        /apple[ -]?tv|\btvOS\b|iPhone|iPad|iPod|iOS|iPadOS|macOS|Macintosh|Mac OS X/i.test(ua)?'apple':
+        /\bCrOS\b|Chrome\s*OS|Chromebook/i.test(ua)?'chromeos':/Android/i.test(ua)?'android':
+        /Windows/i.test(ua)?'windows':/Linux|Ubuntu|Debian|Fedora|Mint/i.test(ua)?'linux':ua.trim()?'other':null;
       const chosenMode=mode==='current'&&seat?.category?'trusted':mode;
       if(chosenMode==='current'&&!currentCategory){
         selectedSeatMode=null;
@@ -1253,7 +1258,7 @@
         $('deviceConfirmStatus').textContent=chosenMode==='trusted'?'الجهاز الموثّق محدد؛ اضغط «اعتماد الجهاز المختار».':
           chosenMode==='current'?'تم تحديد جهازك الحالي؛ اضغط «اعتماد الجهاز المختار».':'حدد فئة الجهاز الآخر، ثم اعتمد الاختيار.';
         $('reauthMessage').textContent='';
-        $('seatMessage').textContent=chosenMode==='current'?'تم تحديد جهازك الحالي تلقائيًا: '+(seatNames[currentCategory]||'جهاز غير مدعوم')+'.':
+        $('seatMessage').textContent=chosenMode==='current'?'تم تحديد جهازك الحالي تلقائيًا: '+(seatNames[currentCategory]||'جهاز غير مدعوم')+'. سجّل الدخول من التطبيق الرسمي على هذا الجهاز؛ رسالة الدخول من المتصفح لا تُقبل.':
           chosenMode==='trusted'?'تم اختيار جهاز المشاهدة الموثّق.':
           seat?.category?'ستظهر رسائل الجهاز المختار سابقًا.':'اختر فئة جهاز المشاهدة.';
       }
@@ -1286,7 +1291,7 @@
         const selecting=!orderData?.order?.streaming_seat?.category;
         const values=new FormData($('seatForm'));
         const result=await seatRequest(selecting?'select-device':'start-reauth',{accepted:true,device_mode:selectedSeatMode,
-          ...(selecting?{order_number:orderData.order.order_number,device_category:values.get('category'),device_label:values.get('deviceLabel')}: {})});
+          ...(selecting?{order_number:orderData.order.order_number,device_category:values.get('category'),device_label:selectedSeatMode==='current'?seatNames[values.get('category')]?.replace(/^[^\p{L}\p{N}]+/u,''):values.get('deviceLabel')}: {})});
         if(!result) return;
         if (Date.parse(result.expiresAt) > approvalNow()) applyApprovalWindow({ ...result, status:'waiting' });
         void syncApprovalWindow();

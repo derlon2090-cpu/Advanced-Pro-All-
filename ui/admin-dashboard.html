@@ -1268,7 +1268,7 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   function viewingDevice(order) {
     if(!isStreamingOrder(order))return verifiedDeviceLabel(order);
-    var categories={tv:'📺 شاشة تلفاز ذكية',apple:'🍎 أجهزة آبل',android:'📱 أندرويد',console:'🎮 جهاز ألعاب'};
+    var categories={tv:'📺 شاشة تلفاز ذكية',apple:'🍎 أجهزة آبل',android:'📱 أندرويد',windows:'🖥️ جهاز Windows',linux:'🖥️ جهاز Linux',chromeos:'💻 جهاز ChromeOS',console:'🎮 جهاز ألعاب',other:'🔹 جهاز بنظام آخر'};
     var category=categories[order.bound_stream_device_type];
     if(!category)return 'بانتظار اختيار العميل لجهازه';
     return category+(order.bound_stream_device_name?' · '+order.bound_stream_device_name:'');

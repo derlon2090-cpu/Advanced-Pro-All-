@@ -7,7 +7,7 @@ import crunchyroll from '../api/public/crunchyroll.js';
 import inboundEmail from '../api/webhooks/email.js';
 import { encryptPassword, encryptSensitivePayload } from '../lib/account-credentials.js';
 import { bindingCookieName } from '../lib/device-binding.js';
-import { parseCrunchyrollScreen } from '../lib/crunchyroll-seat.js';
+import { parseCrunchyrollScreen, currentStreamCategory } from '../lib/crunchyroll-seat.js';
 
 const mailSubject = 'Verify your new login';
 const parse = (device, location = 'Riyadh, Saudi Arabia') =>
@@ -27,7 +27,19 @@ test('uses labeled device and location fields, normalizes them and rejects incom
   assert.equal(parse('Apple TV').category, 'apple');
   assert.equal(parse('Android TV').category, 'tv');
   assert.equal(parse('PlayStation 5').category, 'console');
+  assert.equal(parse('Windows 11 App').category, 'windows');
+  assert.equal(parse('Windows 11 App').browserBlocked, false);
+  assert.ok(parse('Windows 11 App').fingerprint);
   assert.equal(parse('Windows Chrome').browserBlocked, true);
+  assert.equal(parse('Ubuntu Linux App').category, 'linux');
+  assert.equal(parse('Chromebook ChromeOS App').category, 'chromeos');
+  assert.equal(parse('Amazon Fire Tablet').category, 'android');
+  assert.equal(currentStreamCategory('Mozilla/5.0 (X11; Linux x86_64)'), 'linux');
+  assert.equal(currentStreamCategory('Mozilla/5.0 (X11; CrOS x86_64)'), 'chromeos');
+  assert.equal(currentStreamCategory('Mozilla/5.0 (Linux; Android 15)'), 'android');
+  assert.equal(currentStreamCategory('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');
+  assert.equal(currentStreamCategory('iPadOS 18'), 'apple');
+  assert.equal(currentStreamCategory('SomeNewDevice/1.0'), 'other');
   assert.equal(parseCrunchyrollScreen(mailSubject, 'Device: Samsung Tizen TV').fingerprint, null);
   assert.equal(parseCrunchyrollScreen('New login', 'Device: Samsung Tizen TV\nLocation: Riyadh').approval, false);
 });
@@ -72,6 +84,8 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.exec(await readFile(new URL('20261204090000_crunchyroll_verified_same_device_reset.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261205110000_crunchyroll_approval_window_lifecycle.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261205120000_crunchyroll_single_activation_guard.sql', migrations), 'utf8'));
+  await pg.exec('alter table public.orders add column crunchyroll_device_permanently_locked boolean not null default false');
+  await pg.exec(await readFile(new URL('20261212000000_crunchyroll_windows_app_seat.sql', migrations), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', DEVICE_BINDING_SECRET:'test-device-secret', CRUNCHYROLL_GEO_PROXY_SECRET:'test-geo-secret', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -401,6 +415,18 @@ test('verified customer selects and permanently retains a streaming screen', asy
   assert.deepEqual(healthEvents,['repeated_login_failure']);
   assert.equal(healthAlerts[0]?.entity_id,accountId);
 
+  for (const category of ['windows','linux','chromeos','other']) {
+    const extraOrder=randomUUID(), extraAccount=randomUUID();
+    await pg.query("insert into email_accounts(id,service_type,account_mode,max_slots,is_active) values($1,'crunchyroll','shared',4,true)",[extraAccount]);
+    await pg.query(`insert into orders(id,order_number,service_type,payment_status,status,tracking_token,acknowledged_at,
+      expires_at,device_bind_token_hash) values($1,$2,'crunchyroll','paid','delivered',$3,now(),now()+interval '30 days',$4)`,
+      [extraOrder,category,'extra-token',bindingHash]);
+    await pg.query('insert into account_assignments values($1,$2,null)',[extraOrder,extraAccount]);
+    const { rows:[result] }=await pg.query('select crunchyroll_seat($1,$2,$3,$4,$5,$6,$7) result',
+      ['select',extraOrder,extraAccount,'extra-token',bindingHash,category,category]);
+    assert.equal(result.result.code,'OK');
+    assert.equal(result.result.seat.category,category);
+  }
   for (let attempt=1;attempt<=5;attempt++) {
     const { rows:[{result}] } = await pg.query('select verify_crunchyroll_vault_last4($1,$2) result',[orderId,'0000']);
     assert.equal(result.status,attempt===5?'locked':'invalid');

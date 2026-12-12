@@ -1,6 +1,6 @@
 import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { normalizeNetworkCountry } from '../../lib/network-country.js';
-import { seatCategories, screenCountryCode } from '../../lib/crunchyroll-seat.js';
+import { seatCategories, screenCountryCode, currentStreamCategory } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
@@ -177,10 +177,10 @@ async function handleStartReauth(request, response, selecting) {
   }
   if (body.device_mode === 'current') {
     const ua = String(request.headers['user-agent'] || '');
-    const expectedCategory = /iPhone|iPad|iPod|Macintosh/i.test(ua) ? 'apple' : /Android/i.test(ua) ? 'android' : null;
+    const expectedCategory = currentStreamCategory(ua);
     const trustedOs = String(order.locked_os_name || '');
     if (!expectedCategory || (selecting ? body.device_category : order.bound_stream_device_type) !== expectedCategory ||
-        (trustedOs && !new RegExp(expectedCategory === 'apple' ? 'ios|ipad|iphone|mac' : 'android', 'i').test(trustedOs))) {
+        (trustedOs && currentStreamCategory(trustedOs) !== expectedCategory)) {
       return response.status(403).json({ code:'CURRENT_DEVICE_MISMATCH', message:'جهاز الدخول الحالي لا يطابق نظام الجهاز الموثّق. اختر جهازًا آخر أو راجع بيانات الطلب.' });
     }
   }
