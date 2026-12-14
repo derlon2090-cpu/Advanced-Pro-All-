@@ -1,0 +1,9 @@
+.ap-privacy-toggle{border:1px solid #f4752170;border-radius:10px;padding:9px 12px;background:#0e1220d9;color:#f8fafc;font:700 .82rem Tahoma,Arial,sans-serif;cursor:pointer;white-space:nowrap}
+.ap-privacy-toggle[aria-pressed="true"]{border-color:#10b981;color:#a7f3d0}
+.privacy-blur .privacy-value,.privacy-blur .account-line strong,.privacy-blur .credential-otp span,.privacy-blur .credential-value,.privacy-blur [data-credential],.privacy-blur [data-sensitive],.privacy-blur input[type="email"],.privacy-blur input[type="tel"],.privacy-blur input[type="password"],.privacy-blur input[name*="phone"],.privacy-blur input[name*="pin"]{filter:blur(6px);transition:filter .16s ease}
+.privacy-blur .privacy-value:hover,.privacy-blur .account-line strong:hover,.privacy-blur .credential-otp span:hover,.privacy-blur .credential-value:hover,.privacy-blur [data-credential]:hover,.privacy-blur input:hover{filter:none}
+.ap-smart-stock{margin:14px 0;padding:15px 18px;border:1px solid #10b98166;border-radius:15px;background:#0e1220ed;color:#e2e8f0;box-shadow:0 12px 30px #0003}
+.ap-smart-stock.attention{border-color:#f47521;background:linear-gradient(135deg,#431407,#0e1220 70%)}
+.ap-smart-stock strong{display:block;color:#f8fafc;font-size:.92rem}.ap-smart-stock p{margin:7px 0 0;color:#cbd5e1;line-height:1.7;font-size:.84rem}
+.ap-health.is-degraded{border-color:#f47521!important;background:#431407!important;color:#fed7aa!important}.ap-health.is-degraded i{background:#f47521!important;box-shadow:none!important}
+@media(max-width:720px){.ap-privacy-toggle{padding:8px;font-size:.76rem}.ap-smart-stock{padding:13px}}

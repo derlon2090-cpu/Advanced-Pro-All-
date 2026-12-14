@@ -44,6 +44,7 @@ const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "u
 const compensatePortal = await readFile(resolve(root, "ui/compensate-portal.html"), "utf8");
 const adminDashboard = await readFile(resolve(root, "ui/admin-dashboard.html"), "utf8");
 const adminShell = await readFile(resolve(root, "ui/admin-shell.html"), "utf8");
+const quickOpsStyle = `<style>${await readFile(resolve(root, 'ui/quick-ops.css'), 'utf8')}</style>`;
 const maintenanceMode = await readFile(resolve(root, "ui/maintenance-mode.html"), "utf8");
 const palette = "<style>:root{--bg:#071A35!important;--panel:#0A1428!important;--line:#1B3158!important;--blue:#C2410C!important;--cyan:#9A3412!important;--accent:#C2410C!important}body{background:radial-gradient(circle at 85% 0,#9A341233,transparent 32rem),#071A35!important}.top .logo{display:flex!important;align-items:center!important;gap:11px!important;min-width:0}.top .logo>span{display:block;min-width:0;line-height:1.2}.top .logo strong{display:inline-block;color:#F8FAFC}.top .logo b{color:#FB923C}.top .logo .logo-art{width:42px!important;height:42px!important;aspect-ratio:1/1!important;object-fit:cover!important;object-position:50% 37%!important;flex:0 0 42px!important;border-radius:11px!important;display:block!important}.tag.gpt,.status{color:#FDBA74!important;background:#9A341233!important;border-color:#C2410C66!important}.chip{color:#FDBA74!important;background:#9A34121f!important;border-color:#C2410C55!important}.bar i{background:#C2410C!important}</style>";
 const currentHomeBoot = "<script>if(location.pathname==='/')document.documentElement.classList.add('current-home')</script>";
@@ -62,7 +63,7 @@ const withOrderProgress = (html, boot = "") => withRecaptcha(html)
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
-const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/bawaba-favicon.png">';
+const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#f47521"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
 await writeFile(resolve(publicDir, 'customer-hub.html'), withRecaptcha(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
@@ -71,7 +72,7 @@ const browserModules = [
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
   'portal-credentials.js', 'portal-stepper.js', 'recaptcha-client.js', 'service-product.js', 'session-log-client.js',
-  'subscription-renewal-client.js', 'verified-resume.js',
+  'subscription-renewal-client.js', 'verified-resume.js', 'quick-ops.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
 await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));
@@ -93,8 +94,8 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
 const finishPage = (source, boot, injected) => withRecaptcha(source
-  .replace("</head>", browserIcon + boot + palette + "</head>")
-  .replace("</body>", injected + "</body>")
+  .replace("</head>", browserIcon + boot + palette + quickOpsStyle + "</head>")
+  .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + singleOrderHome)), "utf8");
 await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions), "utf8");

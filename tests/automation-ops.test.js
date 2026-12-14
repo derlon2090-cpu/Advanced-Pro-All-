@@ -97,10 +97,11 @@ test('scheduled radar alert and executive digest are saved only in the admin das
     const digest = await dailyDigest(request('daily-digest'), response());
     assert.equal(digest.code, 200);
     assert.equal(digest.body.dashboardNotification, true);
-    assert.equal(writes[1].source, 'daily-digest');
-    assert.match(writes[1].message, /الطلبات الجديدة: 0/);
-    assert.match(writes[1].message, /المقاعد التي تنتهي خلال 48 ساعة: 0/);
-    assert.match(writes[1].message, /المحاولات المشبوهة المحجوبة: 0/);
+    const digestNotification = writes.find(item => item.source === 'daily-digest');
+    assert.ok(digestNotification);
+    assert.match(digestNotification.message, /الطلبات الجديدة: 0/);
+    assert.match(digestNotification.message, /المقاعد التي تنتهي خلال 48 ساعة: 0/);
+    assert.match(digestNotification.message, /المحاولات المشبوهة المحجوبة: 0/);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries(previous)) {

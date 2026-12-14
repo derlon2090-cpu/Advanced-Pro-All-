@@ -1,0 +1,14 @@
+{
+  "name": "أدفانسد برو | بوابة الطلب والإدارة",
+  "short_name": "أدفانسد برو",
+  "description": "متابعة الطلب وإدارة أدفانسد برو",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070a13",
+  "theme_color": "#f47521",
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

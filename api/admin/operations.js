@@ -19,6 +19,8 @@ import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js
 import { enforceAdminHost } from '../../lib/host-routing.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
+import { stockSummary } from '../../lib/stock-alerts.js';
+import { systemHealth } from '../../lib/system-health.js';
 import { attemptGoogleForwardingConfirmation, reparseStoredInboundVerification, revealInboundPayload } from '../../lib/inbound-verification.js';
 import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
 import { syncLateSallaOrders } from '../../lib/salla-late-orders.js';
@@ -214,6 +216,20 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if (request.query?._route === 'health') {
+    if (request.method !== 'GET') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+    const health = await systemHealth();
+    return response.status(health.ok ? 200 : 503).setHeader('Cache-Control','private, no-store').json(health);
+  }
+  if (request.query?._route === 'stock-summary') {
+    if (request.method !== 'GET') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+    const [capacity, accounts] = await Promise.all([
+      db('admin_capacity_radar?select=service_type,available_slots'),
+      dashboardList('email_accounts?select=id,mailbox_alias,service_type,subscription_expires_at,account_assignments(released_at,orders(status,expires_at))&is_active=eq.true&archived_at=is.null'),
+    ]);
+    if (!capacity.ok || !accounts.ok) return response.status(502).json({ message:'تعذر حساب تنبيهات المخزون.' });
+    return response.status(200).setHeader('Cache-Control','private, no-store').json(stockSummary(await capacity.json(), accounts.items));
+  }
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const route = request.query?._route;
   if (route === 'inbound-emails' && request.method === 'GET') {
