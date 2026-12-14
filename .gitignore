@@ -3,5 +3,8 @@ dist/
 site.tar.gz
 .env.local
 .env
+.env.*
+!.env.example
+.vercel/
 node_modules/
 supabase/.temp/

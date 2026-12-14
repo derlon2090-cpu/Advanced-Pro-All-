@@ -64,12 +64,12 @@ function signatureValid(request, body) {
 
 export default async function handler(request, response) {
   if (request.method === 'GET' && request.query?._route === 'oauth-callback') {
+    const configuredState = process.env.SALLA_OAUTH_STATE;
+    if (!configuredState || configuredState.length < 32) return json(response, 503, { error:'OAuth state is not configured' });
     const code = String(request.query?.code || '');
     if (!code || code.length > 2048) return json(response, 400, { error:'Missing authorization code' });
-    if (process.env.SALLA_OAUTH_STATE) {
-      const supplied = Buffer.from(String(request.query?.state || '')), expected = Buffer.from(process.env.SALLA_OAUTH_STATE);
-      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return json(response, 403, { error:'Invalid OAuth state' });
-    }
+    const supplied = Buffer.from(String(request.query?.state || '')), expected = Buffer.from(configuredState);
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return json(response, 403, { error:'Invalid OAuth state' });
     try {
       await exchangeSallaAuthorizationCode(code, process.env.SALLA_REDIRECT_URI || 'https://advpro.app/api/salla/callback');
       response.setHeader('Cache-Control', 'no-store');
