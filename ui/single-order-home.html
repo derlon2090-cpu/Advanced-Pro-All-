@@ -146,7 +146,7 @@
     const health = card?.querySelector('.portal-health');
     const supportLink = document.getElementById('lookupSupport');
     let lookupState = 'idle', retryTimer = null;
-    const stateLabel = { idle:'متابعة الطلب ←', loading:'جاري التحقق من الطلب...', success:'✓ تم التحقق بنجاح — جاري فتح بوابتك...', not_found:'حاول مرة أخرى' };
+    const stateLabel = { idle:'متابعة الطلب ←', loading:'جاري التحقق من الطلب...', success:'✓ تم التحقق بنجاح — جاري فتح البوابة...', not_found:'حاول مرة أخرى' };
     const setState = (state, seconds = 0) => {
       lookupState = state;
       if (card) card.dataset.state = state;

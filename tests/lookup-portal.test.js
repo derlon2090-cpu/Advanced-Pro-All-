@@ -87,8 +87,9 @@ test('fifth failed lookup returns a real 429 and Retry-After countdown', async c
 });
 
 test('compact footer, four digit transfer, and information pages are built', async () => {
-  const [home, progress, transfer, footer, status, privacy, terms, support] = await Promise.all([
+  const [home, lookupSource, progress, transfer, footer, status, privacy, terms, support] = await Promise.all([
     readFile(new URL('../public/home.html', import.meta.url), 'utf8'),
+    readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8'),
     readFile(new URL('../ui/order-progress.html', import.meta.url), 'utf8'),
     readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8'),
     readFile(new URL('../ui/lookup-footer.html', import.meta.url), 'utf8'),
@@ -96,6 +97,8 @@ test('compact footer, four digit transfer, and information pages are built', asy
   ]);
   assert.match(home, /data-state="loading"/);
   assert.match(home, /id="lookupTracker"/);
+  assert.ok(home.indexOf('.portal-nav {') < home.indexOf('<body>'), 'lookup styles must load before the first paint');
+  assert.match(lookupSource, /جاري فتح البوابة/);
   assert.match(progress, /data-device-compare/);
   assert.equal((progress.match(/data-transfer-digit/g) || []).length, 4);
   assert.match(transfer, /form\.requestSubmit\?\.\(\)/);

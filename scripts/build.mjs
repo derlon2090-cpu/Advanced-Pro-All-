@@ -32,6 +32,7 @@ const page = (title, body) => `<!doctype html><html lang="ar" dir="rtl"><head><m
 const singleOrderHome = await readFile(resolve(root, "ui/single-order-home.html"), "utf8");
 const lookupStyle = singleOrderHome.match(/<style>[\s\S]*?<\/style>/)?.[0];
 if (!lookupStyle) throw new Error("Missing lookup styles");
+const lookupBehavior = singleOrderHome.replace(lookupStyle, '');
 const singleOrderHomeShell = await readFile(resolve(root, "ui/single-order-home-shell.html"), "utf8");
 const orderTrack = await readFile(resolve(root, "ui/order-track.html"), "utf8");
 const orderTrackShell = await readFile(resolve(root, "ui/order-track-shell.html"), "utf8");
@@ -97,13 +98,13 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname.startsWith('/admin')", "true")
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
-const finishPage = (source, boot, injected) => withRecaptcha(source
-  .replace("</head>", browserIcon + boot + palette + quickOpsStyle + "</head>")
+const finishPage = (source, boot, injected, headStyle = '') => withRecaptcha(source
+  .replace("</head>", browserIcon + boot + palette + quickOpsStyle + headStyle + "</head>")
   .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
-await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + singleOrderHome)), "utf8");
+await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + lookupBehavior, lookupStyle)), "utf8");
 await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions), "utf8");
-await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, lookupStyle + maintenanceMode + orderTrack), trackSearchBoot), "utf8");
+await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
