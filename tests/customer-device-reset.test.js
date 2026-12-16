@@ -303,4 +303,19 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     body: { token: trackingToken, action: 'transfer-code' },
   }, responseStub());
   assert.equal(legacyTransfer.code, 400);
+
+  await db.query(`update orders set customer_phone='+966 50 000 ١٢٣٤', payment_status='paid',
+    status='pending_assignment', expires_at=now()+interval '1 day', cooldown_until=null,
+    locked_device_fingerprint_hash=$1, device_bind_token_hash=$2,
+    customer_device_resets_used=0, free_resets_remaining=1 where id=$3`, [hash('old-device'), hash(oldToken), orderId]);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const incorrect = await reset({ order_number: '80', verificationInput: '9999' });
+    assert.equal(incorrect.code, 403);
+    assert.equal(incorrect.data.code, 'DEVICE_RESET_OWNERSHIP');
+    assert.equal(incorrect.data.attemptsRemaining, 4 - attempt);
+  }
+  const limited = await reset({ order_number: '80', verificationInput: '1234' });
+  assert.equal(limited.code, 429);
+  assert.equal(limited.data.code, 'DEVICE_RESET_RATE_LIMITED');
+  assert.equal(limited.headers['Retry-After'], '900');
 });
