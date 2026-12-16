@@ -15,6 +15,8 @@ import { trustedClientIp } from '../../lib/shared-rate-limit.js';
 import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
 import { systemHealth } from '../../lib/system-health.js';
+import { explainPortalIssue, runOperationalRecovery } from '../../lib/resilience-engine.js';
+import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
 
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -90,8 +92,8 @@ export default async function handler(request, response) {
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
-  const privateLookupFailure = () => response.status(404).json({ message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
-  const lookupRateLimited = seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ code: 'RATE_LIMITED', message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
+  const privateLookupFailure = async () => response.status(404).json({ ...explainPortalIssue('ORDER_NOT_FOUND'), explanation: await explainIssueWithDeepSeek({ code: 'ORDER_NOT_FOUND' }), message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
+  const lookupRateLimited = async seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ ...explainPortalIssue('RATE_LIMITED'), explanation: await explainIssueWithDeepSeek({ code: 'RATE_LIMITED', safeContext: { retryAfterSeconds: Math.max(1, seconds) } }), message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
@@ -119,6 +121,13 @@ export default async function handler(request, response) {
     if (!result.ok) return unavailable();
     [found] = await result.json();
     if (!found) {
+      const recovery = await runOperationalRecovery({ type: 'salla_order_lookup', orderNumber: order }).catch(() => ({ recovered: false }));
+      if (recovery.recovered) {
+        const refreshed = await database(`orders?${query}`);
+        if (refreshed.ok) [found] = await refreshed.json();
+      }
+    }
+    if (!found) {
       const failure = await recordFailure(hash, state);
       return failure.blockedUntil ? lookupRateLimited(Math.ceil((new Date(failure.blockedUntil) - Date.now()) / 1000)) : privateLookupFailure();
     }
@@ -129,7 +138,7 @@ export default async function handler(request, response) {
   if (sendAdministrativeOrderBlock(response, found)) return;
   if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
   if (!found.tracking_token) {
-    return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
+    return response.status(409).json({ code: 'ORDER_PREPARING', explanation: await explainIssueWithDeepSeek({ code: 'SALLA_SYNC_PENDING' }), message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: ipHash(request), updated_at: new Date().toISOString() }) }).catch(() => null);
   // Keep every customer inside the portal they deliberately opened. A relative

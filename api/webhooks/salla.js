@@ -92,7 +92,7 @@ export default async function handler(request, response) {
   if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
   const order = payload.data?.order || payload.data || payload.order || payload;
   const payloadHash = createHash('sha256').update(raw).digest('hex');
-  const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || `${event}:${order.id}:${payloadHash}`);
+  const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || `${order.id}:${event}`);
   const claim=await supabase('processed_webhook_events',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({provider:'salla',event_id:eventId,event_type:event,payload_hash:payloadHash})});
   // A prior delivery can fail after recording its receipt. The mutations below deduplicate independently.
   if (!claim.ok && claim.status !== 409) return json(response,502,{error:'Webhook idempotency check failed'});
@@ -166,6 +166,13 @@ export default async function handler(request, response) {
   let whatsappSent=false,emailSent=false;
   if(wasAssigned){
     const now=new Date().toISOString();
+    const capacityResult=await supabase(`admin_capacity_radar?select=available_slots&service_type=eq.${encodeURIComponent(args.p_service_type)}&limit=1`).catch(()=>null);
+    const [capacity]=capacityResult?.ok?await capacityResult.json():[];
+    if(capacity && Number(capacity.available_slots)<3){
+      const alert=`مخزون ${args.p_service_type}: بقي ${Math.max(0,Number(capacity.available_slots))} مقاعد جاهزة بعد تسكين الطلب.`;
+      await supabase('admin_notifications?on_conflict=dedupe_key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify({dedupe_key:`low-seats:${args.p_service_type}:${new Date().toISOString().slice(0,10)}`,category:'inventory',severity:'warning',title:'انخفاض المقاعد الجاهزة',message:alert,source:'salla_webhook',action_tab:'accounts',is_read:false})}).catch(()=>null);
+      if(process.env.EXECUTIVE_DIGEST_EMAIL)await sendOperationalEmail({to:process.env.EXECUTIVE_DIGEST_EMAIL,subject:'تنبيه انخفاض المقاعد الجاهزة',text:alert,html:`<p dir="rtl">${htmlEscape(alert)}</p>`}).catch(()=>null);
+    }
     await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`,{method:'PATCH',body:JSON.stringify({auto_provisioned_at:now,provisioning_source:'salla_webhook',updated_at:now})});
     const onboarding=await supabase(`orders?id=eq.${encodeURIComponent(orderId)}&onboarding_sent_at=is.null`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({onboarding_sent_at:now})});
     const [fresh]=onboarding.ok?await onboarding.json():[];

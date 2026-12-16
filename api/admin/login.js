@@ -26,6 +26,16 @@ export default async function handler(request, response) {
   if (!await requireRecaptcha(request, response)) return;
   const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey, allowOwnerRecovery:true });
   if (!identity) return;
+  if (!validMfaCode(request.body?.mfaCode)) {
+    try {
+      const [attempt] = await adminSecurityRpc('record_admin_login', {
+        p_ip:identity.p_ip, p_device_hash:identity.p_device_hash,
+        ...describeAdminLogin(request), p_failed:true,
+      });
+      if (attempt.banned) return rejectBannedAdmin(response);
+      return response.status(401).json({ code:'ADMIN_MFA_INVALID', message:'رمز المصادقة الثنائية غير صحيح.', attemptsRemaining:attempt.attempts_remaining });
+    } catch { return adminSecurityUnavailable(response); }
+  }
   if (!configured()) return response.status(503).json({ message: "لم تُضبط بيانات Supabase أو قائمة المشرفين بعد." });
   const { email, password } = request.body || {};
   if (typeof email !== "string" || email.length > 254 || !email.trim() ||

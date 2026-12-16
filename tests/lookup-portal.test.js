@@ -12,7 +12,7 @@ test('lookup accepts copied Salla text and Arabic or Persian digits', () => {
   assert.equal(normalizeOrderNumber('رقم الطلب: 1948 2011'), '19482011');
 });
 
-test('device mismatch sends only safe summaries and transfer eligibility', () => {
+test('device mismatch sends only safe summaries and transfer eligibility', async () => {
   const order = {
     order_number: '#19482011', locked_os_name: 'Windows 11', locked_device_name: 'owner@example.com',
     customer_phone: '0551234567', customer_email: 'owner@example.com', locked_device_fingerprint_hash: 'sensitive-hash',
@@ -21,7 +21,7 @@ test('device mismatch sends only safe summaries and transfer eligibility', () =>
   };
   let payload;
   const response = { status() { return this; }, setHeader() { return this; }, json(value) { payload = value; return value; } };
-  bindingError(response, order);
+  await bindingError(response, order);
   assert.equal(payload.canTransfer, true);
   assert.equal(payload.transferRemaining, 1);
   assert.equal(payload.orderRef, '19482011');
@@ -29,7 +29,7 @@ test('device mismatch sends only safe summaries and transfer eligibility', () =>
   assert.equal(payload.currentDeviceSummary, 'جهازك الحالي');
   for (const secret of [order.customer_phone, order.customer_email, order.locked_device_fingerprint_hash]) assert.ok(!JSON.stringify(payload).includes(secret));
   order.customer_device_resets_used = 1;
-  bindingError(response, order);
+  await bindingError(response, order);
   assert.equal(payload.canTransfer, false);
   assert.equal(payload.transferRemaining, 0);
 });
