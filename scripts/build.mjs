@@ -3,6 +3,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { infoPages } from '../ui/info-pages.mjs';
 
 await validateMigrations();
 
@@ -48,6 +49,8 @@ const orderTrack = await readFile(resolve(root, "ui/order-track.html"), "utf8");
 const orderTrackShell = await readFile(resolve(root, "ui/order-track-shell.html"), "utf8");
 const lookupHero = singleOrderHomeShell.match(/<section class="split-top">[\s\S]*?<\/section>/)?.[0];
 if (!lookupHero) throw new Error("Missing lookup hero");
+const lookupNav = singleOrderHomeShell.match(/<header class="portal-nav"[\s\S]*?<\/header>/)?.[0];
+if (!lookupNav) throw new Error("Missing lookup navigation");
 const orderProgress = await readFile(resolve(root, "ui/order-progress.html"), "utf8");
 const lookupFooter = await readFile(resolve(root, "ui/lookup-footer.html"), "utf8");
 const orderProgressStyle = `<style>${await readFile(resolve(root, "ui/order-progress.css"), "utf8")}</style>`;
@@ -69,7 +72,7 @@ const withRecaptcha = html => html.includes('name="recaptcha-site-key"') ? html 
 const withOrderProgress = (html, boot = "") => withRecaptcha(html)
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)
-  .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script></head>')
+  .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
@@ -80,9 +83,10 @@ await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: tru
 await cp(resolve(root, "lib"), resolve(publicDir, "lib"), { recursive: true });
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
+await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));
 const currentPage = page[1].replace(/<main id="portal">[\s\S]*?<\/main>/, singleOrderHomeShell);
 const trackPage = page[1].replace(/<main id="portal">[\s\S]*?<\/main>/,
-  () => orderTrackShell.replace("<!--lookup-hero-->", () => lookupHero));
+  () => orderTrackShell.replace("<!--lookup-nav-->", () => lookupNav).replace("<!--lookup-hero-->", () => lookupHero));
 const adminPage = page[1]
   .replace("path=location.pathname", "path='/admin'")
   .replace("if(!r.ok)return;$('login')", "if(!r.ok){document.documentElement.classList.add('admin-session-ready');return;}$('login')")
@@ -106,6 +110,11 @@ await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(t
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
+const infoStyle = singleOrderHome.match(/<style>[\s\S]*?<\/style>/)?.[0] || '';
+for (const [name, info] of Object.entries(infoPages)) {
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${info.title} | أدفانسد برو</title>${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav}<main class="info-main"><h1>${info.title}</h1>${info.body}</main>${lookupFooter}</div></body></html>`;
+  await writeFile(resolve(publicDir, `${name}.html`), html, 'utf8');
+}
 await writeFile(resolve(publicDir, "404.html"), '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#071a35;color:#f8fafc;font-family:Tahoma,Arial,sans-serif;text-align:center}h1{font-size:4rem;margin:0;color:#ea580c}p{color:#cbd5e1}</style><main><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>', "utf8");
 // Keep executable page code in same-origin files so script-src needs no unsafe-inline.
 const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;

@@ -35,6 +35,7 @@
     { "source": "/:path*", "has": [{ "type": "host", "value": "compensate.advpro.app" }], "destination": "https://warranty.advpro.app/:path*", "statusCode": 301 }
   ],
   "rewrites": [
+    { "source": "/api/health", "destination": "/api/public/lookup?_route=health" },
     { "source": "/api/salla/callback", "destination": "/api/webhooks/salla?_route=oauth-callback" },
     { "source": "/api/webhooks/inbound-email", "destination": "/api/webhooks/email" },
     { "source": "/api/admin/inbound-emails/:id/confirm", "destination": "/api/admin/operations?_route=inbound-email-confirm&id=:id" },
