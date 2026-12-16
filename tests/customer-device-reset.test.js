@@ -167,6 +167,10 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
       if (options.method === 'POST') { nonces.add(key); return Response.json([]); }
       return Response.json(nonces.delete(key) ? [{}] : []);
     }
+    if (resource === 'customer_device_reset_attempts') {
+      const { rows } = await db.query('select failures from customer_device_reset_attempts where order_id=$1', [orderId]);
+      return Response.json(rows);
+    }
     if (['system_settings','public_lookup_limits','check_order_enumeration_limit','record_order_security_strike'].includes(resource)) return Response.json([]);
     if (resource === 'device_access_events') {
       const event = JSON.parse(options.body);
@@ -226,8 +230,11 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   const rejected = await reset({ order_number: '80', verificationInput: '4321' });
   assert.equal(rejected.code, 403);
   assert.equal(rejected.data.code, 'DEVICE_RESET_OWNERSHIP');
+  assert.equal(rejected.data.attemptsRemaining, 4);
   assert.equal(rejected.headers['Set-Cookie'], undefined);
-  assert.equal((await reset({ order_number: '80', verificationInput: '5678' })).data.code, 'DEVICE_RESET_OWNERSHIP');
+  const rejectedAgain = await reset({ order_number: '80', verificationInput: '5678' });
+  assert.equal(rejectedAgain.data.code, 'DEVICE_RESET_OWNERSHIP');
+  assert.equal(rejectedAgain.data.attemptsRemaining, 3);
 
   const firstChallenge = await challenge();
   const secondChallenge = await challenge();

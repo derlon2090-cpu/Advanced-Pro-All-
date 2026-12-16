@@ -236,7 +236,7 @@ test('the shared card offers a transfer only when the verifier reports an unused
   assert.equal(posts.at(-1)[0], '/api/public/verify-device');
   assert.equal(posts.at(-1)[1].phoneLast4, '9944');
   const exhausted = requestMismatchAction({ ...mismatch, verified_device: undefined, resets_used: 1, can_reset_device: false }, context);
-  assert.equal(authorized.textContent, '');
+  assert.equal(authorized.textContent, 'جهاز موثّق');
   assert.equal(browser.textContent, '');
   assert.equal(form.hidden, true);
   assert.equal(used.hidden, false);
@@ -248,25 +248,25 @@ test('the shared card offers a transfer only when the verifier reports an unused
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(source, /setOrderProgress\('search'\);[\s\S]*?fetch\('\/api\/public\/orders\/lookup'/);
+  assert.match(source, /setSubmitting\(true\);[\s\S]*?fetch\('\/api\/public\/orders\/lookup'/);
   assert.match(source, /navigating = await openOrderDetails\(/);
   assert.doesNotMatch(source, /confirmOrderFound|order-transition/);
   assert.match(source, /normalizeOrderNumber/);
   assert.match(source, /\.order-input-wrap:focus-within/);
-  assert.match(source, /background: #071a35/);
+  assert.match(source, /background: #070a13/);
   assert.match(source, /form\.querySelector\('\.single-action'\)/);
   assert.match(shell, /id="pasteOrderNumber"/);
   assert.match(shell, /id="clearOrderNumber"/);
   assert.doesNotMatch(shell, /النظام يعمل بكفاءة/);
-  assert.match(shell, /عرض بيانات الاشتراك ←/);
-  assert.match(shell, /<section class="split-top">\s*<div class="account-nav"/);
+  assert.match(shell, /متابعة الطلب ←/);
+  assert.match(shell, /<header class="portal-nav"[\s\S]*?<section class="split-top">/);
   assert.match(shell, /class="account-vip"[\s\S]*?حسابي ونقاطي[\s\S]*?قريبًا/);
   assert.doesNotMatch(shell, /<a class="account-vip"|href="https:\/\/my\.advpro\.app"/);
-  assert.match(shell, /<rect x="5" y="10" width="14" height="11" rx="2"\/>/);
+  assert.match(shell, /id="lookupTracker"/);
   assert.doesNotMatch(shell, /style="text-align:end;margin:0 0 12px"/);
   assert.match(source, /\.account-vip\s*\{/);
-  assert.match(source, /background: rgba\(5, 10, 24, \.86\)/);
-  assert.match(source, /top: calc\(12px \+ env\(safe-area-inset-top, 0px\)\); left: 12px/);
+  assert.match(source, /position: sticky; top: 0/);
+  assert.match(source, /\.single-card\[data-state="loading"\]/);
 });
 
 test('account credentials require the registered phone last four digits and follow the approved session window', async () => {
@@ -369,7 +369,7 @@ test('home accepts the first submit while settings and browser modules are still
   finishLoading({ normalizeOrderNumber });
   await submission;
   assert.deepEqual(requests, [['/api/public/orders/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
-  assert.equal(message.textContent, 'رقم الطلب غير مسجل');
+  assert.match(message.textContent, /لم نجد طلبًا بهذا الرقم/);
   assert.equal(button.disabled, false);
 });
 
@@ -411,7 +411,7 @@ test('track routes use a dedicated secure loading document without homepage flas
   assert.doesNotMatch(html, /جارِ تجهيز تفاصيل طلبك/);
   assert.doesNotMatch(html, /<form id="singleOrderLookup"/);
   assert.doesNotMatch(html, /id="premiumLookup"/);
-  assert.match(html, /class="track-verification-stage single-home">\s*<section class="split-top">/);
+  assert.match(html, /class="track-verification-stage single-home">\s*<header class="portal-nav"[\s\S]*?<section class="split-top">/);
   assert.doesNotMatch(html, /نظام الضمان والمتابعة الذكي/);
   assert.ok(config.rewrites.some(route => route.source.includes('(?!api/') && route.destination.includes('_route=portal-page&portal=home')));
   assert.ok(config.redirects.some(route => route.source === '/compensate/:path*' && route.destination === 'https://warranty.advpro.app/:path*'));
@@ -553,8 +553,8 @@ test('device challenge carries the stored anchor for cookie recovery', async () 
 test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(progressCss, /html:is\(\[data-order-progress="verify"\],\[data-order-progress="details"\],\[data-order-progress="mismatch"\]\) #advanced-pro-recaptcha \.grecaptcha-badge \{ visibility: hidden; \}/);
-  assert.match(homeShell, /class="security-note portal-health"[\s\S]*?جميع الخوادم ورادار الرموز يعملان بكفاءة[\s\S]*?استجابة خلال 10 ثوانٍ/);
+  assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
+  assert.match(homeShell, /class="security-note portal-health"[\s\S]*?جارٍ فحص حالة الخدمة/);
   assert.doesNotMatch(homeShell, /حماية ذكية غير مرئية/);
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
@@ -563,8 +563,8 @@ test('all public portals serve a shared loader and order details require explici
     assert.match(html, /جارٍ التحقق من الطلب…/);
     assert.match(html, /verification-done-label">تم العثور على طلبك/);
     assert.match(html, /class="clean-footer"/);
-    assert.match(html, /لا تجد رقم الطلب؟/);
-    assert.match(html, /© بوابة أدفانسد برو/);
+    assert.match(html, /الدعم الفني/);
+    assert.match(html, /© 2026 بوابة أدفانسد برو/);
     assert.doesNotMatch(html, /آراء عملائنا المعتمدة|id="socialProof"|id="proofTrack"/);
     assert.doesNotMatch(html, /deviceBindingForm|أوافق على ربط الاشتراك|confirmOrderFound|id="continueToDevice"/);
     assert.equal(html.match(/<body\b/g)?.length, 1, name);

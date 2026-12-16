@@ -121,7 +121,7 @@ test('device mismatch is recorded without an automatic cooldown while enumeratio
   assert.match(migration, /interval '12 hours'/);
   assert.match(migration, /record_order_security_strike/);
   assert.match(migration, /admin_unlock_order_cooldown/);
-  assert.match(verifier, /bindingError\(response, order\)/);
+  assert.match(verifier, /bindingError\(response, order, 'DEVICE_MISMATCH',/);
   assert.match(fairPolicy, /DEVICE_MISMATCH','ORDER_ENUMERATION_ATTACK/);
   assert.match(fairPolicy, /v_reset_used < 1/);
   assert.doesNotMatch(chatgpt, /strikeAndRespond/);
