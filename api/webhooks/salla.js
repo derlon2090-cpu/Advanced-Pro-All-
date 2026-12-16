@@ -42,8 +42,13 @@ async function sendOnboardingEmail({ email, name, orderNumber, trackingToken, se
   return true;
 }
 async function rawPayload(request) {
-  if (typeof request.body === 'string' || Buffer.isBuffer(request.body)) return Buffer.from(request.body);
-  if (request.body && typeof request.body === 'object') return Buffer.from(JSON.stringify(request.body));
+  if (typeof request.body === 'string' || Buffer.isBuffer(request.body)) {
+    const body = Buffer.from(request.body);
+    if (body.length > 1024 * 1024) throw new Error('Payload too large');
+    return body;
+  }
+  // A parsed object cannot reproduce the bytes Salla signed.
+  if (request.body !== undefined) throw new Error('Raw webhook body is required');
   let length = 0;
   const chunks = [];
   for await (const chunk of request) {
@@ -58,8 +63,22 @@ function signatureValid(request, body) {
   const secret = process.env.SALLA_WEBHOOK_SECRET;
   if (!secret) return false;
   const supplied = request.headers['x-salla-signature'] || request.headers['x-webhook-signature'] || '';
-  const expected = createHmac('sha256', secret).update(body).digest('hex');
-  return typeof supplied === 'string' && /^[0-9a-f]{64}$/i.test(supplied) && timingSafeEqual(Buffer.from(supplied, 'hex'), Buffer.from(expected, 'hex'));
+  if (typeof supplied !== 'string' || !/^[0-9a-f]{64}$/i.test(supplied)) return false;
+  const expected = createHmac('sha256', secret).update(body).digest();
+  return timingSafeEqual(Buffer.from(supplied, 'hex'), expected);
+}
+function tokenValid(request) {
+  const secret = process.env.SALLA_WEBHOOK_SECRET;
+  const header = request.headers.authorization;
+  if (!secret || typeof header !== 'string') return false;
+  const actual = Buffer.from(header), expected = Buffer.from(secret);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+function testWebhook(payload, event) {
+  const order = payload.data?.order || payload.data || payload.order || payload;
+  const marked = payload.test === true || payload.is_test === true || payload.data?.test === true || payload.data?.is_test === true ||
+    ['test', 'webhook.test', 'app.test', 'test.webhook'].includes(String(event || '').toLowerCase());
+  return marked && !order?.number && !order?.reference_id;
 }
 
 export default async function handler(request, response) {
@@ -80,15 +99,16 @@ export default async function handler(request, response) {
     }
   }
   if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed' });
-  if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return json(response, 503, { error: 'Server is not configured' });
   if (!process.env.SALLA_WEBHOOK_SECRET) return json(response, 503, { error: 'Webhook secret is not configured' });
   let raw;
   try { raw = await rawPayload(request); } catch { return json(response, 400, { error: 'Invalid webhook body' }); }
-  if (!signatureValid(request, raw)) return json(response, 401, { error: 'Invalid signature' });
+  if (!signatureValid(request, raw) && !tokenValid(request)) return json(response, 401, { error: 'Invalid signature or token' });
   let payload;
   try { payload = JSON.parse(raw.toString('utf8')); } catch { return json(response, 400, { error: 'Invalid JSON' }); }
   if (!payload || typeof payload !== 'object') return json(response, 400, { error: 'Invalid webhook body' });
   const event = payload.event || payload.type || request.headers['x-salla-event'];
+  if (testWebhook(payload, event)) return json(response, 200, { accepted: true, test: true });
+  if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return json(response, 503, { error: 'Server is not configured' });
   if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
   const order = payload.data?.order || payload.data || payload.order || payload;
   const payloadHash = createHash('sha256').update(raw).digest('hex');

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { Readable } from 'node:stream';
 import handler from '../api/webhooks/salla.js';
 
 function response() {
@@ -27,5 +29,41 @@ test('Salla OAuth callback fails closed without a strong state secret', async ()
   } finally {
     if (previous === undefined) delete process.env.SALLA_OAUTH_STATE;
     else process.env.SALLA_OAUTH_STATE = previous;
+  }
+});
+
+test('Salla test webhooks verify the exact raw body before accepting without database writes', async () => {
+  const previous = process.env.SALLA_WEBHOOK_SECRET;
+  process.env.SALLA_WEBHOOK_SECRET = 'webhook-test-secret';
+  const raw = '{\n  "event": "app.test", "data": {}\n}';
+  const signature = createHmac('sha256', process.env.SALLA_WEBHOOK_SECRET).update(raw).digest('hex');
+  const deliver = async (headers, body = raw) => {
+    const request = Readable.from([Buffer.from(body)]);
+    request.method = 'POST';
+    request.headers = headers;
+    const result = response();
+    await handler(request, result);
+    return result;
+  };
+  try {
+    const signed = await deliver({ 'x-salla-signature': signature });
+    assert.equal(signed.statusCode, 200);
+    assert.deepEqual(signed.body, { accepted: true, test: true });
+    assert.equal((await deliver({ 'x-salla-signature': signature }, JSON.stringify(JSON.parse(raw)))).statusCode, 401);
+    assert.equal((await deliver({})).statusCode, 401);
+    assert.equal((await deliver({ authorization: 'wrong-token' })).statusCode, 401);
+    const token = await deliver({ authorization: 'webhook-test-secret' });
+    assert.equal(token.statusCode, 200);
+    assert.deepEqual(token.body, { accepted: true, test: true });
+    const orderSample = await deliver({ authorization: 'webhook-test-secret' }, '{"event":"order.created","data":{"test":true,"id":"sample"}}');
+    assert.equal(orderSample.statusCode, 200);
+    assert.deepEqual(orderSample.body, { accepted: true, test: true });
+    assert.equal((await deliver({ authorization: 'Bearer webhook-test-secret' })).statusCode, 401);
+    const parsed = response();
+    await handler({ method: 'POST', headers: { 'x-salla-signature': signature }, body: JSON.parse(raw) }, parsed);
+    assert.equal(parsed.statusCode, 400);
+  } finally {
+    if (previous === undefined) delete process.env.SALLA_WEBHOOK_SECRET;
+    else process.env.SALLA_WEBHOOK_SECRET = previous;
   }
 });
