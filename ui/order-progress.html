@@ -11,24 +11,23 @@
   </div>
 
   <div class="verification-mismatch" data-verification-view="mismatch">
-    <div class="verification-lock" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg>
-    </div>
-    <h2 class="verification-title" data-mismatch-title>هذا الطلب موثّق على جهاز ومتصفح آخر</h2>
-    <p class="verification-authorized" hidden><span>الجهاز المصرّح له:</span> <bdi data-authorized-device></bdi></p>
-    <p class="verification-authorized" hidden><span>المتصفح الموثّق:</span> <bdi data-authorized-browser></bdi></p>
-    <p class="verification-detail" data-mismatch-detail>يرجى فتح الرابط من نفس المتصفح الذي فعّلت منه الاشتراك أول مرة.</p>
+    <div class="verification-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5 4.5 5.5v6c0 4.8 3.1 8.2 7.5 10 4.4-1.8 7.5-5.2 7.5-10v-6L12 2.5Z"/><rect x="9" y="11" width="6" height="5.5" rx="1"/><path d="M10.5 11V9.5a1.5 1.5 0 0 1 3 0V11"/></svg></div>
+    <h2 class="verification-title" data-mismatch-title>هذا الطلب مرتبط بجهاز موثّق آخر</h2>
+    <p class="verification-detail" data-mismatch-detail>لحماية اشتراكك، يجب توثيق هذا الجهاز قبل عرض بيانات الطلب.</p>
+    <div class="device-compare" data-device-compare hidden><div class="device-trusted"><strong>الجهاز الموثّق حاليًا <span>معتمد ✓</span></strong><bdi data-authorized-device>جهاز موثّق</bdi><small data-authorized-browser></small></div><div class="device-current"><strong>جهازك الحالي <span>غير مطابق ✕</span></strong><bdi data-current-device>الجهاز الحالي</bdi></div></div>
     <form class="verification-transfer" data-device-transfer hidden>
-      <p class="verification-detail">سيصبح هذا المتصفح هو الموثّق لهذا الطلب في جميع البوابات. تبقّت لك فرصة نقل واحدة (1 / 1).</p>
-      <label data-transfer-confirm-row><input data-transfer-confirm type="checkbox" required> أؤكد نقل توثيق الطلب إلى هذا المتصفح، وأعلم أن ذلك سيستهلك فرصة النقل الوحيدة (1/1). تغيير شبكة الإنترنت وحده لا يحتاج نقلًا.</label>
-      <label data-transfer-label for="deviceTransferProof"></label>
-      <input id="deviceTransferProof" data-transfer-proof required dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button class="verification-primary" type="submit">نقل التوثيق إلى جهازي الحالي الآن (1/1) ←</button>
+      <span class="transfer-badge">فرصة نقل الجهاز: متاح (1 / 1)</span>
+      <p class="verification-detail">أدخل آخر 4 أرقام من رقم الجوال المسجل في سلة لنقل التوثيق.</p>
+      <label data-transfer-confirm-row><input data-transfer-confirm type="checkbox" required> أؤكد نقل التوثيق إلى هذا الجهاز واستهلاك فرصة النقل الوحيدة (1 / 1).</label>
+      <label data-transfer-label for="deviceTransferDigit1">آخر 4 أرقام من رقم الجوال المعتمد</label>
+      <div class="transfer-fields" dir="ltr"><input id="deviceTransferDigit1" data-transfer-digit inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="الرقم الأول"><input data-transfer-digit inputmode="numeric" maxlength="1" aria-label="الرقم الثاني"><input data-transfer-digit inputmode="numeric" maxlength="1" aria-label="الرقم الثالث"><input data-transfer-digit inputmode="numeric" maxlength="1" aria-label="الرقم الرابع"></div>
+      <input id="deviceTransferProof" data-transfer-proof type="hidden">
+      <button class="verification-primary" type="submit">تحقق وانقل التوثيق ←</button>
       <p class="verification-detail" data-transfer-status role="status"></p>
     </form>
-    <p class="verification-detail" data-transfer-used hidden>تم استهلاك فرصة نقل الجهاز الوحيدة (1/1) لهذا الطلب مسبقًا — يرجى الفتح من الجهاز المصرّح له فقط.</p>
+    <p class="verification-detail transfer-used" data-transfer-used hidden>فرصة النقل مستنفدة (0 / 1). لا يمكن عرض بيانات الطلب من هذا الجهاز.</p>
     <div class="verification-actions">
-      <button data-verification-other type="button">إدخال رقم طلب آخر ↺</button>
+      <a data-mismatch-support href="https://wa.me/" target="_blank" rel="noopener">طلب مراجعة من الدعم الفني 💬</a><button data-verification-other type="button">العودة للاستعلام عن طلب آخر ↺</button>
     </div>
   </div>
   <div class="verification-webview" data-verification-view="webview">

@@ -14,6 +14,7 @@ import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { trustedClientIp } from '../../lib/shared-rate-limit.js';
 import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
+import { systemHealth } from '../../lib/system-health.js';
 
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -48,6 +49,14 @@ async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
+  if (request.query?._route === 'health') {
+    response.setHeader('Cache-Control', 'no-store');
+    const host = requestHost(request);
+    if (!isOfficialHost(host) || isAdminHost(host)) return response.status(404).json({ status:'unavailable' });
+    if (request.method !== 'GET') return response.status(405).json({ status:'unavailable' });
+    const health = await systemHealth();
+    return response.status(health.ok ? 200 : 503).json({ status:health.ok ? 'operational' : 'degraded', checkedAt:health.checkedAt });
+  }
   if (request.query?._route === 'network-status') {
     response.setHeader('Cache-Control', 'private, no-store');
     const host = requestHost(request);
@@ -82,6 +91,7 @@ export default async function handler(request, response) {
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
   const privateLookupFailure = () => response.status(404).json({ message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
+  const lookupRateLimited = seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ code: 'RATE_LIMITED', message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
@@ -95,7 +105,7 @@ export default async function handler(request, response) {
     if (state.blocked_until) {
       const seconds = Math.ceil((new Date(state.blocked_until) - Date.now()) / 1000);
       if (seconds > 0) {
-        return privateLookupFailure();
+        return lookupRateLimited(seconds);
       }
       state = { failed_attempts: 0 };
     }
@@ -109,8 +119,8 @@ export default async function handler(request, response) {
     if (!result.ok) return unavailable();
     [found] = await result.json();
     if (!found) {
-      await recordFailure(hash, state);
-      return privateLookupFailure();
+      const failure = await recordFailure(hash, state);
+      return failure.blockedUntil ? lookupRateLimited(Math.ceil((new Date(failure.blockedUntil) - Date.now()) / 1000)) : privateLookupFailure();
     }
   } catch {
     return unavailable();

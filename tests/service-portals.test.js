@@ -49,7 +49,7 @@ test('customer portals display the verified device and hide pending credentials'
   assert.match(crunchyroll, /classList\.toggle\('order-details-open',details\)/);
 });
 
-test('all customer portals share the dark glass theme and clean dot-matrix hero', async () => {
+test('customer portals use the current dark glass theme and dot-matrix hero', async () => {
   const files = [
     '../ui/single-order-home.html',
     '../ui/order-track.html',
@@ -58,7 +58,11 @@ test('all customer portals share the dark glass theme and clean dot-matrix hero'
     '../ui/compensate-portal.html',
   ];
   const pages = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
-  for (const page of pages) {
+  assert.match(pages[0], /#070a13/i);
+  assert.match(pages[0], /linear-gradient\(to bottom,#f47521,#ea6916 62%,#cf5308\)/i);
+  assert.match(pages[0], /radial-gradient\(rgba\(255,255,255,\.2\) 1px,transparent 1px\)/i);
+  assert.match(pages[0], /background-size: 18px 18px/i);
+  for (const page of pages.slice(1)) {
     assert.match(page, /#071a35/i);
     assert.match(page, /#c2410c 0%,\s*#ea580c 52%,\s*#f97316 100%/i);
     assert.match(page, /radial-gradient\(rgba\(255,\s*255,\s*255,\s*\.16\)\s*1\.5px,\s*transparent\s+1\.5px\)/i);
