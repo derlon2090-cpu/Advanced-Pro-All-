@@ -10,7 +10,7 @@
     <p class="muted">إدارة الطلبات وحسابات الخدمات بصورة محمية.</p>
     <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="username" placeholder="admin@domain.com"></div>
     <div class="field"><label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" placeholder="••••••••"></div>
-    <div class="field"><label for="mfaCode">رمز المصادقة الثنائية</label><input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></div>
+    <div class="field" id="deviceVerification" hidden style="display:none"><label for="mfaCode">رمز توثيق الجهاز</label><input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></div>
     <button id="signIn" class="btn" type="button" disabled>دخول إلى لوحة التحكم</button>
     <p id="loginMsg" class="notice" role="status">إذا ظل زر الدخول معطّلًا، حدّث الصفحة وحاول مجددًا.</p>
   </section>
@@ -44,6 +44,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }),
       });
       const result = await response.json().catch(() => ({}));
+      if (result.code === 'ADMIN_DEVICE_VERIFICATION_REQUIRED') {
+        const verification = byId('deviceVerification');
+        verification.hidden = false;
+        verification.style.removeProperty('display');
+        loginMsg.textContent = result.message;
+        byId('mfaCode').focus();
+        return;
+      }
       if (response.ok || result.code === 'ADMIN_DEVICE_BANNED') {
         location.replace('/');
         return;
@@ -61,7 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   signIn.disabled = false;
-  loginMsg.textContent = 'التحقق عبر Supabase Auth والمصادقة الثنائية؛ لا تُحفظ كلمة المرور في الموقع.';
+  loginMsg.textContent = 'أدخل بريد المشرف وكلمة المرور من الجهاز الموثّق.';
 
   byId('signOut').addEventListener('click', async () => {
     try {

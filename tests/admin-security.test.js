@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
 import operations from '../api/admin/operations.js';
@@ -86,6 +87,78 @@ test('manual Crunchyroll orders encrypt legacy inventory and retry the rolled-ba
   assert.equal(transactions.length, 2);
   assert.equal(transactions[0], transactions[1]);
   assert.deepEqual(stored.map(({ name, pin }) => ({ name, pin: decryptPassword(pin) })), legacy);
+});
+
+test('three orders from the admin form respect service, capacity and duplicate numbers', async context => {
+  const pg = new PGlite({ extensions:{pgcrypto} });
+  context.after(() => pg.close());
+  await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
+  for (const filename of (await readdir(new URL('../supabase/migrations/', import.meta.url))).filter(name=>name.endsWith('.sql')).sort()) {
+    await pg.exec(await migration(filename));
+  }
+  const {rows:[store]} = await pg.query("insert into stores(salla_merchant_id,name) values('admin-test','Test') returning id");
+  await pg.query(`insert into email_accounts(store_id,mailbox_alias,service_type,account_mode,max_slots,encrypted_connection)
+    values ($1,'chat@example.test','chatgpt','private',1,'{}'),
+           ($1,'general@example.test','general_subscription','shared',1,'{}')`,[store.id]);
+  const env={SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test-service',
+    ADMIN_EMAILS:'owner@example.com',ADMIN_SESSION_SECRET:'isolated-session-key',
+    DEVICE_BINDING_SECRET:'isolated-device-key',VERCEL_ENV:'production'};
+  for (const [key,value] of Object.entries(env)) {
+    const previous=process.env[key];process.env[key]=value;
+    context.after(()=>previous===undefined?delete process.env[key]:process.env[key]=previous);
+  }
+  const trusted=trustedAdminBrowser(), signed=responseStub();
+  setSession(signed,{email:'owner@example.com',deviceHash:trusted.deviceHash});
+  const headers={host:'waleed.advpro.app',origin:'https://waleed.advpro.app','x-vercel-forwarded-for':'203.0.113.9',
+    'user-agent':'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
+    cookie:trusted.cookie+'; '+signed.headers.get('set-cookie').split(';')[0]};
+  context.mock.method(globalThis,'fetch',async (input,options)=>{
+    const url=new URL(input),path=url.pathname.replace('/rest/v1/','');
+    if(path==='rpc/check_admin_owner_device')return Response.json('trusted');
+    if(path==='rpc/check_admin_login_block')return Response.json(false);
+    if(path==='stores')return Response.json([store]);
+    if(path==='orders'){
+      const {rows}=await pg.query('select id from orders where store_id=$1 and order_number=$2',
+        [store.id,url.searchParams.get('order_number').slice(3)]);
+      return Response.json(rows);
+    }
+    const payload=JSON.parse(options.body);
+    if(path==='customers'){
+      const {rows}=await pg.query(`insert into customers(store_id,salla_customer_id,name,email) values($1,$2,$3,$4)
+        on conflict(store_id,salla_customer_id) do update set name=excluded.name returning id`,
+        [payload.store_id,payload.salla_customer_id,payload.name,payload.email]);
+      return Response.json(rows);
+    }
+    assert.equal(path,'rpc/loyalty_create_manual_order');
+    const {rows:[row]}=await pg.query('select loyalty_create_manual_order($1,$2,$3,$4) as result',
+      [payload.p_fields,payload.p_assign,payload.p_note,payload.p_product_id]);
+    return Response.json(row.result);
+  });
+  const create=async (order_number,service_type,product_name)=>{
+    const reply=responseStub();
+    await operations({method:'POST',headers,body:{action:'create_manual_order',
+      manualOrder:{order_number,service_type,product_name,customer_name:'عميل تجريبي',
+        account_mode:service_type==='chatgpt'?'private':'shared'}}},reply);
+    return reply;
+  };
+  for (const [number,service,product,assigned] of [
+    ['880001','chatgpt','ChatGPT Plus',true],
+    ['880002','general_subscription','اشتراك رقمي',true],
+    ['880003','chatgpt','ChatGPT Plus',false],
+  ]) {
+    const result=await create(number,service,product);
+    assert.equal(result.statusCode,201,JSON.stringify(result.body));
+    assert.equal(result.body.assigned,assigned);
+  }
+  assert.equal((await create('880001','chatgpt','ChatGPT Plus')).statusCode,409);
+  const {rows}=await pg.query(`select o.order_number, e.mailbox_alias
+    from orders o left join account_assignments a on a.order_id=o.id and a.released_at is null
+    left join email_accounts e on e.id=a.email_account_id order by o.order_number`);
+  assert.deepEqual(rows,[
+    {order_number:'880001',mailbox_alias:'chat@example.test'},
+    {order_number:'880002',mailbox_alias:'general@example.test'},
+    {order_number:'880003',mailbox_alias:null},
+  ]);
 });
 
 test('three failed admin logins persist one permanent ban, alert and audit event', async context => {

@@ -25,7 +25,7 @@ const requestHeaders = (userAgent, cookie = '') => ({
   'user-agent': userAgent, cookie,
 });
 
-test('owner Windows device receives one-year trust and a stateless seven-day session', async context => {
+test('owner Windows device receives one-year trust and signs in again without an enrollment code', async context => {
   const values = {
     SUPABASE_URL: 'https://database.example', SUPABASE_ANON_KEY: 'test-anon',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-secret',
@@ -68,12 +68,18 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   });
 
   const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0';
+  const unregistered = responseStub();
+  await login({method:'POST',headers:requestHeaders(windows),body:{
+    email:'owner@example.com',password:'correct',
+  }},unregistered);
+  assert.equal(unregistered.statusCode,428);
+  assert.equal(unregistered.body.code,'ADMIN_DEVICE_VERIFICATION_REQUIRED');
   const first = responseStub();
   await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, first);
   assert.equal(first.statusCode, 200);
   const issued = [].concat(first.headers.get('set-cookie'));
   assert.ok(issued.some(value => /^admin_trusted_device=/.test(value) && /Max-Age=31536000/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
-  assert.ok(issued.some(value => /^__Host-admin_session=/.test(value) && /Max-Age=604800/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
+  assert.ok(issued.some(value => /^__Host-admin_session=/.test(value) && /Max-Age=31536000/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
 
   const cookies = cookieParts(first).join('; ');
   const refreshed = responseStub();
@@ -89,6 +95,16 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.equal(dashboard.headers.get('cache-control'), 'private, no-store');
 
   const trustedOnly = cookieParts(first).find(value => value.startsWith('admin_trusted_device='));
+  const signedOut = responseStub();
+  await session({method:'POST',headers:requestHeaders(windows,cookies),query:{_route:'logout'}},signedOut);
+  assert.equal(signedOut.statusCode,200);
+  assert.match(String(signedOut.headers.get('set-cookie')),/__Host-admin_session=;.*Max-Age=0/);
+  const trustedLogin = responseStub();
+  await login({method:'POST',headers:requestHeaders(windows,trustedOnly),body:{
+    email:'owner@example.com',password:'correct',
+  }},trustedLogin);
+  assert.equal(trustedLogin.statusCode,200);
+  assert.ok([].concat(trustedLogin.headers.get('set-cookie')).some(value=>value.startsWith('__Host-admin_session=')));
   const direct = responseStub();
   await session({ method: 'GET', headers: requestHeaders(windows, trustedOnly), query: { _route: 'admin-page' } }, direct);
   assert.equal(direct.statusCode, 200);
@@ -146,7 +162,7 @@ test('generated admin page displays the server-selected view without a session o
   assert.ok(scripts.some(script => script.includes('/api/admin/login')));
   assert.ok(scripts.every(script => !script.includes('/api/admin/session')));
   const auth = await readFile(new URL('../lib/admin-auth.js', import.meta.url), 'utf8');
-  assert.match(auth, /7 \* 24 \* 60 \* 60/);
+  assert.match(auth, /365 \* 24 \* 60 \* 60/);
   const sessionRoute = await readFile(new URL('../api/admin/session.js', import.meta.url), 'utf8');
   assert.doesNotMatch(sessionRoute, /auth\/v1\/user/);
 });

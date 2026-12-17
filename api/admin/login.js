@@ -21,10 +21,16 @@ export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   if (request.method !== "POST") return response.status(405).json({ message: "الطريقة غير مسموحة." });
   if (isCrossOriginAdminRequest(request)) return response.status(403).json({ message: "طلب غير مسموح." });
-  if (!process.env.ADMIN_MFA_TOTP_SECRET) return response.status(503).json({ code: 'ADMIN_MFA_NOT_CONFIGURED', message: 'المصادقة الثنائية للإدارة غير مهيأة.' });
   const identity = await guardAdminRequest(request, response, { issueBrowser: request.method === "POST" && !isCrossOriginAdminRequest(request), bootstrapKey:request.body?.bootstrapKey, allowOwnerRecovery:true });
   if (!identity) return;
-  if (!validMfaCode(request.body?.mfaCode)) {
+  const enrollingDevice = identity.owner_state !== 'trusted';
+  if (enrollingDevice && !process.env.ADMIN_MFA_TOTP_SECRET) {
+    return response.status(503).json({code:'ADMIN_MFA_NOT_CONFIGURED',message:'توثيق جهاز الإدارة غير مهيأ.'});
+  }
+  if (enrollingDevice && !request.body?.mfaCode) {
+    return response.status(428).json({code:'ADMIN_DEVICE_VERIFICATION_REQUIRED',message:'أدخل رمز المصادقة لتوثيق هذا الجهاز.'});
+  }
+  if (enrollingDevice && !validMfaCode(request.body.mfaCode)) {
     try {
       const [attempt] = await adminSecurityRpc('record_admin_login', {
         p_ip:identity.p_ip, p_device_hash:identity.p_device_hash,
@@ -42,13 +48,6 @@ export default async function handler(request, response) {
   }
   const supabase = supabaseConfig();
   try {
-    if (!validMfaCode(request.body?.mfaCode)) {
-      const [attempt] = await adminSecurityRpc('record_admin_login', {
-        p_ip:identity.p_ip, p_device_hash:identity.p_device_hash, ...describeAdminLogin(request), p_failed:true,
-      });
-      if (attempt.banned) return rejectBannedAdmin(response);
-      return response.status(401).json({ code:'ADMIN_MFA_INVALID', message:'رمز المصادقة الثنائية غير صحيح.', attemptsRemaining:attempt.attempts_remaining });
-    }
     const auth = await fetch(`${supabase.url}/auth/v1/token?grant_type=password`, {
       method: "POST", headers: { apikey: supabase.key, "content-type": "application/json" },
       body: JSON.stringify({ email: email.trim(), password }), signal: AbortSignal.timeout(7000),
