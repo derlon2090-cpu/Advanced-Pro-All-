@@ -12,6 +12,39 @@ test('lookup accepts copied Salla text and Arabic or Persian digits', () => {
   assert.equal(normalizeOrderNumber('رقم الطلب: 1948 2011'), '19482011');
 });
 
+test('restock email requires matching Salla phone digits before saving', async t => {
+  for (const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test-key',DEVICE_BINDING_SECRET:'test-secret'})) {
+    const previous=process.env[key];process.env[key]=value;
+    t.after(()=>previous===undefined?delete process.env[key]:process.env[key]=previous);
+  }
+  let verified=false, saved=null;
+  t.mock.method(globalThis,'fetch',async (input,options={})=>{
+    const path=new URL(input).pathname;
+    if(path.endsWith('/check_lookup_failure_guard'))return Response.json({blocked:false});
+    if(path.endsWith('/orders')){
+      if(options.method==='PATCH'){saved=JSON.parse(options.body);return new Response(null,{status:204})}
+      return Response.json([{id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',status:'awaiting_restock',payment_status:'paid'}]);
+    }
+    if(path.endsWith('/verify_order_phone_last4')){
+      const {p_last4}=JSON.parse(options.body);
+      verified=p_last4==='4567';
+      return Response.json({status:verified?'verified':'invalid',attempts_remaining:verified?3:2});
+    }
+    assert.fail('Unexpected database request: '+path);
+  });
+  const send=async phoneLast4=>{
+    const reply={status(code){this.code=code;return this},setHeader(){return this},json(data){this.data=data;return this}};
+    await lookup({method:'POST',query:{_route:'restock-notify'},headers:{host:'anime.advpro.app',origin:'https://anime.advpro.app'},
+      socket:{remoteAddress:'192.0.2.21'},body:{orderNumber:'307023934',phoneLast4,email:'customer@example.com'}},reply);
+    return reply;
+  };
+  assert.equal((await send('0000')).code,403);
+  assert.equal(saved,null);
+  assert.equal((await send('4567')).code,200);
+  assert.equal(saved.reminder_email,'customer@example.com');
+  assert.ok(saved.reminder_subscribed_at);
+});
+
 test('invoice and Salla IDs return only public order details without binding a device', async t => {
   for(const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',
     SUPABASE_SERVICE_ROLE_KEY:'test-key',DEVICE_BINDING_SECRET:'test-secret'})) {
