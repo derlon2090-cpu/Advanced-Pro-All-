@@ -439,7 +439,7 @@ export default async function handler(request, response) {
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_tv_reset_count,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
+      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
@@ -741,6 +741,8 @@ export default async function handler(request, response) {
       }) });
     } else if (action === 'save_mapping') {
       if (!mapping?.salla_product_id || !mapping?.service_type) return response.status(400).json({ message: 'رقم المنتج والخدمة مطلوبان.' });
+      if (!['main','crunchyroll','none'].includes(mapping.portal_type)) return response.status(400).json({ message: 'اختر بوابة تسليم صالحة.' });
+      if (!['shared_profile','private_account'].includes(mapping.tier_type)) return response.status(400).json({ message: 'اختر نوع مقعد كرانشي رول صالحًا.' });
       const hasWarranty = mapping.has_warranty !== false;
       const warrantyDays = hasWarranty ? Math.min(Math.max(Number(mapping.warranty_days) || 30, 1), 3660) : 0;
       const defaultAcknowledgment = hasWarranty
@@ -753,7 +755,7 @@ export default async function handler(request, response) {
       }
       const points = mapping.loyalty_points;
       if (points !== undefined && (!Number.isInteger(points) || points < 0 || points > 1000000)) return response.status(400).json({ message: 'نقاط المنتج يجب أن تكون عددًا صحيحًا بين صفر ومليون.' });
-      result = await db('salla_product_mappings?on_conflict=salla_product_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify({ ...(points !== undefined && { loyalty_points: points }), salla_product_id: String(mapping.salla_product_id), product_title: mapping.product_title || null, service_type: mapping.service_type, duration_days: Math.min(Math.max(Number(mapping.duration_days) || 30, 1), 3660), has_warranty: hasWarranty, warranty_days: warrantyDays, acknowledgment_text: String(mapping.acknowledgment_text || defaultAcknowledgment).trim().slice(0, 4000), renewal_url: renewalUrl, renewal_discount_code: String(mapping.renewal_discount_code || '').trim().slice(0, 80) || null, updated_at: new Date().toISOString() }) });
+      result = await db('salla_product_mappings?on_conflict=salla_product_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify({ ...(points !== undefined && { loyalty_points: points }), salla_product_id: String(mapping.salla_product_id), product_title: mapping.product_title || null, service_type: mapping.service_type, portal_type: mapping.portal_type, portal_url: mapping.portal_type === 'main' ? 'https://advpro.app' : mapping.portal_type === 'crunchyroll' ? 'https://anime.advpro.app' : null, tier_type: mapping.tier_type, duration_days: Math.min(Math.max(Number(mapping.duration_days) || 30, 1), 3660), has_warranty: hasWarranty, warranty_days: warrantyDays, acknowledgment_text: String(mapping.acknowledgment_text || defaultAcknowledgment).trim().slice(0, 4000), renewal_url: renewalUrl, renewal_discount_code: String(mapping.renewal_discount_code || '').trim().slice(0, 80) || null, updated_at: new Date().toISOString() }) });
       if (result.ok) {
         const [saved] = await result.json();
         if (!/^\d+$/.test(saved.salla_product_id)) return response.status(200).json({ ok: true, sync: 'sku' });
@@ -872,6 +874,21 @@ export default async function handler(request, response) {
       const outcome=await saved.json();
       return outcome.code==='OK' ? response.status(200).json({ok:true}) :
         response.status(409).json({message:'الحساب غير جاهز للتدوير أو لا يزال عليه مشترك سارٍ أو مقعد محجوز.'});
+    } else if (action === 'rotate_crunchyroll_master') {
+      if (!uuid(emailAccountId) || String(newPassword || '').length < 10 || String(newPassword || '').length > 200)
+        return response.status(400).json({message:'أدخل كلمة مرور جديدة من 10 أحرف على الأقل.'});
+      let password, pins = null;
+      try {
+        password = encryptPassword(String(newPassword));
+        if (request.body?.rotateExpiredPins === true) pins = createCrunchyrollProfiles().map(profile => profile.pin);
+      } catch { return response.status(503).json({message:'تعذر تشفير بيانات الحساب.'}); }
+      const saved = await db('rpc/rotate_crunchyroll_master_credentials', {method:'POST',body:JSON.stringify({
+        p_account_id:emailAccountId,p_password:password,p_pins:pins,p_admin:admin.email,
+      })});
+      if (!saved.ok) return response.status(503).json({message:'تعذر حفظ بيانات الحساب.'});
+      const outcome = await saved.json();
+      return outcome?.code === 'OK' ? response.status(200).json({ok:true,expiredPinsRotated:outcome.expiredPinsRotated})
+        : response.status(409).json({message:'الحساب غير صالح لهذا الإجراء.'});
     } else if (action === 'rotate_password_notify') {
       if(!emailAccountId||String(newPassword||'').length<6||String(newPassword).length>200)return response.status(400).json({message:'أدخل كلمة مرور جديدة من 6 أحرف على الأقل.'});
       let encrypted;try{encrypted=encryptPassword(String(newPassword))}catch(error){return response.status(503).json({message:error.message})}

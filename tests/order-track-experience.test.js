@@ -280,7 +280,8 @@ test('account credentials require the registered phone last four digits and foll
     readFile(new URL('../api/admin/operations.js', import.meta.url), 'utf8'),
     readFile(new URL('../ui/admin-dashboard.html', import.meta.url), 'utf8'),
   ]);
-  assert.match(trackApi, /_route === 'reveal-credentials'/);
+  assert.match(trackApi, /_route === 'vault-reveal'/);
+  assert.match(revealClient, /\/api\/vault\/reveal/);
   assert.match(trackApi, /rpc\/verify_order_phone_last4/);
   assert.match(trackApi, /PHONE_LAST4_LOCKED/);
   assert.match(trackApi, /const accountEmail = null, accountPassword = null/);

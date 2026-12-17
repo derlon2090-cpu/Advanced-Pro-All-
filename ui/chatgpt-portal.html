@@ -114,7 +114,7 @@
           onOpenHere: verifiedToken => { token = verifiedToken; return loadPortal(); } });
       } catch (error) {
         if (showExpired(error.data)) return;
-        let redirect = error.data?.redirectTo;
+        let redirect = error.data?.targetPortalUrl || error.data?.redirectTo;
         if (redirect) redirect += (redirect.includes('?') ? '&' : '?') + 'order=' + encodeURIComponent(orderNumber);
         message('lookupMessage',error.message,error.data?.code==='ORDER_PREPARING'?'pending':'bad',redirect);
         if(error.data?.explanation){const detail=document.createElement('span');detail.className='issue-explanation';detail.textContent=`${error.data.explanation.title} — ${error.data.explanation.message}`;$('lookupMessage').append(detail)}

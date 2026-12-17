@@ -478,7 +478,7 @@
           <section id="crunchyExpiryCard" class="crunchy-expiry-modal" tabindex="-1" aria-labelledby="crunchyExpiryTitle">
             <span class="crunchy-expiry-icon" aria-hidden="true">⧖</span>
             <h2 id="crunchyExpiryTitle">انتهت مدة اشتراكك في هذا الطلب</h2>
-            <p>أُغلق الوصول إلى بيانات الحساب ورادار الموافقة تلقائيًا. جدّد اشتراكك لاستعادة الوصول.</p>
+            <p id="crunchyExpiryExplanation">أُغلق الوصول إلى بيانات الحساب ورادار الموافقة تلقائيًا. جدّد اشتراكك لاستعادة الوصول.</p>
             <p class="expiry-date">وقت الانتهاء <time id="crunchyExpiryDate">—</time></p>
             <div id="expirySeatHold" class="expiry-reservation" hidden>
               <p id="expirySeatStatus"></p>
@@ -554,9 +554,9 @@
           message.toggleAttribute('data-lookup-pending',result.code==='ORDER_PREPARING');
           message.textContent = result.message || 'تعذر فتح البوابة.';
           if(result.explanation){const detail=document.createElement('span');detail.className='issue-explanation';detail.textContent=`${result.explanation.title} — ${result.explanation.message}`;message.append(detail)}
-          if (result.redirectTo) {
+          if (result.targetPortalUrl && ['https://advpro.app','https://anime.advpro.app'].includes(result.targetPortalUrl)) {
             const link = document.createElement('a');
-            link.href = result.redirectTo + (result.redirectTo.includes('?') ? '&' : '?') + 'order=' + encodeURIComponent(orderNumber);
+            link.href = result.targetPortalUrl + '?order=' + encodeURIComponent(orderNumber);
             link.textContent = 'فتح البوابة المناسبة بهذا الطلب';
             link.style.display = 'block';
             link.style.marginTop = '8px';
@@ -962,7 +962,7 @@
       stopExpiryWatch=watchSubscriptionExpiry(order,showExpired);
       plainPassword='';
       $('orderLabel').textContent=order.product_name||'Crunchyroll';
-      $('dashboardOrder').textContent='طلب #' + order.order_number;
+      $('dashboardOrder').textContent='طلب #' + order.order_number + (order.is_profile_renewal ? ' · تم تجديد نفس الملف وحفظ سجل المشاهدة ✓' : '');
       $('auditBadge').textContent='طلب #'+order.order_number;
       const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;
       const renewal = $('quickRenewal');
@@ -1465,7 +1465,8 @@
           dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh',
         }).format(expires) + ' بتوقيت الرياض';
       }
-      $('crunchyExpiryRenew').href = renewalUrl(data.renewal_url || previous?.order?.renewal_url || previous?.actions?.renewalStoreUrl);
+      $('crunchyExpiryRenew').href = renewalUrl(data.renewalUrl || data.renewal_url || previous?.order?.renewal_url || previous?.actions?.renewalStoreUrl);
+      if (data.explanation?.message) $('crunchyExpiryExplanation').textContent = data.explanation.message;
       const support = $('crunchyExpirySupport');
       const phone = String(data.support_whatsapp || previous?.actions?.supportWhatsapp || '').replace(/\D/g,'');
       support.hidden = !phone;

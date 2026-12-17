@@ -17,6 +17,8 @@ import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing
 import { systemHealth } from '../../lib/system-health.js';
 import { explainPortalIssue, runOperationalRecovery } from '../../lib/resilience-engine.js';
 import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
+import { portalRoute } from '../../lib/portal-routing.js';
+import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -51,6 +53,7 @@ async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
+  if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (request.query?._route === 'health') {
     response.setHeader('Cache-Control', 'no-store');
     const host = requestHost(request);
@@ -92,7 +95,10 @@ export default async function handler(request, response) {
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
-  const privateLookupFailure = async () => response.status(404).json({ ...explainPortalIssue('ORDER_NOT_FOUND'), explanation: await explainIssueWithDeepSeek({ code: 'ORDER_NOT_FOUND' }), message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
+  const privateLookupFailure = async failures => {
+    await new Promise(resolve => setTimeout(resolve, Math.min(2000, 100 * 2 ** Math.min(Math.max(failures - 1, 0), 5))));
+    return response.status(404).json({ code:'ORDER_NOT_FOUND', message:'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
+  };
   const lookupRateLimited = async seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ ...explainPortalIssue('RATE_LIMITED'), explanation: await explainIssueWithDeepSeek({ code: 'RATE_LIMITED', safeContext: { retryAfterSeconds: Math.max(1, seconds) } }), message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
@@ -113,7 +119,7 @@ export default async function handler(request, response) {
     }
     if (!await enforceOrderEnumeration({ request, response, db: database, orderNumber: order })) return;
     const query = new URLSearchParams({
-      select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields,
+      select: 'id,tracking_token,service_type,portal_type,' + expiryFields + ',' + lookupBindingFields,
       or: `(order_number.eq.${order},order_number.eq.#${order})`,
       order: 'tracking_token.desc.nullslast,id.asc', limit: '1',
     });
@@ -129,7 +135,7 @@ export default async function handler(request, response) {
     }
     if (!found) {
       const failure = await recordFailure(hash, state);
-      return failure.blockedUntil ? lookupRateLimited(Math.ceil((new Date(failure.blockedUntil) - Date.now()) / 1000)) : privateLookupFailure();
+      return failure.blockedUntil ? lookupRateLimited(Math.ceil((new Date(failure.blockedUntil) - Date.now()) / 1000)) : privateLookupFailure(failure.failures);
     }
   } catch {
     return unavailable();
@@ -137,6 +143,9 @@ export default async function handler(request, response) {
   if (state.failed_attempts) await resetFailures(hash).catch(() => null);
   if (sendAdministrativeOrderBlock(response, found)) return;
   if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
+  const route = portalRoute(found, 'main');
+  if (route) return response.status(409).json({ ...route, explanation: await explainIssueWithDeepSeek({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
+  if (found.status === 'awaiting_restock') return response.status(409).json({ code:'awaiting_restock', status:'awaiting_restock', explanation:await explainIssueWithDeepSeek({code:'AWAITING_RESTOCK'}) });
   if (!found.tracking_token) {
     return response.status(409).json({ code: 'ORDER_PREPARING', explanation: await explainIssueWithDeepSeek({ code: 'SALLA_SYNC_PENDING' }), message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }

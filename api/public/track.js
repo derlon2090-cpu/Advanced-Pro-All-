@@ -16,6 +16,8 @@ import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
 import { handleOrderSessionLogs, recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
+import { disallowedMutationOrigin } from '../../lib/request-origin.js';
+import { vaultRevealCall } from '../../lib/vault-route.js';
 
 const clientIp = request => trustedClientIp(request) || 'unknown';
 const allowed = request => takePublicRateLimit({ db:database, request, scope:'track', limit:30,
@@ -93,6 +95,8 @@ const sameOriginWrite = request => {
 };
 
 export default async function handler(request, response) {
+  if (request.query?._route === 'vault-reveal' && request[vaultRevealCall] !== true) return response.status(404).json({ code:'NOT_FOUND' });
+  if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   if (request.query?._route === 'activity') return activityHandler(request, response);
   if (request.query?._route === 'verify-device') {
@@ -126,14 +130,9 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,email_accounts(crunchyroll_profiles,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
   let params = new URLSearchParams({ select, tracking_token: `eq.${token}`, limit: '1' });
   let foundResponse = await database(`orders?${params}`);
-  if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
-    params.set('select', referralSelect);
-    foundResponse = await database(`orders?${params}`);
-  }
-  if(!foundResponse.ok){params=new URLSearchParams({select:legacySelect,tracking_token:`eq.${token}`,limit:'1'});foundResponse=await database(`orders?${params}`)}
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
@@ -169,7 +168,8 @@ export default async function handler(request, response) {
     reauthExpiresAt = session?.expires_at || null;
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && (!streaming || assignedAccount) && !cooldownActive &&
+  const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && assignedAccount &&
+    Date.parse(assignment?.customer_expires_at) > Date.now() && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const connection = assignedAccount?.encrypted_connection || {};
@@ -185,7 +185,7 @@ export default async function handler(request, response) {
     if (!deviceVerified) return bindingError(response, order);
     return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل لعرض بيانات الدخول.' });
   }
-  if (request.method === 'POST' && request.query?._route === 'reveal-credentials') {
+  if (request.method === 'POST' && request.query?._route === 'vault-reveal') {
     if (!deviceVerified) return bindingError(response, order);
     if (streaming && request.body?.accepted !== true) return response.status(400).json({ code:'VAULT_CONSENT_REQUIRED', message:'أكّد الإقرار قبل فتح بيانات الحساب.' });
     if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });

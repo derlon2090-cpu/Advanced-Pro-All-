@@ -72,7 +72,7 @@ await mkdir(publicDir, { recursive: true });
 await writeFile(resolve(publicDir, 'customer-hub.html'), withRecaptcha(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 const browserModules = [
-  'browser-context.js', 'credential-reveal-client.js', 'customer-security-log.js',
+  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
   'portal-credentials.js', 'portal-stepper.js', 'recaptcha-client.js', 'service-product.js', 'session-log-client.js',

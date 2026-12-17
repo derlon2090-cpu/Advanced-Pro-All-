@@ -14,6 +14,9 @@ import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { revealInboundPayload } from '../../lib/inbound-verification.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { portalRoute } from '../../lib/portal-routing.js';
+import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
+import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 
 const clientIp = request => trustedClientIp(request) || 'unknown';
 const config = () => ({ url: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY });
@@ -41,13 +44,15 @@ async function handleAccess(request, response) {
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
-  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
+  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,portal_type,' + expiryFields + ',' + lookupBindingFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
   if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
+  const route = portalRoute(order, 'main');
+  if (route) return response.status(409).json({ ...route, explanation: await explainIssueWithDeepSeek({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
@@ -135,6 +140,7 @@ async function handleTotp(request, response) {
 }
 
 export default async function handler(request, response) {
+  if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   const host=String(request.headers.host||'').split(':')[0].toLowerCase();
   if(host.endsWith('.advpro.app')&&host!=='gpt.advpro.app')return response.status(403).json({code:'PORTAL_HOST_MISMATCH',message:'هذا المسار مخصص لبوابة ChatGPT فقط.'});

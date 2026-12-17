@@ -146,10 +146,11 @@ test('expired responses use an allowlist across order, service, verification and
     const response = responseStub();
     await handler({ method, headers: { host: 'advpro.app', cookie: preauthCookie() }, query: { token, ...query }, body: { orderNumber: '12345' } }, response);
     assert.equal(response.statusCode, 410);
-    assert.deepEqual(response.body, {
-      code: 'SUBSCRIPTION_EXPIRED', order_number: '12345', product_title: 'ChatGPT Plus',
-      activated_at: expired.starts_at, expires_at: expired.expires_at, renewal_url: expired.renewal_url, referral_code: 'REF001',
-    });
+    assert.equal(response.body.code, 'SUBSCRIPTION_EXPIRED');
+    assert.equal(response.body.order_number, '12345');
+    assert.equal(response.body.renewal_url, expired.renewal_url);
+    assert.ok(Object.keys(response.body).every(key => ['code','status','explanation','order_number','product_title','activated_at','expires_at','renewal_url','renewalUrl','referral_code'].includes(key)));
+    assert.ok(!JSON.stringify(response.body).includes('secret-password'));
   }
   expired.status = 'expired';
   expired.expires_at = '2099-01-31T00:00:00Z';
@@ -190,13 +191,14 @@ test('credential reveal requires phone last four digits and a verified device', 
     if (pathname.endsWith('/orders')) return Response.json([{
       id: order, order_number: '12345', product_name: 'ChatGPT Plus', service_type: 'chatgpt',
       status: 'delivered', acknowledged_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', customer_phone:'0501234567',
-      device_bind_token_hash: tokenHash, account_assignments: [{ email_accounts: account }],
+      device_bind_token_hash: tokenHash, account_assignments: [{ customer_expires_at:'2099-01-01T00:00:00Z', email_accounts: account }],
     }]);
     assert.fail('Unexpected request during credential refresh ' + pathname);
   });
   async function refresh(headers, phoneLast4) {
     const response = responseStub();
-    await track({ method: phoneLast4 ? 'POST' : 'GET', headers: { host: 'gpt.advpro.app', origin:'https://gpt.advpro.app', ...headers }, query: phoneLast4 ? { token, _route:'reveal-credentials' } : { token, view:'credentials' }, body: phoneLast4 ? { phoneLast4 } : {} }, response);
+    const route = phoneLast4 ? (await import('../api/vault/reveal.js')).default : track;
+    await route({ method: phoneLast4 ? 'POST' : 'GET', headers: { host: 'gpt.advpro.app', origin:'https://gpt.advpro.app', ...headers }, query: phoneLast4 ? { token } : { token, view:'credentials' }, body: phoneLast4 ? { phoneLast4 } : {} }, response);
     return response;
   }
   const verified = { cookie: bindingCookieName(order) + '=' + rawToken, 'x-device-bind-anchor': rawToken };

@@ -38,6 +38,8 @@ html[data-order-progress="mismatch"] .verification-mismatch,
 html[data-order-progress="webview"] .verification-webview { display: grid; }
 
 .verification-status, .verification-mismatch, .verification-webview { justify-items: center; text-align: center; }
+.verification-webview { width: 100%; max-height: 100dvh; overflow-y: auto; }
+.verification-webview [data-copy-portal], .verification-webview [data-open-chrome] { width: 100%; }
 .verification-status { align-content: center; }
 .verification-headline, .verification-done-icon { display: none; }
 html[data-order-progress="search"] .verification-search-label,

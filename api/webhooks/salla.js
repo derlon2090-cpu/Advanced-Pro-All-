@@ -4,6 +4,10 @@ import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-p
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { exchangeSallaAuthorizationCode } from '../../lib/salla-oauth.js';
+import { productPortal, portalLink } from '../../lib/portal-routing.js';
+import { dispatchSallaPortalLinks } from '../../lib/salla-portal-delivery.js';
+import { loadSallaOrderItems } from '../../lib/salla-order-items.js';
+import { parseCrunchyrollProduct } from '../../lib/crunchyroll-product-parser.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -15,7 +19,7 @@ const supabase = (path, options = {}) => fetch(`${supabaseUrl()}/rest/v1/${path}
 });
 async function productMapping(productId) {
   if (!productId) return null;
-  const params = new URLSearchParams({ select: 'service_type,duration_days,has_warranty,warranty_days,acknowledgment_text,renewal_url,renewal_discount_code', salla_product_id: `eq.${productId}`, limit: '1' });
+  const params = new URLSearchParams({ select: 'service_type,duration_days,has_warranty,warranty_days,acknowledgment_text,renewal_url,salla_product_url,renewal_discount_code,portal_type,tier_type', salla_product_id: `eq.${productId}`, limit: '1' });
   const response = await supabase(`salla_product_mappings?${params}`);
   if (!response.ok) return null;
   return (await response.json())[0] || null;
@@ -25,9 +29,9 @@ async function assignmentPaused() {
   if (!response.ok) return false;
   return Boolean((await response.json())[0]?.auto_assignment_paused);
 }
-async function sendWhatsApp({ phone, orderNumber, trackingToken, serviceType, referralCode }) {
-  if (!process.env.WHATSAPP_API_URL || !process.env.WHATSAPP_API_TOKEN || !phone || !trackingToken) return false;
-  const portal = servicePortalUrl(serviceType, trackingToken), referral = referralCode ? `https://advpro.app/?ref=${encodeURIComponent(referralCode)}` : '';
+async function sendWhatsApp({ phone, orderNumber, portalLinks, referralCode }) {
+  if (!process.env.WHATSAPP_API_URL || !process.env.WHATSAPP_API_TOKEN || !phone || !portalLinks.length) return false;
+  const portal = portalLinks.join('\n'), referral = referralCode ? `https://advpro.app/?ref=${encodeURIComponent(referralCode)}` : '';
   const message = `أهلاً بك في بوابة أدفانسد برو ✨\nرقم طلبك: ${orderNumber}\nبوابة خدمتك: ${portal}${referral ? `\nرابط دعوتك: ${referral}` : ''}\nتنبيه: الاشتراك مخصص لجهاز ومتصفح واحد.`;
   const response = await fetch(process.env.WHATSAPP_API_URL, {
     method: 'POST', headers: { authorization: `Bearer ${process.env.WHATSAPP_API_TOKEN}`, 'content-type': 'application/json' },
@@ -35,10 +39,11 @@ async function sendWhatsApp({ phone, orderNumber, trackingToken, serviceType, re
   });
   return response.ok;
 }
-async function sendOnboardingEmail({ email, name, orderNumber, trackingToken, serviceType, referralCode }) {
-  if (!email || !trackingToken) return false;
-  const portal=servicePortalUrl(serviceType,trackingToken),referral=referralCode?`https://advpro.app/?ref=${encodeURIComponent(referralCode)}`:null;
-  await sendOperationalEmail({to:email,subject:`تم تفعيل طلبك #${orderNumber} فورًا`,html:`<div dir="rtl" style="background:#07152b;color:#f8fafc;padding:26px;border-radius:18px"><h2 style="color:#fb923c">أهلًا ${htmlEscape(name||'عميلنا العزيز')} ✨</h2><p>تم تسكين وتفعيل طلبك <strong>#${htmlEscape(orderNumber)}</strong> آليًا.</p><p><a style="display:inline-block;background:#ea580c;color:white;padding:12px 18px;border-radius:10px;text-decoration:none" href="${htmlEscape(portal)}">فتح بوابة خدمتك</a></p>${referral?`<p>ابدأ دعوة أصدقائك: <a style="color:#fb923c" href="${htmlEscape(referral)}">${htmlEscape(referral)}</a></p>`:''}</div>`,text:`تم تفعيل طلبك #${orderNumber}. بوابة خدمتك: ${portal}${referral?`\nرابط دعوتك: ${referral}`:''}`});
+async function sendOnboardingEmail({ email, name, orderNumber, portalLinks, referralCode }) {
+  if (!email || !portalLinks.length) return false;
+  const portal=portalLinks.join('\n'),referral=referralCode?`https://advpro.app/?ref=${encodeURIComponent(referralCode)}`:null;
+  const portalHtml=portalLinks.map(link=>`<p><a style="display:inline-block;background:#ea580c;color:white;padding:12px 18px;border-radius:10px;text-decoration:none" href="${htmlEscape(link)}">فتح بوابة خدمتك</a></p>`).join('');
+  await sendOperationalEmail({to:email,subject:`تم تفعيل طلبك #${orderNumber} فورًا`,html:`<div dir="rtl" style="background:#07152b;color:#f8fafc;padding:26px;border-radius:18px"><h2 style="color:#fb923c">أهلًا ${htmlEscape(name||'عميلنا العزيز')} ✨</h2><p>تم تسكين وتفعيل طلبك <strong>#${htmlEscape(orderNumber)}</strong> آليًا.</p>${portalHtml}${referral?`<p>ابدأ دعوة أصدقائك: <a style="color:#fb923c" href="${htmlEscape(referral)}">${htmlEscape(referral)}</a></p>`:''}</div>`,text:`تم تفعيل طلبك #${orderNumber}. بوابة خدمتك: ${portal}${referral?`\nرابط دعوتك: ${referral}`:''}`});
   return true;
 }
 async function rawPayload(request) {
@@ -112,10 +117,13 @@ export default async function handler(request, response) {
   if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
   const order = payload.data?.order || payload.data || payload.order || payload;
   const payloadHash = createHash('sha256').update(raw).digest('hex');
-  const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || `${order.id}:${event}`);
+  // If Salla omits an event id, identical signed bytes still map to one receipt.
+  // Distinct updates for the same order keep distinct hashes.
+  const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || payloadHash);
   const claim=await supabase('processed_webhook_events',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({provider:'salla',event_id:eventId,event_type:event,payload_hash:payloadHash})});
   // A prior delivery can fail after recording its receipt. The mutations below deduplicate independently.
   if (!claim.ok && claim.status !== 409) return json(response,502,{error:'Webhook idempotency check failed'});
+  if (claim.status === 409) return json(response, 200, { accepted: true, duplicate: true });
   const couponUsed=String(order.coupon?.code||order.coupon_code||'').trim().toUpperCase();
   if(couponUsed&&event==='order.coupon.updated')await supabase(`referral_coupons?code=eq.${encodeURIComponent(couponUsed)}`,{method:'PATCH',body:JSON.stringify({status:'used',used_at:new Date().toISOString()})}).catch(()=>null);
   const statusSlug = status => String(status?.slug || status?.value || (typeof status === 'string' ? status : '')).toLowerCase();
@@ -132,16 +140,27 @@ export default async function handler(request, response) {
     return json(response,200,{accepted:true,revoked:Boolean(result?.order_id),released:Boolean(result?.released)});
   }
   if (!['paid', 'completed'].includes(paymentStatus)) return json(response, 202, { ignored: true, reason: 'order_not_paid', couponUpdated:Boolean(couponUsed) });
-  const items = Array.isArray(order.items) && order.items.length ? order.items : [order.product || {}];
-  const item = items[0] || {};
-  const productName = item.product?.name || item.name || order.product_name || '';
-  const productId = String(item.product?.id || item.product_id || item.id || item.sku || order.product_id || order.sku || '');
-  let mapping = await productMapping(productId), productAutoAdded = false;
-  for (const orderItem of items) {
+  let items = Array.isArray(order.items) ? order.items : [];
+  if (!items.length) items = await loadSallaOrderItems(order.id);
+  if (!items.length && order.product) items = [{ product: order.product }];
+  if (!items.length) return json(response, 502, { error: 'Order items unavailable' });
+  let productAutoAdded = false;
+  const routedItems = [];
+  for (const [index, orderItem] of items.entries()) {
     const synced = await insertUnknownSallaProduct(supabase, orderItem).catch(() => null);
     productAutoAdded = Boolean(synced?.inserted) || productAutoAdded;
+    const productId = String(orderItem?.product?.id || orderItem?.product_id || orderItem?.sku || orderItem?.product?.sku || orderItem?.id || '');
+    const mapping = await productMapping(productId);
+    const portal = productPortal(orderItem, mapping);
+    routedItems.push({ item_key: String(orderItem?.id || `${productId || 'item'}:${index}`), salla_order_item_id: orderItem?.id ? String(orderItem.id) : null,
+      salla_product_id: productId || null, ...portal, mapping, orderItem });
   }
-  if (!mapping && productId) mapping = await productMapping(productId);
+  const primary = routedItems.find(entry => entry.portal_type !== 'none') || routedItems[0];
+  const item = primary?.orderItem || {};
+  const productName = item.product?.name || item.name || order.product_name || '';
+  const productId = String(item.product?.id || item.product_id || item.id || item.sku || order.product_id || order.sku || '');
+  const mapping = primary?.mapping || null;
+  const crunch = primary?.portal_type === 'crunchyroll' ? parseCrunchyrollProduct(item, mapping) : null;
   const fallbackDuration = /(?:2\s*month|شهرين|60\s*يوم)/i.test(productName) ? 60 : /(?:3\s*month|3\s*أشهر|90\s*يوم)/i.test(productName) ? 90 : 30;
   const serviceType = mapping?.service_type || serviceFromProduct(productName);
   const args = {
@@ -151,7 +170,7 @@ export default async function handler(request, response) {
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
     p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: serviceType === 'crunchyroll' ? sallaCustomerPhone(order.customer) : String(order.customer?.mobile || order.customer?.phone || ''),
     p_product_name: productName, p_service_type: serviceType,
-    p_duration_days: mapping?.duration_days || fallbackDuration,
+    p_duration_days: crunch?.duration_days || mapping?.duration_days || fallbackDuration,
     p_has_warranty: mapping?.has_warranty !== false,
     p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || mapping?.duration_days || fallbackDuration),
     p_acknowledgment_text: mapping?.acknowledgment_text || null,
@@ -164,14 +183,39 @@ export default async function handler(request, response) {
   if (!args.p_merchant_id || !args.p_order_id) return json(response, 400, { error: 'Missing merchant or order identifier' });
   const ingest = await supabase('rpc/loyalty_ingest_salla_order', { method: 'POST', body: JSON.stringify(args) });
   if (!ingest.ok) return json(response, 502, { error: 'Order ingestion failed' });
-  const orderId = await ingest.json();
-  if (!orderId) return json(response, 200, { accepted: true, duplicate: true });
+  const createdOrderId = await ingest.json();
+  let orderId = createdOrderId;
+  if (!orderId) {
+    const existing = await supabase(`orders?select=id&salla_order_id=eq.${encodeURIComponent(args.p_order_id)}&limit=1`);
+    if (!existing.ok) return json(response, 502, { error: 'Order lookup failed' });
+    orderId = (await existing.json())[0]?.id;
+  }
+  if (!orderId) return json(response, 502, { error: 'Order was not stored' });
+  const routeSaved = await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH',
+    body: JSON.stringify({ portal_type: primary?.portal_type || 'none', portal_url: primary?.portal_url || null,
+      ...(crunch && { tier_type: crunch.tier_type, requested_account_mode: crunch.requested_account_mode, duration_days: crunch.duration_days }) }) });
+  if (!routeSaved.ok) return json(response, 502, { error: 'Order portal routing failed' });
+  for (const routed of routedItems) {
+    const saved = await supabase('salla_order_portal_items?on_conflict=order_id,item_key', {
+      method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' },
+      body: JSON.stringify({ order_id: orderId, item_key: routed.item_key, salla_order_item_id: routed.salla_order_item_id,
+        salla_product_id: routed.salla_product_id, portal_type: routed.portal_type, portal_url: routed.portal_url }),
+    });
+    if (!saved.ok) return json(response, 502, { error: 'Order item routing failed' });
+  }
+  if (routedItems.some(entry => entry.portal_type !== 'none')) {
+    const delivery = await dispatchSallaPortalLinks({ db: supabase, orderId, sallaOrderId: args.p_order_id, orderNumber: args.p_order_number, items: routedItems });
+    if (!delivery.ok) return json(response, 502, { error: 'Portal link delivery failed' });
+  }
+  if (!createdOrderId) return json(response, 200, { accepted: true, duplicate: true });
+  if (primary?.portal_type === 'none') return json(response, 200, { accepted: true, noPortalProduct: true });
+  const portalLinks = [...new Set(routedItems.map(entry => portalLink(entry.portal_type, args.p_order_number)).filter(Boolean))];
   const customerEmail = String(order.customer?.email || order.customer_email || '').trim().toLowerCase();
-  if (mapping?.renewal_url || mapping?.renewal_discount_code || customerEmail) {
+  if (mapping?.renewal_url || mapping?.salla_product_url || mapping?.renewal_discount_code || customerEmail) {
     await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, {
       method: 'PATCH',
       body: JSON.stringify({
-        renewal_url: mapping?.renewal_url || null,
+        renewal_url: mapping?.renewal_url || mapping?.salla_product_url || null,
         renewal_discount_code: String(mapping?.renewal_discount_code || '').trim().slice(0, 80) || null,
         customer_email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customerEmail) ? customerEmail : null,
         updated_at: new Date().toISOString(),
@@ -179,9 +223,10 @@ export default async function handler(request, response) {
     });
   }
   if (await assignmentPaused()) return json(response, 200, { accepted: true, assigned: false, pendingAssignment: true, paused: true });
-  const assigned = await supabase('rpc/assign_order_to_available_account', { method: 'POST', body: JSON.stringify({ p_order_id: orderId }) });
+  const assigned = await supabase(primary?.portal_type === 'crunchyroll' ? 'rpc/allocate_best_slot' : 'rpc/assign_order_to_available_account', { method: 'POST', body: JSON.stringify({ p_order_id: orderId }) });
   if (!assigned.ok) return json(response, 502, { error: 'Assignment failed' });
-  const [result] = await assigned.json();
+  const assignmentPayload = await assigned.json();
+  const result = Array.isArray(assignmentPayload) ? assignmentPayload[0] : assignmentPayload;
   const wasAssigned = Boolean(result?.assigned);
   let whatsappSent=false,emailSent=false;
   if(wasAssigned){
@@ -197,9 +242,9 @@ export default async function handler(request, response) {
     const onboarding=await supabase(`orders?id=eq.${encodeURIComponent(orderId)}&onboarding_sent_at=is.null`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({onboarding_sent_at:now})});
     const [fresh]=onboarding.ok?await onboarding.json():[];
     if(fresh){
-      whatsappSent=await sendWhatsApp({phone:args.p_customer_phone,orderNumber:args.p_order_number,trackingToken:result?.tracking_token,serviceType:args.p_service_type,referralCode:fresh.referral_code}).catch(()=>false);
-      emailSent=await sendOnboardingEmail({email:customerEmail,name:args.p_customer_name,orderNumber:args.p_order_number,trackingToken:result?.tracking_token,serviceType:args.p_service_type,referralCode:fresh.referral_code}).catch(()=>false);
+      whatsappSent=await sendWhatsApp({phone:args.p_customer_phone,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
+      emailSent=await sendOnboardingEmail({email:customerEmail,name:args.p_customer_name,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
     }
   }
-  return json(response, 200, { accepted: true, assigned: wasAssigned, pendingAssignment: !wasAssigned, productMappingUsed: Boolean(mapping), productAutoAdded, whatsappSent, emailSent, portalUrl:wasAssigned?servicePortalUrl(args.p_service_type,result?.tracking_token):null });
+  return json(response, 200, { accepted: true, assigned: wasAssigned, pendingAssignment: !wasAssigned, awaitingRestock:Boolean(result?.awaitingRestock), isRenewal:Boolean(result?.isRenewal), productMappingUsed: Boolean(mapping), productAutoAdded, whatsappSent, emailSent, portalUrl:wasAssigned?servicePortalUrl(args.p_service_type,result?.tracking_token):null });
 }

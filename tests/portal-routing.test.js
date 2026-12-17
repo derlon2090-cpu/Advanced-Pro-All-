@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { detectedPortalType, portalLink, portalRoute, productPortal } from '../lib/portal-routing.js';
+import webhook from '../api/webhooks/salla.js';
+import lookup from '../api/public/lookup.js';
+import { preauthCookie } from './helpers/preauth-cookie.js';
+
+const reply = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, setHeader() { return this; }, json(body) { this.body = body; return this; } });
+
+test('every product has a portal decision, with safe defaults and SKU detection', () => {
+  assert.equal(detectedPortalType({ name: 'اشتراك عام' }), 'none');
+  assert.equal(detectedPortalType({ sku: 'CRUNCHYROLL-30' }), 'crunchyroll');
+  assert.equal(detectedPortalType({ name: 'كرانشي رول' }), 'crunchyroll');
+  assert.deepEqual(productPortal({ name: 'منتج مباشر' }, null), { portal_type: 'none', portal_url: null });
+  assert.deepEqual(productPortal({ name: 'كرانشي' }, { portal_type: 'main' }), { portal_type: 'main', portal_url: 'https://advpro.app' });
+  assert.equal(portalLink('crunchyroll', '123'), 'https://anime.advpro.app?order=123');
+  assert.equal(portalLink('none', '123'), null);
+});
+
+test('paid Salla orders store all items and deliver only active portal links once', async context => {
+  const env = { SUPABASE_URL: 'https://database.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', SALLA_WEBHOOK_SECRET: 'test-webhook-secret', SALLA_ACCESS_TOKEN: 'test-access-token' };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key]; process.env[key] = value;
+    context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const itemRows = new Map(), orderPatches = [], deliveries = [];
+  let duplicate = false;
+  context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.hostname === 'api.salla.dev') {
+      deliveries.push({ url: url.pathname, body: JSON.parse(options.body) });
+      return Response.json({ success: true }, { status: 201 });
+    }
+    const path = url.pathname;
+    if (path.endsWith('/processed_webhook_events')) return Response.json([]);
+    if (path.endsWith('/salla_product_mappings')) return Response.json([]);
+    if (path.endsWith('/loyalty_ingest_salla_order')) return Response.json(duplicate ? null : 'stored-order-id');
+    if (path.endsWith('/orders')) {
+      if (options.method === 'PATCH') { orderPatches.push(JSON.parse(options.body)); return Response.json([]); }
+      return Response.json([{ id: 'stored-order-id' }]);
+    }
+    if (path.endsWith('/salla_order_portal_items')) {
+      if (options.method === 'POST') {
+        const item = JSON.parse(options.body);
+        if (!itemRows.has(item.item_key)) itemRows.set(item.item_key, { ...item, portal_link_dispatched: false });
+        return Response.json([]);
+      }
+      if (options.method === 'PATCH') {
+        const key = url.searchParams.get('item_key').slice(3);
+        Object.assign(itemRows.get(key), JSON.parse(options.body));
+        return Response.json([]);
+      }
+      return Response.json([...itemRows.values()]);
+    }
+    if (path.endsWith('/claim_salla_portal_item')) return Response.json(!duplicate);
+    if (path.endsWith('/system_settings')) return Response.json([{ auto_assignment_paused: true }]);
+    assert.fail(`Unexpected request: ${url}`);
+  });
+  const send = async (orderId, orderNumber, items) => {
+    const raw = JSON.stringify({ event: 'order.payment.updated', merchant: { id: 'merchant' }, data: {
+      id: orderId, reference_id: orderNumber, payment_status: 'paid', customer: { id: 'customer' }, items,
+    } });
+    const signature = createHmac('sha256', env.SALLA_WEBHOOK_SECRET).update(raw).digest('hex');
+    const response = reply();
+    await webhook({ method: 'POST', headers: { 'x-salla-signature': signature }, body: Buffer.from(raw) }, response);
+    return response;
+  };
+  const none = await send('salla-none', '101', [{ id: 'item-none', product: { id: 'p-none', name: 'تسليم مباشر' } }]);
+  assert.equal(none.statusCode, 200);
+  assert.equal(none.body.noPortalProduct, true);
+  assert.equal(orderPatches[0].portal_type, 'none');
+  assert.equal(orderPatches[0].portal_url, null);
+  assert.equal(deliveries.length, 0);
+  itemRows.clear();
+  const mixedItems = [
+    { id: 'item-cr', product: { id: 'p-cr', name: 'كرانشي رول شهر' } },
+    { id: 'item-direct', product: { id: 'p-direct', name: 'تسليم مباشر' } },
+  ];
+  const mixed = await send('salla-mixed', '202', mixedItems);
+  assert.equal(mixed.statusCode, 200);
+  assert.equal(orderPatches.at(-2).portal_type, 'crunchyroll');
+  assert.equal(orderPatches.at(-1).portal_link_dispatched, true);
+  assert.equal(itemRows.get('item-direct').portal_type, 'none');
+  assert.equal(itemRows.get('item-cr').portal_type, 'crunchyroll');
+  assert.deepEqual(deliveries, [{ url: '/admin/v2/orders/items/item-cr/digital', body: { file_url: 'https://anime.advpro.app?order=202' } }]);
+  duplicate = true;
+  assert.equal((await send('salla-mixed', '202', mixedItems)).statusCode, 200);
+  assert.equal(deliveries.length, 1);
+});
+
+test('cross-portal recognition exposes only routing data, never customer or vault fields', async context => {
+  const env = { SUPABASE_URL: 'https://database.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', DEVICE_BINDING_SECRET: 'test-binding-secret' };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key]; process.env[key] = value;
+    context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const previousDeepSeek = process.env.DEEPSEEK_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  context.after(() => { if (previousDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = previousDeepSeek; });
+  let portalType = 'crunchyroll';
+  context.mock.method(globalThis, 'fetch', async input => {
+    const path = new URL(input).pathname;
+    if (path.endsWith('/system_settings')) return Response.json([]);
+    if (path.endsWith('/public_lookup_limits')) return Response.json([{ failed_attempts: 0, blocked_until: null }]);
+    if (path.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
+    if (path.endsWith('/orders')) return Response.json([{ id: 'id-private', portal_type: portalType, service_type: 'crunchyroll',
+      order_number: '303', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
+    assert.fail(`Unexpected lookup request: ${path}`);
+  });
+  const search = async () => {
+    const response = reply();
+    await lookup({ method: 'POST', headers: { host: 'advpro.app', cookie: preauthCookie() },
+      socket: { remoteAddress: '192.0.2.10' }, body: { orderNumber: '303' } }, response);
+    return response;
+  };
+  const wrong = await search();
+  assert.equal(wrong.statusCode, 409);
+  assert.equal(wrong.body.code, 'wrong_portal');
+  assert.equal(wrong.body.targetPortalUrl, 'https://anime.advpro.app');
+  assert.deepEqual(Object.keys(wrong.body).sort(), ['code','explanation','message','portalName','targetPortalUrl']);
+  assert.doesNotMatch(JSON.stringify(wrong.body), /private@example.com|vault-secret|id-private/);
+  portalType = 'none';
+  const direct = await search();
+  assert.equal(direct.statusCode, 409);
+  assert.equal(direct.body.code, 'no_portal_product');
+  assert.equal(direct.body.targetPortalUrl, undefined);
+  assert.match(direct.body.explanation.message, /مباشرة/);
+});
+
+test('portal route ignores private order fields', () => {
+  const order = { portal_type: 'crunchyroll', customer_email: 'hidden@example.com', password: 'secret' };
+  assert.deepEqual(portalRoute(order, 'main'), {
+    code: 'wrong_portal', targetPortalUrl: 'https://anime.advpro.app', portalName: 'بوابة كرانشي رول',
+    message: 'رقم طلبك مسجّل في بوابة أخرى. افتح البوابة المناسبة لمتابعة طلبك.',
+  });
+});

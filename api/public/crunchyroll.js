@@ -14,10 +14,13 @@ import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { portalRoute } from '../../lib/portal-routing.js';
+import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
 import { recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
 import { reputationForOrder } from '../../lib/customer-reputation.js';
+import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 
 const allowed = (request, limit, windowMs = 60_000) => takePublicRateLimit({
   db, request, scope: `crunchyroll_${String(request.query?._route || 'access').replace(/[^a-z_]/g, '_')}`,
@@ -42,7 +45,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,status,customer_expires_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -205,7 +208,7 @@ async function handleAccess(request, response) {
   if (!await requireRecaptchaOrPreauth(request, response)) return;
   if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
   const query = new URLSearchParams({
-    select: 'id,tracking_token,service_type,' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,tracking_token,service_type,portal_type,' + expiryFields + ',' + lookupBindingFields,
     or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,
     order: 'tracking_token.desc.nullslast,id.asc',
     limit: '1',
@@ -216,7 +219,10 @@ async function handleAccess(request, response) {
   if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
+  const route = portalRoute(order, 'crunchyroll');
+  if (route) return response.status(409).json({ ...route, explanation: await explainIssueWithDeepSeek({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
+  if (order.status === 'awaiting_restock') return response.status(409).json({code:'awaiting_restock',status:'awaiting_restock',explanation:await explainIssueWithDeepSeek({code:'AWAITING_RESTOCK'})});
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
@@ -482,6 +488,7 @@ async function handleApprovalOpen(request, response) {
 }
 
 export default async function handler(request, response) {
+  if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   const host = String(request.headers.host || '').split(':')[0].toLowerCase();
   if (host.endsWith('.advpro.app') && host !== 'anime.advpro.app') {

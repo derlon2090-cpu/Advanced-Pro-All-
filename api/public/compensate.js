@@ -126,10 +126,11 @@ export default async function handler(request, response) {
   if(decision?.approved){const to=String(request.body?.email||order.reminder_email||order.customer_email||'').trim();if(to){const portal=`${process.env.APP_BASE_URL||process.env.PUBLIC_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'https://advpro.app'}/track/${encodeURIComponent(token)}`;await sendOperationalEmail({to,subject:`تم اعتماد تعويضك وتفعيل الحساب البديل — الطلب #${order.order_number}`,html:`<div dir="rtl"><h2>تم التعويض بنجاح ✓</h2><p>تم تفعيل حساب بديل لطلبك. افتح بطاقة الاشتراك من جهازك المعتمد لعرض البيانات الجديدة.</p><a href="${portal}">فتح بطاقة الاشتراك</a></div>`,text:`تم تفعيل حساب بديل للطلب #${order.order_number}. افتح بطاقتك: ${portal}`}).catch(()=>null)}}
   let credentials = null;
   if (decision?.approved && (!isCrunchyrollOrder(order) || order.bound_stream_device_type)) {
-    const assignmentResult = await db(`account_assignments?select=email_accounts(mailbox_alias,encrypted_connection)&order_id=eq.${encodeURIComponent(order.id)}&released_at=is.null&limit=1`);
+    const assignmentResult = await db(`account_assignments?select=status,customer_expires_at,email_accounts(mailbox_alias,encrypted_connection)&order_id=eq.${encodeURIComponent(order.id)}&released_at=is.null&limit=1`);
     const [assignment] = assignmentResult.ok ? await assignmentResult.json() : [];
     const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
-    credentials = account ? { email: account.mailbox_alias || null, password: decryptPassword(account.encrypted_connection?.password || account.encrypted_connection) } : null;
+    credentials = account && assignment.status === 'active' && assignment.customer_expires_at && Date.parse(assignment.customer_expires_at) > Date.now()
+      ? { email: account.mailbox_alias || null, password: decryptPassword(account.encrypted_connection?.password || account.encrypted_connection) } : null;
   }
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const queued = !decision?.approved && decision?.reason === 'no_healthy_capacity';
