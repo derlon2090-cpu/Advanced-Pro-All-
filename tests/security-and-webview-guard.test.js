@@ -65,25 +65,29 @@ test('vault and webhook routes enforce isolated reveal and replay receipts', asy
   ]);
   assert.match(track, /const accountEmail = null, accountPassword = null, profileName = null, profilePin = null/);
   assert.match(track, /request\.query\?\._route === 'vault-reveal'/);
-  assert.match(client, /\/api\/vault\/reveal/);
+  assert.match(client, /\/api\/public\/track\?_route=vault-reveal/);
   assert.match(webhook, /claim\.status === 409\) return json\(response, 200/);
   const headers = JSON.parse(vercel).headers[0].headers;
   assert.match(headers.find(item => item.key === 'Cache-Control').value, /no-store/);
   assert.equal(headers.find(item => item.key === 'Referrer-Policy').value, 'no-referrer');
 });
 
-test('direct track query cannot invoke the vault reveal branch', async () => {
-  const response = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
-  await track({ method:'POST', query:{ _route:'vault-reveal' }, headers:{ host:'advpro.app', origin:'https://advpro.app' } }, response);
-  assert.equal(response.code, 404);
-  assert.equal(response.body.code, 'NOT_FOUND');
+test('vault reveal allows only POST and never caches error responses', async () => {
+  const response = { status(code) { this.code = code; return this; }, setHeader(name,value) { this.headers ||= {}; this.headers[name]=value; return this; }, json(body) { this.body = body; return this; } };
+  await track({ method:'GET', query:{ _route:'vault-reveal' }, headers:{ host:'advpro.app' } }, response);
+  assert.equal(response.code, 405);
+  assert.equal(response.body.code, 'METHOD_NOT_ALLOWED');
+  assert.match(response.headers['Cache-Control'],/no-store/);
 });
 
-test('Vercel Hobby function count stays at twelve with admin logout routed through session', async () => {
+test('Vercel Hobby stays within twelve functions with vault and logout actions in existing handlers', async () => {
   const groups = ['admin', 'public', 'vault', 'webhooks'];
   const counts = await Promise.all(groups.map(async group =>
-    (await readdir(new URL(`../api/${group}/`, import.meta.url))).filter(name => name.endsWith('.js')).length));
-  assert.equal(counts.reduce((total, count) => total + count, 1), 12); // api/cron.js
+    (await readdir(new URL(`../api/${group}/`, import.meta.url)).catch(error => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    })).filter(name => name.endsWith('.js')).length));
+  assert.ok(counts.reduce((total, count) => total + count, 1) <= 12); // api/cron.js
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.ok(config.rewrites.some(route => route.source === '/api/admin/logout' && route.destination === '/api/admin/session?_route=logout'));
   const session = await readFile(new URL('../api/admin/session.js', import.meta.url), 'utf8');

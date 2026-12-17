@@ -17,7 +17,6 @@ import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
 import { handleOrderSessionLogs, recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
-import { vaultRevealCall } from '../../lib/vault-route.js';
 
 const clientIp = request => trustedClientIp(request) || 'unknown';
 const allowed = request => takePublicRateLimit({ db:database, request, scope:'track', limit:30,
@@ -95,7 +94,10 @@ const sameOriginWrite = request => {
 };
 
 export default async function handler(request, response) {
-  if (request.query?._route === 'vault-reveal' && request[vaultRevealCall] !== true) return response.status(404).json({ code:'NOT_FOUND' });
+  if (request.query?._route === 'vault-reveal') {
+    response.setHeader('Cache-Control', 'private, no-store');
+    if (request.method !== 'POST') return response.status(405).json({ code:'METHOD_NOT_ALLOWED' });
+  }
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   if (request.query?._route === 'activity') return activityHandler(request, response);

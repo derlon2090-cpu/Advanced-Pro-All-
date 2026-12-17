@@ -197,8 +197,7 @@ test('credential reveal requires phone last four digits and a verified device', 
   });
   async function refresh(headers, phoneLast4) {
     const response = responseStub();
-    const route = phoneLast4 ? (await import('../api/vault/reveal.js')).default : track;
-    await route({ method: phoneLast4 ? 'POST' : 'GET', headers: { host: 'gpt.advpro.app', origin:'https://gpt.advpro.app', ...headers }, query: phoneLast4 ? { token } : { token, view:'credentials' }, body: phoneLast4 ? { phoneLast4 } : {} }, response);
+    await track({ method: phoneLast4 ? 'POST' : 'GET', headers: { host: 'gpt.advpro.app', origin:'https://gpt.advpro.app', ...headers }, query: phoneLast4 ? { token, _route:'vault-reveal' } : { token, view:'credentials' }, body: phoneLast4 ? { phoneLast4 } : {} }, response);
     return response;
   }
   const verified = { cookie: bindingCookieName(order) + '=' + rawToken, 'x-device-bind-anchor': rawToken };
