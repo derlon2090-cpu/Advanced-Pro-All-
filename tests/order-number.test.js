@@ -45,7 +45,14 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     if (url.pathname.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed:true }]);
     if (url.pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
     if (url.pathname.endsWith('/orders')) {
-      if (options.method === 'PATCH') return new Response(null, { status: 204 });
+      if (options.method === 'PATCH') {
+        const change=JSON.parse(options.body);
+        if (change.tracking_token && rows[0]) {
+          rows[0].tracking_token=change.tracking_token;
+          return Response.json([{tracking_token:change.tracking_token}]);
+        }
+        return new Response(null, { status: 204 });
+      }
       assert.match(url.searchParams.get('or'), /salla_order_id\.eq\.123456/);
       return Response.json(rows, { status: databaseStatus });
     }
@@ -71,8 +78,9 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
 
   rows = [{ id: 'registered', tracking_token: null }];
   const [pendingStatus, pending] = await submit();
-  assert.equal(pendingStatus, 409);
-  assert.match(pending.message, /قيد التجهيز/);
+  assert.equal(pendingStatus, 200);
+  assert.match(pending.redirectTo, /^\/lt_/);
+  assert.match(rows[0].tracking_token, /^[A-Za-z0-9_-]{32}$/);
   rows[0].tracking_token = 'registered-tracking-token';
   const [readyStatus, ready] = await submit();
   assert.equal(readyStatus, 200);

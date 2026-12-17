@@ -89,6 +89,39 @@ test('invoice and Salla IDs return only public order details without binding a d
   assert.ok(patches.every(value=>!Object.hasOwn(value,'device_bind_token_hash')));
 });
 
+test('a known pending order opens details before fulfillment without binding a device', async t => {
+  for (const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test-key',DEVICE_BINDING_SECRET:'test-secret'})) {
+    const previous=process.env[key];process.env[key]=value;
+    t.after(()=>previous===undefined?delete process.env[key]:process.env[key]=previous);
+  }
+  const row={id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',order_number:'307023934',tracking_token:null,
+    service_type:'chatgpt',portal_type:'main',product_name:'باقة مميزة',status:'awaiting_restock',has_warranty:true};
+  const patches=[];
+  t.mock.method(globalThis,'fetch',async (input,options={})=>{
+    const url=new URL(input);
+    if(url.pathname.endsWith('/check_lookup_failure_guard'))return Response.json({blocked:false});
+    if(url.pathname.endsWith('/system_settings'))return Response.json([]);
+    if(url.pathname.endsWith('/orders')){
+      if(options.method==='PATCH'){
+        const change=JSON.parse(options.body);patches.push(change);
+        if(change.tracking_token){row.tracking_token=change.tracking_token;return Response.json([{tracking_token:row.tracking_token}]);}
+        return Response.json([]);
+      }
+      return Response.json([row]);
+    }
+    assert.fail('Unexpected request: '+url.pathname);
+  });
+  const response={status(code){this.code=code;return this},setHeader(){return this},json(data){this.data=data;return this}};
+  await lookup({method:'POST',headers:{host:'advpro.app',origin:'https://advpro.app'},
+    socket:{remoteAddress:'192.0.2.31'},body:{orderNumber:'307023934'}},response);
+  assert.equal(response.code,200);
+  assert.equal(response.data.order.status,'awaiting_restock');
+  assert.match(response.data.redirectTo,/^\/lt_/);
+  assert.match(row.tracking_token,/^[A-Za-z0-9_-]{32}$/);
+  assert.ok(patches.every(change=>!Object.hasOwn(change,'device_bind_token_hash')));
+  assert.ok(!JSON.stringify(response.data).includes(row.tracking_token));
+});
+
 test('device mismatch sends only safe summaries and transfer eligibility', async () => {
   const order = {
     order_number: '#19482011', locked_os_name: 'Windows 11', locked_device_name: 'owner@example.com',

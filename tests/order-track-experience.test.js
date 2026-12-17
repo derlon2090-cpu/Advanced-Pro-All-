@@ -245,6 +245,18 @@ test('the shared card offers a transfer only when the verifier reports an unused
   assert.equal(await exhausted, null);
 });
 
+test('pending orders open the details page without a device challenge or vault data', async () => {
+  const [home,details,progress] = await Promise.all([
+    readFile(new URL('../ui/single-order-home.html', import.meta.url),'utf8'),
+    readFile(new URL('../ui/order-track.html', import.meta.url),'utf8'),
+    readFile(new URL('../lib/order-progress.js', import.meta.url),'utf8'),
+  ]);
+  assert.match(home,/previewOnly:.*awaiting_restock/);
+  assert.match(progress,/if \(previewOnly\) \{[\s\S]*?url\.searchParams\.set\('preview', '1'\);[\s\S]*?location\.assign\(url\)/);
+  assert.match(details,/get\('preview'\) === '1'[\s\S]*?await loadVerifiedOrder\(\)/);
+  assert.match(details,/!order\.acknowledged_at && !\['awaiting_restock'/);
+});
+
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');

@@ -9,6 +9,7 @@ import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
+import { randomBytes } from 'node:crypto';
 import { lookupAddressHashes, lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
@@ -177,11 +178,24 @@ export default async function handler(request, response) {
   if (route) return response.status(route.code === 'wrong_portal' ? 200 : 409).json({
     ...route, order:orderSummary, explanation:await staticErrorMessage({ code:route.code === 'no_portal_product' ? 'PORTAL_NONE' : 'WRONG_PORTAL' }),
   });
-  if (found.status === 'awaiting_restock') return response.status(409).json({ code:'awaiting_restock', status:'awaiting_restock', explanation:await staticErrorMessage({code:'AWAITING_RESTOCK'}) });
-  if (!found.tracking_token) {
-    return response.status(409).json({ code: 'ORDER_PREPARING', explanation: await staticErrorMessage({ code: 'SALLA_SYNC_PENDING' }), message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
-  }
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: lookupAddressHashes(request)?.p_ip_hash, updated_at: new Date().toISOString() }) }).catch(() => null);
+  if (!found.tracking_token) {
+    const generated = randomBytes(24).toString('base64url');
+    const assigned = await database(`orders?id=eq.${encodeURIComponent(found.id)}&tracking_token=is.null`, {
+      method:'PATCH', headers:{Prefer:'return=representation'},
+      body:JSON.stringify({tracking_token:generated}),
+    }).catch(() => null);
+    if (!assigned?.ok) return unavailable();
+    const [updated] = await assigned.json().catch(() => []);
+    if (updated?.tracking_token) found.tracking_token = updated.tracking_token;
+    else {
+      const current = await database(`orders?select=tracking_token&id=eq.${encodeURIComponent(found.id)}&limit=1`).catch(() => null);
+      if (!current?.ok) return unavailable();
+      const [row] = await current.json().catch(() => []);
+      found.tracking_token = row?.tracking_token;
+    }
+    if (!found.tracking_token) return unavailable();
+  }
   // Keep every customer inside the portal they deliberately opened. A relative
   // destination prevents cross-portal handoffs while preserving the current host.
   // A lookup only confirms that a customer can continue verification. Never
