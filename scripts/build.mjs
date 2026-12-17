@@ -58,8 +58,14 @@ const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(loca
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
 const portalThemeColor = "#090d16";
+const localFont = `<link rel="preload" href="/assets/fonts/Cairo-Arabic.woff2" as="font" type="font/woff2" crossorigin><style>
+@font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Arabic.woff2') format('woff2');font-style:normal;font-weight:400 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Latin.woff2') format('woff2');font-style:normal;font-weight:400 900;font-display:swap;unicode-range:U+0000-024F,U+2000-206F}
+html,body,button,input,select,textarea{font-family:Cairo,Tahoma,Arial,sans-serif}
+</style>`;
+const withLocalFont = html => html.includes('Cairo-Arabic.woff2') ? html : html.replace('</head>', localFont + '</head>');
 const withRecaptcha = html => html.includes('src="/lib/recaptcha-client.js') ? html : html.replace('</head>', '<script type="module" src="/lib/recaptcha-client.js?v=4"></script></head>');
-const withOrderProgress = (html, boot = "") => withRecaptcha(html)
+const withOrderProgress = (html, boot = "") => withRecaptcha(withLocalFont(html))
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)
   .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
@@ -98,7 +104,7 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
 const finishPage = (source, boot, injected, headStyle = '') => withRecaptcha(source
-  .replace("</head>", browserIcon + boot + palette + quickOpsStyle + headStyle + "</head>")
+  .replace("</head>", browserIcon + localFont + boot + palette + quickOpsStyle + headStyle + "</head>")
   .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + lookupBehavior, lookupStyle)), "utf8");
@@ -109,10 +115,10 @@ await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPor
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
 const infoStyle = singleOrderHome.match(/<style>[\s\S]*?<\/style>/)?.[0] || '';
 for (const [name, info] of Object.entries(infoPages)) {
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="${portalThemeColor}"><title>${info.title} | أدفانسد برو</title>${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav.replace(' aria-current="page"', '')}<main class="info-main"><a class="info-back" href="/">→ العودة إلى بوابة الاستعلام</a><header class="info-intro"><span class="info-eyebrow">${info.eyebrow}</span><h1>${info.title}</h1><p>${info.description}</p></header><div class="info-content">${info.body}</div></main>${lookupFooter}</div></body></html>`;
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="${portalThemeColor}"><title>${info.title} | أدفانسد برو</title>${localFont}${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav.replace(' aria-current="page"', '')}<main class="info-main"><a class="info-back" href="/">→ العودة إلى بوابة الاستعلام</a><header class="info-intro"><span class="info-eyebrow">${info.eyebrow}</span><h1>${info.title}</h1><p>${info.description}</p></header><div class="info-content">${info.body}</div></main>${lookupFooter}</div></body></html>`;
   await writeFile(resolve(publicDir, `${name}.html`), html, 'utf8');
 }
-await writeFile(resolve(publicDir, "404.html"), '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#071a35;color:#f8fafc;font-family:Tahoma,Arial,sans-serif;text-align:center}h1{font-size:4rem;margin:0;color:#ea580c}p{color:#cbd5e1}</style><main><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>', "utf8");
+await writeFile(resolve(publicDir, "404.html"), '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#071a35;color:#f8fafc;font-family:Tahoma,Arial,sans-serif;text-align:center}h1{font-size:4rem;margin:0;color:#ea580c}p{color:#cbd5e1}a{display:inline-block;margin-top:12px;padding:12px 20px;border-radius:12px;background:#ea580c;color:#fff;text-decoration:none;font-weight:700}</style><main><h1>404</h1><p>الصفحة غير موجودة.</p><a href="/">العودة إلى الاستعلام</a></main></html>', "utf8");
 // Keep executable page code in same-origin files so script-src needs no unsafe-inline.
 const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 for (const file of [...(await readdir(publicDir)).filter(name => name.endsWith('.html')).map(name => resolve(publicDir, name)), resolve(dist, 'admin.html')]) {

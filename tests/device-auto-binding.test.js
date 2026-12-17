@@ -119,7 +119,8 @@ test('vault reveal alone binds after correct phone digits and never exposes secr
   const opened=await send('4567');
   assert.equal(opened.code,200);
   assert.equal(opened.data.account_password,'test-password');
-  assert.equal(verification,1);
+  assert.equal(verification,0);
+  assert.ok(opened.headers['x-device-bind-anchor']);
   assert.match(opened.headers['Set-Cookie'],/HttpOnly/);
   assert.equal(opened.headers['Cache-Control'],'no-store, no-cache, must-revalidate, private');
 });

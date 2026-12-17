@@ -409,6 +409,12 @@ async function inspectScreenMessage(request, order, { row, payload }, pinned = f
 
 async function handleMessages(request, response) {
   if (request.method !== 'GET') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  if (request.query?.extract === '1') {
+    const manualRate = await takePublicRateLimit({ db, request, scope:'crunchyroll_manual_messages',
+      limit:1, windowSeconds:10, subject:String(request.query?.token || '').slice(0,128) });
+    if (manualRate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+    if (!manualRate) return response.status(429).setHeader('Retry-After','10').json({ message:'انتظر 10 ثوانٍ قبل التحقق مجددًا.' });
+  }
   const allowedRefresh = await allowed(request, 1, 4000);
   if (allowedRefresh === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
   if (!allowedRefresh) return response.status(429).setHeader('Retry-After','4').json({ message:'طلبات كثيرة، حاول بعد قليل.' });

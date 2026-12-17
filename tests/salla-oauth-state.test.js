@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { Readable } from 'node:stream';
-import sallaWeb, { handler } from '../api/webhooks/salla.js';
+import sallaWeb, { handler, acceptsSallaOrder } from '../api/webhooks/salla.js';
 
 function response() {
   return {
@@ -11,6 +11,14 @@ function response() {
     json(body) { this.body = body; return this; },
   };
 }
+
+test('paid Salla orders remain eligible while their order state progresses', () => {
+  for (const state of ['under_review','in_progress','completed']) {
+    assert.equal(acceptsSallaOrder(state,'paid'),true);
+    assert.equal(acceptsSallaOrder(state,''),true);
+    assert.equal(acceptsSallaOrder(state,'pending'),false);
+  }
+});
 
 test('Salla OAuth callback fails closed without a strong state secret', async () => {
   const previous = process.env.SALLA_OAUTH_STATE;

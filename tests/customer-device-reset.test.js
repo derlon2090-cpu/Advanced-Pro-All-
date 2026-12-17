@@ -244,7 +244,8 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   })));
   assert.deepEqual(attempts.map(item => item.code).sort(), [200, 409]);
   const success = attempts.find(item => item.code === 200);
-  assert.match(success.headers['Set-Cookie'], /Domain=\.advpro\.app/);
+  assert.doesNotMatch(success.headers['Set-Cookie'], /Domain=/);
+  assert.match(success.headers['Set-Cookie'], /SameSite=Lax/);
   assert.match(success.data.proof, /^\d+\.[a-f0-9]{64}$/);
   assert.equal(attempts.find(item => item.code === 409).data.code, 'DEVICE_RESET_USED');
   const { rows: [order] } = await db.query('select * from orders where id = $1', [orderId]);

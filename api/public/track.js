@@ -191,10 +191,13 @@ export default async function handler(request, response) {
     return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل لعرض بيانات الدخول.' });
   }
   if (request.method === 'POST' && request.query?._route === 'vault-reveal') {
+    if (streaming && process.env.VERCEL_ENV === 'production' && requestHost(request) !== 'anime.advpro.app')
+      return response.status(403).json({ code:'PORTAL_HOST_MISMATCH' });
     if (!deviceVerified && order.device_bind_token_hash) return bindingError(response, order);
     if (streaming && request.body?.accepted !== true) return response.status(400).json({ code:'VAULT_CONSENT_REQUIRED', message:'أكّد الإقرار قبل فتح بيانات الحساب.' });
     const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
     if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
+    let firstClaimVerified = false;
     if (!deviceVerified) {
       const dna = readDna(request);
       if (!dna || !request.body?.hardware) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'تعذر قراءة بيانات الجهاز. أعد فتح صفحة الطلب.' });
@@ -213,10 +216,12 @@ export default async function handler(request, response) {
       if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
       if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز. أعد المحاولة.' });
       setBindingCookie(request, response, order.id, binding.rawToken);
+      response.setHeader('x-device-bind-anchor',binding.rawToken);
       order.device_bind_token_hash = binding.tokenHash;
       order.locked_device_fingerprint_hash = dna.physicalCoreDna;
       order.registered_country_code = geo.country;
       deviceVerified = true;
+      firstClaimVerified = true;
     }
     if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });
     if (streaming) {
@@ -228,9 +233,9 @@ export default async function handler(request, response) {
         return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'افتح الخزنة من دولة الجهاز الموثّق.' });
       }
     }
-    const verification = await database(streaming ? 'rpc/verify_crunchyroll_vault_last4' : 'rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
-    if (!verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });
-    const proof = await verification.json().catch(() => null);
+    const verification = firstClaimVerified ? null : await database(streaming ? 'rpc/verify_crunchyroll_vault_last4' : 'rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
+    if (!firstClaimVerified && !verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });
+    const proof = firstClaimVerified ? {status:'verified'} : await verification.json().catch(() => null);
     if (proof?.status === 'locked') {
       return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب بعد 3 محاولات خاطئة. تواصل مع الإدارة.' });
     }

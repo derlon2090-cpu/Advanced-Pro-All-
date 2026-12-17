@@ -60,6 +60,7 @@
     .seat-choice strong,.seat-choice small,.seat-label,.seat-consent{display:block}.seat-choice small{color:#cbd5e1;margin-top:4px}
     .seat-label input,.screen-alert input{display:block;width:100%;margin-block:6px 12px;padding:10px;background:#050a18;color:#fff;border:1px solid #516077;border-radius:8px}
     .seat-consent{margin:12px 0}.seat-card .primary{width:100%}.screen-alert{border:1px solid #fd7b5a;border-radius:12px;background:#431f23;color:#ffe2d4;padding:14px;margin-bottom:12px}.screen-alert strong{display:block}
+    .restock-notice{margin-top:16px;padding:18px;border:1px solid #f6ad55;border-radius:15px;background:#fff7ed;color:#78350f}.restock-notice h3{margin:0 0 6px}.restock-notice p{margin:6px 0 12px;line-height:1.65}.restock-notice form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}.restock-notice input,.restock-notice button{min-width:0;min-height:44px;padding:9px 11px;border-radius:9px;font:inherit}.restock-notice input{border:1px solid #d8b49a;background:#fff}.restock-notice input::placeholder{direction:rtl;text-align:right}.restock-notice button{border:0;background:#c2410c;color:#fff;font-weight:800}.restock-notice button:disabled{opacity:.6}.restock-notice #restockNoticeStatus{margin:10px 0 0}@media(max-width:700px){.restock-notice form{grid-template-columns:1fr}}
   </style>
   <style>
     .dashboard{gap:18px}.dashboard-head{overflow:hidden;position:relative}.dashboard-head:before,.decor-card:before{content:"";position:absolute;inset:0 18% auto;height:1px;background:linear-gradient(90deg,transparent,#fb923caa,transparent);box-shadow:0 0 30px 7px #ea580c33;pointer-events:none}.dashboard-head:after,.decor-card:after{content:"";position:absolute;width:130px;height:130px;border:1px solid #f9731624;border-radius:50%;left:-64px;bottom:-82px;box-shadow:0 0 0 24px #f9731608;pointer-events:none}.decor-card{position:relative;overflow:hidden;border-color:#ffffff1a!important;background:linear-gradient(145deg,#0f172a 0%,#0b1224 72%)!important;box-shadow:0 18px 55px #02061775,inset 0 1px #ffffff0a!important}.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.summary-card{min-height:154px}.summary-card small{display:block;color:#94a3b8;margin-bottom:13px}.summary-card strong{position:relative;z-index:1;display:block;color:#f8fafc;font-size:clamp(1.15rem,2.4vw,1.55rem)}.summary-card .summary-sub{position:relative;z-index:1;margin:9px 0 0;color:#cbd5e1;font-size:.78rem;line-height:1.7}.summary-card .good-text{color:#86efac}.vault-card,.activation-card{width:100%}.vault-head,.activation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.vault-head p,.activation-head p{margin:7px 0 0;color:#94a3b8;line-height:1.75}.vault-lock-badge,.one-shot-badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 11px;border:1px solid #fb923c55;border-radius:999px;background:#9a34122b;color:#fdba74;font-size:.74rem;font-weight:900}.activation-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;padding:0;list-style:none;counter-reset:steps}.activation-steps li{padding:10px;border:1px solid #ffffff14;border-radius:11px;background:#071426;color:#cbd5e1;font-size:.78rem}.activation-steps li:before{counter-increment:steps;content:counter(steps);display:inline-grid;place-items:center;width:22px;height:22px;margin-left:6px;border-radius:50%;background:#ea580c;color:#fff;font-weight:900}.client-guard{margin-bottom:16px;padding:15px;border:1px solid #fb923c55;border-radius:14px;background:linear-gradient(135deg,#7c2d1238,#071426);color:#ffedd5;line-height:1.8}.client-guard strong{display:block;color:#fdba74}.seat-selector-panel{margin:0 0 16px;padding:16px;border:1px solid #ffffff17;border-radius:15px;background:#071426}.seat-selector-panel h3{margin:0 0 6px}.seat-selector-panel>p{margin:0;color:#94a3b8}.strict-consent{display:flex;align-items:flex-start;gap:10px;margin:14px 0;padding:13px;border:1px solid #ffffff17;border-radius:12px;background:#050a18;color:#e2e8f0;line-height:1.8}.strict-consent input{flex:0 0 auto;margin-top:5px;accent-color:#ea580c}.approval-gate{padding:16px;border:1px solid #ffffff17;border-radius:15px;background:#071426}.approval-gate .primary{width:100%}.approval-gate .primary:disabled{filter:saturate(.35);opacity:.45}.approval-countdown{margin-top:10px;padding:12px;border-radius:12px;background:#9a34122b;color:#fed7aa;text-align:center;font-size:1.08rem;font-weight:900;font-variant-numeric:tabular-nums}.live-inbox{margin-top:18px;padding-top:18px;border-top:1px solid #ffffff16}.details-footer{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:5px 0 15px}.details-footer a{padding:8px 12px;border:1px solid #ffffff18;border-radius:999px;color:#cbd5e1;text-decoration:none;font-size:.8rem}.details-footer a:hover{border-color:#f9731666;color:#fdba74}.anime-page.order-details-open .clean-footer{display:none!important}.dashboard .delivery-pending{margin-top:12px}.dashboard .cred{margin-top:2px}.dashboard .ap-security-log{scroll-margin-top:20px}
@@ -328,6 +329,8 @@
     .expiry-actions { display:grid; gap:8px; margin-block-start:15px; }
     .expiry-actions a { display:block; border:1px solid #d4dceb44; padding:12px 10px; border-radius:12px; font-weight:800; text-decoration:none; }
     .expiry-actions .expiry-renew { background:linear-gradient(110deg,#ff633e,#ffc373 49%,#ff592f); color:#211209; box-shadow:0 0 16px #e976456b; }
+    .warranty-print-card{margin-top:14px;padding:16px;border:1px solid #ffffff30;border-radius:14px;background:#0e1422;color:#f8fafc}.warranty-print-card p{color:#cbd5e1;line-height:1.7}.warranty-print-card strong{color:#fdba74}
+    @media print{body *{visibility:hidden!important}.warranty-print-card,.warranty-print-card *{visibility:visible!important}.warranty-print-card{position:absolute;inset:0 auto auto 0;width:100%;margin:0;color:#111;background:#fff;border:0}.warranty-print-card p,.warranty-print-card strong{color:#111}.warranty-print-card button{display:none}}
     .expiry-actions .expiry-support { background:#33405880; color:#f8faff; }
     @media(max-width:699px){ .crunchy-expiry-layer { position:relative; inset:auto; margin-block:0 14px; padding:4px 0; } .is-subscription-expired .details-columns { min-height:0; } .crunchy-expiry-icon{width:70px;height:61px;font-size:3rem} }
     .portal-steps { padding-block-start: 14px; }
@@ -390,20 +393,33 @@
       <div id="entry" class="panel entry" data-order-entry>
         <div class="panel-head"><div><h2><b>#</b> رقم الطلب</h2></div></div>
         <div id="verifiedResumeMount"></div>
-        <form id="accessForm" class="order-form"><div class="field-shell"><input id="orderNumber" inputmode="numeric" autocomplete="off" required aria-label="رقم الطلب" placeholder="مثال: #19482011"><button id="pasteButton" class="paste" type="button">لصق</button></div><button id="accessButton" class="primary" type="submit">عرض بيانات الاشتراك ←</button></form>
-        <p id="accessMessage" class="message" role="status"></p><div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
+        <form id="accessForm" class="order-form"><div class="field-shell"><input id="orderNumber" inputmode="numeric" pattern="[0-9#]*" enterkeyhint="search" autocomplete="off" required aria-label="رقم الطلب" placeholder="مثال: #19482011"><button id="pasteButton" class="paste" type="button">لصق</button></div><button id="accessButton" class="primary" type="submit">عرض بيانات الاشتراك ←</button></form>
+        <p id="accessMessage" class="message" role="status"></p>
+        <section id="restockNotice" class="restock-notice" hidden aria-labelledby="restockTitle">
+          <h3 id="restockTitle">طلبك مدفوع وينتظر تجهيز المقعد</h3>
+          <p>سنبلغك فور تخصيص الملف. أدخل بريدك وآخر 4 أرقام من جوال طلب سلة لتأكيد ملكية الطلب.</p>
+          <form id="restockNoticeForm">
+            <input name="phoneLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required aria-label="آخر 4 أرقام من جوال الطلب" placeholder="آخر 4 أرقام من جوال الطلب">
+            <input name="email" type="email" inputmode="email" dir="ltr" autocomplete="email" required aria-label="البريد الإلكتروني للإشعار" placeholder="البريد الإلكتروني للإشعار">
+            <button type="submit">أبلغني فور التجهيز</button>
+          </form>
+          <p id="restockNoticeStatus" role="status"></p>
+        </section>
+        <div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
       </div>
       <div id="dashboard" class="dashboard" hidden>
         <div class="dashboard-head"><div><span id="dashboardOrder">طلب #—</span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><a id="quickRenewal" class="mini" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span></div></div>
         <ol class="portal-steps" aria-label="خطوات تفعيل الطلب"><li id="stepVault" class="is-current"><span class="step-number">01</span><span class="step-label">بيانات الحساب والملف</span></li><li id="stepDevice"><span class="step-number">02</span><span class="step-label">جهاز المشاهدة المعتمد</span></li><li id="stepApproval"><span class="step-number">03</span><span class="step-label">استقبال موافقة الدخول</span></li></ol>
+        <section class="warranty-print-card" aria-label="ملخص الضمان"><strong>ملخص ضمان أدفانسد برو</strong><p id="warrantyPrintSummary">—</p><p>يسري الضمان خلال مدة الاشتراك وفق شروط الطلب. للمساعدة استخدم بوابة الدعم؛ لا تتضمن هذه البطاقة أي بيانات دخول.</p><button id="printWarranty" type="button">حفظ أو طباعة الملخص</button></section>
         <div class="details-columns">
         <section class="card decor-card vault-card">
           <div class="vault-head"><div><h2>خزنة بيانات حساب Crunchyroll</h2><p id="orderLabel">بيانات الدخول محمية ولا تظهر إلا بعد مطابقة رقم الجوال.</p></div><span class="vault-lock-badge">🔒 محمي برقم الواتساب المسجل</span></div>
           <div class="expired-vault-copy" aria-hidden="true"><i></i><b>تم إخفاء البيانات لانتهاء الاشتراك</b><i></i></div><div id="deliveryPending" class="delivery-pending" hidden><strong>طلبك قيد التجهيز</strong><small>الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.</small></div>
-          <div id="credentialGate" class="credential-unlock" hidden><strong>🔑 أدخل آخر 4 أرقام من رقم الواتساب المسجّل</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة. تُطابَق قبل عرض بيانات الحساب، ولديك 5 محاولات قبل القفل الأمني.</p><form class="credential-unlock-form" data-credential-unlock><label for="crunchyPhoneLast4">آخر 4 أرقام من الجوال</label><div class="otp-display" dir="ltr"><input id="crunchyPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="آخر أربعة أرقام من رقم الجوال" required><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span></div>
-            <label class="strict-consent"><input type="checkbox" data-vault-consent required><span>أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.</span></label>
+          <div id="credentialGate" class="credential-unlock" hidden><strong>🔑 أدخل آخر 4 أرقام من رقم الواتساب المسجّل</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة. تُطابَق قبل عرض بيانات الحساب، ولديك 3 محاولات قبل القفل الأمني.</p><form class="credential-unlock-form" data-credential-unlock><label for="crunchyPhoneLast4">آخر 4 أرقام من الجوال</label><div class="otp-display" dir="ltr"><input id="crunchyPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="آخر أربعة أرقام من رقم الجوال" required><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span></div>
+            <label class="strict-consent"><input type="checkbox" data-vault-consent required><span>سأستخدم الملف المخصص لي فقط.</span></label>
+            <label class="strict-consent"><input type="checkbox" data-vault-password-consent required><span>لن أغيّر كلمة المرور أو إعدادات الحساب.</span></label>
             <button type="submit" disabled>فتح بيانات الحساب</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div>
-          <div id="credentialFields" class="cred" hidden><span id="vaultOrderMark" aria-hidden="true"></span><small class="credential-countdown" data-credential-countdown></small><div class="watermark" id="credentialWatermark"></div><div class="cred-row"><label>البريد الإلكتروني</label><div class="cred-value"><code id="accountEmail">—</code><button class="mini" data-copy="accountEmail">نسخ</button></div></div><div class="cred-row"><label>كلمة المرور</label><div class="cred-value"><code id="accountPassword">••••••••</code><button id="togglePassword" class="mini">إظهار</button><button class="mini" data-copy-secret>نسخ</button></div></div><div class="cred-row"><label>اسم الملف في كرانشي رول</label><div class="cred-value"><code id="profileName">—</code><button class="mini" data-copy="profileName">نسخ</button></div></div><div class="cred-row"><label>الرقم السري للملف (PIN)</label><div class="cred-value"><code id="profilePin">—</code><button class="mini" data-copy="profilePin">نسخ</button></div></div><div class="credential-quick-actions"><button class="primary" id="copyCredentials" type="button">نسخ جميع البيانات 📋</button><button class="mini" id="openOfficialApp" type="button">افتح تطبيق Crunchyroll الرسمي ↗</button></div></div>
+          <div id="credentialFields" class="cred" hidden><span id="vaultOrderMark" aria-hidden="true"></span><small class="credential-countdown" data-credential-countdown></small><div class="watermark" id="credentialWatermark"></div><div class="client-guard"><strong>الملف المخصص لك: <span id="assignedProfileName">—</span></strong>التزم بهذا الملف ولا تغيّر كلمة المرور.</div><div class="cred-row"><label>البريد الإلكتروني</label><div class="cred-value"><code id="accountEmail">—</code><button class="mini" data-copy="accountEmail">نسخ</button></div></div><div class="cred-row"><label>كلمة المرور</label><div class="cred-value"><code id="accountPassword">••••••••</code><button id="togglePassword" class="mini">إظهار</button><button class="mini" data-copy-secret>نسخ</button></div></div><div class="cred-row"><label>اسم الملف في كرانشي رول</label><div class="cred-value"><code id="profileName">—</code><button class="mini" data-copy="profileName">نسخ</button></div></div><div class="cred-row"><label>الرقم السري للملف (PIN)</label><div class="cred-value"><code id="profilePin">—</code><button class="mini" data-copy="profilePin">نسخ</button></div></div><div class="credential-quick-actions"><button class="primary" id="copyCredentials" type="button">نسخ جميع البيانات 📋</button><button class="mini" id="openOfficialApp" type="button">افتح تطبيق Crunchyroll الرسمي ↗</button></div></div>
         </section>
 
         <section class="card decor-card device-card">
@@ -470,7 +486,7 @@
   <a id="approvalSupport" class="approval-support" target="_blank" rel="noopener noreferrer" hidden>طلب تمديد نافذة من الدعم (واتساب)</a>
   <small id="recoveryResult" role="status"></small>
 </div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
-        <button id="refreshButton" class="approval-refresh" type="button" disabled>تحديث الآن ↻</button>
+        <button id="refreshButton" class="approval-refresh" type="button" disabled>تحقق الآن</button>
         <section id="sessionActivity" aria-label="سجل الجلسة"></section>
         </div>
         </div>
@@ -533,11 +549,27 @@
     const relative=date=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(date))/1000));if(sec<60)return 'الآن';if(sec<3600)return `منذ ${Math.floor(sec/60)} دقيقة`;if(sec<86400)return `منذ ${Math.floor(sec/3600)} ساعة`;return new Date(date).toLocaleDateString('ar-SA')};
     $('pasteButton').onclick=async()=>{try{$('orderNumber').value=await navigator.clipboard.readText();$('orderNumber').focus()}catch{$('orderNumber').focus();$('accessMessage').textContent='اضغط مطولًا داخل الحقل واختر لصق.'}};
     $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?`#${value}`:'';$('accessMessage').textContent=''};
+    $('restockNoticeForm').onsubmit=async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,button=form.querySelector('button'),status=$('restockNoticeStatus');
+      const orderNumber=cleanOrder($('orderNumber').value);
+      if(!orderNumber){status.textContent='أدخل رقم الطلب أولًا.';return}
+      button.disabled=true;status.textContent='جارٍ تأكيد بيانات الطلب…';
+      try{
+        const response=await fetch('/api/public/orders/restock-notify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderNumber,phoneLast4:form.elements.phoneLast4.value,email:form.elements.email.value})});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(result.message||'تعذر حفظ البريد. حاول مجددًا.');
+        form.hidden=true;status.textContent='✓ حفظنا بريدك. سنبلغك فور تجهيز المقعد.';
+      }catch(error){status.textContent=error.message}finally{button.disabled=false}
+    };
     $('accessForm').onsubmit = async event => {
       event.preventDefault();
       const input = $('orderNumber'), button = $('accessButton'), message = $('accessMessage');
       if (!input || !button || !message || button.disabled) return;
       const orderNumber = cleanOrder(input.value);
+      $('restockNotice').hidden=true;
+      $('restockNoticeForm').hidden=false;
+      $('restockNoticeStatus').textContent='';
       message.removeAttribute('data-lookup-pending');
       if (!orderNumber) { message.textContent = 'أدخل رقم طلب صالحًا.'; return; }
       button.disabled = true;
@@ -552,8 +584,9 @@
         const result = await response.json().catch(()=>({}));
         if (showExpired(result)) return;
         if (!response.ok && result.code !== 'DEVICE_MISMATCH') {
+          if(result.code==='awaiting_restock')$('restockNotice').hidden=false;
           message.toggleAttribute('data-lookup-pending',result.code==='ORDER_PREPARING');
-          message.textContent = result.message || 'تعذر فتح البوابة.';
+          message.textContent = result.message || (result.code==='awaiting_restock' ? 'ثبت دفع طلبك، وهو الآن بانتظار تجهيز مقعدك.' : 'تعذر فتح البوابة.');
           if(result.explanation){const detail=document.createElement('span');detail.className='issue-explanation';detail.textContent=`${result.explanation.title} — ${result.explanation.message}`;message.append(detail)}
           if (result.targetPortalUrl && ['https://advpro.app','https://anime.advpro.app'].includes(result.targetPortalUrl)) {
             const link = document.createElement('a');
@@ -676,7 +709,7 @@
       updateApprovalButton();
     }
     let approvalWindowState = null, approvalClockOffset = 0, approvalWindowSync = null;
-    let approvalHiddenAt = 0, lastInboxCheck = 0, inboxRequest;
+    let approvalHiddenAt = 0, lastInboxCheck = 0, lastManualCheck = 0, inboxRequest;
     const portalTitle = document.title;
     let approvalAudio, approvalSoundMuted = false;
     $('muteApprovalSound').onclick = () => {
@@ -736,15 +769,16 @@
       $('approvalCountdown').hidden = !monitoring || preview;
       const refresh = $('refreshButton');
       refresh.hidden = !monitoring && !checking;
-      refresh.disabled = monitoring ? !autoTimer || Boolean(inboxRequest) : !checking || Boolean(approvalWindowSync);
+      refresh.disabled = monitoring ? !autoTimer || Boolean(inboxRequest) || Date.now()-lastManualCheck<10000 : !checking || Boolean(approvalWindowSync);
       refresh.textContent = refresh.disabled && (inboxRequest || approvalWindowSync) ? 'جارٍ التحديث…' :
-        checking ? 'تحديث حالة الموافقة ↻' : 'تحديث الآن ↻';
+        'تحقق الآن';
       const radar = $('radarBadge');
       radar.classList.toggle('is-active', monitoring);
       radar.textContent = monitoring ? '⚡ رادار البريد: نشط' :
         opened || expired ? '⚡ رادار البريد: متوقف' :
         order.streaming_seat?.available ? '⚡ رادار البريد: جاهز' : '⚡ رادار البريد: بانتظار الحساب';
-      $('reviewPrompt').hidden = !opened && !preview;
+      let firstVaultOpen=0;try{firstVaultOpen=Number(localStorage.getItem('advpro_vault_opened_'+order.order_number)||0)}catch{}
+      $('reviewPrompt').hidden = !(opened || preview) || !firstVaultOpen || Date.now()-firstVaultOpen<86400000;
       const delayed = monitoring && state?.status === 'waiting' && !preview &&
         expiresAt - approvalNow() <= 300_000 && dismissedDelayFor !== state.expiresAt;
       $('approvalDelay').hidden = !delayed;
@@ -964,6 +998,8 @@
       plainPassword='';
       $('orderLabel').textContent=order.product_name||'Crunchyroll';
       $('dashboardOrder').textContent='طلب #' + order.order_number + (order.is_profile_renewal ? ' · تم تجديد نفس الملف وحفظ سجل المشاهدة ✓' : '');
+      const safeDate=value=>value&&!Number.isNaN(Date.parse(value))?new Date(value).toLocaleDateString('ar-SA'):'—';
+      $('warrantyPrintSummary').textContent=`الطلب #${order.order_number} · ${order.product_name||'كرانشي رول'} · البداية ${safeDate(order.starts_at)} · النهاية ${safeDate(order.expires_at)} · الضمان حتى ${safeDate(order.warranty_expires_at)}`;
       $('auditBadge').textContent='طلب #'+order.order_number;
       const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;
       const renewal = $('quickRenewal');
@@ -1014,7 +1050,7 @@
       updatePortalSteps();
       if (sessionLogToken !== token) { stopSessionLog(); stopSessionLog = mountSessionLog($('sessionActivity'), token, order.id); sessionLogToken = token; }
       stopCredentialReveal();
-      if(active&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details);updateApprovalButton();updatePortalSteps();window.dispatchEvent(new Event('session-log-refresh'))},onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
+      if(active&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();try{const key='advpro_vault_opened_'+orderData?.order?.order_number;if(!localStorage.getItem(key))localStorage.setItem(key,String(vaultConfirmedAt))}catch{}updateCredentials(details);updateApprovalButton();updatePortalSteps();window.dispatchEvent(new Event('session-log-refresh'))},onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('assignedProfileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
       if (reveal) show('dashboard');
     }
 
@@ -1033,6 +1069,7 @@
       order.account_email = email; order.account_password = password; plainPassword = password;
       $('accountEmail').textContent = email;
       $('profileName').textContent = details.profile_name || '—';
+      $('assignedProfileName').textContent = details.profile_name || '—';
       $('profilePin').textContent = details.profile_pin || '—';
       $('credentialFields').hidden = !password;
       if (!password) stopCredentialWatch();
@@ -1120,6 +1157,11 @@
     async function refreshMessages(manual=false) {
       if (expiredView || !token || !autoTimer || inboxRequest || approvalNow() >= autoStopsAt) return;
       if (navigator.onLine === false) { $('approvalFeedback').textContent='جارٍ إعادة الاتصال…'; return; }
+      if (manual) {
+        if (Date.now()-lastManualCheck<10000) return;
+        lastManualCheck=Date.now();
+        setTimeout(() => { if (token) paintApprovalWindow(); }, 10000);
+      }
       if (!manual && Date.now() - lastInboxCheck < 3950) return;
       lastInboxCheck = Date.now();
       const button=$('refreshButton'), activeToken=token;
@@ -1169,7 +1211,7 @@
       } finally {
         if (inboxRequest === request) {
           inboxRequest = null;
-          button.textContent='تحديث الآن ↻';
+          button.textContent='تحقق الآن';
           paintApprovalWindow();
         }
       }
@@ -1310,6 +1352,7 @@
       }
     };
     $('refreshButton').onclick=()=>autoTimer ? refreshMessages(true) : syncApprovalWindow();
+    $('printWarranty').onclick=()=>window.print();
     let resetInProgress = false;
     function resetAllowance(state) {
       const limit = Number.isInteger(state?.limit) && state.limit > 0 ? state.limit : 1;

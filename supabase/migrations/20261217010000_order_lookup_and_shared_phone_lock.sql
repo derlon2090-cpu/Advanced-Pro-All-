@@ -27,10 +27,13 @@ begin
     update public.order_phone_verification_locks set failed_attempts=0,updated_at=clock_timestamp() where order_id=p_order_id;
     return jsonb_build_object('status','verified');
   end if;
-  v_attempts:=v_attempts+1;
-  update public.order_phone_verification_locks set failed_attempts=v_attempts,
-    locked_until=case when v_attempts>=3 then 'infinity'::timestamptz else null end,
-    updated_at=clock_timestamp() where order_id=p_order_id;
+  update public.order_phone_verification_locks
+    set failed_attempts=failed_attempts+1,
+        locked_until=case when failed_attempts+1>=3 then 'infinity'::timestamptz else null end,
+        updated_at=clock_timestamp()
+    where order_id=p_order_id and failed_attempts<3
+    returning failed_attempts into v_attempts;
+  if v_attempts is null then return jsonb_build_object('status','locked','attempts_remaining',0); end if;
   if v_attempts>=3 then
     insert into public.audit_logs(actor_type,action,entity_type,entity_id,metadata)
       values('customer','phone_last4_permanent_lock','order',p_order_id,jsonb_build_object('attempts',3));

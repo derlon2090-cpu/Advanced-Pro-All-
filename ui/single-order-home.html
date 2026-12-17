@@ -79,6 +79,9 @@
   @keyframes lookup-appear { from { opacity: 0; transform: translateY(-5px); } }
   .single-message { min-height: 0; }
   .lookup-support { display: block; margin-top: 5px; color: #fdba74; text-align: center; text-decoration: none; font-size: .83rem; }
+  .restock-card[hidden]{display:none}.restock-card{margin-top:18px;padding:17px;border:1px solid #f59e0b88;border-radius:15px;background:#78350f30;text-align:right}.restock-card h2{margin:0 0 7px;color:#fde68a;font-size:1rem}.restock-card p{margin:0 0 11px;color:#e2e8f0;font-size:.83rem;line-height:1.7}.restock-card form{display:grid;gap:9px}.restock-card input,.restock-card button{box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;border-radius:9px;font:inherit}.restock-card input{border:1px solid #475569;background:#081224;color:#fff}.restock-card input::placeholder{direction:rtl;text-align:right}.restock-card button{border:0;background:#c2410c;color:#fff;font-weight:800}.restock-card #restockNotifyStatus{margin:9px 0 0;color:#86efac}
+  .restock-card form[hidden]{display:none}
+  .sync-timeline[hidden]{display:none}.sync-timeline{margin-top:14px;padding:14px 17px;border:1px solid #f59e0b66;border-radius:13px;background:#78350f27;color:#fde68a;text-align:right}.sync-timeline strong{display:block;margin-bottom:7px}.sync-timeline ol{display:grid;gap:6px;margin:0 0 8px;padding:0;list-style:none;font-size:.83rem}.sync-timeline small{color:#cbd5e1}
   .lookup-support[hidden] { display: none; }
   .single-home > .clean-footer { margin-top: auto; }
   .clean-footer { padding: 44px max(24px, calc((100vw - 1300px)/2)) 20px; border-top: 1px solid #ffffff20; background: #0c1322; text-align: right; }
@@ -202,6 +205,22 @@
     const actionLabel = button.querySelector?.('.action-label');
     const health = card?.querySelector('.portal-health');
     const supportLink = document.getElementById('lookupSupport');
+    const restockCard = document.getElementById('restockCard');
+    const syncTimeline = document.getElementById('syncTimeline');
+    const restockForm = document.getElementById('restockNotifyForm');
+    if (restockForm) restockForm.onsubmit = async event => {
+      event.preventDefault();
+      const button = restockForm.querySelector('button'), status = document.getElementById('restockNotifyStatus');
+      button.disabled = true; status.textContent = 'جارٍ حفظ البريد…';
+      try {
+        const response = await fetch('/api/public/orders/restock-notify', { method:'POST', headers:{'content-type':'application/json'},
+          body:JSON.stringify({orderNumber:orderInput.value,phoneLast4:restockForm.elements.namedItem('phoneLast4').value,email:restockForm.elements.namedItem('email').value}) });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || 'تعذر حفظ البريد. حاول مجددًا.');
+        status.textContent = '✓ تم حفظ البريد. سنشعرك فور تخصيص المقعد.';
+        restockForm.hidden = true;
+      } catch (error) { status.textContent = error.message; button.disabled = false; }
+    };
     let lookupState = 'idle', retryTimer = null;
     const stateLabel = { idle:'متابعة الطلب ←', loading:'جارٍ مطابقة الطلب مع سلة…', success:'✓ تم التحقق — جاري فتح البوابة…', not_found:'حاول مرة أخرى', rejected:'تحقق من الطلب مجددًا' };
     const setState = (state, seconds = 0) => {
@@ -276,6 +295,8 @@
       const orderNumber = normalizeOrderNumber?.(orderInput.value);
       if (orderNumber && orderInput.value !== orderNumber) orderInput.value = orderNumber;
       orderInput.removeAttribute('aria-invalid');
+      if (restockCard) restockCard.hidden = true;
+      if (syncTimeline) syncTimeline.hidden = true;
       if (lookupState === 'not_found') setState('idle');
       showMessage();
       updateTools();
@@ -393,9 +414,11 @@
           showMessage('لم نجد طلبًا بهذا الرقم. تأكد من إدخال الأرقام فقط من فاتورة سلة. تواصل مع الدعم الفني عند الحاجة.');
           return;
         }
-        if (result.status === 409 && ['ORDER_PREPARING','pending_salla_sync','awaiting_restock'].includes(data.code)) {
+        if (result.status === 409 && ['ORDER_PREPARING','PAYMENT_PENDING','pending_salla_sync','awaiting_restock'].includes(data.code)) {
           const restock = data.code === 'awaiting_restock';
-          showMessage(restock ? '✓ ثبت الدفع · جارٍ تجهيز مقعدك. سنعرض الاشتراك فور تخصيصه.' : '✓ تم استلام الدفع ← جارٍ مزامنة طلبك من سلة. سنعيد الفحص بعد 8 ثوانٍ.', true);
+          if (syncTimeline) syncTimeline.hidden = restock;
+          if (restock && restockCard) { restockCard.hidden = false; restockForm.hidden = false; }
+          showMessage(restock ? '✓ ثبت الدفع · جارٍ تجهيز مقعدك. سنعرض الاشتراك فور تخصيصه.' : data.code === 'PAYMENT_PENDING' ? 'الطلب موجود في سلة، وجارٍ تأكيد الدفع. سنعيد الفحص بعد 8 ثوانٍ.' : 'تم استلام الطلب ← جارٍ مزامنته من سلة. سنعيد الفحص بعد 8 ثوانٍ.', true);
           if (!restock && !syncRetryUsed) {
             syncRetryUsed = true;
             setTimeout(() => { if (orderInput.isConnected && orderInput.value === orderNumber && !button.disabled) form.requestSubmit(); }, 8000);

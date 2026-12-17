@@ -12,6 +12,9 @@ import { parseCrunchyrollProduct } from '../../lib/crunchyroll-product-parser.js
 export const config = { api: { bodyParser: false } };
 
 const json = (response, status, body) => response.status(status).json(body);
+export const acceptsSallaOrder = (orderStatus, explicitPaymentStatus) => explicitPaymentStatus
+  ? ['paid','completed'].includes(explicitPaymentStatus)
+  : ['paid','under_review','in_progress','completed'].includes(orderStatus);
 const sqlFailure = async (stage, result) => {
   const body = await result.text().catch(() => '');
   let code = '';
@@ -140,7 +143,8 @@ export async function handler(request, response) {
   if(couponUsed&&event==='order.coupon.updated')await supabase(`referral_coupons?code=eq.${encodeURIComponent(couponUsed)}`,{method:'PATCH',body:JSON.stringify({status:'used',used_at:new Date().toISOString()})}).catch(()=>null);
   const statusSlug = status => String(status?.slug || status?.value || (typeof status === 'string' ? status : '')).toLowerCase();
   const orderStatus = statusSlug(order.status || payload.data?.status);
-  const paymentStatus = statusSlug(order.payment_status) || statusSlug(order.payment?.status) || orderStatus;
+  const explicitPaymentStatus = statusSlug(order.payment_status) || statusSlug(order.payment?.status);
+  const paymentStatus = explicitPaymentStatus || orderStatus;
   const revokedStatus = event === 'order.refunded' || [orderStatus, paymentStatus].includes('refunded') ? 'refunded'
     : event === 'order.cancelled' || [orderStatus, paymentStatus].some(status => ['cancelled','canceled'].includes(status)) ? 'cancelled' : null;
   if(revokedStatus){
@@ -151,7 +155,7 @@ export async function handler(request, response) {
     if(result?.order_id)await supabase('admin_notifications?on_conflict=dedupe_key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({dedupe_key:`salla-revoked:${result.order_id}`,category:'orders',severity:'warning',title:'أُلغي طلب من سلة وحُرر مقعده',message:`تم إلغاء وصول الطلب ${order.reference_id||order.number||order.id} وتحرير التسكين تلقائيًا.`,source:'salla_webhook',entity_type:'order',entity_id:result.order_id,action_tab:'dossiers',action_ref_id:result.order_id,is_read:false,read_at:null,updated_at:new Date().toISOString()})}).catch(()=>null);
     return json(response,200,{accepted:true,revoked:Boolean(result?.order_id),released:Boolean(result?.released)});
   }
-  if (!['paid', 'completed'].includes(paymentStatus) && !['under_review','in_progress','completed'].includes(orderStatus)) return json(response, 202, { ignored: true, reason: 'order_not_paid', couponUpdated:Boolean(couponUsed) });
+  if (!acceptsSallaOrder(orderStatus,explicitPaymentStatus)) return json(response, 202, { ignored: true, reason: 'order_not_paid', couponUpdated:Boolean(couponUsed) });
   let items = Array.isArray(order.items) ? order.items : [];
   if (!items.length) items = await loadSallaOrderItems(order.id);
   if (!items.length && order.product) items = [{ product: order.product }];
@@ -256,7 +260,7 @@ export async function handler(request, response) {
     const [fresh]=onboarding.ok?await onboarding.json():[];
     if(fresh){
       whatsappSent=await sendWhatsApp({phone:args.p_customer_phone,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
-      emailSent=await sendOnboardingEmail({email:customerEmail,name:args.p_customer_name,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
+      emailSent=await sendOnboardingEmail({email:fresh.reminder_email || customerEmail,name:args.p_customer_name,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
     }
   }
   return json(response, 200, { accepted: true, assigned: wasAssigned, pendingAssignment: !wasAssigned, awaitingRestock:Boolean(result?.awaitingRestock), isRenewal:Boolean(result?.isRenewal), productMappingUsed: Boolean(mapping), productAutoAdded, whatsappSent, emailSent, portalUrl:wasAssigned?servicePortalUrl(args.p_service_type,result?.tracking_token):null });

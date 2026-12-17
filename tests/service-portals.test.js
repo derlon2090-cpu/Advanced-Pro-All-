@@ -291,7 +291,7 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
   assert.doesNotMatch(source, /id="messages"|id="approvalConsumed"|class="inbox-toolbar"/);
   const paint = runInNewContext(source.slice(start, end) + '\npaintApprovalWindow;', {
     $: field, approvalWindowState: state, approvalNow: () => now, approvalArrived: false,
-    expiredView: false, autoTimer: 1, inboxRequest: null, approvalWindowSync: null, vaultConfirmedAt: 0, deviceChoiceConfirmed: false,
+    expiredView: false, autoTimer: 1, inboxRequest: null, lastManualCheck: 0, approvalWindowSync: null, vaultConfirmedAt: 0, deviceChoiceConfirmed: false,
     isWindowLive: current => ['waiting', 'arrived'].includes(current.status),
     dismissedDelayFor: '', auditedDelayFor: '', requestingReopen: false,
     expiredWindow: current => current.status.startsWith('expired') || current.status === 'exhausted',

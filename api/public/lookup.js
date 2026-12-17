@@ -54,7 +54,7 @@ export default async function handler(request, response) {
   if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
   if (request.query?._route === 'not-found') {
-    return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>');
+    return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}a{display:inline-block;margin-top:12px;padding:12px 20px;border-radius:12px;background:#ea580c;color:white;text-decoration:none;font-weight:700}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p><a href="/">العودة إلى الاستعلام</a></main></html>');
   }
   if (request.query?._route === 'reviews') return handlePublicReviews(request, response);
   if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
@@ -79,6 +79,37 @@ export default async function handler(request, response) {
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
+  if (request.query?._route === 'restock-notify') {
+    const email = String(request.body?.email || '').trim().toLowerCase();
+    const phoneLast4 = String(request.body?.phoneLast4 || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254 || !/^\d{4}$/.test(phoneLast4))
+      return response.status(400).json({ message:'أدخل بريدًا صحيحًا وآخر 4 أرقام من جوال الطلب.' });
+    try {
+      const guard = await failureGuard(request, order);
+      if (guard.blocked) return lookupRateLimited(guard.retry_after || 60);
+      const query = new URLSearchParams({select:'id,status,payment_status',
+        or:`(reference_id.eq.${order},salla_reference_id.eq.${order},salla_order_id.eq.${order},order_number.eq.${order},order_number.eq.#${order})`,limit:'1'});
+      const found = await database(`orders?${query}`);
+      if (!found.ok) return unavailable();
+      const [row] = await found.json();
+      if (!row || row.status !== 'awaiting_restock' || row.payment_status !== 'paid') {
+        const failure = await failureGuard(request, order, true);
+        return failure.blocked ? lookupRateLimited(failure.retry_after || 60) : response.status(404).json({message:'تعذر تأكيد الطلب والجوال. راجع بيانات فاتورة سلة.'});
+      }
+      const verifiedResponse = await database('rpc/verify_order_phone_last4', {method:'POST',
+        body:JSON.stringify({p_order_id:row.id,p_last4:phoneLast4})});
+      if (!verifiedResponse.ok) return unavailable();
+      const verification = await verifiedResponse.json();
+      if (verification?.status === 'locked') return response.status(423).json({message:'تم قفل التحقق لهذا الطلب بعد ثلاث محاولات خاطئة. تواصل مع الدعم.'});
+      if (verification?.status !== 'verified') return response.status(403).json({message:'الأرقام غير مطابقة. استخدم آخر 4 أرقام من جوالك المسجل في سلة.',attemptsRemaining:verification?.attempts_remaining});
+      const subscribedAt = new Date().toISOString();
+      const saved = await database(`orders?id=eq.${encodeURIComponent(row.id)}&status=eq.awaiting_restock`, {
+        method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({reminder_email:email,reminder_subscribed_at:subscribedAt,
+          reminder_consent_ip_hash:lookupAddressHashes(request)?.p_ip_hash,updated_at:subscribedAt}),
+      });
+      return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'تعذر حفظ البريد الآن.'});
+    } catch { return unavailable(); }
+  }
 
   let found;
   try {
@@ -111,7 +142,12 @@ export default async function handler(request, response) {
       }
     }
     if (!found) {
-      if (recovery?.recovered || ['sync_pending','not_paid'].includes(recovery?.reason)) {
+      if (recovery?.reason === 'not_paid') {
+        return response.status(409).setHeader('Retry-After','20').json({
+          code:'PAYMENT_PENDING', message:'الطلب موجود في سلة، وجارٍ تأكيد حالة الدفع. سنعيد الفحص بعد قليل.',
+        });
+      }
+      if (recovery?.recovered || recovery?.reason === 'sync_pending') {
         return response.status(409).setHeader('Retry-After','20').json({
           code:'ORDER_PREPARING', message:'طلبك قيد التحقق أو المزامنة مع سلة. حاول مجددًا بعد قليل.',
           explanation:await explainIssueWithDeepSeek({ code:'SALLA_SYNC_PENDING' }),

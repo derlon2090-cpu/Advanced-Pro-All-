@@ -34,6 +34,21 @@
             <p id="singleLookupMessage" class="single-message" role="status" aria-live="polite"></p>
             <a id="lookupSupport" class="lookup-support" href="/support" hidden>تواصل مع الدعم الفني ↗</a>
           </form>
+          <section id="syncTimeline" class="sync-timeline" role="status" hidden>
+            <strong>طلبك قيد التجهيز</strong>
+            <ol><li>✓ تم استلام الطلب من سلة</li><li>⟳ جارٍ تأكيد الدفع ومزامنة بيانات الطلب</li></ol>
+            <small>إعادة فحص تلقائية واحدة بعد 8 ثوانٍ.</small>
+          </section>
+          <section id="restockCard" class="restock-card" hidden>
+            <h2>✓ ثبت الدفع، وجارٍ تجهيز مقعدك</h2>
+            <p>سنرسل لك إشعارًا فور تخصيص المقعد. أدخل بريدك وآخر 4 أرقام من جوال الطلب لتأكيد الملكية.</p>
+            <form id="restockNotifyForm">
+              <input name="phoneLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" aria-label="آخر أربعة أرقام من جوال الطلب" placeholder="آخر 4 أرقام من الجوال" required>
+              <input name="email" type="email" inputmode="email" dir="ltr" autocomplete="email" maxlength="254" aria-label="بريد إشعار المقعد" placeholder="البريد الإلكتروني" required>
+              <button type="submit">أشعرني عند التخصيص</button>
+            </form>
+            <p id="restockNotifyStatus" role="status"></p>
+          </section>
           <div class="security-note portal-health" data-portal-health data-status="pending" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جارٍ فحص حالة الخدمة…</span></div>
         </div>
         </div>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 test('database guard blocks five misses, three close numbers, and fifteen prefix misses', async () => {
@@ -24,6 +24,19 @@ test('database guard blocks five misses, three close numbers, and fifteen prefix
     for(let i=0;i<14;i++) assert.equal((await call(1000+i,300,400000000+i*100)).blocked,false);
     assert.equal((await call(1014,300,400001400)).blocked,true);
   } finally { await db.close(); }
+});
+
+test('Vercel API function count stays within the eleven-function limit', async () => {
+  const api=new URL('../api/',import.meta.url);
+  async function count(dir) {
+    let total=0;
+    for(const entry of await readdir(dir,{withFileTypes:true})) {
+      if(entry.isDirectory()) total+=await count(new URL(entry.name+'/',dir));
+      else if(entry.name.endsWith('.js')) total++;
+    }
+    return total;
+  }
+  assert.ok((await count(api))<=11);
 });
 
 test('vault and transfer share one permanent three-attempt phone lock', async () => {
