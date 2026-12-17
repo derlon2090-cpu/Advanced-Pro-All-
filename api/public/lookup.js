@@ -6,27 +6,41 @@ import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
 import { handleStorefrontPoints } from '../../lib/salla-loyalty-badge.js';
 import { servePortalPage } from '../../lib/portal-page.js';
-import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
+import { sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { randomBytes } from 'node:crypto';
 import { lookupAddressHashes, lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
-import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
 import { publicPortalHealth } from '../../lib/system-health.js';
-import { explainPortalIssue, runOperationalRecovery } from '../../lib/resilience-engine.js';
 import { staticErrorMessage } from '../../lib/static-error-messages.js';
 import { portalRoute, portalLink } from '../../lib/portal-routing.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
+import { randomUUID } from 'node:crypto';
+
+const safeError = error => ({ name: String(error?.name || 'Error').slice(0,40), code: String(error?.code || error?.cause?.code || '').slice(0,40) });
+const logLookup = (requestId, reason, error) => console.error(JSON.stringify({ event:'public_lookup_unavailable', requestId, reason, ...safeError(error) }));
+const recordAuditNonBlocking = (requestId, action, details = {}) => {
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return;
+  void fetch(`${url}/rest/v1/audit_logs`, { method:'POST', headers:{ apikey:key, authorization:`Bearer ${key}`, 'content-type':'application/json', Prefer:'return=minimal' },
+    body:JSON.stringify({actor_type:'customer',action,entity_type:'order',metadata:{request_id:requestId,...details}}), signal:AbortSignal.timeout(1200) }).catch(() => {});
+};
+const dbReason = (error, status) => error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'DB_TIMEOUT'
+  : status === 408 || status === 504 ? 'DB_TIMEOUT'
+  : status === 400 || status === 404 || error?.code === '42703' || error?.code === '42P01' ? 'DB_SCHEMA_ERROR' : 'UNCAUGHT_EXCEPTION';
 
 const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return fetch(`${url}/rest/v1/${path}`, { ...options, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
+  return fetch(`${url}/rest/v1/${path}`, { ...options, signal:options.signal || AbortSignal.timeout(3800), headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
 };
 const failureGuard=(request,order,record=false)=>lookupFailureGuard({request,db:database,orderNumber:order,record});
 
 export default async function handler(request, response) {
+  const requestId = randomUUID();
+  response.setHeader('x-request-id', requestId);
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (request.query?._route === 'health') {
     response.setHeader('Cache-Control', 'no-store');
@@ -70,13 +84,19 @@ export default async function handler(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
-  const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
+  const unavailable = (reason='UNCAUGHT_EXCEPTION', error) => {
+    logLookup(requestId, reason, error);
+    return response.status(503).setHeader('Retry-After','5').json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
+  };
   const privateLookupFailure = async () => {
     await new Promise(resolve => setTimeout(resolve, 80 + Math.floor(Math.random()*80)));
     return response.status(404).json({ code:'NOT_FOUND', message:'تعذر إكمال الاستعلام. تحقق من رقم الطلب وحاول لاحقًا.' });
   };
-  const lookupRateLimited = async seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ ...explainPortalIssue('RATE_LIMITED'), explanation: await staticErrorMessage({ code: 'RATE_LIMITED', safeContext: { retryAfterSeconds: Math.max(1, seconds) } }), message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
-  if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
+  const lookupRateLimited = async seconds => {
+    recordAuditNonBlocking(requestId,'lookup_rate_limited');
+    return response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ code:'RATE_LIMITED', explanation: await staticErrorMessage({ code: 'RATE_LIMITED', safeContext: { retryAfterSeconds: Math.max(1, seconds) } }), message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
+  };
+  if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return unavailable('ENV_MISSING');
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireLookupHoneypot(request, response)) return;
   if (request.query?._route === 'restock-notify') {
@@ -114,56 +134,26 @@ export default async function handler(request, response) {
   let found;
   try {
     if (await blockForMaintenance(request, response)) return;
-    const guard = await failureGuard(request,order);
+    const guard = await failureGuard(request,order).catch(error => { error.lookupRateLimit = true; throw error; });
     if (guard.blocked) return lookupRateLimited(guard.retry_after || 60);
     const query = new URLSearchParams({
-      select: 'id,tracking_token,service_type,portal_type,has_warranty,warranty_expires_at,' + expiryFields + ',' + lookupBindingFields,
-      or: `(reference_id.eq.${order},salla_reference_id.eq.${order},salla_order_id.eq.${order},order_number.eq.${order},order_number.eq.#${order})`,
-      order: 'tracking_token.desc.nullslast,id.asc', limit: '1',
+      select: 'id,tracking_token,service_type,portal_type,has_warranty,warranty_expires_at,' + expiryFields,
+      or: `(reference_id.eq.${order},salla_order_id.eq.${order})`,
+      limit: '1',
     });
     const result = await database(`orders?${query}`);
-    if (!result.ok) return unavailable();
-    [found] = await result.json();
-    let recovery;
-    if (!found) {
-      const oauthEnabled=Boolean(process.env.SALLA_CLIENT_ID && process.env.SALLA_CLIENT_SECRET);
-      const maySync=oauthEnabled ? await takePublicRateLimit({ db:database,request,scope:'salla_lookup_sync',
-        limit:1,windowSeconds:60,subject:order }) : false;
-      recovery = maySync === true
-        ? await runOperationalRecovery({ type:'salla_order_lookup', orderNumber:order }).catch(() => ({ recovered:false, reason:'unavailable' }))
-        : { recovered:false, reason:oauthEnabled ? maySync === false ? 'sync_pending' : 'unavailable' : 'not_found' };
-      if (recovery.recovered) {
-        const refreshedQuery = recovery.canonicalNumber && /^\d{1,30}$/.test(recovery.canonicalNumber)
-          ? new URLSearchParams({ ...Object.fromEntries(query), or:`(reference_id.eq.${recovery.canonicalNumber},salla_reference_id.eq.${recovery.canonicalNumber},salla_order_id.eq.${recovery.canonicalNumber},order_number.eq.${recovery.canonicalNumber},order_number.eq.#${recovery.canonicalNumber})` })
-          : query;
-        const refreshed = await database(`orders?${refreshedQuery}`);
-        if (!refreshed.ok) return unavailable();
-        [found] = await refreshed.json();
-      }
+    if (!result.ok) {
+      const error = await result.json().catch(() => ({}));
+      return unavailable(dbReason(error,result.status),error);
     }
+    [found] = await result.json();
     if (!found) {
-      if (recovery?.reason === 'not_paid') {
-        return response.status(409).setHeader('Retry-After','20').json({
-          code:'PAYMENT_PENDING', message:'الطلب موجود في سلة، وجارٍ تأكيد حالة الدفع. سنعيد الفحص بعد قليل.',
-        });
-      }
-      if (recovery?.recovered || recovery?.reason === 'sync_pending') {
-        return response.status(409).setHeader('Retry-After','20').json({
-          code:'ORDER_PREPARING', message:'طلبك قيد التحقق أو المزامنة مع سلة. حاول مجددًا بعد قليل.',
-          explanation:await staticErrorMessage({ code:'SALLA_SYNC_PENDING' }),
-        });
-      }
-      if (recovery?.reason === 'unavailable') {
-        return response.status(503).setHeader('Retry-After','20').json({
-          code:'SALLA_UNAVAILABLE', message:'تعذر التحقق المباشر من سلة حاليًا. حاول مجددًا بعد قليل.',
-          explanation:await staticErrorMessage({ code:'SALLA_UNAVAILABLE' }),
-        });
-      }
-      const failure = await failureGuard(request,order,true);
+      recordAuditNonBlocking(requestId,'lookup_not_found');
+      const failure = await failureGuard(request,order,true).catch(error => { error.lookupRateLimit = true; throw error; });
       return failure.blocked ? lookupRateLimited(failure.retry_after || 60) : privateLookupFailure();
     }
-  } catch {
-    return unavailable();
+  } catch (error) {
+    return unavailable(error.lookupRateLimit ? 'RATE_LIMIT_ERROR' : dbReason(error), error);
   }
   if (sendAdministrativeOrderBlock(response, found)) return;
   if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
@@ -178,7 +168,6 @@ export default async function handler(request, response) {
   if (route) return response.status(route.code === 'wrong_portal' ? 200 : 409).json({
     ...route, order:orderSummary, explanation:await staticErrorMessage({ code:route.code === 'no_portal_product' ? 'PORTAL_NONE' : 'WRONG_PORTAL' }),
   });
-  await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: lookupAddressHashes(request)?.p_ip_hash, updated_at: new Date().toISOString() }) }).catch(() => null);
   if (!found.tracking_token) {
     const generated = randomBytes(24).toString('base64url');
     const assigned = await database(`orders?id=eq.${encodeURIComponent(found.id)}&tracking_token=is.null`, {

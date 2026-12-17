@@ -293,7 +293,7 @@
     orderInput.addEventListener('input', () => {
       if (button.disabled) return;
       const orderNumber = normalizeOrderNumber?.(orderInput.value);
-      if (orderNumber && orderInput.value !== orderNumber) orderInput.value = orderNumber;
+      if (/^[#\s0-9٠-٩۰-۹]{1,34}$/.test(orderInput.value) && orderNumber && orderInput.value !== orderNumber) orderInput.value = orderNumber;
       orderInput.removeAttribute('aria-invalid');
       if (restockCard) restockCard.hidden = true;
       if (syncTimeline) syncTimeline.hidden = true;
@@ -343,22 +343,39 @@
       try {
         const normalize = normalizeOrderNumber || await orderNumberModule;
         if (!normalize) throw new Error('تعذر تجهيز الاستعلام. حدّث الصفحة وحاول مجددًا.');
-        const orderNumber = normalize(orderInput.value);
+        const rawOrderNumber = orderInput.value.trim();
+        const orderNumber = normalize(rawOrderNumber);
         orderInput.value = orderNumber;
         updateTools();
-        if (!orderNumber) {
+        if (!/^[#\s0-9٠-٩۰-۹]{1,34}$/.test(rawOrderNumber) || !/^\d{1,30}$/.test(orderNumber)) {
           orderInput.setAttribute('aria-invalid', 'true');
           showMessage('أدخل رقم الطلب بالأرقام فقط.');
           return;
         }
         orderInput.removeAttribute('aria-invalid');
         orderProgress = await import('/lib/order-progress.js');
-        const result = await fetch('/api/public/lookup', {
-          method: 'POST',
-          signal: lookupController.signal,
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() })
-        });
+        const lookupBody = JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() });
+        let result;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          result = await fetch('/api/public/lookup', { method:'POST', signal:lookupController.signal,
+            headers:{ 'content-type':'application/json' }, body:lookupBody });
+          if (result.status === 429) {
+            startRateLimit(result.headers?.get?.('Retry-After'));
+            showMessage('تم تفعيل الحماية المؤقتة لكثرة المحاولات');
+            return;
+          }
+          if (result.status !== 503) break;
+          if (attempt === 1) {
+            showMessage('خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.');
+            return;
+          }
+          const retryAfter = Number(result.headers?.get?.('Retry-After'));
+          const jitter = 1500 + Math.random() * 2000;
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, Math.max(jitter, Number.isFinite(retryAfter) ? retryAfter * 1000 : 0));
+            lookupController.signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('Aborted','AbortError')); }, { once:true });
+          });
+        }
         const data = await result.json().catch(() => ({}));
         clearTimeout(lookupDeadline);
         if (data.code === 'no_portal_product') {
