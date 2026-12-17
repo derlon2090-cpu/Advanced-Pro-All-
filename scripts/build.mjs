@@ -57,7 +57,7 @@ const progressBoot = "document.documentElement.dataset.orderProgress=location.ha
 const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,128}\\/?$/.test(location.pathname))${progressBoot}</script>`;
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
-const portalThemeColor = "#071a35";
+const portalThemeColor = "#090d16";
 const recaptchaSiteKey = String(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '').replace(/[^a-zA-Z0-9_-]/g, '');
 const withRecaptcha = html => html.includes('name="recaptcha-site-key"') ? html : html.replace('</head>', `<link rel="preconnect" href="https://www.google.com" crossorigin><link rel="preconnect" href="https://www.gstatic.com" crossorigin><meta name="recaptcha-site-key" content="${recaptchaSiteKey}"><script type="module" src="/lib/recaptcha-client.js?v=3"></script></head>`);
 const withOrderProgress = (html, boot = "") => withRecaptcha(html)
@@ -67,7 +67,7 @@ const withOrderProgress = (html, boot = "") => withRecaptcha(html)
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
-const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#f47521"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
+const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#090d16"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
 await writeFile(resolve(publicDir, 'customer-hub.html'), withRecaptcha(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
@@ -110,7 +110,7 @@ await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPor
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
 const infoStyle = singleOrderHome.match(/<style>[\s\S]*?<\/style>/)?.[0] || '';
 for (const [name, info] of Object.entries(infoPages)) {
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${info.title} | أدفانسد برو</title>${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav}<main class="info-main"><h1>${info.title}</h1>${info.body}</main>${lookupFooter}</div></body></html>`;
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="${portalThemeColor}"><title>${info.title} | أدفانسد برو</title>${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav.replace(' aria-current="page"', '')}<main class="info-main"><a class="info-back" href="/">→ العودة إلى بوابة الاستعلام</a><header class="info-intro"><span class="info-eyebrow">${info.eyebrow}</span><h1>${info.title}</h1><p>${info.description}</p></header><div class="info-content">${info.body}</div></main>${lookupFooter}</div></body></html>`;
   await writeFile(resolve(publicDir, `${name}.html`), html, 'utf8');
 }
 await writeFile(resolve(publicDir, "404.html"), '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#071a35;color:#f8fafc;font-family:Tahoma,Arial,sans-serif;text-align:center}h1{font-size:4rem;margin:0;color:#ea580c}p{color:#cbd5e1}</style><main><h1>404</h1><p>الصفحة غير موجودة.</p></main></html>', "utf8");

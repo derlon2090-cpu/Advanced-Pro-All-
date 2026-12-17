@@ -5,7 +5,9 @@ function ensureDrawer() {
   if (dialog) return dialog;
   dialog = document.createElement('dialog');
   dialog.className = 'quick-view-drawer';
-  dialog.innerHTML = '<div class="drawer-head"><strong data-drawer-title></strong><button type="button" data-drawer-close aria-label="إغلاق">✕</button></div><div data-drawer-content></div><a data-drawer-full>فتح الصفحة الكاملة ↗</a>';
+  dialog.setAttribute('dir', 'rtl');
+  dialog.setAttribute('aria-label', 'معاينة سريعة');
+  dialog.innerHTML = '<div class="drawer-head"><strong data-drawer-title></strong><button type="button" data-drawer-close aria-label="إغلاق">✕</button></div><div data-drawer-content></div><a data-drawer-full>فتح الصفحة الرسمية الكاملة ←</a>';
   document.body.appendChild(dialog);
   dialog.querySelector('[data-drawer-close]').addEventListener('click', closeDrawer);
   dialog.addEventListener('click', event => { if (event.target === dialog) closeDrawer(); });
@@ -29,7 +31,8 @@ document.addEventListener('click', async event => {
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
     const content = page.querySelector('main.info-main');
     if (!content) throw new Error('missing-content');
-    drawer.querySelector('[data-drawer-content]').replaceChildren(...[...content.children].map(node => document.importNode(node, true)));
+    const preview = content.querySelector('.info-content') || content;
+    drawer.querySelector('[data-drawer-content]').replaceChildren(...[...preview.children].map(node => document.importNode(node, true)));
     updateHealth();
     updateSupport();
   } catch { drawer.querySelector('[data-drawer-content]').textContent = 'تعذر تحميل المحتوى. افتح الصفحة الكاملة للمحاولة مجددًا.'; }
@@ -38,22 +41,33 @@ async function updateHealth() {
   const outputs = [...document.querySelectorAll('[data-health-result]')];
   const badges = [...document.querySelectorAll('[data-portal-health]')];
   if (!outputs.length && !badges.length) return;
+  const refreshButtons = [...document.querySelectorAll('[data-health-refresh]')];
+  for (const button of refreshButtons) { button.disabled = true; button.textContent = 'جارٍ تحديث الفحص…'; }
   try {
     const response = await fetch('/api/health', { cache:'no-store' });
     const data = await response.json();
-    for (const output of outputs) { output.textContent = response.ok && data.status === 'operational' ? '● خدمة التحقق وقاعدة البيانات تستجيبان الآن' : 'تعذر تأكيد حالة الخدمة حاليًا. حاول مجددًا بعد قليل.'; output.dataset.status = data.status; }
+    const healthy = response.ok && data.status === 'operational';
+    for (const output of outputs) { output.textContent = healthy ? 'جميع الأنظمة المفحوصة تعمل بكفاءة' : 'تعذر تأكيد حالة الخدمة حاليًا'; output.closest('.status-overview')?.setAttribute('data-status', healthy ? 'operational' : 'degraded'); }
+    for (const stamp of document.querySelectorAll('[data-health-checked]')) { stamp.textContent = new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium',timeStyle:'short'}).format(new Date(data.checkedAt || Date.now())); }
+    for (const component of document.querySelectorAll('[data-component="portal"],[data-component="database"]')) component.textContent = healthy ? 'تعمل' : 'غير مؤكدة';
     for (const badge of badges) { badge.dataset.status = data.status; badge.querySelector('.health-copy').textContent = response.ok && data.status === 'operational' ? 'جميع الخوادم ورادار الرموز يعملان بكفاءة' : 'تعذر تأكيد حالة الخدمة حاليًا'; }
-  } catch { for (const output of outputs) output.textContent = 'تعذر تأكيد حالة الخدمة حاليًا. حاول مجددًا بعد قليل.'; for (const badge of badges) { badge.dataset.status = 'degraded'; badge.querySelector('.health-copy').textContent = 'تعذر تأكيد حالة الخدمة حاليًا'; } }
+  } catch { for (const output of outputs) { output.textContent = 'تعذر تأكيد حالة الخدمة حاليًا. حاول مجددًا بعد قليل.'; output.closest('.status-overview')?.setAttribute('data-status','degraded'); } for (const badge of badges) { badge.dataset.status = 'degraded'; badge.querySelector('.health-copy').textContent = 'تعذر تأكيد حالة الخدمة حاليًا'; } }
+  finally { for (const button of refreshButtons) { button.disabled = false; button.textContent = '↻ تحديث الفحص الآن'; } }
 }
 function updateSupport() {
-  const field = document.querySelector('[data-support-order]');
-  const link = document.querySelector('[data-support-whatsapp]');
-  if (!field || !link) return;
-  const number = String(field.value || '').replace(/[^0-9]/g,'').slice(0,30);
-  link.href = 'https://wa.me/?text=' + encodeURIComponent('مرحبًا، أحتاج مساعدة بشأن الطلب' + (number ? ' #' + number : '') + ' في بوابة أدفانسد برو.');
+  for (const field of document.querySelectorAll('[data-support-order]')) {
+    const link = field.closest('section')?.querySelector('[data-support-whatsapp]');
+    if (!link) continue;
+    const number = String(field.value || '').replace(/[^0-9]/g,'').slice(0,30);
+    link.href = 'https://wa.me/?text=' + encodeURIComponent('مرحبًا، أحتاج مساعدة بشأن الطلب' + (number ? ' #' + number : '') + ' في بوابة أدفانسد برو.');
+  }
 }
 document.addEventListener('input', event => { if (event.target.matches?.('[data-support-order]')) updateSupport(); });
-const supportField = document.querySelector('[data-support-order]');
-if (supportField) supportField.value = new URLSearchParams(location.search).get('order') || '';
-updateSupport();
-updateHealth();
+document.addEventListener('click', event => { if (event.target.closest?.('[data-health-refresh]')) updateHealth(); });
+function initInfoPage() {
+  for (const field of document.querySelectorAll('[data-support-order]')) field.value = new URLSearchParams(location.search).get('order') || '';
+  updateSupport();
+  updateHealth();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initInfoPage, { once:true });
+else initInfoPage();
