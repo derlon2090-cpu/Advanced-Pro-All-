@@ -171,6 +171,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
       const { rows } = await db.query('select failures from customer_device_reset_attempts where order_id=$1', [orderId]);
       return Response.json(rows);
     }
+    if (resource === 'check_lookup_failure_guard') return Response.json({blocked:false});
     if (['system_settings','public_lookup_limits','check_order_enumeration_limit','record_order_security_strike'].includes(resource)) return Response.json([]);
     if (resource === 'device_access_events') {
       const event = JSON.parse(options.body);

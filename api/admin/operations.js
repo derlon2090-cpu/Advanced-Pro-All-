@@ -398,12 +398,20 @@ export default async function handler(request, response) {
     if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
     const page = Number(request.body?.page || 1);
     if (!Number.isSafeInteger(page) || page < 1 || page > 100) return response.status(400).json({ message:'صفحة غير صالحة.' });
+    const orderNumber = request.body?.orderNumber ? String(request.body.orderNumber).trim().replace(/^#/, '') : null;
+    if (orderNumber && !/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message:'رقم الطلب غير صالح.' });
     try {
       const accessToken = await getSallaAccessToken();
       const merchant = await db('salla_oauth_credentials?select=merchant_id&singleton=eq.true&limit=1');
       const [record] = merchant.ok ? await merchant.json() : [];
       if (!accessToken || !record?.merchant_id) return response.status(409).json({ message:'اتصال سلة غير مكتمل.' });
-      return response.status(200).json(await syncLateSallaOrders({ accessToken, merchantId:record.merchant_id, page }));
+      let orderId = null;
+      if (orderNumber) {
+        const local = await db('orders?' + new URLSearchParams({select:'salla_order_id',or:`(order_number.eq.${orderNumber},order_number.eq.#${orderNumber},reference_id.eq.${orderNumber},salla_reference_id.eq.${orderNumber},salla_order_id.eq.${orderNumber})`,limit:'1'}));
+        if (!local.ok) return response.status(502).json({ message:'تعذر تحديد طلب سلة.' });
+        orderId = String((await local.json())[0]?.salla_order_id || orderNumber);
+      }
+      return response.status(200).json(await syncLateSallaOrders({ accessToken, merchantId:record.merchant_id, page, orderId }));
     } catch(error) { console.error('Salla order reconciliation failed',String(error.message||error)); return response.status(502).json({ message:'تعذرت مزامنة طلبات سلة الآن.' }); }
   }
   if (request.query?._route === 'device-history' && request.method === 'GET') {
@@ -492,9 +500,11 @@ export default async function handler(request, response) {
     ]);
     const inboundVerificationMessages = inboundResult.ok ? (await inboundResult.json()).map(row => ({ ...row, encrypted_payload: undefined, ...revealInboundPayload(row) })) : [];
     const sallaConnection = await sallaConnectionStatus().catch(() => ({ connected:false, source:'unavailable' }));
+    const lastSallaWebhookResponse = await db('webhook_receipts?select=received_at&source=eq.salla&order=received_at.desc&limit=1').catch(() => null);
+    const lastSallaWebhook = lastSallaWebhookResponse?.ok ? (await lastSallaWebhookResponse.json())[0]?.received_at || null : null;
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};

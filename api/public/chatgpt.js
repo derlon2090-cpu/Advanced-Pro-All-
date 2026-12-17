@@ -13,6 +13,7 @@ import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { revealInboundPayload } from '../../lib/inbound-verification.js';
 import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { portalRoute } from '../../lib/portal-routing.js';
 import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
@@ -43,12 +44,21 @@ async function handleAccess(request, response) {
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
-  if (!await enforceOrderEnumeration({ request, response, db, orderNumber })) return;
-  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,portal_type,' + expiryFields + ',' + lookupBindingFields, or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
+  let guard;
+  try { guard=await lookupFailureGuard({request,db,orderNumber}); }
+  catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
+  if (guard.blocked) return response.status(429).setHeader('Retry-After',String(guard.retry_after||60)).json({code:'RATE_LIMITED',message:'محاولات كثيرة. حاول لاحقًا.'});
+  const query = new URLSearchParams({ select: 'id,tracking_token,service_type,portal_type,' + expiryFields + ',' + lookupBindingFields, or: `(reference_id.eq.${orderNumber},salla_reference_id.eq.${orderNumber},salla_order_id.eq.${orderNumber},order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`, order: 'tracking_token.desc.nullslast,id.asc', limit: '1' });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
   const [order] = await result.json();
-  if (!order) return response.status(404).json({ message: 'رقم الطلب غير مسجل في البوابة. تأكد من الرقم الموجود في فاتورتك وحاول مجددًا.' });
+  if (!order) {
+    try { guard=await lookupFailureGuard({request,db,orderNumber,record:true}); }
+    catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
+    if (guard.blocked) return response.status(429).setHeader('Retry-After',String(guard.retry_after||60)).json({code:'RATE_LIMITED',message:'محاولات كثيرة. حاول لاحقًا.'});
+    await new Promise(resolve=>setTimeout(resolve,80+Math.floor(Math.random()*80)));
+    return response.status(404).json({code:'NOT_FOUND',message:'تعذر إكمال الاستعلام. تحقق من رقم الطلب وحاول لاحقًا.'});
+  }
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const route = portalRoute(order, 'main');

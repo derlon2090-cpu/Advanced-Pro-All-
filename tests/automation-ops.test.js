@@ -156,6 +156,6 @@ test('admin system health uses the internal bell and renewal checkout becomes ur
   assert.match(dashboard, /حالة الأنظمة الحيّة/);
   assert.match(dashboard, /جرس لوحة الإدارة/);
   assert.doesNotMatch(dashboard, /Telegram Bot|بوت تنبيهات تيليجرام/);
-  assert.match(tracking, /48\*60\*60\*1000/);
-  assert.match(tracking, /تجديد الاشتراك الآن/);
+  assert.match(tracking, /renewalUrgent/);
+  assert.match(tracking, /جدّد نفس ملفك/);
 });

@@ -12,6 +12,50 @@ test('lookup accepts copied Salla text and Arabic or Persian digits', () => {
   assert.equal(normalizeOrderNumber('رقم الطلب: 1948 2011'), '19482011');
 });
 
+test('invoice and Salla IDs return only public order details without binding a device', async t => {
+  for(const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',
+    SUPABASE_SERVICE_ROLE_KEY:'test-key',DEVICE_BINDING_SECRET:'test-secret'})) {
+    const before=process.env[key];process.env[key]=value;
+    t.after(()=>before===undefined?delete process.env[key]:process.env[key]=before);
+  }
+  const row={id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',order_number:'307023934',
+    tracking_token:'tracking-token-1234567890',service_type:'chatgpt',portal_type:'main',
+    product_name:'باقة مميزة',status:'active',has_warranty:true,
+    expires_at:new Date(Date.now()+86400000).toISOString()};
+  const queries=[],patches=[];
+  t.mock.method(globalThis,'fetch',async (input,options={})=>{
+    const url=new URL(input),path=url.pathname;
+    if(path.endsWith('/system_settings')) return Response.json([]);
+    if(path.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
+    if(path.endsWith('/orders')) {
+      if(options.method==='PATCH') {patches.push(JSON.parse(options.body));return Response.json([]);}
+      const filter=url.searchParams.get('or')||'';
+      queries.push(filter);
+      return Response.json(/reference_id\.eq\.307023934|salla_order_id\.eq\.987654321/.test(filter)?[row]:[]);
+    }
+    assert.fail('Unexpected database request: '+path);
+  });
+  const send=async value=>{
+    const reply={status(code){this.code=code;return this},setHeader(){return this},json(data){this.data=data;return this}};
+    await lookup({method:'POST',headers:{host:'advpro.app',origin:'https://advpro.app'},
+      socket:{remoteAddress:'192.0.2.11'},body:{orderNumber:value}},reply);
+    return reply;
+  };
+  for(const number of ['٣٠٧٠٢٣٩٣٤','987654321']) {
+    const result=await send(number);
+    assert.equal(result.code,200);
+    assert.equal(result.data.order.order_number,'307023934');
+    assert.equal(result.data.order.product_name,'باقة مميزة');
+    assert.ok(!JSON.stringify(result.data).includes('account@example'));
+    for(const privateKey of ['customer_phone','account_email','account_password','profile_name','profile_pin','locked_device_name']) {
+      assert.equal(result.data.order[privateKey],undefined);
+    }
+  }
+  assert.match(queries[0],/reference_id\.eq\.307023934/);
+  assert.match(queries[1],/salla_order_id\.eq\.987654321/);
+  assert.ok(patches.every(value=>!Object.hasOwn(value,'device_bind_token_hash')));
+});
+
 test('device mismatch sends only safe summaries and transfer eligibility', async () => {
   const order = {
     order_number: '#19482011', locked_os_name: 'Windows 11', locked_device_name: 'owner@example.com',
@@ -35,7 +79,7 @@ test('device mismatch sends only safe summaries and transfer eligibility', async
 });
 
 test('public health checks the orders database without depending on mail or edge radar', async context => {
-  for (const [key, value] of Object.entries({ SUPABASE_URL:'https://database.example', SUPABASE_SERVICE_ROLE_KEY:'test-key' })) {
+  for (const [key, value] of Object.entries({ SUPABASE_URL:'https://database.example', SUPABASE_SERVICE_ROLE_KEY:'test-key', DEVICE_BINDING_SECRET:'test-secret' })) {
     const previous = process.env[key];
     process.env[key] = value;
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
@@ -48,7 +92,7 @@ test('public health checks the orders database without depending on mail or edge
   const response = { status(code) { this.statusCode=code; return this; }, setHeader() { return this; }, json(data) { this.body=data; return this; } };
   await lookup({ method:'GET', headers:{ host:'advpro.app' }, query:{ _route:'health' } }, response);
   assert.equal(response.statusCode, 200);
-  assert.equal(response.body.status, 'operational');
+  assert.equal(response.body.status, 'ok');
   assert.deepEqual(response.body.components, { portal:'operational', database:'operational' });
   assert.deepEqual(Object.keys(response.body).sort(), ['checkedAt','components','status']);
 });
@@ -60,17 +104,18 @@ test('fifth failed lookup returns a real 429 and Retry-After countdown', async c
     process.env[key] = value;
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
-  let state = { failed_attempts:0, blocked_until:null, updated_at:null };
+  let failures = 0;
   const lookupHashes = new Set();
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     if (url.hostname === 'api.salla.dev') return url.pathname.endsWith('/orders')
       ? Response.json({ data:[] }) : Response.json({}, { status:404 });
     if (url.pathname.endsWith('/system_settings')) return Response.json([]);
-    if (url.pathname.endsWith('/public_lookup_limits')) {
-      if (options.method === 'POST') { state = JSON.parse(options.body); return Response.json([]); }
-      lookupHashes.add(url.searchParams.get('ip_hash'));
-      return Response.json([state]);
+    if (url.pathname.endsWith('/check_lookup_failure_guard')) {
+      const body=JSON.parse(options.body);
+      lookupHashes.add(body.p_ip_hash);
+      if (body.p_record) failures++;
+      return Response.json({blocked:failures>=5,retry_after:1800});
     }
     if (url.pathname.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed:true }]);
     if (url.pathname.endsWith('/orders')) return Response.json([]);
@@ -81,8 +126,8 @@ test('fifth failed lookup returns a real 429 and Retry-After countdown', async c
     const response = { headers:{}, status(code) { this.statusCode = code; return this; }, setHeader(key,value) { this.headers[key] = value; return this; }, json(data) { this.body = data; return this; } };
     return lookup({ method:'POST', headers:{ host:'advpro.app', cookie:preauthCookie() }, socket:{ remoteAddress:'192.0.2.10' }, body:{ orderNumber } }, response).then(() => response);
   };
-  for (let attempt = 1; attempt < 5; attempt++) assert.equal((await submit(String(19482010 + attempt))).statusCode, 404);
-  const blocked = await submit('19482015');
+  for (let attempt = 1; attempt < 5; attempt++) assert.equal((await submit(String(19482000 + attempt*100))).statusCode, 404);
+  const blocked = await submit('19482500');
   assert.equal(blocked.statusCode, 429);
   assert.ok(Number(blocked.headers['Retry-After']) > 0);
   assert.equal(blocked.body.code, 'RATE_LIMITED');

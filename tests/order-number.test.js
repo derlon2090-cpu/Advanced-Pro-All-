@@ -38,15 +38,15 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     calls.push(url);
     assert.equal(url.origin, environment.SUPABASE_URL);
     if (url.pathname.endsWith('/system_settings')) return Response.json([]);
-    if (url.pathname.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
-    if (url.pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
-    if (url.pathname.endsWith('/public_lookup_limits')) {
-      if (options.method === 'POST') failures += 1;
-      return Response.json([]);
+    if (url.pathname.endsWith('/check_lookup_failure_guard')) {
+      if (JSON.parse(options.body).p_record) failures += 1;
+      return Response.json({ blocked:false });
     }
+    if (url.pathname.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed:true }]);
+    if (url.pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
     if (url.pathname.endsWith('/orders')) {
       if (options.method === 'PATCH') return new Response(null, { status: 204 });
-      assert.equal(url.searchParams.get('or'), '(order_number.eq.123456,order_number.eq.#123456)');
+      assert.match(url.searchParams.get('or'), /salla_order_id\.eq\.123456/);
       return Response.json(rows, { status: databaseStatus });
     }
     assert.fail('Unexpected lookup route');
@@ -90,7 +90,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     rows = [];
     const [missingCode, missingOrder] = await submit(undefined, handler);
     assert.equal(missingCode, 404);
-    assert.match(missingOrder.message, /غير مسجل/);
+    assert.match(missingOrder.message, /تعذر إكمال الاستعلام/);
     rows = [{ id: 'registered', tracking_token: null, service_type: service, product_name: product, payment_status: 'paid' }];
     const [waitingCode, waitingOrder] = await submit(undefined, handler);
     assert.equal(waitingCode, 409);

@@ -46,12 +46,12 @@ async function updateHealth() {
   try {
     const response = await fetch('/api/health', { cache:'no-store' });
     const data = await response.json();
-    const healthy = response.ok && data.status === 'operational';
+    const healthy = response.ok && data.status === 'ok';
     for (const output of outputs) { output.textContent = healthy ? 'بوابة الاستعلام وقاعدة الطلبات تعملان' : 'اتصال قاعدة الطلبات غير متاح مؤقتًا'; output.closest('.status-overview')?.setAttribute('data-status', healthy ? 'operational' : 'degraded'); }
     const checked = new Date(data.checkedAt || Date.now());
     for (const stamp of document.querySelectorAll('[data-health-checked]')) stamp.textContent = new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium',timeStyle:'short'}).format(Number.isNaN(checked.getTime()) ? new Date() : checked);
     for (const component of document.querySelectorAll('[data-component="portal"],[data-component="database"]')) component.textContent = healthy ? 'تعمل' : 'متعثرة مؤقتًا';
-    for (const badge of badges) { badge.dataset.status = data.status; badge.querySelector('.health-copy').textContent = healthy ? 'بوابة الاستعلام وقاعدة الطلبات تعملان' : 'اتصال قاعدة الطلبات غير متاح مؤقتًا'; }
+    for (const badge of badges) { badge.dataset.status = healthy ? 'operational' : 'degraded'; badge.querySelector('.health-copy').textContent = healthy ? 'حالة الخدمة: تعمل بكفاءة' : 'اتصال قاعدة الطلبات غير متاح مؤقتًا'; }
   } catch { for (const output of outputs) { output.textContent = 'تعذر الاتصال بفحص الحالة. حاول مجددًا بعد قليل.'; output.closest('.status-overview')?.setAttribute('data-status','degraded'); } for (const badge of badges) { badge.dataset.status = 'degraded'; badge.querySelector('.health-copy').textContent = 'تعذر الاتصال بفحص الحالة'; } }
   finally { for (const button of refreshButtons) { button.disabled = false; button.textContent = '↻ تحديث الفحص الآن'; } }
 }

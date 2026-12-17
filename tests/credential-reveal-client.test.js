@@ -62,6 +62,7 @@ function setup(t) {
   let revealedCredentials = null;
   const stop = mountCredentialReveal({
     gate, fields, token: 'fixture-token',
+    deviceProof: async () => ({ physicalCoreDna:'a'.repeat(64), browserDna:'b'.repeat(64), hardware:{ screen:'1920x1080' } }),
     onReveal(credentials) {
       revealedCredentials = credentials;
       displayedSecrets.email = credentials.account_email;

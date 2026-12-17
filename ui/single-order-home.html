@@ -74,6 +74,7 @@
   .lookup-progress { height: 4px; overflow: hidden; margin-top: 8px; border-radius: 5px; background: #ffffff1b; }
   .lookup-progress i { display: block; width: 58%; height: 100%; background: linear-gradient(90deg,#f47521,#fbbf24); transition: width .25s; }
   .lookup-tracker[data-stage="success"] .lookup-progress i { width: 100%; background: #10b981; }
+  .lookup-tracker[data-stage="device"] .lookup-progress i { width: 78%; }
   .lookup-tracker p { margin: 6px 0 0; color: #bac5d3; text-align: center; font-size: .76rem; }
   @keyframes lookup-appear { from { opacity: 0; transform: translateY(-5px); } }
   .single-message { min-height: 0; }
@@ -125,9 +126,6 @@
   .single-home { min-height: 100dvh; background: #090d16; }
   .portal-nav { top: env(safe-area-inset-top,0px); }
   .clean-footer { padding-bottom: max(24px, env(safe-area-inset-bottom,0px)); }
-  .grecaptcha-badge { visibility: hidden !important; }
-  .recaptcha-disclosure { margin: 12px 0 0; color: #8895a8; font-size: .67rem; line-height: 1.6; }
-  .recaptcha-disclosure a { color: #cbd5e1; }
   .info-main { width: min(720px,calc(100% - 32px)); margin: 0 auto; padding: 24px 0 56px; min-width: 0; overflow-wrap: anywhere; }
   .info-back { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 14px; border: 1px solid #f59e0b55; border-radius: 11px; background: #f59e0b12; color: #fdba74 !important; text-decoration: none; font-weight: 700; font-size: .88rem; }
   .info-intro { padding: 32px 0 10px; }
@@ -205,7 +203,7 @@
     const health = card?.querySelector('.portal-health');
     const supportLink = document.getElementById('lookupSupport');
     let lookupState = 'idle', retryTimer = null;
-    const stateLabel = { idle:'متابعة الطلب ←', loading:'جاري التحقق من الطلب...', success:'✓ تم التحقق بنجاح — جاري فتح البوابة...', not_found:'حاول مرة أخرى' };
+    const stateLabel = { idle:'متابعة الطلب ←', loading:'جارٍ مطابقة الطلب مع سلة…', success:'✓ تم التحقق — جاري فتح البوابة…', not_found:'حاول مرة أخرى', rejected:'تحقق من الطلب مجددًا' };
     const setState = (state, seconds = 0) => {
       lookupState = state;
       if (card) card.dataset.state = state;
@@ -232,6 +230,7 @@
       if (match?.querySelector('span')) match.querySelector('span').textContent = '✓';
       device?.classList.replace('waiting','active');
       if (device?.querySelector('span')) device.querySelector('span').textContent = '⟳';
+      tracker.dataset.stage = 'device';
     };
     const startRateLimit = seconds => {
       clearInterval(retryTimer);
@@ -266,6 +265,7 @@
     const updateTools = () => { if (clearButton) clearButton.hidden = !orderInput.value; };
     const linkedOrder = new URLSearchParams(location.search).get('order');
     if (/^\d{1,30}$/.test(linkedOrder || '')) { orderInput.value = linkedOrder; updateTools(); }
+    let syncRetryUsed = false;
     const showMessage = (text = '', neutral = false) => {
       message.toggleAttribute('data-neutral', neutral);
       message.textContent = text;
@@ -305,7 +305,7 @@
         setTimeout(() => { pasteButton.classList.remove('success'); pasteButton.innerHTML = original; }, 1500);
       } catch {
         orderInput.focus();
-        showMessage('الصق رقم الطلب يدويًا داخل الحقل.');
+        showMessage('اضغط مطولًا داخل الحقل واختر لصق.');
       }
     });
     form.addEventListener('submit', async event => {
@@ -316,8 +316,8 @@
       const lookupDeadline = setTimeout(() => {
         lookupController.abort();
         setSubmitting(false);
-        showMessage('استغرق التحقق أكثر من 45 ثانية. قد يكون اتصال سلة أو التحقق الأمني متأخرًا؛ أعد المحاولة، وإذا تكرر افتح البوابة في المتصفح الرئيسي.');
-      }, 45000);
+        showMessage('تأخر اتصال سلة. أعد المحاولة، وإن استمر التأخير تواصل مع الدعم برقم الطلب.');
+      }, 25000);
       let navigating = false;
       try {
         const normalize = normalizeOrderNumber || await orderNumberModule;
@@ -339,6 +339,7 @@
           body: JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() })
         });
         const data = await result.json().catch(() => ({}));
+        clearTimeout(lookupDeadline);
         if (data.code === 'no_portal_product') {
           showMessage(data.explanation?.message || data.message, true);
           return;
@@ -371,7 +372,7 @@
           navigating = await openOrderDetails({
             token: data.trackingToken, destination: data.redirectTo,
             onOtherOrder: () => { orderInput.value = ''; updateTools(); },
-            onVerified: async () => { setState('success'); await new Promise(resolve => setTimeout(resolve, 600)); },
+            onVerified: () => { setState('success'); },
           });
           return;
         }
@@ -380,10 +381,25 @@
           showMessage('تم تفعيل الحماية المؤقتة لكثرة المحاولات');
           return;
         }
+        if (result.status === 403 || result.status === 423) {
+          setState('rejected');
+          showMessage(data.message || (result.status === 423 ? 'تم قفل التحقق مؤقتًا بعد محاولات غير مطابقة. تواصل مع الدعم برقم الطلب.' : 'تعذر التحقق من صلاحية الوصول لهذا الطلب. افتح الرابط من متصفحك الأساسي أو تواصل مع الدعم.'));
+          if (supportLink) supportLink.hidden = false;
+          return;
+        }
         if (result.status === 404) {
           orderInput.setAttribute('aria-invalid', 'true');
           setState('not_found');
           showMessage('لم نجد طلبًا بهذا الرقم. تأكد من إدخال الأرقام فقط من فاتورة سلة. تواصل مع الدعم الفني عند الحاجة.');
+          return;
+        }
+        if (result.status === 409 && ['ORDER_PREPARING','pending_salla_sync','awaiting_restock'].includes(data.code)) {
+          const restock = data.code === 'awaiting_restock';
+          showMessage(restock ? '✓ ثبت الدفع · جارٍ تجهيز مقعدك. سنعرض الاشتراك فور تخصيصه.' : '✓ تم استلام الدفع ← جارٍ مزامنة طلبك من سلة. سنعيد الفحص بعد 8 ثوانٍ.', true);
+          if (!restock && !syncRetryUsed) {
+            syncRetryUsed = true;
+            setTimeout(() => { if (orderInput.isConnected && orderInput.value === orderNumber && !button.disabled) form.requestSubmit(); }, 8000);
+          }
           return;
         }
         showMessage(data.explanation?.message || data.message || 'تعذر الاستعلام عن الطلب. حاول بعد قليل.', result.status === 409);
@@ -410,6 +426,7 @@
     });
     mountResume();
     setSubmitting(false);
+    if (/^\d{1,30}$/.test(linkedOrder || '')) requestAnimationFrame(() => form.requestSubmit());
     void window.apMaintenanceGate?.();
   })();
 </script>

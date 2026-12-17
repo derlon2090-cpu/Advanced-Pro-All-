@@ -31,7 +31,7 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source, /const infoGrid = .*accountCard\+statusCard.*order-side-stack.*trustedDeviceCard\+reminderCard/);
   assert.match(source, /const loyaltyGrid = .*referralCard\+reviewCard/);
   assert.match(source, /const quickActions = .*quick-action-dock/);
-  assert.doesNotMatch(source, /class="support-action"|تواصل مع الدعم الفني/);
+  assert.doesNotMatch(source, /class="support-action"/);
   assert.match(source, /class="dashboard-footer"[\s\S]*?\$\{quickActions\}/);
   assert.match(source, /progress-ring/);
   assert.match(source, /reviewExtra.*hidden/);
@@ -443,112 +443,13 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
   assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
 });
 
-test('reCAPTCHA uses the corner badge and refreshes after each protected request', async () => {
+test('silent lookup protection keeps the honeypot without a challenge', async () => {
   const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
-  assert.match(source, /document\.body\.appendChild\(slot\)/);
-  assert.match(source, /size: 'invisible', badge: 'bottomright'/);
-  assert.match(source, /finally \{ reset\(\); lastScope = null; \}/);
-  assert.doesNotMatch(source, /size: 'normal'/);
+  assert.match(source, /aria-hidden="true"/);
+  assert.match(source, /tabindex="-1"/);
+  assert.match(source, /autocomplete="off"/);
+  assert.doesNotMatch(source, /grecaptcha|google\.com|execute\(/);
 });
-
-test('reCAPTCHA badge appears at lookup and disappears inside order details', async () => {
-  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
-  let details = false, lookup = false, badge = null, mutation, onPageShow, renders = 0, resets = 0;
-  const control = { parentNode: {}, addEventListener() {}, insertAdjacentHTML() {} };
-  const form = { id: 'singleOrderLookup', hidden: false, isConnected: true,
-    getClientRects: () => [1], closest: () => null, querySelector: () => control, addEventListener() {} };
-  const document = {
-    readyState: 'complete',
-    head: { appendChild() {} }, body: { appendChild(node) { badge = node; } },
-    createElement: () => ({ remove() { if (this === badge) badge = null; } }),
-    getElementById: id => id === 'advanced-pro-recaptcha' ? badge : null,
-    querySelector: selector => selector.includes('recaptcha-site-key') ? { content: 'fixture-key' }
-      : selector === '.order-portal.order-details' && details ? {} : null,
-    querySelectorAll: () => lookup ? [form] : [],
-  };
-  const window = { fetch: async () => ({}), addEventListener(name, callback) { if (name === 'pageshow') onPageShow = callback; },
-    grecaptcha: { render: () => { renders++; return 0; }, reset: () => { resets++; } } };
-  runInNewContext(source, { document, window, location: { href: 'https://advpro.app/' },
-    MutationObserver: class { constructor(callback) { mutation = callback; } observe() {} },
-    console, Promise, Map });
-  details = true;
-  mutation();
-  await Promise.resolve();
-  assert.equal(renders, 0);
-  assert.equal(badge, null);
-  details = false; lookup = true;
-  mutation();
-  await Promise.resolve();
-  assert.equal(renders, 1);
-  assert.equal(badge.id, 'advanced-pro-recaptcha');
-  onPageShow({ persisted: true });
-  assert.equal(renders, 1);
-  assert.equal(resets, 1);
-  details = true;
-  mutation();
-  assert.equal(badge, null);
-});
-
-test('reCAPTCHA intercepts entry requests but lets verified detail actions through', async () => {
-  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
-  const calls = [];
-  const document = {
-    readyState: 'loading', head: { appendChild() {} },
-    createElement: () => ({}), addEventListener() {},
-    querySelector: selector => selector.includes('recaptcha-site-key') ? { content:'fixture-key' } : null,
-    querySelectorAll: () => [],
-  };
-  const window = { fetch: async (url, options) => { calls.push([url, options.method]); return { ok:true }; } };
-  runInNewContext(source, { document, window, location:{ href:'https://anime.advpro.app/', origin:'https://anime.advpro.app' }, URL, Map, Promise });
-  await window.fetch('/api/public/crunchyroll/reset-screen', { method:'POST' });
-  await window.fetch('/api/public/track/credentials', { method:'POST' });
-  await window.fetch('/api/public/compensate/submit', { method:'POST' });
-  assert.deepEqual(calls.map(([url]) => url), [
-    '/api/public/crunchyroll/reset-screen', '/api/public/track/credentials', '/api/public/compensate/submit',
-  ]);
-  await assert.rejects(window.fetch('/api/public/crunchyroll/access', { method:'POST' }), /التحقق الأمني/);
-  assert.equal(calls.length, 3);
-});
-
-test('entry verification survives pageshow and forwards a token from either completion path', async () => {
-  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
-  for (const path of ['callback', 'promise']) {
-    let badge, onPageShow, complete, begin, resets = 0;
-    const started = new Promise(resolve => { begin = resolve; });
-    const control = { parentNode: {}, insertAdjacentHTML() {}, addEventListener() {} };
-    const form = { id: 'accessForm', isConnected: true, getClientRects: () => [1], closest: () => null,
-      addEventListener() {}, querySelector: () => control };
-    const document = {
-      readyState: 'complete', head: { appendChild() {} }, body: { appendChild(node) { badge = node; } },
-      createElement: () => ({}), getElementById: () => badge, querySelectorAll: () => [form],
-      querySelector: selector => selector.includes('recaptcha-site-key') ? { content: 'fixture-key' } : null,
-    };
-    const window = {
-      fetch: async (_url, options) => options.headers.get('x-recaptcha-token'),
-      addEventListener(_name, callback) { onPageShow = callback; },
-      grecaptcha: {
-        render(_slot, options) { if (path === 'callback') complete = options.callback; return 0; },
-        execute() {
-          begin();
-          if (path === 'promise') return new Promise(resolve => { complete = resolve; });
-          return Promise.resolve();
-        },
-        reset() { resets++; },
-      },
-    };
-    runInNewContext(source, { document, window, location: new URL('https://anime.advpro.app/'),
-      URL, Headers, AbortSignal, setTimeout, clearTimeout, MutationObserver: class { observe() {} } });
-    const lookup = window.fetch('/api/public/crunchyroll/lookup', { method: 'POST' });
-    await started;
-    onPageShow({ persisted: false });
-    onPageShow({ persisted: true });
-    assert.equal(resets, 0);
-    complete('fixture-token');
-    assert.equal(await lookup, 'fixture-token');
-    assert.equal(resets, 1);
-  }
-});
-
 test('device challenge carries the stored anchor for cookie recovery', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
   assert.match(source, /const bindAnchor = await getBindAnchor\(token\);\s+const \{ response, data \} = await post\(\{ action: 'challenge', bindAnchor \}\)/);

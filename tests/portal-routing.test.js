@@ -104,6 +104,7 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     if (path.endsWith('/system_settings')) return Response.json([]);
     if (path.endsWith('/public_lookup_limits')) return Response.json([{ failed_attempts: 0, blocked_until: null }]);
     if (path.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
+    if (path.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
     if (path.endsWith('/orders')) return Response.json([{ id: 'id-private', portal_type: portalType, service_type: 'crunchyroll',
       order_number: '303', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
     assert.fail(`Unexpected lookup request: ${path}`);
@@ -115,10 +116,10 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     return response;
   };
   const wrong = await search();
-  assert.equal(wrong.statusCode, 409);
+  assert.equal(wrong.statusCode, 200);
   assert.equal(wrong.body.code, 'wrong_portal');
   assert.equal(wrong.body.targetPortalUrl, 'https://anime.advpro.app');
-  assert.deepEqual(Object.keys(wrong.body).sort(), ['code','explanation','message','portalName','targetPortalUrl']);
+  assert.deepEqual(Object.keys(wrong.body).sort(), ['code','explanation','message','order','portalName','targetPortalUrl']);
   assert.doesNotMatch(JSON.stringify(wrong.body), /private@example.com|vault-secret|id-private/);
   portalType = 'none';
   const direct = await search();

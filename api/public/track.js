@@ -4,13 +4,13 @@ import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
-import verifyDeviceHandler, { resetDevice } from '../../lib/verify-device-api.js';
+import verifyDeviceHandler, { resetDevice, readDna, location as deviceLocation } from '../../lib/verify-device-api.js';
 import { sendReminderConfirmation } from '../../lib/renewal-email.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
-import { bindingError, detailsBinding, deviceResetStatus } from '../../lib/device-binding.js';
+import { bindingError, createBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
@@ -95,7 +95,7 @@ const sameOriginWrite = request => {
 
 export default async function handler(request, response) {
   if (request.query?._route === 'vault-reveal') {
-    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     if (request.method !== 'POST') return response.status(405).json({ code:'METHOD_NOT_ALLOWED' });
   }
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
@@ -140,10 +140,12 @@ export default async function handler(request, response) {
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
-  const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok ? { physicalHash: order.locked_device_fingerprint_hash } : null, deviceVerified = Boolean(verifiedSession);
+  const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok && !strictBinding.unbound ? { physicalHash: order.locked_device_fingerprint_hash } : null;
+  let deviceVerified = Boolean(verifiedSession);
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
-  if (request.method === 'POST' && !deviceVerified) return bindingError(response, order, strictBinding.code);
+  if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal'
+    && !(request.body?.accepted === true && !order.acknowledged_at && !request.query?._route)) return bindingError(response, order, strictBinding.code);
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   if (request.query?._route === 'session-logs' || request.query?._route === 'session-log-flag') {
     if (!deviceVerified) return bindingError(response, order, strictBinding.code);
@@ -170,9 +172,10 @@ export default async function handler(request, response) {
     reauthExpiresAt = session?.expires_at || null;
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const canRevealCredentials = () => Boolean(order.acknowledged_at && deviceVerified && assignedAccount &&
+  const credentialsPrepared = () => Boolean(order.acknowledged_at && assignedAccount &&
     Date.parse(assignment?.customer_expires_at) > Date.now() && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
+  const canRevealCredentials = () => credentialsPrepared() && deviceVerified;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const connection = assignedAccount?.encrypted_connection || {};
   const profileNameValue = value => typeof value === 'string' ? value.slice(0, 160) : decryptPassword(value);
@@ -188,12 +191,34 @@ export default async function handler(request, response) {
     return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل لعرض بيانات الدخول.' });
   }
   if (request.method === 'POST' && request.query?._route === 'vault-reveal') {
-    if (!deviceVerified) return bindingError(response, order);
+    if (!deviceVerified && order.device_bind_token_hash) return bindingError(response, order);
     if (streaming && request.body?.accepted !== true) return response.status(400).json({ code:'VAULT_CONSENT_REQUIRED', message:'أكّد الإقرار قبل فتح بيانات الحساب.' });
-    if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });
     const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
     if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
-    if (streaming && (strictBinding.legacy || !order.device_bind_token_hash)) return bindingError(response, order);
+    if (!deviceVerified) {
+      const dna = readDna(request);
+      if (!dna || !request.body?.hardware) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'تعذر قراءة بيانات الجهاز. أعد فتح صفحة الطلب.' });
+      const geo = deviceLocation(request);
+      if (streaming && !geo.country) return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذر تأكيد دولة الاتصال.' });
+      const binding = createBinding();
+      const claim = await database('rpc/claim_order_first_device', { method:'POST', body:JSON.stringify({
+        p_order_id:order.id, p_tracking_token:token, p_phone_last4:phoneLast4,
+        p_device:{ token_hash:binding.tokenHash, physical_hash:dna.physicalCoreDna, browser_hash:dna.browserDna,
+          name:dna.deviceName, signals:dna.physicalSignals, browser_family:dna.detailed.browser,
+          os:dna.detailed.os || dna.detailed.deviceType, city_hash:geo.cityHash, city_name:geo.cityName, country:geo.country || null },
+      }) }).catch(() => null);
+      if (!claim?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز حاليًا.' });
+      const result = await claim.json().catch(() => null);
+      if (result?.code === 'PHONE_LAST4_LOCKED') return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب. تواصل مع الإدارة.' });
+      if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
+      if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز. أعد المحاولة.' });
+      setBindingCookie(request, response, order.id, binding.rawToken);
+      order.device_bind_token_hash = binding.tokenHash;
+      order.locked_device_fingerprint_hash = dna.physicalCoreDna;
+      order.registered_country_code = geo.country;
+      deviceVerified = true;
+    }
+    if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });
     if (streaming) {
       const location = crunchyrollCountryStatus(crunchyrollNetwork(request), order.registered_country_code);
       if (location === 'unavailable') {
@@ -207,8 +232,7 @@ export default async function handler(request, response) {
     if (!verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });
     const proof = await verification.json().catch(() => null);
     if (proof?.status === 'locked') {
-      const retryAfter = Math.max(1, Number(proof.retry_after) || 1800);
-      return response.status(423).setHeader('Retry-After', String(retryAfter)).json({ code:'PHONE_LAST4_LOCKED', retryAfter, message:streaming ? 'تم قفل التحقق لهذا الطلب مؤقتًا بعد 5 محاولات فاشلة.' : 'تم قفل التحقق لهذا الطلب لمدة 30 دقيقة بعد 5 محاولات فاشلة.' });
+      return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب بعد 3 محاولات خاطئة. تواصل مع الإدارة.' });
     }
     if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
     if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
@@ -220,7 +244,7 @@ export default async function handler(request, response) {
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
     }
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(600, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
-    return response.status(200).setHeader('Cache-Control','private, no-store').json({ ...credentials(), expiresIn:sessionSeconds });
+    return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...credentials(), expiresIn:sessionSeconds });
   }
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
   let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
@@ -367,7 +391,7 @@ export default async function handler(request, response) {
   order.profile_name = profileName;
   order.profile_pin = profilePin;
   order.account_mode = accountMode;
-  order.credentials_available = Boolean(canRevealCredentials() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
+  order.credentials_available = Boolean(credentialsPrepared() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
   order.password_change_allowed = accountMode==='private' && order.service_type==='crunchyroll' && assignedAccount?.credential_scope==='crunchyroll_native';
   order.security_activity = {
     activatedAt: order.starts_at || order.created_at,

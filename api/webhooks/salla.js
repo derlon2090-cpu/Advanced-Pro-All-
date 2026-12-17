@@ -12,6 +12,12 @@ import { parseCrunchyrollProduct } from '../../lib/crunchyroll-product-parser.js
 export const config = { api: { bodyParser: false } };
 
 const json = (response, status, body) => response.status(status).json(body);
+const sqlFailure = async (stage, result) => {
+  const body = await result.text().catch(() => '');
+  let code = '';
+  try { code = String(JSON.parse(body).code || '').slice(0, 32); } catch {}
+  console.error(JSON.stringify({ route:'salla-webhook', stage, httpStatus:result.status, sqlCode:code }));
+};
 const supabaseUrl = () => process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabase = (path, options = {}) => fetch(`${supabaseUrl()}/rest/v1/${path}`, {
   ...options,
@@ -120,9 +126,15 @@ export async function handler(request, response) {
   // If Salla omits an event id, identical signed bytes still map to one receipt.
   // Distinct updates for the same order keep distinct hashes.
   const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || payloadHash);
+  const retryableFailure = async (stage, result, message) => {
+    if (result) await sqlFailure(stage,result);
+    const released=await supabase(`processed_webhook_events?provider=eq.salla&event_id=eq.${encodeURIComponent(eventId)}`,{method:'DELETE'}).catch(()=>null);
+    if (!released?.ok) console.error(JSON.stringify({route:'salla-webhook',stage:'release_replay_claim',httpStatus:released?.status||0}));
+    return json(response,502,{error:message});
+  };
   const claim=await supabase('processed_webhook_events',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({provider:'salla',event_id:eventId,event_type:event,payload_hash:payloadHash})});
   // A prior delivery can fail after recording its receipt. The mutations below deduplicate independently.
-  if (!claim.ok && claim.status !== 409) return json(response,502,{error:'Webhook idempotency check failed'});
+  if (!claim.ok && claim.status !== 409) { await sqlFailure('replay_claim',claim); return json(response,502,{error:'Webhook idempotency check failed'}); }
   if (claim.status === 409) return json(response, 200, { accepted: true, duplicate: true });
   const couponUsed=String(order.coupon?.code||order.coupon_code||'').trim().toUpperCase();
   if(couponUsed&&event==='order.coupon.updated')await supabase(`referral_coupons?code=eq.${encodeURIComponent(couponUsed)}`,{method:'PATCH',body:JSON.stringify({status:'used',used_at:new Date().toISOString()})}).catch(()=>null);
@@ -134,16 +146,16 @@ export async function handler(request, response) {
   if(revokedStatus){
     if (!order.id) return json(response, 400, { error: 'Missing order identifier' });
     const revoked=await supabase('rpc/loyalty_revoke_salla_order',{method:'POST',body:JSON.stringify({p_salla_order_id:String(order.id),p_payment_status:revokedStatus})});
-    if(!revoked.ok)return json(response,502,{error:'Order revocation failed'});
+    if(!revoked.ok)return retryableFailure('revoke',revoked,'Order revocation failed');
     const [result]=await revoked.json();
     if(result?.order_id)await supabase('admin_notifications?on_conflict=dedupe_key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({dedupe_key:`salla-revoked:${result.order_id}`,category:'orders',severity:'warning',title:'أُلغي طلب من سلة وحُرر مقعده',message:`تم إلغاء وصول الطلب ${order.reference_id||order.number||order.id} وتحرير التسكين تلقائيًا.`,source:'salla_webhook',entity_type:'order',entity_id:result.order_id,action_tab:'dossiers',action_ref_id:result.order_id,is_read:false,read_at:null,updated_at:new Date().toISOString()})}).catch(()=>null);
     return json(response,200,{accepted:true,revoked:Boolean(result?.order_id),released:Boolean(result?.released)});
   }
-  if (!['paid', 'completed'].includes(paymentStatus)) return json(response, 202, { ignored: true, reason: 'order_not_paid', couponUpdated:Boolean(couponUsed) });
+  if (!['paid', 'completed'].includes(paymentStatus) && !['under_review','in_progress','completed'].includes(orderStatus)) return json(response, 202, { ignored: true, reason: 'order_not_paid', couponUpdated:Boolean(couponUsed) });
   let items = Array.isArray(order.items) ? order.items : [];
   if (!items.length) items = await loadSallaOrderItems(order.id);
   if (!items.length && order.product) items = [{ product: order.product }];
-  if (!items.length) return json(response, 502, { error: 'Order items unavailable' });
+  if (!items.length) return retryableFailure('order_items',null,'Order items unavailable');
   let productAutoAdded = false;
   const routedItems = [];
   for (const [index, orderItem] of items.entries()) {
@@ -182,30 +194,31 @@ export async function handler(request, response) {
   };
   if (!args.p_merchant_id || !args.p_order_id) return json(response, 400, { error: 'Missing merchant or order identifier' });
   const ingest = await supabase('rpc/loyalty_ingest_salla_order', { method: 'POST', body: JSON.stringify(args) });
-  if (!ingest.ok) return json(response, 502, { error: 'Order ingestion failed' });
+  if (!ingest.ok) return retryableFailure('ingest',ingest,'Order ingestion failed');
   const createdOrderId = await ingest.json();
   let orderId = createdOrderId;
   if (!orderId) {
     const existing = await supabase(`orders?select=id&salla_order_id=eq.${encodeURIComponent(args.p_order_id)}&limit=1`);
-    if (!existing.ok) return json(response, 502, { error: 'Order lookup failed' });
+    if (!existing.ok) return retryableFailure('existing_order',existing,'Order lookup failed');
     orderId = (await existing.json())[0]?.id;
   }
-  if (!orderId) return json(response, 502, { error: 'Order was not stored' });
+  if (!orderId) return retryableFailure('stored_order',null,'Order was not stored');
   const routeSaved = await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH',
-    body: JSON.stringify({ portal_type: primary?.portal_type || 'none', portal_url: primary?.portal_url || null,
+    body: JSON.stringify({ reference_id: args.p_order_number, salla_reference_id: args.p_order_number,
+      portal_type: primary?.portal_type || 'none', portal_url: primary?.portal_url || null,
       ...(crunch && { tier_type: crunch.tier_type, requested_account_mode: crunch.requested_account_mode, duration_days: crunch.duration_days }) }) });
-  if (!routeSaved.ok) return json(response, 502, { error: 'Order portal routing failed' });
+  if (!routeSaved.ok) return retryableFailure('routing',routeSaved,'Order portal routing failed');
   for (const routed of routedItems) {
     const saved = await supabase('salla_order_portal_items?on_conflict=order_id,item_key', {
       method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' },
       body: JSON.stringify({ order_id: orderId, item_key: routed.item_key, salla_order_item_id: routed.salla_order_item_id,
         salla_product_id: routed.salla_product_id, portal_type: routed.portal_type, portal_url: routed.portal_url }),
     });
-    if (!saved.ok) return json(response, 502, { error: 'Order item routing failed' });
+    if (!saved.ok) return retryableFailure('item_routing',saved,'Order item routing failed');
   }
   if (routedItems.some(entry => entry.portal_type !== 'none')) {
     const delivery = await dispatchSallaPortalLinks({ db: supabase, orderId, sallaOrderId: args.p_order_id, orderNumber: args.p_order_number, items: routedItems });
-    if (!delivery.ok) return json(response, 502, { error: 'Portal link delivery failed' });
+    if (!delivery.ok) return retryableFailure('portal_delivery',null,'Portal link delivery failed');
   }
   if (!createdOrderId) return json(response, 200, { accepted: true, duplicate: true });
   if (primary?.portal_type === 'none') return json(response, 200, { accepted: true, noPortalProduct: true });

@@ -137,7 +137,7 @@ Apply `20261204090000_crunchyroll_verified_same_device_reset.sql` after that mig
 
 Apply `20261212000000_crunchyroll_windows_app_seat.sql` before deploying the expanded device choices. It adds Windows, Linux, ChromeOS, and other app devices as streaming seat categories while preserving the permanent seat lock and exact approval-message check. Browser approval messages remain blocked. Existing selected seats remain unchanged.
 
-Google reCAPTCHA runs on external order lookup and login forms, including loyalty and admin login. Verified order details use the signed device binding, phone proof where required, and per-order rate limits; the CAPTCHA badge is removed when details open.
+Public forms use a silent honeypot and database-backed rate limits. Order details never bind a device until the customer verifies the registered phone digits when opening the vault.
 
 After the script reports no remaining updates on a second dry run, verify the production counts and validate the TOTP constraint in SQL Editor, then deploy the application:
 

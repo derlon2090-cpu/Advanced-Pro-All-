@@ -58,8 +58,7 @@ const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(loca
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
 const portalThemeColor = "#090d16";
-const recaptchaSiteKey = String(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '').replace(/[^a-zA-Z0-9_-]/g, '');
-const withRecaptcha = html => html.includes('name="recaptcha-site-key"') ? html : html.replace('</head>', `<link rel="preconnect" href="https://www.google.com" crossorigin><link rel="preconnect" href="https://www.gstatic.com" crossorigin><meta name="recaptcha-site-key" content="${recaptchaSiteKey}"><script type="module" src="/lib/recaptcha-client.js?v=3"></script></head>`);
+const withRecaptcha = html => html.includes('src="/lib/recaptcha-client.js') ? html : html.replace('</head>', '<script type="module" src="/lib/recaptcha-client.js?v=4"></script></head>');
 const withOrderProgress = (html, boot = "") => withRecaptcha(html)
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)

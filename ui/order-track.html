@@ -426,6 +426,15 @@
   .order-details .reminder-form,.order-details .referral-actions { grid-template-columns:minmax(0,1fr) auto; gap:7px; }
   .order-details .reminder-form input,.order-details .reminder-form button { width:auto; height:36px; padding:6px 8px; border-radius:9px; font-size:.74rem; }
   .order-details .reminder-form input::placeholder { direction:rtl; text-align:right; color:#aeb6c3; }
+  .order-details .referral-dots{display:flex;gap:8px;margin:12px 0;color:#fdba74;font-size:1.25rem;line-height:1}
+  .order-details .referral-dots span.done{color:#4ade80}
+  .order-details .support-shortcut{display:block;padding:12px;text-align:center;color:#fdba74;text-decoration:underline;text-underline-offset:4px}
+  .order-details .reminder-enabled{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#86efac;font-size:.86rem}
+  .order-details .reminder-enabled button{border:1px solid #ea580c66;border-radius:9px;padding:7px 10px;color:#fdba74;background:#7c2d1228;font:inherit;cursor:pointer}
+  .order-details .reminder-form[hidden]{display:none}
+  .order-details .reminder-enabled[hidden]{display:none}
+  .order-details .status-card.expiring .ring-value{stroke:#fbbf24}
+  .order-details .renewal-priority{order:-1}
   .order-details .reminder-form button { background:linear-gradient(#d16b2b,#a54114); }
   .order-details .loyalty-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:inherit; }
   .order-details .loyalty-grid.solo { grid-template-columns:minmax(0,1fr); }
@@ -569,7 +578,10 @@
     });
     const statusInfo = order => {
       const value = String(order.salla_status || order.status || '').toLowerCase();
+      if (value === 'refunded') return { label:'حالة الطلب: مسترد', detail:'تم استرداد قيمة الطلب', cls:'expired', active:false, expired:true };
       if (value === 'expired' || (order.expires_at && new Date(order.expires_at) <= new Date())) return { label:'حالة الطلب: منتهي', detail:'اكتملت مدة الاشتراك ويمكنك تجديده الآن', cls:'expired', active:false, expired:true };
+      if (value === 'awaiting_restock') return { label:'حالة الطلب: انتظار تجهيز مقعد', detail:'تم تثبيت الدفع، وسيصلك إشعار عند التخصيص', cls:'pending', active:false, expired:false };
+      if (value === 'pending_salla_sync') return { label:'حالة الطلب: جارٍ المزامنة', detail:'تم استلام الدفع وجارٍ مزامنة الطلب من سلة', cls:'pending', active:false, expired:false };
       const positiveDays = Number(order.days_remaining ?? order.remaining_days ?? 0) > 0;
       const activeDates = Boolean(order.activated_at || order.starts_at || (order.expires_at && new Date(order.expires_at) > new Date()));
       if (activeDates || positiveDays || ['delivered','follow_up_complete','completed','active','تم التنفيذ'].includes(value)) return { label:'حالة الطلب: سارٍ ✓', detail:'تم تفعيل اشتراكك بنجاح ويعمل بكفاءة', cls:'active', active:true, expired:false };
@@ -581,7 +593,6 @@
     const render = payload => {
       if (!portal.isConnected) return;
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
-      if (!order.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
       if (!order.acknowledged_at) {
         const consentPoints=String(order.acknowledgment_text||'ألتزم بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط، وعدم مشاركة بيانات الاشتراك.').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         portal.innerHTML='<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><span class="order-number">ختم موافقة موثّق زمنيًا</span><h1>تأكيد شروط استلام الاشتراك</h1></div></section><section class="track-night"><div class="order-wrap"><article class="digital-order device-card"><div class="device-icon">✓</div><h1>أقرّ بشروط الاستخدام قبل استلام البيانات</h1><ul class="ack-list">'+consentPoints.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul><label class="consent-confirm"><input id="termsConsent" type="checkbox"> <span>أقرّ بالالتزام بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط</span></label><button id="confirmTermsConsent" class="ack-button" type="button" disabled>تأكيد واستلام البيانات ←</button><p id="termsConsentStatus" class="message" role="status"></p></article></div></section></main>';
@@ -611,7 +622,7 @@
       const servicePortalBase = actions.crunchyrollPortalUrl || actions.chatgptPortalUrl || '';
       const productName = String(order.product_name || 'اشتراك رقمي');
       const servicePortalUrl = servicePortalBase ? servicePortalBase.replace(/\/$/, '') + '/' + encodeURIComponent(token) : '';
-      const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لطلب كود الدخول / الموافقة ↗</a>' : '';
+      const servicePortalAction = state.active && servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لطلب كود الدخول / الموافقة ↗</a>' : '';
       const directCompensation = location.pathname.startsWith('/compensate/');
       const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
       const phoneInput = '<input id="accountPhoneLast4" data-phone-last4 type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" aria-label="آخر أربعة أرقام من الجوال" required>';
@@ -622,6 +633,7 @@
           <p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة (عرض لمدة دقيقة).</p>
           <form class="credential-unlock-form" data-credential-unlock>
             ${phoneField}
+            ${order.service_type==='crunchyroll' ? '<label><input type="checkbox" data-vault-consent> أقرّ باستخدام الملف المخصص لي فقط والالتزام بشروط الخدمة.</label>' : ''}
             <button type="submit" disabled>تحقق وأظهر البيانات</button>
             <small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small>
           </form>
@@ -639,9 +651,9 @@
         <div class="trusted-device-copy"><i class="trusted-device-icon" aria-hidden="true">${trustedIcon}</i><strong><bdi>${escapeHtml(trustedName)}</bdi></strong>${directCompensation ? '<small>البصمة: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small>' : ''}</div>
       </section>`;
       const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
-      const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 48*60*60*1000);
-      const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 48 ساعة' : 'انتهى اشتراكك') + '</h2><p>جدّد الآن لتفادي انقطاع الخدمة.</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">تجديد الاشتراك الآن ←</a></section>' : '';
-      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>تذكير التجديد بالبريد</h2><p>' + (order.reminder_email_masked ? 'مفعّل على <strong>' + escapeHtml(order.reminder_email_masked) + '</strong>' : 'أضف بريدك لاستلام تنبيه قبل انتهاء الاشتراك.') + '</p></div></div><form id="reminderEmailForm" class="reminder-form"><input id="reminderEmailInput" type="email" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">' + (order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير') + '</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
+      const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 72*60*60*1000);
+      const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent renewal-priority"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 72 ساعة' : state.label.includes('مسترد') ? 'أعد الاشتراك الآن' : 'انتهى اشتراكك') + '</h2><p>' + (remaining > 0 && order.service_type === 'crunchyroll' ? 'التجديد المبكر يساعدك على الاحتفاظ بنفس ملفك وقائمة المتابعة وسجل المشاهدة، بحسب توفر الملف عند التجديد.' : 'جدّد الآن لتفادي انقطاع الخدمة.') + '</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">' + (remaining > 0 ? 'جدّد نفس ملفك ←' : 'إعادة الاشتراك ←') + '</a></section>' : '';
+      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>' + (order.status === 'awaiting_restock' ? 'إشعار تخصيص المقعد' : 'تذكير التجديد بالبريد') + '</h2><p>' + (order.reminder_email_masked ? '' : 'أضف بريدك لاستلام تنبيه فور جاهزية الاشتراك أو قبل انتهائه.') + '</p></div></div><div id="reminderEnabled" class="reminder-enabled" ' + (order.reminder_email_masked ? '' : 'hidden') + '><span>✓ تم تفعيل التذكير على <bdi dir="ltr">' + escapeHtml(order.reminder_email_masked || '') + '</bdi></span><button id="changeReminder" type="button">تغيير</button></div><form id="reminderEmailForm" class="reminder-form" ' + (order.reminder_email_masked ? 'hidden' : '') + '><input id="reminderEmailInput" type="email" inputmode="email" dir="ltr" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">تفعيل التذكير</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
       const showCompensation = directCompensation && (actions.compensationEligible || actions.compensationManualAvailable);
       const compensationCard = showCompensation ? '<section class="compensation-card"><h2>مشكلة في الحساب؟</h2><p>'+(actions.compensationEligible?'سجلك الحالي نظيف وضمانك سارٍ. أرفق لقطة شاشة حقيقية، وسيفحص النظام السجل والصورة قبل الاستبدال.':'ضمانك سارٍ، لكن الطلب يحتاج مراجعة بشرية بسبب السجل الأمني. أرفق الإثبات وسيصل الطلب للإدارة دون استبدال آلي.')+'</p><button id="compensationOpen" class="compensation-open" type="button">'+(actions.compensationEligible?'طلب استبدال فوري':'إرسال طلب للمراجعة')+'</button><form id="compensationForm" class="compensation-form" hidden><select id="compensationReason" required><option value="">اختر سبب المشكلة</option><option value="password_changed">تغيّرت كلمة المرور</option><option value="account_not_working">الحساب لا يعمل</option><option value="signed_out">تم تسجيل خروجي</option><option value="other">مشكلة أخرى</option></select><label class="compensation-file">لقطة شاشة للإثبات — PNG/JPG/WEBP حتى 5MB<input id="compensationEvidence" type="file" accept="image/png,image/jpeg,image/webp" required></label><img id="compensationPreview" class="compensation-preview" alt="معاينة صورة الإثبات"><input id="compensationEmail" type="email" maxlength="254" placeholder="بريدك للإشعار (اختياري)"><textarea id="compensationNote" maxlength="1000" placeholder="ملاحظة إضافية (اختياري)"></textarea><button type="submit">فحص الأهلية وإرسال الطلب</button></form><p id="compensationResult" role="status"></p></section>' : '';
       const offer = actions.upsellOffer;
@@ -651,7 +663,7 @@
       const referral = actions.referralProgram || (actions.referralUrl ? { url:actions.referralUrl, count:0, target:5, enabled:true } : null);
       const referralCount = Math.max(0, Number(referral?.count)||0), referralTarget = Math.max(1, Number(referral?.target)||5), referralPercent = Math.min(100, referralCount/referralTarget*100);
       const couponBox = referral?.coupon ? '<div class="coupon-unlocked"><span>تهانينا! اكتملت '+referralTarget+' دعوات بنجاح ✓</span><strong>'+escapeHtml(referral.coupon)+'</strong><small>'+escapeHtml(referral.discountLabel||'كود خصم خاص لعملائنا السفراء')+'</small><div class="coupon-actions"><button type="button" data-copy="'+escapeHtml(referral.coupon)+'" data-copy-label="كود الخصم">نسخ الكود ✓</button>'+(referral.storeUrl?'<a target="_blank" rel="noopener" href="'+escapeHtml(referral.storeUrl)+'">استخدام الكود في المتجر</a>':'')+'</div></div>' : '';
-      const referralCard=referral&&referral.enabled?'<section class="referral-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="referral-title-row"><h2>ادعُ '+referralTarget+' أصدقاء واحصل على كود خصم خاص</h2><strong>مكتمل <bdi dir="ltr">'+referralCount+'/'+referralTarget+'</bdi></strong></div><div class="referral-meter"><div class="referral-progress"><i style="width:'+referralPercent.toFixed(0)+'%"></i></div></div><div class="referral-url"><span>رابط الدعوة</span><bdi dir="ltr">'+escapeHtml(referral.url)+'</bdi></div><div class="referral-actions"><button id="copyReferral" type="button" data-url="'+escapeHtml(referral.url)+'">نسخ رابط الدعوة</button><a target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent('أدعوك للشراء من بوابة أدفانسد برو عبر رابط دعوتي والحصول على تجربة موثوقة: '+referral.url)+'">مشاركة عبر واتساب</a></div>'+couponBox+'</section>':'';
+      const referralCard=referral&&referral.enabled?'<section class="referral-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="referral-title-row"><h2>ادعُ '+referralTarget+' أصدقاء واحصل على كود خصم خاص</h2><strong>مكتمل <bdi dir="ltr">'+referralCount+'/'+referralTarget+'</bdi></strong></div><div class="referral-dots" aria-label="اكتملت '+referralCount+' دعوات من '+referralTarget+'">'+Array.from({length:referralTarget},(_,i)=>'<span class="'+(i<referralCount?'done':'')+'">'+(i<referralCount?'●':'○')+'</span>').join('')+'</div><div class="referral-meter"><div class="referral-progress"><i style="width:'+referralPercent.toFixed(0)+'%"></i></div></div><div class="referral-url"><span>رابط الدعوة</span><bdi dir="ltr">'+escapeHtml(referral.url)+'</bdi></div><div class="referral-actions"><button id="copyReferral" type="button" data-url="'+escapeHtml(referral.url)+'">نسخ رابط الدعوة</button><button id="shareReferral" type="button" data-url="'+escapeHtml(referral.url)+'">مشاركة عبر واتساب</button></div>'+couponBox+'</section>':'';
       const stars = [1,2,3,4,5].map(n => '<button class="review-star" type="button" role="radio" aria-checked="false" data-rating="'+n+'" aria-label="'+n+' نجوم">★</button>').join('');
       const reviewCard = review.submitted
         ? '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك واقتراحات التطوير</h2><div class="review-existing">✓ وصلنا تقييمك وهو الآن ' + (review.status === 'published' ? 'منشور بعد الاعتماد.' : review.status === 'hidden' ? 'محفوظ لدى فريق الجودة.' : 'بانتظار مراجعة فريق الجودة.') + '</div></section>'
@@ -666,7 +678,7 @@
       const remainingLabel = state.active ? 'متبقي '+remaining+' يوم' : state.expired ? 'انتهت مدة الاشتراك' : 'بانتظار بدء الاشتراك';
       const warrantyLabel = `<span aria-hidden="true">✦</span> ${warranty.title}`;
       const warrantyHeading = directCompensation ? warrantyLabel : `<a href="https://warranty.advpro.app/${encodeURIComponent(token)}" aria-label="${escapeHtml(warranty.title)}. فتح بوابة الضمان والتعويض">${warrantyLabel}</a>`;
-      const statusCard = `<section class="glass-card status-card">
+      const statusCard = `<section class="glass-card status-card ${renewalUrgent && remaining > 0 ? 'expiring' : ''}">
         <div class="status-head"><h2>${cardNumber('02')}الوقت المتبقي والضمان</h2></div>
         <div class="status-overview">
           <div class="progress-ring" role="img" aria-label="${remainingLabel}">
@@ -685,15 +697,18 @@
         </div>
         <div class="progress" role="progressbar" aria-label="نسبة المدة المتبقية" aria-valuenow="${Math.round(remainingProgress)}"><i style="width:${remainingProgress.toFixed(1)}%"></i></div>
         <section class="warranty-card ${warranty.cls}" title="${escapeHtml(warranty.text)}"><h2>${warrantyHeading}</h2>${directCompensation ? `<p>${warranty.text}</p>` : ''}</section>
-        ${renewalCard}
       </section>`;
       const infoGrid = '<div class="order-info-grid'+(accountCard?'':' without-account')+'">'+accountCard+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+reminderCard+'</div></div>';
       const loyaltyGrid = '<div class="loyalty-grid'+(referralCard?'':' solo')+'">'+referralCard+reviewCard+'</div>';
       const quickActions = '<div class="quick-action-dock" id="quickActionDock">'+policyCard+'</div>';
       const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">↶</span></button>';
-      const regularCards = infoGrid+deliveryCard+loyaltyGrid+'<section id="orderSessionLog" aria-label="سجل الجلسة"></section>'+
+      const supportMessage = 'مرحبًا، أحتاج مساعدة بشأن الطلب #' + order.order_number;
+      const supportNumber = String(actions.supportWhatsapp || '').replace(/\D/g,'');
+      const supportHref = supportNumber ? 'https://wa.me/' + supportNumber + '?text=' + encodeURIComponent(supportMessage) : '/support?order=' + encodeURIComponent(order.order_number);
+      const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني ↗</a>';
+      const regularCards = renewalCard+infoGrid+deliveryCard+loyaltyGrid+'<section id="orderSessionLog" aria-label="سجل الجلسة"></section>'+supportShortcut+
         (servicePortalAction ? '<div class="dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+servicePortalAction+'</div>' : '')+upsellCard;
-      const compensationCards = identityCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
+      const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.active ? 'سارٍ' : state.expired ? 'منتهي' : 'قيد التجهيز';
       portal.innerHTML = directCompensation
         ? '<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1>'+switchButton+'</div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+compensationCards+'</div></div></section></main>'
@@ -773,12 +788,24 @@
           setTimeout(() => { copyReferral.classList.remove('copied'); copyReferral.textContent = 'نسخ رابط الدعوة'; }, 2000);
         } catch { copyReferral.textContent = 'تعذر النسخ — انسخ الرابط يدويًا'; }
       };
+      const shareReferral = document.getElementById('shareReferral');
+      if (shareReferral) shareReferral.onclick = async () => {
+        const url = shareReferral.dataset.url;
+        const text = 'أدعوك للشراء من أدفانسد برو عبر رابط دعوتي: ' + url;
+        if (navigator.share) {
+          try { await navigator.share({ title:'دعوة أدفانسد برو', text, url }); return; }
+          catch (error) { if (error?.name === 'AbortError') return; }
+        }
+        window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+      };
       const reminderForm = document.getElementById('reminderEmailForm');
+      const reminderEnabled = document.getElementById('reminderEnabled');
+      document.getElementById('changeReminder')?.addEventListener('click', () => { reminderEnabled.hidden = true; reminderForm.hidden = false; reminderForm.querySelector('input')?.focus(); });
       if (reminderForm) reminderForm.onsubmit = async event => {
         event.preventDefault(); const input = document.getElementById('reminderEmailInput'), status = document.getElementById('reminderEmailStatus'), button = reminderForm.querySelector('button');
         if (!input || !status || !button) return;
         button.disabled = true; button.textContent = 'جارِ التفعيل…'; status.textContent = '';
-        try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر تفعيل التذكير.'); status.textContent = 'تم تفعيل التذكير بنجاح! أرسلنا نسخة من رابط اشتراكك ورابط التجديد إلى بريدك الإلكتروني الآن.'; input.value = ''; button.textContent = 'تم التفعيل ✓'; }
+        try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر تفعيل التذكير.'); const email = input.value.trim(); const masked = email.replace(/^(.).*(@.*)$/, '$1***$2'); reminderEnabled.querySelector('bdi').textContent = masked; reminderEnabled.hidden = false; reminderForm.hidden = true; status.textContent = 'تم حفظ البريد وإرسال روابط اشتراكك وتجديده.'; input.value = ''; button.disabled = false; button.textContent = 'تفعيل التذكير'; }
         catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير'; }
       };
       const reviewForm = document.getElementById('reviewForm');
@@ -849,7 +876,7 @@
     };
     let stopSessionLog = () => {};
     const enterVerified = payload => {
-      if (!payload?.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
+      if (!payload?.order) throw new Error('تعذر تحميل هذا الطلب.');
       render(payload);
     };
     const loadVerifiedOrder = async (confirmed = false, resumed = null) => {

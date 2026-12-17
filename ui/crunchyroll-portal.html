@@ -509,13 +509,14 @@
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
+    import { detectInAppBrowser } from '/lib/in-app-browser.js';
     import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';
     import { mountCredentialReveal } from '/lib/credential-reveal-client.js';
     import { mountSessionLog } from '/lib/session-log-client.js';
     const $=id=>document.getElementById(id);
     let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{},stopSessionLog=()=>{},sessionLogToken='';
     const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;$('detailsFooter').hidden=!details;if(!details)$('troubleshooter').hidden=true;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=name!=='dashboard'};
-    const copy=async(value,button,success='تم النسخ ✓')=>{try{await navigator.clipboard.writeText(value);navigator.vibrate?.(25);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
+    const copy=async(value,button,success='تم النسخ ✓')=>{try{if(navigator.clipboard?.writeText&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const field=document.createElement('textarea');field.value=value;field.style.cssText='position:fixed;opacity:0';document.body.append(field);field.select();try{if(!document.execCommand('copy'))throw new Error('copy');}finally{field.remove()}}navigator.vibrate?.(15);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     function showBlockedToast(alert) {
       if (!alert?.eventId || alert.eventId===lastBlockedEventId) return;
       lastBlockedEventId=alert.eventId;
@@ -530,7 +531,7 @@
       toastTimer=setTimeout(()=>{toast.hidden=true},4000);
     }
     const relative=date=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(date))/1000));if(sec<60)return 'الآن';if(sec<3600)return `منذ ${Math.floor(sec/60)} دقيقة`;if(sec<86400)return `منذ ${Math.floor(sec/3600)} ساعة`;return new Date(date).toLocaleDateString('ar-SA')};
-    $('pasteButton').onclick=async()=>{try{$('orderNumber').value=await navigator.clipboard.readText();$('orderNumber').focus()}catch{$('accessMessage').textContent='تعذر الوصول للحافظة. الصق الرقم يدويًا.'}};
+    $('pasteButton').onclick=async()=>{try{$('orderNumber').value=await navigator.clipboard.readText();$('orderNumber').focus()}catch{$('orderNumber').focus();$('accessMessage').textContent='اضغط مطولًا داخل الحقل واختر لصق.'}};
     $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?`#${value}`:'';$('accessMessage').textContent=''};
     $('accessForm').onsubmit = async event => {
       event.preventDefault();
@@ -1538,7 +1539,9 @@
     };
     $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('securityLog');if(log){log.open=!log.open;event.currentTarget.setAttribute('aria-expanded',String(log.open));if(log.open)log.scrollIntoView({behavior:'smooth',block:'start'})}});
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
-    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder}else mountResume()
+    const inApp = typeof detectInAppBrowser === 'function' ? detectInAppBrowser() : null;
+    if (inApp) { const notice=document.createElement('p'); notice.className='client-guard'; notice.setAttribute('role','status'); notice.textContent='لثبات اشتراكك، افتح الرابط في Safari أو Chrome قبل ربط جهازك. استخدم قائمة التطبيق ثم «فتح في المتصفح». والخروج الآن يحافظ على فرصة الربط.'; $('accessForm').before(notice); }
+    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder;requestAnimationFrame(()=>$('accessForm').requestSubmit())}else mountResume()
   </script>
 </body>
 </html>

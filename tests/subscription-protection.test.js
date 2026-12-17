@@ -66,6 +66,7 @@ test('shared ChatGPT verification blocks the third attempt and alerts once, priv
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const { pathname } = new URL(input);
     if (pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
+    if (pathname.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
     if (pathname.endsWith('/system_settings') || pathname.endsWith('/audit_logs')) return Response.json([]);
     if (pathname.endsWith('/orders')) return Response.json([{
       id: order, order_number: '12345', service_type: 'chatgpt', product_name: 'ChatGPT Plus',
@@ -131,6 +132,7 @@ test('expired responses use an allowlist across order, service, verification and
   context.mock.method(globalThis, 'fetch', async input => {
     const { pathname } = new URL(input);
     if (pathname.endsWith('/take_public_rate_limit')) return Response.json(true);
+    if (pathname.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
     if (pathname.endsWith('/orders')) return Response.json([expired]);
     if (pathname.endsWith('/referral_rewards')) return Response.json([{ id: 1 }]);
     if (/\/(system_settings|public_lookup_limits|check_order_enumeration_limit)$/.test(pathname)) return Response.json([]);

@@ -7,7 +7,6 @@ import worker from '../worker/index.js';
 import lookup from '../api/public/lookup.js';
 import { crunchyrollNetwork } from '../lib/crunchyroll-network.js';
 import { verifyAdminSession } from '../lib/admin-auth.js';
-import { validRecaptchaPreauth } from '../lib/recaptcha-preauth.js';
 import { attemptGoogleForwardingConfirmation } from '../lib/inbound-verification.js';
 import { takePublicRateLimit, trustedClientIp } from '../lib/shared-rate-limit.js';
 import portalNetworkWorker from '../cloudflare/portal-network-worker.js';
@@ -103,7 +102,6 @@ test('invalid security cookies are rejected and do not change the rate-limit key
     t.after(() => previous === undefined ? delete process.env[key] : process.env[key]=previous);
   }
   assert.equal(verifyAdminSession({ headers:{ cookie:'__Host-admin_session=%' } }), null);
-  assert.equal(validRecaptchaPreauth({ headers:{ host:'anime.advpro.app', cookie:'advpro_public_preauth=%' } }), false);
   const keys=[];
   const db = (_, options) => {
     keys.push(JSON.parse(options.body).p_key_hash);
