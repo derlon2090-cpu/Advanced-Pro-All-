@@ -10,6 +10,7 @@ import { sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { randomBytes } from 'node:crypto';
+import { recoverSallaLookup, sallaLookupUnavailable } from '../../lib/salla-lookup-recovery.js';
 import { lookupAddressHashes, lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
@@ -138,7 +139,7 @@ export default async function handler(request, response) {
     if (guard.blocked) return lookupRateLimited(guard.retry_after || 60);
     const query = new URLSearchParams({
       select: 'id,tracking_token,service_type,portal_type,has_warranty,warranty_expires_at,' + expiryFields,
-      or: `(reference_id.eq.${order},salla_order_id.eq.${order})`,
+      or: `(reference_id.eq.${order},salla_order_id.eq.${order},salla_reference_id.eq.${order},order_number.eq.${order},order_number.eq.#${order})`,
       limit: '1',
     });
     const result = await database(`orders?${query}`);
@@ -147,6 +148,15 @@ export default async function handler(request, response) {
       return unavailable(dbReason(error,result.status),error);
     }
     [found] = await result.json();
+    if (!found) {
+      const recovery = await recoverSallaLookup({request,db:database,orderNumber:order,readOrder:async () => {
+        const refreshed = await database(`orders?${query}`);
+        if (!refreshed.ok) throw new Error('Order lookup failed after Salla sync');
+        return (await refreshed.json())[0];
+      }});
+      if (recovery.status === 'unavailable') return sallaLookupUnavailable(response);
+      found = recovery.order;
+    }
     if (!found) {
       recordAuditNonBlocking(requestId,'lookup_not_found');
       const failure = await failureGuard(request,order,true).catch(error => { error.lookupRateLimit = true; throw error; });

@@ -365,11 +365,12 @@
             return;
           }
           if (result.status !== 503) break;
+          const retryAfter = Number(result.headers?.get?.('Retry-After'));
+          if (retryAfter > 5) break;
           if (attempt === 1) {
             showMessage('خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.');
             return;
           }
-          const retryAfter = Number(result.headers?.get?.('Retry-After'));
           const jitter = 1500 + Math.random() * 2000;
           await new Promise((resolve, reject) => {
             const timer = setTimeout(resolve, Math.max(jitter, Number.isFinite(retryAfter) ? retryAfter * 1000 : 0));
@@ -449,7 +450,7 @@
           const { mountRenewalCard } = await import('/lib/subscription-renewal-client.js');
           if (mountRenewalCard(form.parentElement, error.data)) return;
         }
-        showMessage(lookupController.signal.aborted ? 'انتهت مهلة الاستعلام. أعد المحاولة؛ إذا لم يظهر التحقق الأمني افتح البوابة في المتصفح الرئيسي.' : error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
+        showMessage(lookupController.signal.aborted ? 'انتهت مهلة الاستعلام. أعد المحاولة بعد قليل.' : error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
       } finally {
         clearTimeout(lookupDeadline);
         if (!navigating) {

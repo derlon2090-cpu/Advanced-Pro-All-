@@ -14,6 +14,7 @@ import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
 import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
+import { recoverSallaLookup, sallaLookupUnavailable } from '../../lib/salla-lookup-recovery.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { portalRoute } from '../../lib/portal-routing.js';
 import { staticErrorMessage } from '../../lib/static-error-messages.js';
@@ -220,7 +221,16 @@ async function handleAccess(request, response) {
   });
   const result = await db(`orders?${query}`);
   if (!result.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب حاليًا.' });
-  const [order] = await result.json();
+  let [order] = await result.json();
+  if (!order) {
+    const recovery = await recoverSallaLookup({request,db,orderNumber,readOrder:async () => {
+      const refreshed = await db(`orders?${query}`);
+      if (!refreshed.ok) throw new Error('Order lookup failed after Salla sync');
+      return (await refreshed.json())[0];
+    }});
+    if (recovery.status === 'unavailable') return sallaLookupUnavailable(response);
+    order = recovery.order;
+  }
   if (!order) {
     try { guard=await lookupFailureGuard({request,db,orderNumber,record:true}); }
     catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
