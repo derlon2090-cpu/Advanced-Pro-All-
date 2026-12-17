@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { detectInAppBrowser, isInAppBrowser, chromeIntentUrl } from '../lib/in-app-browser.js';
 import { disallowedMutationOrigin } from '../lib/request-origin.js';
-import sallaWebhook from '../api/webhooks/salla.js';
+import { handler as sallaWebhook } from '../api/webhooks/salla.js';
 import { createHmac } from 'node:crypto';
 
 test('in-app browsers are identified before device verification and Chrome intent stays on approved hosts', async () => {

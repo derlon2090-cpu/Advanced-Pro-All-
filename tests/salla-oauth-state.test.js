@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { Readable } from 'node:stream';
-import handler from '../api/webhooks/salla.js';
+import sallaWeb, { handler } from '../api/webhooks/salla.js';
 
 function response() {
   return {
@@ -62,6 +62,15 @@ test('Salla test webhooks verify the exact raw body before accepting without dat
     const parsed = response();
     await handler({ method: 'POST', headers: { 'x-salla-signature': signature }, body: JSON.parse(raw) }, parsed);
     assert.equal(parsed.statusCode, 400);
+    const webResponse = await sallaWeb.fetch(new Request('https://advpro.app/api/webhooks/salla', {
+      method:'POST',headers:{'content-type':'application/json','x-salla-signature':signature},body:raw,
+    }));
+    assert.equal(webResponse.status,200);
+    assert.deepEqual(await webResponse.json(),{accepted:true,test:true});
+    const unsigned = await sallaWeb.fetch(new Request('https://advpro.app/api/webhooks/salla', {
+      method:'POST',headers:{'content-type':'application/json'},body:raw,
+    }));
+    assert.equal(unsigned.status,401);
   } finally {
     if (previous === undefined) delete process.env.SALLA_WEBHOOK_SECRET;
     else process.env.SALLA_WEBHOOK_SECRET = previous;

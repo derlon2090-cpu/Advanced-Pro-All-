@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { detectedPortalType, portalLink, portalRoute, productPortal } from '../lib/portal-routing.js';
-import webhook from '../api/webhooks/salla.js';
+import { handler as webhook } from '../api/webhooks/salla.js';
 import lookup from '../api/public/lookup.js';
 import { preauthCookie } from './helpers/preauth-cookie.js';
 

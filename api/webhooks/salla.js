@@ -86,7 +86,7 @@ function testWebhook(payload, event) {
   return marked && !order?.number && !order?.reference_id;
 }
 
-export default async function handler(request, response) {
+export async function handler(request, response) {
   if (request.method === 'GET' && request.query?._route === 'oauth-callback') {
     const configuredState = process.env.SALLA_OAUTH_STATE;
     if (!configuredState || configuredState.length < 32) return json(response, 503, { error:'OAuth state is not configured' });
@@ -248,3 +248,29 @@ export default async function handler(request, response) {
   }
   return json(response, 200, { accepted: true, assigned: wasAssigned, pendingAssignment: !wasAssigned, awaitingRestock:Boolean(result?.awaitingRestock), isRenewal:Boolean(result?.isRenewal), productMappingUsed: Boolean(mapping), productAutoAdded, whatsappSent, emailSent, portalUrl:wasAssigned?servicePortalUrl(args.p_service_type,result?.tracking_token):null });
 }
+
+// Vercel's Node request helper parses JSON before a legacy handler sees it.
+// The Web Request entry point preserves the exact bytes Salla signed.
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const length = Number(request.headers.get('content-length') || 0);
+    if (length > 1024 * 1024) return Response.json({ error:'Invalid webhook body' }, { status:413 });
+    let body;
+    if (request.method === 'POST') {
+      body = Buffer.from(await request.arrayBuffer());
+      if (body.length > 1024 * 1024) return Response.json({ error:'Invalid webhook body' }, { status:413 });
+    }
+    const headers = new Headers({ 'content-type':'application/json' });
+    let status = 200, value = null;
+    const response = {
+      status(code) { status = code; return this; },
+      setHeader(name, item) { headers.set(name, item); return this; },
+      json(item) { value = JSON.stringify(item); return this; },
+      redirect(code, destination) { status = code; headers.set('location',destination); value = ''; return this; },
+    };
+    await handler({ method:request.method, query:Object.fromEntries(url.searchParams),
+      headers:Object.fromEntries(request.headers), body }, response);
+    return new Response(value, { status, headers });
+  },
+};
