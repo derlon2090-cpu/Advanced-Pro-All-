@@ -1,8 +1,8 @@
-import { authenticatedAdmin, configured } from "../../lib/admin-auth.js";
+import { authenticatedAdmin, clearSession, configured } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { guardAdminRequest } from '../../lib/admin-security.js';
+import { guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 import { setHtmlSecurityHeaders } from '../../lib/security-headers.js';
 
 export default async function handler(request, response) {
@@ -10,6 +10,12 @@ export default async function handler(request, response) {
   const page = request.query?._route === 'admin-page' && ['GET', 'HEAD'].includes(request.method);
   const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, allowOwnerRecovery:page });
   if (!identity) return;
+  if (request.query?._route === 'logout') {
+    if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+    if (isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
+    clearSession(response);
+    return response.status(200).json({ ok: true });
+  }
   if (page) {
     const template = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
     const view = configured() && authenticatedAdmin(request, identity) ? 'dashboard' : 'login';

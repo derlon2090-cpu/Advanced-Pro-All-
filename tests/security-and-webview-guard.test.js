@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { detectInAppBrowser, isInAppBrowser, chromeIntentUrl } from '../lib/in-app-browser.js';
 import { disallowedMutationOrigin } from '../lib/request-origin.js';
@@ -77,6 +77,18 @@ test('direct track query cannot invoke the vault reveal branch', async () => {
   await track({ method:'POST', query:{ _route:'vault-reveal' }, headers:{ host:'advpro.app', origin:'https://advpro.app' } }, response);
   assert.equal(response.code, 404);
   assert.equal(response.body.code, 'NOT_FOUND');
+});
+
+test('Vercel Hobby function count stays at twelve with admin logout routed through session', async () => {
+  const groups = ['admin', 'public', 'vault', 'webhooks'];
+  const counts = await Promise.all(groups.map(async group =>
+    (await readdir(new URL(`../api/${group}/`, import.meta.url))).filter(name => name.endsWith('.js')).length));
+  assert.equal(counts.reduce((total, count) => total + count, 1), 12); // api/cron.js
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.ok(config.rewrites.some(route => route.source === '/api/admin/logout' && route.destination === '/api/admin/session?_route=logout'));
+  const session = await readFile(new URL('../api/admin/session.js', import.meta.url), 'utf8');
+  assert.match(session, /isCrossOriginAdminRequest\(request\)/);
+  assert.match(session, /clearSession\(response\)/);
 });
 
 test('foreign Origin is rejected and a replayed signed Salla event has no second effect', async t => {
