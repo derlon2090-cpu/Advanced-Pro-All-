@@ -349,6 +349,9 @@ test('home accepts the first submit while settings and browser modules are still
       setItem: (key, value) => localValues.set(key, value),
     },
     crypto: { randomUUID: () => 'lookup-anchor-1234' },
+    AbortController,
+    setTimeout,
+    clearTimeout,
     URLSearchParams,
     loadModule(path) {
       if (path === '/lib/order-progress.js') return { setOrderProgress() {} };

@@ -2,8 +2,8 @@ export const infoPages = {
   status: {
     title: 'حالة الخوادم',
     eyebrow: 'مراقبة الخدمة',
-    description: 'فحص مباشر لاتصال بوابة الاستعلام بقاعدة البيانات. قد تختلف حالة الخدمات الخارجية.',
-    body: `<section class="status-overview" aria-live="polite"><span class="info-icon">◉</span><div><h2 data-health-result>جارٍ فحص حالة الخدمة…</h2><p>آخر فحص: <time data-health-checked>لم يكتمل بعد</time></p></div></section><section><h2>مكونات الخدمة</h2><div class="status-components"><div><span>◈</span><strong>بوابة الاستعلام والتسليم</strong><small data-component="portal">جارٍ الفحص</small></div><div><span>▤</span><strong>اتصال قاعدة البيانات</strong><small data-component="database">جارٍ الفحص</small></div><div><span>↻</span><strong>مزامنة طلبات سلة</strong><small>خدمة خارجية مستقلة</small></div><div><span>◇</span><strong>حماية الجلسات والأجهزة</strong><small>مفعّلة</small></div></div></section><button class="info-action" type="button" data-health-refresh>↻ تحديث الفحص الآن</button>`,
+    description: 'فحص مباشر لاتصال بوابة الاستعلام بقاعدة الطلبات. تُفحص سلة عند استعلام الطلب، وتخضع الخدمات الخارجية لمراقبة مستقلة.',
+    body: `<section class="status-overview" aria-live="polite"><span class="info-icon">◉</span><div><h2 data-health-result>جارٍ فحص حالة الخدمة…</h2><p>آخر فحص: <time data-health-checked>لم يكتمل بعد</time></p></div></section><section><h2>مكونات الخدمة</h2><div class="status-components"><div><span>◈</span><strong>بوابة الاستعلام والتسليم</strong><small data-component="portal">جارٍ الفحص</small></div><div><span>▤</span><strong>اتصال قاعدة الطلبات</strong><small data-component="database">جارٍ الفحص</small></div><div><span>↻</span><strong>مزامنة طلبات سلة</strong><small>تُفحص مباشرة عند الاستعلام</small></div><div><span>◇</span><strong>حماية الجلسات والأجهزة</strong><small>مفعّلة</small></div></div></section><button class="info-action" type="button" data-health-refresh>↻ تحديث الفحص الآن</button>`,
   },
   'privacy-security': {
     title: 'جمع البيانات والخصوصية',

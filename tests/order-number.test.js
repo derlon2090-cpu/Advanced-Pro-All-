@@ -19,6 +19,7 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     SUPABASE_SERVICE_ROLE_KEY: 'test-key',
     DEVICE_BINDING_SECRET: 'test-device-binding-secret',
     SALLA_ACCESS_TOKEN: 'unused-test-token',
+    SALLA_WEBHOOK_SECRET: 'test-secret',
   };
   for (const [name, value] of Object.entries(environment)) {
     const previous = process.env[name];
@@ -32,6 +33,8 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
   const calls = [];
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
+    if (url.hostname === 'api.salla.dev') return url.pathname.endsWith('/orders')
+      ? Response.json({ data:[] }) : Response.json({}, { status:404 });
     calls.push(url);
     assert.equal(url.origin, environment.SUPABASE_URL);
     if (url.pathname.endsWith('/system_settings')) return Response.json([]);

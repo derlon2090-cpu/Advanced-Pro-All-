@@ -312,6 +312,12 @@
       event.preventDefault();
       if (button.disabled) return;
       setSubmitting(true);
+      const lookupController = new AbortController();
+      const lookupDeadline = setTimeout(() => {
+        lookupController.abort();
+        setSubmitting(false);
+        showMessage('استغرق التحقق أكثر من 45 ثانية. قد يكون اتصال سلة أو التحقق الأمني متأخرًا؛ أعد المحاولة، وإذا تكرر افتح البوابة في المتصفح الرئيسي.');
+      }, 45000);
       let navigating = false;
       try {
         const normalize = normalizeOrderNumber || await orderNumberModule;
@@ -328,6 +334,7 @@
         orderProgress = await import('/lib/order-progress.js');
         const result = await fetch('/api/public/orders/lookup', {
           method: 'POST',
+          signal: lookupController.signal,
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() })
         });
@@ -379,14 +386,15 @@
           showMessage('لم نجد طلبًا بهذا الرقم. تأكد من إدخال الأرقام فقط من فاتورة سلة. تواصل مع الدعم الفني عند الحاجة.');
           return;
         }
-        showMessage(data.message || 'تعذر الاستعلام عن الطلب. حاول بعد قليل.', result.status === 409);
+        showMessage(data.explanation?.message || data.message || 'تعذر الاستعلام عن الطلب. حاول بعد قليل.', result.status === 409);
       } catch (error) {
         if (error.data?.code === 'SUBSCRIPTION_EXPIRED') {
           const { mountRenewalCard } = await import('/lib/subscription-renewal-client.js');
           if (mountRenewalCard(form.parentElement, error.data)) return;
         }
-        showMessage(error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
+        showMessage(lookupController.signal.aborted ? 'انتهت مهلة الاستعلام. أعد المحاولة؛ إذا لم يظهر التحقق الأمني افتح البوابة في المتصفح الرئيسي.' : error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message);
       } finally {
+        clearTimeout(lookupDeadline);
         if (!navigating) {
           orderProgress?.setOrderProgress();
           if (lookupState === 'loading' || lookupState === 'success') setSubmitting(false);

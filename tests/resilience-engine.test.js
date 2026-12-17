@@ -36,7 +36,7 @@ test('paid Salla order is recovered through reference lookup and ingested once',
     urls.push(url);
     return { ok: true, status: 200, json: async () => urls.length === 1
       ? { data: [{ id: 77, reference_id: '12345' }] }
-      : { data: { id: 77, reference_id: '12345', payment_status: 'paid' } } };
+      : { data: { id: 77, reference_id: '12345', payment_status: 'paid', items:[{ id:88, name:'service' }] } } };
   };
   try {
     assert.deepEqual(await runOperationalRecovery({ type: 'salla_order_lookup', orderNumber: '12345', fetcher, ingest: async order => { ingested.push(order.id); return true; } }), { recovered: true });
@@ -45,5 +45,40 @@ test('paid Salla order is recovered through reference lookup and ingested once',
   } finally {
     if (oldToken === undefined) delete process.env.SALLA_ACCESS_TOKEN; else process.env.SALLA_ACCESS_TOKEN = oldToken;
     if (oldSecret === undefined) delete process.env.SALLA_WEBHOOK_SECRET; else process.env.SALLA_WEBHOOK_SECRET = oldSecret;
+  }
+});
+
+test('Salla order ID and light details recover through direct lookup and item fetch', async () => {
+  const oldSecret = process.env.SALLA_WEBHOOK_SECRET;
+  process.env.SALLA_WEBHOOK_SECRET = 'test-secret';
+  const urls = [];
+  const fetcher = async url => {
+    urls.push(url);
+    if (url.includes('reference_id=')) return { ok:true, status:200, json:async () => ({ data:[] }) };
+    if (url.includes('/orders/items?')) return { ok:true, status:200, json:async () => ({ data:[{ id:88, name:'service' }] }) };
+    return { ok:true, status:200, json:async () => ({ data:{ id:77, reference_id:'12345', payment_status:{ slug:'paid' } } }) };
+  };
+  try {
+    const recovered = await runOperationalRecovery({ type:'salla_order_lookup', orderNumber:'77', fetcher,
+      tokenProvider:async () => 'test-token', ingest:async order => order.items.length === 1 });
+    assert.deepEqual(recovered, { recovered:true, canonicalNumber:'12345' });
+    assert.ok(urls.some(url => url.endsWith('/orders/77')));
+    assert.ok(urls.some(url => url.includes('/orders/items?order_id=77')));
+  } finally {
+    if (oldSecret === undefined) delete process.env.SALLA_WEBHOOK_SECRET;
+    else process.env.SALLA_WEBHOOK_SECRET = oldSecret;
+  }
+});
+
+test('Salla connection failure is not reported as a nonexistent order', async () => {
+  const oldSecret = process.env.SALLA_WEBHOOK_SECRET;
+  process.env.SALLA_WEBHOOK_SECRET = 'test-secret';
+  try {
+    const result = await runOperationalRecovery({ type:'salla_order_lookup', orderNumber:'12345',
+      tokenProvider:async () => 'test-token', fetcher:async () => { throw new Error('upstream timeout'); } });
+    assert.deepEqual(result, { recovered:false, reason:'unavailable' });
+  } finally {
+    if (oldSecret === undefined) delete process.env.SALLA_WEBHOOK_SECRET;
+    else process.env.SALLA_WEBHOOK_SECRET = oldSecret;
   }
 });

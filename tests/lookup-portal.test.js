@@ -34,7 +34,7 @@ test('device mismatch sends only safe summaries and transfer eligibility', async
   assert.equal(payload.transferRemaining, 0);
 });
 
-test('public health reports the real aggregate state without exposing radar counts', async context => {
+test('public health checks the orders database without depending on mail or edge radar', async context => {
   for (const [key, value] of Object.entries({ SUPABASE_URL:'https://database.example', SUPABASE_SERVICE_ROLE_KEY:'test-key' })) {
     const previous = process.env[key];
     process.env[key] = value;
@@ -42,20 +42,19 @@ test('public health reports the real aggregate state without exposing radar coun
   }
   context.mock.method(globalThis, 'fetch', async input => {
     const url = new URL(input);
-    if (url.pathname.endsWith('/stores')) return Response.json([{ id:'store' }]);
-    if (url.pathname.endsWith('/email_accounts')) return Response.json([{ health_checked_at:new Date().toISOString() }]);
-    if (url.pathname.endsWith('/network-status')) return new Response(null, { status:204, headers:{ 'x-advpro-network-edge':'cloudflare' } });
+    if (url.pathname.endsWith('/orders')) return Response.json([{ id:'order' }]);
     assert.fail(`Unexpected health route: ${url.pathname}`);
   });
   const response = { status(code) { this.statusCode=code; return this; }, setHeader() { return this; }, json(data) { this.body=data; return this; } };
   await lookup({ method:'GET', headers:{ host:'advpro.app' }, query:{ _route:'health' } }, response);
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.status, 'operational');
-  assert.deepEqual(Object.keys(response.body).sort(), ['checkedAt','status']);
+  assert.deepEqual(response.body.components, { portal:'operational', database:'operational' });
+  assert.deepEqual(Object.keys(response.body).sort(), ['checkedAt','components','status']);
 });
 
 test('fifth failed lookup returns a real 429 and Retry-After countdown', async context => {
-  const environment = { SUPABASE_URL:'https://database.example', SUPABASE_SERVICE_ROLE_KEY:'test-key', DEVICE_BINDING_SECRET:'lookup-test-secret' };
+  const environment = { SUPABASE_URL:'https://database.example', SUPABASE_SERVICE_ROLE_KEY:'test-key', DEVICE_BINDING_SECRET:'lookup-test-secret', SALLA_WEBHOOK_SECRET:'test-secret', SALLA_ACCESS_TOKEN:'test-token' };
   for (const [key, value] of Object.entries(environment)) {
     const previous = process.env[key];
     process.env[key] = value;
@@ -65,6 +64,8 @@ test('fifth failed lookup returns a real 429 and Retry-After countdown', async c
   const lookupHashes = new Set();
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
+    if (url.hostname === 'api.salla.dev') return url.pathname.endsWith('/orders')
+      ? Response.json({ data:[] }) : Response.json({}, { status:404 });
     if (url.pathname.endsWith('/system_settings')) return Response.json([]);
     if (url.pathname.endsWith('/public_lookup_limits')) {
       if (options.method === 'POST') { state = JSON.parse(options.body); return Response.json([]); }

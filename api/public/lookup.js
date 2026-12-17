@@ -14,7 +14,7 @@ import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { trustedClientIp } from '../../lib/shared-rate-limit.js';
 import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-network.js';
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
-import { systemHealth } from '../../lib/system-health.js';
+import { publicPortalHealth } from '../../lib/system-health.js';
 import { explainPortalIssue, runOperationalRecovery } from '../../lib/resilience-engine.js';
 import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
 import { portalRoute } from '../../lib/portal-routing.js';
@@ -59,8 +59,11 @@ export default async function handler(request, response) {
     const host = requestHost(request);
     if (!isOfficialHost(host) || isAdminHost(host)) return response.status(404).json({ status:'unavailable' });
     if (request.method !== 'GET') return response.status(405).json({ status:'unavailable' });
-    const health = await systemHealth();
-    return response.status(health.ok ? 200 : 503).json({ status:health.ok ? 'operational' : 'degraded', checkedAt:health.checkedAt });
+    const health = await publicPortalHealth();
+    return response.status(health.ok ? 200 : 503).json({
+      status:health.ok ? 'operational' : 'degraded', checkedAt:health.checkedAt,
+      components:{ portal:health.ok ? 'operational' : 'degraded', database:health.checks.database.ok ? 'operational' : 'degraded' },
+    });
   }
   if (request.query?._route === 'network-status') {
     response.setHeader('Cache-Control', 'private, no-store');
@@ -126,14 +129,31 @@ export default async function handler(request, response) {
     const result = await database(`orders?${query}`);
     if (!result.ok) return unavailable();
     [found] = await result.json();
+    let recovery;
     if (!found) {
-      const recovery = await runOperationalRecovery({ type: 'salla_order_lookup', orderNumber: order }).catch(() => ({ recovered: false }));
+      recovery = await runOperationalRecovery({ type:'salla_order_lookup', orderNumber:order }).catch(() => ({ recovered:false, reason:'unavailable' }));
       if (recovery.recovered) {
-        const refreshed = await database(`orders?${query}`);
-        if (refreshed.ok) [found] = await refreshed.json();
+        const refreshedQuery = recovery.canonicalNumber && /^\d{1,30}$/.test(recovery.canonicalNumber)
+          ? new URLSearchParams({ ...Object.fromEntries(query), or:`(order_number.eq.${recovery.canonicalNumber},order_number.eq.#${recovery.canonicalNumber})` })
+          : query;
+        const refreshed = await database(`orders?${refreshedQuery}`);
+        if (!refreshed.ok) return unavailable();
+        [found] = await refreshed.json();
       }
     }
     if (!found) {
+      if (recovery?.recovered || ['sync_pending','not_paid'].includes(recovery?.reason)) {
+        return response.status(409).setHeader('Retry-After','20').json({
+          code:'ORDER_PREPARING', message:'طلبك قيد التحقق أو المزامنة مع سلة. حاول مجددًا بعد قليل.',
+          explanation:await explainIssueWithDeepSeek({ code:'SALLA_SYNC_PENDING' }),
+        });
+      }
+      if (recovery?.reason === 'unavailable') {
+        return response.status(503).setHeader('Retry-After','20').json({
+          code:'SALLA_UNAVAILABLE', message:'تعذر التحقق المباشر من سلة حاليًا. حاول مجددًا بعد قليل.',
+          explanation:await explainIssueWithDeepSeek({ code:'SALLA_UNAVAILABLE' }),
+        });
+      }
       const failure = await recordFailure(hash, state);
       return failure.blockedUntil ? lookupRateLimited(Math.ceil((new Date(failure.blockedUntil) - Date.now()) / 1000)) : privateLookupFailure(failure.failures);
     }
