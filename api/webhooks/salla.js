@@ -14,7 +14,33 @@ export const config = { api: { bodyParser: false } };
 const json = (response, status, body) => response.status(status).json(body);
 export const acceptsSallaOrder = (orderStatus, explicitPaymentStatus) => explicitPaymentStatus
   ? ['paid','completed'].includes(explicitPaymentStatus)
-  : ['paid','under_review','in_progress','completed'].includes(orderStatus);
+  : ['paid','completed'].includes(orderStatus);
+const textFields = fields => Object.fromEntries(Object.entries(fields).flatMap(([key,value]) => {
+  if (typeof value !== 'string' && typeof value !== 'number') return [];
+  const clean = String(value).trim().slice(0, 500);
+  return clean ? [[key, clean]] : [];
+}));
+
+export function sallaCustomerSnapshot(order) {
+  const customer = order.customer || {};
+  const address = order.shipping?.address || order.shipping_address || order.shipments?.[0]?.ship_to || customer.address || {};
+  const email = String(customer.email || order.customer_email || '').trim().toLowerCase();
+  return textFields({
+    id: customer.id || order.customer_id,
+    name: customer.name || [customer.first_name, customer.last_name].filter(Boolean).join(' '),
+    phone: sallaCustomerPhone(customer) || order.customer_phone,
+    email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null,
+    city: address.city?.name || address.city || customer.city?.name || customer.city,
+    country: address.country?.name || address.country || customer.country?.name || customer.country,
+    country_code: address.country_code || customer.country_code,
+    district: address.district,
+    street: address.street || address.street_number,
+    address: (typeof address === 'string' ? address : null) || address.shipping_address || address.address_line || address.address,
+    building: address.building_number,
+    postal_code: address.postal_code,
+    short_address: address.short_address || address.national_address?.short_address,
+  });
+}
 const sqlFailure = async (stage, result) => {
   const body = await result.text().catch(() => '');
   let code = '';
@@ -83,7 +109,7 @@ function signatureValid(request, body) {
 }
 function tokenValid(request) {
   const secret = process.env.SALLA_WEBHOOK_SECRET;
-  const header = request.headers.authorization;
+  const header = request.headers['x-salla-token'] || request.headers.authorization;
   if (!secret || typeof header !== 'string') return false;
   const actual = Buffer.from(header), expected = Buffer.from(secret);
   return actual.length === expected.length && timingSafeEqual(actual, expected);
@@ -123,8 +149,10 @@ export async function handler(request, response) {
   const event = payload.event || payload.type || request.headers['x-salla-event'];
   if (testWebhook(payload, event)) return json(response, 200, { accepted: true, test: true });
   if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return json(response, 503, { error: 'Server is not configured' });
-  if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
+  if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.shipping.address.updated', 'order.products.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
   const order = payload.data?.order || payload.data || payload.order || payload;
+  const merchantId = String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || '');
+  if (!merchantId || !order.id) return json(response, 400, { error: 'Missing merchant or order identifier' });
   const payloadHash = createHash('sha256').update(raw).digest('hex');
   // If Salla omits an event id, identical signed bytes still map to one receipt.
   // Distinct updates for the same order keep distinct hashes.
@@ -147,6 +175,26 @@ export async function handler(request, response) {
   const paymentStatus = explicitPaymentStatus || orderStatus;
   const revokedStatus = event === 'order.refunded' || [orderStatus, paymentStatus].includes('refunded') ? 'refunded'
     : event === 'order.cancelled' || [orderStatus, paymentStatus].some(status => ['cancelled','canceled'].includes(status)) ? 'cancelled' : null;
+  const paid = acceptsSallaOrder(orderStatus, explicitPaymentStatus);
+  const firstItem = order.items?.[0] || (order.product ? { product:order.product } : {});
+  const firstProduct = firstItem.product?.name || firstItem.name || order.product_name || '';
+  const snapshotSaved = await supabase('rpc/record_salla_order_snapshot', {
+    method:'POST',
+    body:JSON.stringify({
+      p_merchant_id:merchantId, p_order_id:String(order.id),
+      p_order_number:String(order.reference_id || order.number || order.id), p_status:orderStatus,
+      p_customer:sallaCustomerSnapshot(order), p_product:firstProduct,
+      p_service:serviceFromProduct(firstProduct), p_portal:firstProduct ? productPortal(firstItem).portal_type : 'main',
+    }),
+  }).catch(() => null);
+  if (!snapshotSaved?.ok) {
+    const problem = snapshotSaved ? await snapshotSaved.clone().json().catch(() => ({})) : {};
+    if (!(paid || revokedStatus) || problem.code !== 'PGRST202') {
+      return retryableFailure('order_snapshot', snapshotSaved, 'Order snapshot failed');
+    }
+    // Existing paid-order provisioning can run while the new RPC is being deployed.
+    await sqlFailure('order_snapshot_migration_pending', snapshotSaved);
+  }
   if(revokedStatus){
     if (!order.id) return json(response, 400, { error: 'Missing order identifier' });
     const revoked=await supabase('rpc/loyalty_revoke_salla_order',{method:'POST',body:JSON.stringify({p_salla_order_id:String(order.id),p_payment_status:revokedStatus})});
@@ -155,11 +203,11 @@ export async function handler(request, response) {
     if(result?.order_id)await supabase('admin_notifications?on_conflict=dedupe_key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({dedupe_key:`salla-revoked:${result.order_id}`,category:'orders',severity:'warning',title:'أُلغي طلب من سلة وحُرر مقعده',message:`تم إلغاء وصول الطلب ${order.reference_id||order.number||order.id} وتحرير التسكين تلقائيًا.`,source:'salla_webhook',entity_type:'order',entity_id:result.order_id,action_tab:'dossiers',action_ref_id:result.order_id,is_read:false,read_at:null,updated_at:new Date().toISOString()})}).catch(()=>null);
     return json(response,200,{accepted:true,revoked:Boolean(result?.order_id),released:Boolean(result?.released)});
   }
-  if (!acceptsSallaOrder(orderStatus,explicitPaymentStatus)) return json(response, 202, { ignored: true, reason: 'order_not_paid', couponUpdated:Boolean(couponUsed) });
+  if (!paid) return json(response, 200, { accepted:true, saved:true, paymentPending:true });
   let items = Array.isArray(order.items) ? order.items : [];
   if (!items.length) items = await loadSallaOrderItems(order.id);
   if (!items.length && order.product) items = [{ product: order.product }];
-  if (!items.length) return retryableFailure('order_items',null,'Order items unavailable');
+  if (!items.length) return retryableFailure('order_items',null,'Order saved; order items unavailable');
   let productAutoAdded = false;
   const routedItems = [];
   for (const [index, orderItem] of items.entries()) {
@@ -181,7 +229,7 @@ export async function handler(request, response) {
   const serviceType = mapping?.service_type || serviceFromProduct(productName);
   const args = {
     p_event_id: eventId,
-    p_merchant_id: String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || ''),
+    p_merchant_id: merchantId,
     p_store_name: payload.merchant?.name || payload.store?.name || 'Salla', p_order_id: String(order.id),
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
     p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: serviceType === 'crunchyroll' ? sallaCustomerPhone(order.customer) : String(order.customer?.mobile || order.customer?.phone || ''),
@@ -202,9 +250,13 @@ export async function handler(request, response) {
   const createdOrderId = await ingest.json();
   let orderId = createdOrderId;
   if (!orderId) {
-    const existing = await supabase(`orders?select=id&salla_order_id=eq.${encodeURIComponent(args.p_order_id)}&limit=1`);
+    const existing = await supabase(`orders?select=id,payment_status&salla_order_id=eq.${encodeURIComponent(args.p_order_id)}&limit=1`);
     if (!existing.ok) return retryableFailure('existing_order',existing,'Order lookup failed');
-    orderId = (await existing.json())[0]?.id;
+    const [savedOrder] = await existing.json();
+    if (['cancelled','refunded'].includes(savedOrder?.payment_status)) {
+      return json(response, 200, { accepted:true, revoked:true });
+    }
+    orderId = savedOrder?.id;
   }
   if (!orderId) return retryableFailure('stored_order',null,'Order was not stored');
   const routeSaved = await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH',
@@ -241,7 +293,7 @@ export async function handler(request, response) {
   }
   if (await assignmentPaused()) return json(response, 200, { accepted: true, assigned: false, pendingAssignment: true, paused: true });
   const assigned = await supabase(primary?.portal_type === 'crunchyroll' ? 'rpc/allocate_best_slot' : 'rpc/assign_order_to_available_account', { method: 'POST', body: JSON.stringify({ p_order_id: orderId }) });
-  if (!assigned.ok) return json(response, 502, { error: 'Assignment failed' });
+  if (!assigned.ok) return retryableFailure('assignment', assigned, 'Assignment failed');
   const assignmentPayload = await assigned.json();
   const result = Array.isArray(assignmentPayload) ? assignmentPayload[0] : assignmentPayload;
   const wasAssigned = Boolean(result?.assigned);

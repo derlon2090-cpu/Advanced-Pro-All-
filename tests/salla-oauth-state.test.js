@@ -15,7 +15,7 @@ function response() {
 test('paid Salla orders remain eligible while their order state progresses', () => {
   for (const state of ['under_review','in_progress','completed']) {
     assert.equal(acceptsSallaOrder(state,'paid'),true);
-    assert.equal(acceptsSallaOrder(state,''),true);
+    assert.equal(acceptsSallaOrder(state,''),state === 'completed');
     assert.equal(acceptsSallaOrder(state,'pending'),false);
   }
 });

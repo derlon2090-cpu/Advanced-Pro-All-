@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import { detectedPortalType, portalLink, portalRoute, productPortal } from '../lib/portal-routing.js';
 import { handler as webhook } from '../api/webhooks/salla.js';
 import lookup from '../api/public/lookup.js';
+import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
 import { preauthCookie } from './helpers/preauth-cookie.js';
 
 const reply = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, setHeader() { return this; }, json(body) { this.body = body; return this; } });
@@ -24,7 +25,7 @@ test('paid Salla orders store all items and deliver only active portal links onc
     const previous = process.env[key]; process.env[key] = value;
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
-  const itemRows = new Map(), orderPatches = [], deliveries = [];
+  const itemRows = new Map(), orderPatches = [], deliveries = [], snapshots = [];
   let duplicate = false;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
@@ -35,7 +36,15 @@ test('paid Salla orders store all items and deliver only active portal links onc
     const path = url.pathname;
     if (path.endsWith('/processed_webhook_events')) return Response.json([]);
     if (path.endsWith('/salla_product_mappings')) return Response.json([]);
-    if (path.endsWith('/loyalty_ingest_salla_order')) return Response.json(duplicate ? null : 'stored-order-id');
+    if (path.endsWith('/loyalty_ingest_salla_order')) {
+      const {p_order_id} = JSON.parse(options.body);
+      assert.ok(snapshots.some(snapshot => snapshot.p_order_id === p_order_id), 'save the order before paid processing');
+      return Response.json(duplicate ? null : 'stored-order-id');
+    }
+    if (path.endsWith('/record_salla_order_snapshot')) {
+      snapshots.push(JSON.parse(options.body));
+      return Response.json('stored-order-id');
+    }
     if (path.endsWith('/orders')) {
       if (options.method === 'PATCH') { orderPatches.push(JSON.parse(options.body)); return Response.json([]); }
       return Response.json([{ id: 'stored-order-id' }]);
@@ -57,6 +66,26 @@ test('paid Salla orders store all items and deliver only active portal links onc
     if (path.endsWith('/system_settings')) return Response.json([{ auto_assignment_paused: true }]);
     assert.fail(`Unexpected request: ${url}`);
   });
+  const pending = JSON.stringify({event:'order.created',merchant:123,data:{
+    id:4321,reference_id:1234,payment_status:'pending',status:{slug:'under_review'},
+    customer:{name:'Test Customer',email:'test@example.com'},
+    shipping:{address:{street:'Example Street',city:'Riyadh'}},
+  }});
+  const pendingReply = {status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+  await webhook({method:'POST',headers:{
+    'x-salla-signature':createHmac('sha256',env.SALLA_WEBHOOK_SECRET).update(pending).digest('hex'),
+  },body:pending},pendingReply);
+  assert.equal(pendingReply.code,200);
+  assert.equal(pendingReply.body.paymentPending,true);
+  assert.equal(snapshots[0].p_customer.street,'Example Street');
+  assert.equal(snapshots[0].p_merchant_id,'123');
+  assert.equal(deliveries.length,0);
+  const recovered = await syncLateSallaOrders({
+    accessToken:'test-token', merchantId:123, orderId:'4322',
+    fetcher:async () => Response.json({data:{id:4322,reference_id:1235,payment_status:'pending'}}),
+  });
+  assert.equal(recovered.results[0].status,'pending_payment');
+  assert.equal(snapshots[1].p_order_id,'4322');
   const send = async (orderId, orderNumber, items) => {
     const raw = JSON.stringify({ event: 'order.payment.updated', merchant: { id: 'merchant' }, data: {
       id: orderId, reference_id: orderNumber, payment_status: 'paid', customer: { id: 'customer' }, items,

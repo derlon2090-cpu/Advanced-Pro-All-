@@ -409,7 +409,7 @@
           showMessage();
           navigating = await openOrderDetails({
             token: data.trackingToken, destination: data.redirectTo,
-            previewOnly: ['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing'].includes(data.order?.status),
+            previewOnly: ['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(data.order?.status),
             onOtherOrder: () => { orderInput.value = ''; updateTools(); },
             onVerified: () => { setState('success'); },
           });

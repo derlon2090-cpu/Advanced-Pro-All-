@@ -151,7 +151,9 @@ where ea.service_type = 'crunchyroll' and jsonb_typeof(profile->'pin') <> 'objec
 alter table public.email_accounts validate constraint email_accounts_totp_secret_encrypted;
 ```
 
-Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret and subscribe the webhook at `/api/webhooks/salla` to paid order updates, cancellations, and refunds. Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and customer read access. The last permission lets the portal match a manual-order customer's mobile to their existing Salla account. Configure the actual storefront URL in the admin settings. Product descriptions sync on save or from the bulk sync button. Paste the admin's Custom JS snippet into the Salla storefront to display points on listing cards as well.
+Configure `SALLA_WEBHOOK_SECRET` with the merchant app's signature secret. Subscribe `https://advpro.app/api/webhooks/salla` to `order.created`, `order.updated`, `order.status.updated`, `order.payment.updated`, `order.shipping.address.updated`, `order.cancelled`, and `order.refunded`. Apply the Salla order intake migration to Supabase. The webhook saves incoming orders before fulfillment, and the daily reconciliation job uses `orders.read` and `CRON_SECRET` to recover recent missed orders.
+
+Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and customer read access for the existing loyalty tools. Customer read access lets the portal match a manual-order customer's mobile to their existing Salla account. Configure the actual storefront URL in the admin settings. Product descriptions sync on save or from the bulk sync button. Paste the admin's Custom JS snippet into the Salla storefront to display points on listing cards as well.
 
 ## Salla OAuth and the central inbound inbox
 

@@ -103,6 +103,7 @@
     { "source": "/api/cron/daily-digest", "destination": "/api/cron?job=daily-digest" },
     { "source": "/api/cron/inventory-health", "destination": "/api/cron?job=inventory-health" },
     { "source": "/api/cron/salla-token-refresh", "destination": "/api/cron?job=salla-token-refresh" },
+    { "source": "/api/cron/salla-reconcile", "destination": "/api/cron?job=salla-reconcile" },
     { "source": "/api/cron/email-radar-heartbeat", "destination": "/api/cron?job=email-radar-heartbeat" },
     {
       "source": "/admin/:path*",
@@ -124,6 +125,7 @@
     { "path": "/api/cron/renewal-reminders", "schedule": "0 13 * * *" },
     { "path": "/api/cron/mail-retention", "schedule": "0 14 * * *" },
     { "path": "/api/cron/inventory-health", "schedule": "0 10 * * *" },
-    { "path": "/api/cron/salla-token-refresh", "schedule": "0 3 * * *" }
+    { "path": "/api/cron/salla-token-refresh", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/salla-reconcile", "schedule": "30 3 * * *" }
   ]
 }

@@ -50,7 +50,17 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     scalar(`loyalty_ingest_salla_order($1,'merchant','Fixture',$2,$3,'2345','عميل تجريبي',$4,
       'باقة ثلاثة أشهر','crunchyroll',90,true,90,null,
       '[{"id":"78","quantity":1},{"id":"90","quantity":2}]'::jsonb)`, [event,order,number,mobile]);
+  const snapshot = customer => scalar(
+    "record_salla_order_snapshot('merchant','555','22','under_review',$1,'باقة ثلاثة أشهر','crunchyroll','crunchyroll')",
+    [customer],
+  );
+  const pending = await snapshot({ name:'عميل تجريبي', city:'Riyadh', street:'Example Street' });
+  assert.equal(await scalar("(select payment_status from orders where id=$1)",[pending]),'pending');
+  assert.equal(await snapshot({ postal_code:'12345' }),pending);
   const order = await ingest('paid-1', '555', '22');
+  assert.equal(order,pending);
+  assert.equal(await scalar("(select payment_status from orders where id=$1)",[pending]),'paid');
+  assert.equal(await scalar("(select salla_customer_snapshot->>'street' from orders where id=$1)",[pending]),'Example Street');
   assert.equal(await scalar('loyalty_balance($1)', [phone]), 0);
   await pg.query("update orders set status='delivered' where id=$1", [order]);
   assert.equal(await scalar('loyalty_balance($1)', [phone]), 280);

@@ -24,7 +24,6 @@ import { systemHealth } from '../../lib/system-health.js';
 import { attemptGoogleForwardingConfirmation, reparseStoredInboundVerification, revealInboundPayload } from '../../lib/inbound-verification.js';
 import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oauth.js';
 import { syncLateSallaOrders } from '../../lib/salla-late-orders.js';
-import { runOperationalRecovery } from '../../lib/resilience-engine.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 import { adminActionSchemas, validateActionBody } from '../../lib/action-schema.js';
 
@@ -413,10 +412,9 @@ export default async function handler(request, response) {
         if (!local.ok) return response.status(502).json({ message:'تعذر تحديد طلب سلة.' });
         const [savedOrder] = await local.json();
         if (!savedOrder?.salla_order_id) {
-          const recovery = await runOperationalRecovery({ type:'salla_order_lookup', orderNumber });
-          return response.status(200).json({ checked:1, assigned:recovery.recovered ? 1 : 0,
-            failed:recovery.recovered ? 0 : 1, results:[{ orderId:orderNumber,
-              status:recovery.recovered ? 'processed' : recovery.reason || 'not_found' }] });
+          return response.status(200).json(await syncLateSallaOrders({
+            accessToken, merchantId:record.merchant_id, reference:orderNumber,
+          }));
         }
         orderId = String(savedOrder.salla_order_id);
       }

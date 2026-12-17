@@ -48,6 +48,7 @@ test('late Salla sync verifies paid orders and reuses signed idempotent webhook 
   const webhook=async (request,response)=>{
     const raw=Buffer.from(request.body);
     assert.equal(request.headers['x-salla-signature'],createHmac('sha256','test-secret').update(raw).digest('hex'));
+    assert.match(request.headers['x-salla-event-id'],/^reconcile:[a-f0-9]{64}$/);
     calls.push(JSON.parse(raw.toString()));
     return response.status(200).json({ accepted:true, assigned:true });
   };
@@ -55,7 +56,7 @@ test('late Salla sync verifies paid orders and reuses signed idempotent webhook 
     const result=await syncLateSallaOrders({ accessToken:'token', merchantId:'merchant', fetcher, webhook });
     assert.equal(result.assigned,1);
     assert.equal(result.nextPage,null);
-    assert.equal(calls[0].event_id,'manual-sync:42:2026-12-11');
+    assert.equal(calls[0].event,'order.updated');
     assert.equal(calls[0].merchant.id,'merchant');
   } finally { if(previous===undefined)delete process.env.SALLA_WEBHOOK_SECRET;else process.env.SALLA_WEBHOOK_SECRET=previous; }
 });

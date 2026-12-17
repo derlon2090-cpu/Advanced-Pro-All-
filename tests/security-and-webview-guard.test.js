@@ -112,7 +112,7 @@ test('foreign Origin is rejected and a replayed signed Salla event has no second
     if (String(input).includes('/processed_webhook_events')) { claims++; return new Response('', { status:409 }); }
     assert.fail('A replayed event performed an additional operation');
   });
-  const raw = Buffer.from(JSON.stringify({ event:'order.payment.updated', event_id:'event-1', data:{ id:42, number:'42' } }));
+  const raw = Buffer.from(JSON.stringify({ event:'order.payment.updated', event_id:'event-1', merchant:123, data:{ id:42, number:'42' } }));
   const request = { method:'POST', query:{}, headers:{ 'x-salla-signature':createHmac('sha256','test-secret').update(raw).digest('hex') }, body:raw };
   const response = () => ({ status(code) { this.code=code; return this; }, json(body) { this.body=body; return this; } });
   for (let i=0; i<2; i++) {
