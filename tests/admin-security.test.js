@@ -112,7 +112,6 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     ADMIN_EMAILS: 'owner@example.com',
     ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
     DEVICE_BINDING_SECRET: 'test-device-binding-secret-that-is-long-enough',
-    RECAPTCHA_SECRET_KEY: 'test-recaptcha-secret',
     ADMIN_MFA_TOTP_SECRET: 'JBSWY3DPEHPK3PXP',
     VERCEL_ENV: 'production',
   })) {
@@ -128,7 +127,6 @@ test('three failed admin logins persist one permanent ban, alert and audit event
   let authCalls = 0;
   context.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
-    if (url.hostname === 'www.google.com' && url.pathname === '/recaptcha/api/siteverify') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
     const body = options?.body ? JSON.parse(options.body) : {};
     assert.equal(url.origin, 'https://database.example');
     if (url.pathname === '/auth/v1/token') {

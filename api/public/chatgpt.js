@@ -12,11 +12,11 @@ import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { revealInboundPayload } from '../../lib/inbound-verification.js';
-import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { portalRoute } from '../../lib/portal-routing.js';
-import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
+import { staticErrorMessage } from '../../lib/static-error-messages.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 
 const clientIp = request => trustedClientIp(request) || 'unknown';
@@ -43,7 +43,7 @@ async function handleAccess(request, response) {
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
-  if (!await requireRecaptchaOrPreauth(request, response)) return;
+  if (!await requireLookupHoneypot(request, response)) return;
   let guard;
   try { guard=await lookupFailureGuard({request,db,orderNumber}); }
   catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
@@ -62,7 +62,7 @@ async function handleAccess(request, response) {
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const route = portalRoute(order, 'main');
-  if (route) return response.status(409).json({ ...route, explanation: await explainIssueWithDeepSeek({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
+  if (route) return response.status(409).json({ ...route, explanation: await staticErrorMessage({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
   if (!isChatgptOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'ChatGPT'), redirectTo: portalForOrder(order) });
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });

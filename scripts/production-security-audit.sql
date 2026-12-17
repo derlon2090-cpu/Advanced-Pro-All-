@@ -8,7 +8,7 @@ from information_schema.role_table_grants
 where table_schema = 'public'
   and table_name in ('customers','email_accounts','audit_logs','orders',
     'account_assignments','incoming_messages','chatgpt_verification_windows',
-    'recaptcha_token_claims','public_rate_limit_buckets')
+    'public_rate_limit_buckets')
   and grantee in ('anon','authenticated')
 order by table_name, grantee, privilege_type;
 

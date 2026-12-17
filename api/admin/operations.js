@@ -26,6 +26,7 @@ import { getSallaAccessToken, sallaConnectionStatus } from '../../lib/salla-oaut
 import { syncLateSallaOrders } from '../../lib/salla-late-orders.js';
 import { runOperationalRecovery } from '../../lib/resilience-engine.js';
 import { adminSecurityRpc, adminSecurityUnavailable, guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
+import { adminActionSchemas, validateActionBody } from '../../lib/action-schema.js';
 
 const gmailConfirmationFields = 'gmail_forwarding_confirmations?select=email,confirmed_at&order=email.asc';
 const isGmailAddress = email => /^[^\s@]+@(gmail|googlemail)\.com$/i.test(email);
@@ -517,6 +518,8 @@ export default async function handler(request, response) {
     return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
+    const invalidField=validateActionBody(request.body,adminActionSchemas);
+    if (invalidField) return response.status(400).json({ code:'INVALID_ACTION_BODY', message:'حقل غير معروف أو بنية غير صالحة: '+invalidField });
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
     if (action === 'record_existing_gmail_confirmation') {

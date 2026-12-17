@@ -12,16 +12,17 @@ import { enforceOrderEnumeration } from '../../lib/order-enumeration.js';
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { activeCooldown, sendCooldown } from '../../lib/security-strikes.js';
 import { browserLoginBlockedResponse } from '../../lib/official-app-policy.js';
-import { requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { portalRoute } from '../../lib/portal-routing.js';
-import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
+import { staticErrorMessage } from '../../lib/static-error-messages.js';
 import { recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { pingImapAccount } from '../../lib/inventory-health.js';
 import { reputationForOrder } from '../../lib/customer-reputation.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
+import { troubleshootActionSchemas, validateActionBody } from '../../lib/action-schema.js';
 
 const allowed = (request, limit, windowMs = 60_000) => takePublicRateLimit({
   db, request, scope: `crunchyroll_${String(request.query?._route || 'access').replace(/[^a-z_]/g, '_')}`,
@@ -206,7 +207,7 @@ async function handleAccess(request, response) {
   const orderNumber = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number);
   if (!/^\d{1,30}$/.test(orderNumber)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   if (await adminOrderPreview(request, response, db, { or: `(order_number.eq.${orderNumber},order_number.eq.#${orderNumber})` })) return;
-  if (!await requireRecaptchaOrPreauth(request, response)) return;
+  if (!await requireLookupHoneypot(request, response)) return;
   let guard;
   try { guard=await lookupFailureGuard({request,db,orderNumber}); }
   catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
@@ -230,9 +231,9 @@ async function handleAccess(request, response) {
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const route = portalRoute(order, 'crunchyroll');
-  if (route) return response.status(409).json({ ...route, explanation: await explainIssueWithDeepSeek({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
+  if (route) return response.status(409).json({ ...route, explanation: await staticErrorMessage({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
-  if (order.status === 'awaiting_restock') return response.status(409).json({code:'awaiting_restock',status:'awaiting_restock',explanation:await explainIssueWithDeepSeek({code:'AWAITING_RESTOCK'})});
+  if (order.status === 'awaiting_restock') return response.status(409).json({code:'awaiting_restock',status:'awaiting_restock',explanation:await staticErrorMessage({code:'AWAITING_RESTOCK'})});
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
@@ -285,6 +286,8 @@ async function handleApprovalWindow(request, response, reopen) {
 }
 async function troubleshoot(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message:'الطريقة غير مسموحة.' });
+  const invalidField=validateActionBody(request.body,troubleshootActionSchemas);
+  if (invalidField) return response.status(400).json({ code:'INVALID_ACTION_BODY', message:'حقل غير معروف أو بنية غير صالحة: '+invalidField });
   const action = String(request.body?.action || '');
   if (!['missing_code','credentials','replace'].includes(action)) return response.status(400).json({ message:'نوع الفحص غير صالح.' });
   const rate = await allowed(request, action === 'replace' ? 2 : 5);

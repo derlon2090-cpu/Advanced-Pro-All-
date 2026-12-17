@@ -30,7 +30,6 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
     SUPABASE_URL: 'https://database.example', SUPABASE_ANON_KEY: 'test-anon',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-secret',
     DEVICE_BINDING_SECRET: 'test-device-binding-secret-that-is-long-enough',
-    RECAPTCHA_SECRET_KEY: 'test-recaptcha-secret',
     ADMIN_SESSION_SECRET: 'test-session-secret-that-is-long-enough',
     ADMIN_OWNER_BOOTSTRAP_KEY: 'test-bootstrap-key-that-is-long-enough',
     ADMIN_EMAILS: 'owner@example.com', ADMIN_MFA_TOTP_SECRET: 'JBSWY3DPEHPK3PXP', VERCEL_ENV: 'production',
@@ -44,7 +43,6 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   let owner = null, denied = 0, userLookups = 0;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
-    if (url.hostname === 'www.google.com' && url.pathname === '/recaptcha/api/siteverify') return Response.json({ success: true, hostname: 'waleed.advpro.app' });
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }

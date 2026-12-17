@@ -49,7 +49,6 @@
     { "source": "/api/public/customer/redeem-points", "destination": "/api/public/lookup?_route=redeem-points" },
     { "source": "/api/public/customer/storefront-points", "destination": "/api/public/lookup?_route=storefront-points" },
     { "source": "/api/public/network-status", "destination": "/api/public/lookup?_route=network-status" },
-    { "source": "/api/public/pre-auth", "destination": "/api/public/lookup?_route=pre-auth" },
     { "source": "/api/admin/products/sync-salla-points", "destination": "/api/admin/operations?_route=sync-salla-points" },
     { "source": "/api/admin/logout", "destination": "/api/admin/session?_route=logout" },
     { "source": "/api/admin/orders/sync-salla", "destination": "/api/admin/operations?_route=sync-salla-orders" },

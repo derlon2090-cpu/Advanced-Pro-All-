@@ -444,7 +444,7 @@ test('lookup handoff is short lived without relying on a volatile edge IP', asyn
 });
 
 test('silent lookup protection keeps the honeypot without a challenge', async () => {
-  const source = await readFile(new URL('../lib/recaptcha-client.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../lib/honeypot-client.js', import.meta.url), 'utf8');
   assert.match(source, /aria-hidden="true"/);
   assert.match(source, /tabindex="-1"/);
   assert.match(source, /autocomplete="off"/);

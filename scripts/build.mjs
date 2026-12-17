@@ -64,8 +64,8 @@ const localFont = `<link rel="preload" href="/assets/fonts/Cairo-Arabic.woff2" a
 html,body,button,input,select,textarea{font-family:Cairo,Tahoma,Arial,sans-serif}
 </style>`;
 const withLocalFont = html => html.includes('Cairo-Arabic.woff2') ? html : html.replace('</head>', localFont + '</head>');
-const withRecaptcha = html => html.includes('src="/lib/recaptcha-client.js') ? html : html.replace('</head>', '<script type="module" src="/lib/recaptcha-client.js?v=4"></script></head>');
-const withOrderProgress = (html, boot = "") => withRecaptcha(withLocalFont(html))
+const withHoneypot = html => html.includes('src="/lib/honeypot-client.js') ? html : html.replace('</head>', '<script type="module" src="/lib/honeypot-client.js?v=4"></script></head>');
+const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)
   .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
@@ -74,13 +74,13 @@ const withOrderProgress = (html, boot = "") => withRecaptcha(withLocalFont(html)
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
 const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#090d16"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
-await writeFile(resolve(publicDir, 'customer-hub.html'), withRecaptcha(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
+await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 const browserModules = [
   'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
-  'portal-credentials.js', 'portal-stepper.js', 'recaptcha-client.js', 'service-product.js', 'session-log-client.js',
+  'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js',
   'subscription-renewal-client.js', 'verified-resume.js', 'quick-ops.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
@@ -103,7 +103,7 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname.startsWith('/admin')", "true")
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
-const finishPage = (source, boot, injected, headStyle = '') => withRecaptcha(source
+const finishPage = (source, boot, injected, headStyle = '') => withHoneypot(source
   .replace("</head>", browserIcon + localFont + boot + palette + quickOpsStyle + headStyle + "</head>")
   .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));

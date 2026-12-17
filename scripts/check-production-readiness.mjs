@@ -6,7 +6,6 @@ const headers = { apikey:key, authorization:`Bearer ${key}` };
 const objects = {
   first_claim:'orders?select=device_permanently_locked&limit=0',
   same_device_reset:'orders?select=tv_reset_count&limit=0',
-  recaptcha_claims:'recaptcha_token_claims?select=token_hash&limit=0',
   shared_limits:'public_rate_limit_buckets?select=scope&limit=0',
   chatgpt_windows:'chatgpt_verification_windows?select=order_id&limit=0',
 };

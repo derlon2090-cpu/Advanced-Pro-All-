@@ -7,7 +7,7 @@ import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
 import { handleStorefrontPoints } from '../../lib/salla-loyalty-badge.js';
 import { servePortalPage } from '../../lib/portal-page.js';
 import { lookupBindingFields, sendDeviceCheckedLookup } from '../../lib/device-binding.js';
-import { handleRecaptchaPreauth, requireRecaptchaOrPreauth } from '../../lib/recaptcha-preauth.js';
+import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { lookupAddressHashes, lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
@@ -15,7 +15,7 @@ import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
 import { publicPortalHealth } from '../../lib/system-health.js';
 import { explainPortalIssue, runOperationalRecovery } from '../../lib/resilience-engine.js';
-import { explainIssueWithDeepSeek } from '../../lib/deepseek-explainer.js';
+import { staticErrorMessage } from '../../lib/static-error-messages.js';
 import { portalRoute, portalLink } from '../../lib/portal-routing.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 
@@ -51,7 +51,6 @@ export default async function handler(request, response) {
     response.setHeader('X-Advpro-Network-Policy', requiresNetworkProof(request) ? 'required' : 'optional');
     return response.status(status === 'verified' ? 204 : 503).end();
   }
-  if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
   if (request.query?._route === 'not-found') {
     return response.status(404).setHeader('Cache-Control', 'no-store').setHeader('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 | أدفانسد برو</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#07152b;color:#f8fafc;font-family:Tahoma,Arial,sans-serif}.box{text-align:center;padding:32px}h1{font-size:64px;margin:0;color:#ea580c}p{color:#cbd5e1;font-size:18px}a{display:inline-block;margin-top:12px;padding:12px 20px;border-radius:12px;background:#ea580c;color:white;text-decoration:none;font-weight:700}</style><main class="box"><h1>404</h1><p>الصفحة غير موجودة.</p><a href="/">العودة إلى الاستعلام</a></main></html>');
@@ -62,7 +61,7 @@ export default async function handler(request, response) {
     if (await blockForMaintenance(request, response)) return;
     const isFirstHubLogin = request.query?._route === 'hub' && ['phone', 'customer_phone', 'order_number']
       .some(key => Object.hasOwn(request.body || {}, key));
-    if (isFirstHubLogin && !await requireRecaptchaOrPreauth(request, response)) return;
+    if (isFirstHubLogin && !await requireLookupHoneypot(request, response)) return;
     return handleCustomerLoyalty(request, response, database, request.query._route);
   }
   if (request.query?._route === 'system-settings') return handlePublicSettings(request, response);
@@ -75,10 +74,10 @@ export default async function handler(request, response) {
     await new Promise(resolve => setTimeout(resolve, 80 + Math.floor(Math.random()*80)));
     return response.status(404).json({ code:'NOT_FOUND', message:'تعذر إكمال الاستعلام. تحقق من رقم الطلب وحاول لاحقًا.' });
   };
-  const lookupRateLimited = async seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ ...explainPortalIssue('RATE_LIMITED'), explanation: await explainIssueWithDeepSeek({ code: 'RATE_LIMITED', safeContext: { retryAfterSeconds: Math.max(1, seconds) } }), message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
+  const lookupRateLimited = async seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ ...explainPortalIssue('RATE_LIMITED'), explanation: await staticErrorMessage({ code: 'RATE_LIMITED', safeContext: { retryAfterSeconds: Math.max(1, seconds) } }), message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
-  if (!await requireRecaptchaOrPreauth(request, response)) return;
+  if (!await requireLookupHoneypot(request, response)) return;
   if (request.query?._route === 'restock-notify') {
     const email = String(request.body?.email || '').trim().toLowerCase();
     const phoneLast4 = String(request.body?.phoneLast4 || '').trim();
@@ -150,13 +149,13 @@ export default async function handler(request, response) {
       if (recovery?.recovered || recovery?.reason === 'sync_pending') {
         return response.status(409).setHeader('Retry-After','20').json({
           code:'ORDER_PREPARING', message:'طلبك قيد التحقق أو المزامنة مع سلة. حاول مجددًا بعد قليل.',
-          explanation:await explainIssueWithDeepSeek({ code:'SALLA_SYNC_PENDING' }),
+          explanation:await staticErrorMessage({ code:'SALLA_SYNC_PENDING' }),
         });
       }
       if (recovery?.reason === 'unavailable') {
         return response.status(503).setHeader('Retry-After','20').json({
           code:'SALLA_UNAVAILABLE', message:'تعذر التحقق المباشر من سلة حاليًا. حاول مجددًا بعد قليل.',
-          explanation:await explainIssueWithDeepSeek({ code:'SALLA_UNAVAILABLE' }),
+          explanation:await staticErrorMessage({ code:'SALLA_UNAVAILABLE' }),
         });
       }
       const failure = await failureGuard(request,order,true);
@@ -176,11 +175,11 @@ export default async function handler(request, response) {
   };
   const route = portalRoute(found, 'main');
   if (route) return response.status(route.code === 'wrong_portal' ? 200 : 409).json({
-    ...route, order:orderSummary, explanation:await explainIssueWithDeepSeek({ code:route.code === 'no_portal_product' ? 'PORTAL_NONE' : 'WRONG_PORTAL' }),
+    ...route, order:orderSummary, explanation:await staticErrorMessage({ code:route.code === 'no_portal_product' ? 'PORTAL_NONE' : 'WRONG_PORTAL' }),
   });
-  if (found.status === 'awaiting_restock') return response.status(409).json({ code:'awaiting_restock', status:'awaiting_restock', explanation:await explainIssueWithDeepSeek({code:'AWAITING_RESTOCK'}) });
+  if (found.status === 'awaiting_restock') return response.status(409).json({ code:'awaiting_restock', status:'awaiting_restock', explanation:await staticErrorMessage({code:'AWAITING_RESTOCK'}) });
   if (!found.tracking_token) {
-    return response.status(409).json({ code: 'ORDER_PREPARING', explanation: await explainIssueWithDeepSeek({ code: 'SALLA_SYNC_PENDING' }), message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
+    return response.status(409).json({ code: 'ORDER_PREPARING', explanation: await staticErrorMessage({ code: 'SALLA_SYNC_PENDING' }), message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
   }
   await database(`orders?id=eq.${encodeURIComponent(found.id)}`, { method: 'PATCH', body: JSON.stringify({ last_lookup_ip_hash: lookupAddressHashes(request)?.p_ip_hash, updated_at: new Date().toISOString() }) }).catch(() => null);
   // Keep every customer inside the portal they deliberately opened. A relative

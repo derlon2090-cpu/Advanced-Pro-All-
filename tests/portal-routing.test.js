@@ -95,9 +95,6 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     const previous = process.env[key]; process.env[key] = value;
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
-  const previousDeepSeek = process.env.DEEPSEEK_API_KEY;
-  delete process.env.DEEPSEEK_API_KEY;
-  context.after(() => { if (previousDeepSeek !== undefined) process.env.DEEPSEEK_API_KEY = previousDeepSeek; });
   let portalType = 'crunchyroll';
   context.mock.method(globalThis, 'fetch', async input => {
     const path = new URL(input).pathname;
