@@ -6,6 +6,7 @@ import { sendOperationalEmail } from '../../lib/operational-email.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder, portalForOrder } from '../../lib/service-product.js';
 import { bindingError, detailsBinding, resetFields } from '../../lib/device-binding.js';
+import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 
 const db = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -33,6 +34,7 @@ export function compensationEligibility(order, now = new Date()) {
 }
 
 export default async function handler(request, response) {
+  if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const token = cleanToken(request.query?.token || request.body?.token);

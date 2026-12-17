@@ -41,7 +41,7 @@ test('manual Crunchyroll orders encrypt legacy inventory and retry the rolled-ba
   const signed = responseStub();
   setSession(signed, { email: 'owner@example.com', deviceHash: trusted.deviceHash });
   const headers = {
-    host: 'waleed.advpro.app', 'x-vercel-forwarded-for': '203.0.113.9',
+    host: 'waleed.advpro.app', origin:'https://waleed.advpro.app', 'x-vercel-forwarded-for': '203.0.113.9',
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
     cookie: trusted.cookie + '; ' + signed.headers.get('set-cookie').split(';')[0],
   };
@@ -167,6 +167,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
 
   const headers = {
     host: 'waleed.advpro.app',
+    origin: 'https://waleed.advpro.app',
     'x-vercel-forwarded-for': '203.0.113.9',
     'x-vercel-ip-country': 'SA',
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',

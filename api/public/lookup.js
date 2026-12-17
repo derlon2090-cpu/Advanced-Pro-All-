@@ -24,10 +24,10 @@ const database = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return fetch(`${url}/rest/v1/${path}`, { ...options, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(options.headers || {}) } });
 };
-const ipHash = (request, order) => {
+const ipHash = request => {
   const ip = trustedClientIp(request);
   if (!ip) return null;
-  return createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(JSON.stringify([order, ip])).digest('hex');
+  return createHmac('sha256', process.env.DEVICE_BINDING_SECRET || '').update(JSON.stringify(['lookup', ip])).digest('hex');
 };
 
 async function limitState(hash) {
@@ -104,7 +104,7 @@ export default async function handler(request, response) {
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
 
-  const hash = ipHash(request, order);
+  const hash = ipHash(request);
   if (!hash) return unavailable();
   let state, found;
   try {

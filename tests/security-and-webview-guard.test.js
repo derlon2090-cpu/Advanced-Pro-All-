@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { detectInAppBrowser, isInAppBrowser, chromeIntentUrl } from '../lib/in-app-browser.js';
 import { disallowedMutationOrigin } from '../lib/request-origin.js';
 import { handler as sallaWebhook } from '../api/webhooks/salla.js';
+import track from '../api/public/track.js';
 import { createHmac } from 'node:crypto';
 
 test('in-app browsers are identified before device verification and Chrome intent stays on approved hosts', async () => {
@@ -71,9 +72,20 @@ test('vault and webhook routes enforce isolated reveal and replay receipts', asy
   assert.equal(headers.find(item => item.key === 'Referrer-Policy').value, 'no-referrer');
 });
 
+test('direct track query cannot invoke the vault reveal branch', async () => {
+  const response = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
+  await track({ method:'POST', query:{ _route:'vault-reveal' }, headers:{ host:'advpro.app', origin:'https://advpro.app' } }, response);
+  assert.equal(response.code, 404);
+  assert.equal(response.body.code, 'NOT_FOUND');
+});
+
 test('foreign Origin is rejected and a replayed signed Salla event has no second effect', async t => {
   assert.equal(disallowedMutationOrigin({ method:'POST', headers:{ host:'advpro.app', origin:'https://evil.example' } }), true);
   assert.equal(disallowedMutationOrigin({ method:'POST', headers:{ host:'anime.advpro.app', origin:'https://anime.advpro.app' } }), false);
+  const previousVercel = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'production';
+  assert.equal(disallowedMutationOrigin({ method:'POST', headers:{ host:'advpro.app' } }), true);
+  previousVercel === undefined ? delete process.env.VERCEL_ENV : process.env.VERCEL_ENV = previousVercel;
   const previous = Object.fromEntries(['SALLA_WEBHOOK_SECRET','SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY'].map(key => [key, process.env[key]]));
   process.env.SALLA_WEBHOOK_SECRET = 'test-secret';
   process.env.SUPABASE_URL = 'https://example.supabase.co';

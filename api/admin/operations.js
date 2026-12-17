@@ -211,7 +211,7 @@ async function handleTabKpis(request, response) {
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
-  if (request.method === 'POST' && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
+  if (['POST','PUT','PATCH','DELETE'].includes(request.method) && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   const identity = await guardAdminRequest(request, response);
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);

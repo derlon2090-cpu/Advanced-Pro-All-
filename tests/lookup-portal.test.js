@@ -62,11 +62,13 @@ test('fifth failed lookup returns a real 429 and Retry-After countdown', async c
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
   let state = { failed_attempts:0, blocked_until:null, updated_at:null };
+  const lookupHashes = new Set();
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname.endsWith('/system_settings')) return Response.json([]);
     if (url.pathname.endsWith('/public_lookup_limits')) {
       if (options.method === 'POST') { state = JSON.parse(options.body); return Response.json([]); }
+      lookupHashes.add(url.searchParams.get('ip_hash'));
       return Response.json([state]);
     }
     if (url.pathname.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed:true }]);
@@ -74,16 +76,17 @@ test('fifth failed lookup returns a real 429 and Retry-After countdown', async c
     if (url.pathname.endsWith('/admin_notifications')) return Response.json([]);
     assert.fail(`Unexpected route: ${url.pathname}`);
   });
-  const submit = () => {
+  const submit = orderNumber => {
     const response = { headers:{}, status(code) { this.statusCode = code; return this; }, setHeader(key,value) { this.headers[key] = value; return this; }, json(data) { this.body = data; return this; } };
-    return lookup({ method:'POST', headers:{ host:'advpro.app', cookie:preauthCookie() }, socket:{ remoteAddress:'192.0.2.10' }, body:{ orderNumber:'19482011' } }, response).then(() => response);
+    return lookup({ method:'POST', headers:{ host:'advpro.app', cookie:preauthCookie() }, socket:{ remoteAddress:'192.0.2.10' }, body:{ orderNumber } }, response).then(() => response);
   };
-  for (let attempt = 1; attempt < 5; attempt++) assert.equal((await submit()).statusCode, 404);
-  const blocked = await submit();
+  for (let attempt = 1; attempt < 5; attempt++) assert.equal((await submit(String(19482010 + attempt))).statusCode, 404);
+  const blocked = await submit('19482015');
   assert.equal(blocked.statusCode, 429);
   assert.ok(Number(blocked.headers['Retry-After']) > 0);
   assert.equal(blocked.body.code, 'RATE_LIMITED');
-  assert.equal((await submit()).statusCode, 429);
+  assert.equal((await submit('19482016')).statusCode, 429);
+  assert.equal(lookupHashes.size, 1, 'different order numbers share the same IP lockout');
 });
 
 test('compact footer, four digit transfer, and information pages are built', async () => {
