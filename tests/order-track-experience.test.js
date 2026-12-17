@@ -248,7 +248,7 @@ test('the shared card offers a transfer only when the verifier reports an unused
 test('home verifies on the lookup page before opening the details document', async () => {
   const source = await readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8');
   const shell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
-  assert.match(source, /setSubmitting\(true\);[\s\S]*?fetch\('\/api\/public\/orders\/lookup'/);
+  assert.match(source, /setSubmitting\(true\);[\s\S]*?fetch\('\/api\/public\/lookup'/);
   assert.match(source, /navigating = await openOrderDetails\(/);
   assert.doesNotMatch(source, /confirmOrderFound|order-transition/);
   assert.match(source, /normalizeOrderNumber/);
@@ -372,7 +372,7 @@ test('home accepts the first submit while settings and browser modules are still
   assert.equal(button.disabled, true);
   finishLoading({ normalizeOrderNumber });
   await submission;
-  assert.deepEqual(requests, [['/api/public/orders/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
+  assert.deepEqual(requests, [['/api/public/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
   assert.match(message.textContent, /لم نجد طلبًا بهذا الرقم/);
   assert.equal(button.disabled, false);
 });

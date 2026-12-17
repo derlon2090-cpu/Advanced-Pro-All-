@@ -8,7 +8,7 @@ async function check(path, expected, options={}) {
   const elapsed=Math.round(performance.now()-started);
   if (response.status >= 500) throw new Error(`${path}: server error ${response.status}`);
   if (expected != null && response.status !== expected) throw new Error(`${path}: expected ${expected}, got ${response.status}`);
-  if (path.startsWith('/definitely-not-a-real-page-') && elapsed>5000) throw new Error(`${path}: 404 took ${elapsed} ms`);
+  if (path.startsWith('/not-found/check-') && elapsed>5000) throw new Error(`${path}: 404 took ${elapsed} ms`);
   const cache = response.headers.get('cache-control') || '';
   const referrer = response.headers.get('referrer-policy') || '';
   if (!cache.includes('no-store')) throw new Error(`${path}: missing no-store`);
@@ -17,5 +17,5 @@ async function check(path, expected, options={}) {
 }
 
 await check('/api/health', 200);
-await check('/definitely-not-a-real-page-' + Date.now(), 404);
+await check('/not-found/check-' + Date.now(), 404);
 await check('/api/public/lookup', 400, {method:'POST',headers:{'content-type':'application/json',origin},body:JSON.stringify({orderNumber:'invalid-smoke-value'})});

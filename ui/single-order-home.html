@@ -353,7 +353,7 @@
         }
         orderInput.removeAttribute('aria-invalid');
         orderProgress = await import('/lib/order-progress.js');
-        const result = await fetch('/api/public/orders/lookup', {
+        const result = await fetch('/api/public/lookup', {
           method: 'POST',
           signal: lookupController.signal,
           headers: { 'content-type': 'application/json' },

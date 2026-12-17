@@ -69,7 +69,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
 
   const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0';
   const first = responseStub();
-  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, first);
+  await login({ method: 'POST', headers: requestHeaders(windows), body: { email: 'owner@example.com', password: 'correct', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, first);
   assert.equal(first.statusCode, 200);
   const issued = [].concat(first.headers.get('set-cookie'));
   assert.ok(issued.some(value => /^admin_trusted_device=/.test(value) && /Max-Age=31536000/.test(value) && /HttpOnly/.test(value) && /Secure/.test(value) && /SameSite=Lax/.test(value)));
@@ -117,7 +117,7 @@ test('owner Windows device receives one-year trust and a stateless seven-day ses
   assert.match(recoveryEntry.body, /دخول المشرفين/);
   const recoveryBrowser = cookieParts(recoveryEntry).find(value => value.startsWith('admin_trusted_device='));
   const reclaimed = responseStub();
-  await login({ method: 'POST', headers: requestHeaders(windows, recoveryBrowser), body: { email: 'owner@example.com', password: 'correct', recaptchaToken: 'test-token', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, reclaimed);
+  await login({ method: 'POST', headers: requestHeaders(windows, recoveryBrowser), body: { email: 'owner@example.com', password: 'correct', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code } }, reclaimed);
   assert.equal(reclaimed.statusCode, 200);
   assert.ok([].concat(reclaimed.headers.get('set-cookie')).some(value => /^__Host-admin_session=/.test(value)));
   const replacedDevice = responseStub();

@@ -30,6 +30,7 @@ async function browserFiles(directory) {
 for (const file of await browserFiles(resolve(projectRoot, 'public'))) {
   if (!/\.(?:js|html|json)$/.test(file)) continue;
   const source = await readFile(file, 'utf8');
+  assert.ok(!/recaptcha|grecaptcha|google\.com\/recaptcha/i.test(source), `Removed challenge remains in browser artifact: ${file}`);
   assert.ok(!source.includes('SUPABASE_SERVICE_ROLE_KEY'), `Service role key reference in browser artifact: ${file}`);
   if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
     assert.ok(!source.includes(process.env.SUPABASE_SERVICE_ROLE_KEY), `Service role key leaked into browser artifact: ${file}`);

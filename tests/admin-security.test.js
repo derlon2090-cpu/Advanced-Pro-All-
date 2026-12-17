@@ -170,7 +170,7 @@ test('three failed admin logins persist one permanent ban, alert and audit event
     'x-vercel-ip-country': 'SA',
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
   };
-  const credentials = { email: 'owner@example.com', password: 'incorrect', recaptchaToken: 'test-token', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code };
+  const credentials = { email: 'owner@example.com', password: 'incorrect', mfaCode: generateTotp('JBSWY3DPEHPK3PXP').code };
   async function submit(overrides = {}) {
     const response = responseStub();
     await login({ method: 'POST', headers, body: credentials, ...overrides }, response);
