@@ -28,7 +28,8 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.equal((await import('../lib/order-state.js')).orderState({days_remaining:3}).active,true);
   assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
   assert.match(source, /const policyCard = points\.length \?/);
-  assert.match(source,/regularCards = packageCard \+ statusCard \+ trustedDeviceCard/);
+  assert.match(source,/regularCards = packageCard \+ statusCard \+ \(trustedDeviceCard \|\| summaryDeviceCard\)/);
+  assert.match(source,/summaryReminderCard \+ summaryRatingCard \+ summarySessionCard/);
   assert.match(source,/reminderCard \+ rating .*orderSessionLog/);
   assert.doesNotMatch(source,/VISA|Mastercard/);
   assert.match(source, /const quickActions = .*quick-action-dock/);

@@ -544,6 +544,9 @@
   .number-skeleton { display:inline-block; width:6em; height:1em; background:#ffffff20; border-radius:6px; }
   .order-details .waiting-time button { color:#ffc88f; background:transparent; border:1px solid currentColor; border-radius:8px; }
   .order-details .session-log-live[data-error] { background:#ffb54917; border:1px solid #f2a84a66; color:#ffd196; cursor:pointer; white-space:normal; }
+  .order-details .summary-session-card { box-sizing:border-box; min-width:0; padding:20px; border:1px solid #63708059; border-radius:15px; background:var(--card-shine); }
+  .order-details .summary-session-card h2 { margin:0 0 10px; font-size:clamp(.93rem,1.55vw,1.28rem); }
+  .order-details .summary-session-card p,.order-details .trusted-device-card p { margin:0 0 12px; color:#c5c7cc; font-size:.82rem; }
   @media (min-width:1024px) and (orientation:landscape), (min-width:1100px) {
     .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,1.4vw,20px); }
     .order-details .track-stack > :last-child:nth-child(odd) { grid-column:1/-1; }
@@ -674,8 +677,8 @@
       const servicePortalUrl = general
         ? order.service_ready && state.active && publicPortal && hasNumber ? publicPortal + '/?order=' + encodeURIComponent(number) : ''
         : serviceDestination(order, actions, token);
-      const detailsButton = general && order.service_ready && state.active && ['main','crunchyroll'].includes(order.portal_type)
-        ? '<a class="verify-details" href="/'+encodeURIComponent(token)+'">التحقق لفتح بيانات الاشتراك</a>' : '';
+      const detailsButton = general
+        ? '<a class="verify-details" href="/'+encodeURIComponent(token)+'">التحقق لفتح تفاصيل الطلب</a>' : '';
       const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لاستلام الحساب ←</a>' : '';
       const directCompensation = location.pathname.startsWith('/compensate/');
       const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
@@ -707,6 +710,11 @@
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi>' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
         </div>
       </section>` : '';
+      const verifyLink = '<a class="verify-details" href="/'+encodeURIComponent(token)+'">تحقق لعرض التفاصيل</a>';
+      const summaryDeviceCard = general ? '<section class="trusted-device-card"><div class="trusted-device-head"><h2>'+cardNumber('03')+'الجهاز الحالي</h2></div><p>تظهر معلومات الجهاز وفرصة النقل بعد التحقق.</p>'+verifyLink+'</section>' : '';
+      const summaryReminderCard = general ? '<section class="reminder-card"><h2>تذكير التجديد بالبريد</h2><p>أضف بريدك لتصلك رسالة قبل انتهاء الاشتراك.</p>'+verifyLink+'</section>' : '';
+      const summaryRatingCard = general ? '<section class="review-card"><h2>تقييم تجربتك</h2><p>يمكنك تقييم الخدمة بعد فتح بيانات الحساب.</p>'+verifyLink+'</section>' : '';
+      const summarySessionCard = general ? '<section class="summary-session-card"><h2>سجل الجلسة</h2><p>تظهر أحداث الدخول والموافقة بعد التحقق من الجهاز.</p>'+verifyLink+'</section>' : '';
       const renewalUrl = [order.renewal_url, actions.renewalStoreUrl].find(value => /^https:\/\//i.test(value)) || '';
       const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 72*60*60*1000);
       const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent renewal-priority"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 72 ساعة' : state.label.includes('مسترد') ? 'أعد الاشتراك الآن' : 'انتهى اشتراكك') + '</h2><p>' + (remaining > 0 && order.service_type === 'crunchyroll' ? 'التجديد المبكر يساعدك على الاحتفاظ بنفس ملفك وقائمة المتابعة وسجل المشاهدة، بحسب توفر الملف عند التجديد.' : 'جدّد الآن لتفادي انقطاع الخدمة.') + '</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">' + (remaining > 0 ? 'جدّد نفس ملفك ←' : 'إعادة الاشتراك ←') + '</a></section>' : '';
@@ -772,8 +780,8 @@
       const supportNumber = String(actions.supportWhatsapp || '').replace(/\D/g,'');
       const supportHref = supportNumber ? 'https://wa.me/' + supportNumber + '?text=' + encodeURIComponent(supportMessage) : '/support?order=' + encodeURIComponent(order.order_number);
       const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>';
-      const regularCards = packageCard + statusCard + trustedDeviceCard +
-        (verified ? reminderCard + rating + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : '') +
+      const regularCards = packageCard + statusCard + (trustedDeviceCard || summaryDeviceCard) +
+        (verified ? reminderCard + rating + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : summaryReminderCard + summaryRatingCard + summarySessionCard) +
         renewalCard + (servicePortalAction ? '' : accountCard) + referralCard + upsellCard;
       const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.label;
