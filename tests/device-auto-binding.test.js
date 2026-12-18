@@ -28,6 +28,7 @@ test('first lookup and verification issue a short handoff without binding the de
       nonce=candidate; return Response.json([{}]);
     }
     if (path.endsWith('/claim_order_first_device')) { claims++; return Response.json({code:'OK'}); }
+    if (path.endsWith('/device_access_events')) return Response.json([]);
     assert.fail('Unexpected database request: '+path);
   });
   const ticket=issueLookupTicket({headers:{}},token);
@@ -52,6 +53,12 @@ test('first lookup and verification issue a short handoff without binding the de
   assert.equal(order.device_bind_token_hash,null);
   assert.equal(claims,0);
   assert.equal(cookies,0);
+  const secondChallenge=await send({action:'challenge'});
+  const claimed=await send({action:'verify',challenge:secondChallenge.data.challenge,phoneLast4:'1234',...dna});
+  assert.equal(claimed.code,200);
+  assert.equal(claimed.data.state,'trusted_first_device');
+  assert.equal(claims,1);
+  assert.equal(cookies,1);
 });
 
 test('vault reveal alone binds after correct phone digits and never exposes secrets on failure', async t => {

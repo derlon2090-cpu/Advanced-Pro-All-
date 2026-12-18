@@ -547,6 +547,11 @@
   .order-details .summary-session-card { box-sizing:border-box; min-width:0; padding:20px; border:1px solid #63708059; border-radius:15px; background:var(--card-shine); }
   .order-details .summary-session-card h2 { margin:0 0 10px; font-size:clamp(.93rem,1.55vw,1.28rem); }
   .order-details .summary-session-card p,.order-details .trusted-device-card p { margin:0 0 12px; color:#c5c7cc; font-size:.82rem; }
+  .order-details #summaryVerifyForm { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+  .order-details #summaryVerifyForm input { min-width:0; padding:10px; border:1px solid #637080; border-radius:8px; background:#0b1422; color:#fff; font:inherit; }
+  .order-details #summaryVerifyForm button { padding:10px; border:0; border-radius:8px; background:#f47521; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+  .order-details #summaryVerifyForm small { grid-column:1/-1; color:#ffbd87; }
+  @media (max-width:430px) { .order-details #summaryVerifyForm { grid-template-columns:1fr; } }
   @media (min-width:1024px) and (orientation:landscape), (min-width:1100px) {
     .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,1.4vw,20px); }
     .order-details .track-stack > :last-child:nth-child(odd) { grid-column:1/-1; }
@@ -672,13 +677,13 @@
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
       const points = String(order.acknowledgment_text || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && x !== '-');
       const productName = String(order.product_name || 'اشتراك رقمي');
-      const publicPortal = order.portal_type === 'crunchyroll' ? 'https://anime.advpro.app' :
+      const publicPortal = order.service_type === 'crunchyroll' ? 'https://anime.advpro.app' :
         order.service_type === 'chatgpt' && order.portal_type !== 'none' ? 'https://gpt.advpro.app' : '';
       const servicePortalUrl = general
         ? order.service_ready && state.active && publicPortal && hasNumber ? publicPortal + '/?order=' + encodeURIComponent(number) : ''
         : serviceDestination(order, actions, token);
-      const detailsButton = general
-        ? '<a class="verify-details" href="/'+encodeURIComponent(token)+'">التحقق لفتح تفاصيل الطلب</a>' : '';
+      const detailsButton = general && !servicePortalUrl
+        ? '<a class="verify-details" href="#summaryVerification">توثيق الجهاز وفتح تفاصيل الطلب</a>' : '';
       const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لاستلام الحساب ←</a>' : '';
       const directCompensation = location.pathname.startsWith('/compensate/');
       const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
@@ -710,8 +715,8 @@
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi>' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
         </div>
       </section>` : '';
-      const verifyLink = '<a class="verify-details" href="/'+encodeURIComponent(token)+'">تحقق لعرض التفاصيل</a>';
-      const summaryDeviceCard = general ? '<section class="trusted-device-card"><div class="trusted-device-head"><h2>'+cardNumber('03')+'الجهاز الحالي</h2></div><p>تظهر معلومات الجهاز وفرصة النقل بعد التحقق.</p>'+verifyLink+'</section>' : '';
+      const verifyLink = '<a class="verify-details" href="#summaryVerification">توثيق الجهاز وفتح التفاصيل</a>';
+      const summaryDeviceCard = general ? '<section class="trusted-device-card" id="summaryVerification"><div class="trusted-device-head"><h2>'+cardNumber('03')+'الجهاز الحالي</h2></div><p>أدخل آخر 4 أرقام من جوالك المسجل في الطلب لتوثيق هذا الجهاز وفتح البيانات.</p><form id="summaryVerifyForm"><input id="summaryPhoneLast4" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" required aria-label="آخر 4 أرقام من الجوال" placeholder="آخر 4 أرقام من الجوال"><button type="submit">توثيق الجهاز وفتح التفاصيل</button><small id="summaryVerifyStatus" role="status"></small></form></section>' : '';
       const summaryReminderCard = general ? '<section class="reminder-card"><h2>تذكير التجديد بالبريد</h2><p>أضف بريدك لتصلك رسالة قبل انتهاء الاشتراك.</p>'+verifyLink+'</section>' : '';
       const summaryRatingCard = general ? '<section class="review-card"><h2>تقييم تجربتك</h2><p>يمكنك تقييم الخدمة بعد فتح بيانات الحساب.</p>'+verifyLink+'</section>' : '';
       const summarySessionCard = general ? '<section class="summary-session-card"><h2>سجل الجلسة</h2><p>تظهر أحداث الدخول والموافقة بعد التحقق من الجهاز.</p>'+verifyLink+'</section>' : '';
@@ -809,6 +814,18 @@
             <span class="dashboard-product">${escapeHtml(serviceMeta(order).name)} · أدفانسد برو</span>
           </div></footer>
         </main>`;
+      const summaryVerifyForm = portal.querySelector('#summaryVerifyForm');
+      if (summaryVerifyForm) summaryVerifyForm.onsubmit = async event => {
+        event.preventDefault();
+        const button = summaryVerifyForm.querySelector('button');
+        const status = portal.querySelector('#summaryVerifyStatus');
+        button.disabled = true; status.textContent = 'جارٍ توثيق الجهاز…';
+        try {
+          const verifiedToken = await verifyOrderDevice({ token, phoneLast4:portal.querySelector('#summaryPhoneLast4').value, onOtherOrder:returnToOrderLookup });
+          if (verifiedToken) location.assign('/' + encodeURIComponent(verifiedToken));
+        } catch (error) { status.textContent = error.message || 'تعذر التحقق. أعد المحاولة.'; }
+        finally { button.disabled = false; }
+      };
 
       for (const label of portal.querySelectorAll('.account-package, .package-title, .dashboard-product, .identity-top h1')) {
         label.prepend(ServiceIcon(order));
