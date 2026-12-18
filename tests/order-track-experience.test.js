@@ -364,12 +364,13 @@ test('main lookup waits for verified details and session history before opening 
   assert.equal(consume(canonical), null);
 });
 
-test('order document styles its fallback before markup and avoids a large logo flash', async () => {
+test('order document shows a small logo before prepared details render', async () => {
   const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
   assert.match(html, /id="portalLoading"[^>]*role="status"/);
-  assert.doesNotMatch(html, /id="portalLoading"[^>]*><img/);
+  assert.match(html, /id="portalLoading"[^>]*><img[^>]*width="48" height="48"/);
   assert.ok(html.indexOf('#portalLoading{min-height:100dvh') < html.indexOf('id="portalLoading"'));
+  assert.match(html, /#portalLoading img\{display:block;width:48px;height:48px;object-fit:contain/);
   assert.match(html, /#portal:has\(> \*\) \+ #portalLoading\{display:none\}/);
   assert.match(source, /const prepared = consumePreparedOrder\(token\);[\s\S]*?await loadVerifiedOrder\(false, prepared\.payload\)/);
   assert.doesNotMatch(html, /verification-orbit|جارٍ التحقق من الطلب…/);
