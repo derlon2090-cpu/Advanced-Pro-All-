@@ -138,7 +138,11 @@ test('allocation fills an open account before another and restock serves the old
   await order(pg,62);
   const {rows:[packed]}=await pg.query('select public.allocate_best_slot($1) as value',[id(62)]);
   assert.equal(packed.value.email_account_id,id(6));
+  await pg.query('update email_accounts set is_active=false where id=$1',[id(6)]);
+  await pg.query('update email_accounts set is_active=false where id=$1',[id(7)]);
   await order(pg,63,365); await order(pg,64,365);
+  await pg.query("update orders set customer_phone='+966500000063' where id=$1",[id(63)]);
+  await pg.query("update orders set customer_phone='+966500000064' where id=$1",[id(64)]);
   await pg.query('select public.allocate_best_slot($1)',[id(63)]);
   await pg.query('select public.allocate_best_slot($1)',[id(64)]);
   const {rows:waiting}=await pg.query("select id from orders where status::text='awaiting_restock' order by created_at,id");
@@ -166,4 +170,19 @@ test('legacy paid Crunchyroll order receives an available parent account without
   const {rows:[repeat]}=await pg.query('select public.allocate_best_slot($1) as value',[id(91)]);
   assert.equal(repeat.value.assigned,false);
   assert.equal(repeat.value.email_account_id,id(9));
+});
+
+test('a shorter active parent term can fulfill a longer customer term and flags renewal', async t => {
+  const pg=await fixture(t);
+  await account(pg,10,10);
+  await order(pg,101,30);
+  const {rows:[result]}=await pg.query('select public.allocate_best_slot($1) as value',[id(101)]);
+  assert.equal(result.value.assigned,true);
+  assert.equal(result.value.email_account_id,id(10));
+  const {rows:[seat]}=await pg.query('select customer_expires_at from account_assignments where order_id=$1',[id(101)]);
+  const {rows:[parent]}=await pg.query('select subscription_expires_at from email_accounts where id=$1',[id(10)]);
+  assert.ok(new Date(seat.customer_expires_at)>new Date(parent.subscription_expires_at));
+  const {rows:alerts}=await pg.query("select entity_id from admin_notifications where source='crunchyroll_allocation'");
+  assert.equal(alerts.length,1);
+  assert.equal(alerts[0].entity_id,id(10));
 });
