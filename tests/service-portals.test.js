@@ -108,9 +108,13 @@ test('service portals offer a return to lookup only after entering the result vi
     '../ui/chatgpt-portal.html',
     '../ui/compensate-portal.html',
   ].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
-  for (const page of pages) {
+  for (const [index,page] of pages.entries()) {
     assert.match(page, /<\/p><button id="switchOrder" class="hero-switch-order" type="button" hidden>[^\n]*استعلام عن طلب آخر[^\n]*<\/button><\/div><\/section>/);
-    assert.match(page, /\$\('switchOrder'\)\.hidden=(?:id|name)!=='(?:dashboard|result)'/);
+    if (index===0) {
+      assert.match(page, /id="detailsMast"[^>]*hidden/);
+      assert.match(page, /id="detailsSwitchOrder"/);
+      assert.match(page, /\$\('detailsMast'\)\.hidden=!details/);
+    } else assert.match(page, /\$\('switchOrder'\)\.hidden=(?:id|name)!=='(?:dashboard|result)'/);
     assert.match(page, /returnToOrderLookup\(/);
     assert.doesNotMatch(page, /flow-steps|flow-step|flowSteps/);
   }

@@ -439,6 +439,9 @@ export default async function handler(request, response) {
   order.profile_pin = profilePin;
   order.account_mode = accountMode;
   order.credentials_available = credentialsAvailable;
+  order.credentials_issue = credentialsAvailable ? null : !assignedAccount ? 'no_assignment'
+    : !assignedAccount.mailbox_alias || !decryptPassword(connection.password) ? 'account_credentials_missing'
+      : Date.parse(assignment?.customer_expires_at || order.expires_at) <= Date.now() ? 'seat_expired' : 'order_not_ready';
   order.first_vault_ready = firstVault && order.credentials_available;
   order.password_change_allowed = accountMode==='private' && order.service_type==='crunchyroll' && assignedAccount?.credential_scope==='crunchyroll_native';
   order.security_activity = {

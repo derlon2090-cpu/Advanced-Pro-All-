@@ -17,6 +17,7 @@ import { lookupFailureGuard } from '../../lib/lookup-failure-guard.js';
 import { recoverSallaLookup, sallaLookupUnavailable } from '../../lib/salla-lookup-recovery.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { portalRoute } from '../../lib/portal-routing.js';
+import { recoverActiveCrunchyrollAssignment } from '../../lib/crunchyroll-assignment-recovery.js';
 import { staticErrorMessage } from '../../lib/static-error-messages.js';
 import { recordOrderSessionEvent, requestSessionDetails } from '../../lib/session-log-api.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
@@ -214,7 +215,7 @@ async function handleAccess(request, response) {
   catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
   if (guard.blocked) return response.status(429).setHeader('Retry-After',String(guard.retry_after||60)).json({code:'RATE_LIMITED',message:'محاولات كثيرة. حاول لاحقًا.'});
   const query = new URLSearchParams({
-    select: 'id,tracking_token,service_type,portal_type,account_assignments(email_account_id,released_at),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,requested_account_mode,tracking_token,service_type,portal_type,account_assignments(email_account_id,released_at),' + expiryFields + ',' + lookupBindingFields,
     or: `(reference_id.eq.${orderNumber},salla_reference_id.eq.${orderNumber},salla_order_id.eq.${orderNumber},order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,
     order: 'tracking_token.desc.nullslast,id.asc',
     limit: '1',
@@ -255,7 +256,13 @@ async function handleAccess(request, response) {
     const allocation = await db('rpc/allocate_best_slot', { method:'POST', body:JSON.stringify({ p_order_id:order.id }) }).catch(() => null);
     if (!allocation?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر تجهيز الحساب حاليًا. حاول مجددًا.' });
     const result = await allocation.json().catch(() => null);
-    if (!result?.assigned) return response.status(409).json({ code:'ORDER_PREPARING', message:'اشتراكك مسجّل ومدفوع، لكن لم يتوفر مقعد جاهز على حساب أم مناسب بعد.' });
+    if (!result?.assigned && !result?.email_account_id) {
+      const recovered = await recoverActiveCrunchyrollAssignment(db, order);
+      if (recovered.unavailable) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر تخصيص الحساب حاليًا. حاول مجددًا بعد قليل.' });
+      if (!recovered.assigned) return response.status(409).json({ code:'ORDER_PREPARING', message:recovered.credentialsMissing
+        ? 'يوجد حساب أم، لكن بيانات دخوله غير جاهزة أو لا تغطي مدة اشتراكك. جارٍ تجهيز حساب مناسب.'
+        : 'اشتراكك مسجّل ومدفوع، لكن لم يتوفر مقعد جاهز على حساب أم مناسب بعد.' });
+    }
   }
   const ticket = issueLookupTicket(request, order.tracking_token);
   return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
