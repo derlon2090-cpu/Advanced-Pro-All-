@@ -29,6 +29,7 @@ test('ISO has eight state guides, no raw markup, stable prefix and a six-message
   assert.doesNotMatch(redact('رمز التفعيل ١٢٣٤٥٦ كلمة المرور: Secret44! test@demo.com sk-example123456'),/Secret|demo|١٢٣|sk-/);
   assert.doesNotMatch(redact('كلمة المرور TestPassword'),/TestPassword/);
   assert.match(cleanAssistantText('خطأ E403'),/E403/);
+  assert.equal(cleanAssistantText('أوقف **VPN** مؤقتاً'),'أوقف VPN مؤقتاً');
   assert.equal(cleanAssistantText('- أ\n- ب\n- ج\n- د\n- هـ\nتواصل مع الدعم الفني'),'1. أ\n2. ب\n3. ج\n4. د\nتواصل مع الدعم الفني');
   assert.equal(meaningful('اباباباب'),false);
   const a=completion({portal:'inquiry'},Array.from({length:15},(_,i)=>({role:i%2?'user':'assistant',content:String(i)})),'سؤالي');
@@ -94,6 +95,9 @@ test('ISO authenticates every operation and commits only complete turns under a 
   assert.equal((await call('send',{message:'x'.repeat(301)})).code,400);
   assert.equal((await call('send',{message:'!!!'})).status,'duplicate');
   assert.equal(requests,0);
+  for(let i=0;i<15;i++)assert.equal((await call('quick',{chip:i%4})).status,'saved');
+  assert.equal((await call('list')).chats.length,0);
+  assert.equal(requests,0);
   const message='أحتاج مساعدة test@example.com كلمة المرور: SecretWord الرمز 123456';
   const turn={message,portal:'crunchyroll',orderState:'expired',nonce:randomUUID()};
   const advance=()=>pg.exec('update iso_order_usage set next_send=null');
@@ -107,36 +111,44 @@ test('ISO authenticates every operation and commits only complete turns under a 
   assert.equal((await call('send',turn)).status,'duplicate');
   await call('support');
   assert.equal((await pg.query('select escalated_to_support from iso_conversations')).rows[0].escalated_to_support,true);
-  for(let i=1;i<10;i++){await advance();assert.equal((await call('quick',{chip:i%2})).status,'saved')}
-  assert.equal((await call('quick',{chip:0})).status,'limit');
+  for(let i=1;i<10;i++){
+    await advance();
+    const reply=await call('send',{message:'مشكلة التفعيل '+i});
+    assert.equal(reply.status,'saved');
+    assert.equal(reply.closed,i===9);
+  }
+  assert.equal((await call('list')).chats[0].closed,true);
+  assert.equal((await call('send',{message})).status,'limit');
   assert.equal((await call('hide')).status,'ok');
   assert.equal((await call('list')).chats.length,0);
-  for(let i=0;i<2;i++){await advance();assert.equal((await call('quick',{chip:1,id:randomUUID()})).status,'saved')}
+  assert.deepEqual((await pg.query('select messages from iso_conversations where hidden_by_user')).rows[0].messages,[]);
+  for(let i=0;i<2;i++){await advance();assert.equal((await call('send',{message,id:randomUUID()})).status,'saved')}
   await advance();
-  assert.equal((await call('quick',{chip:1,id:randomUUID()})).status,'limit');
+  assert.equal((await call('send',{message,id:randomUUID()})).status,'limit');
   assert.equal((await call('list')).available,false);
-  assert.equal(requests,2);
+  assert.equal(requests,13);
   // A fresh order with simultaneous starts: busy callers retry after the cooldown.
   order.id=randomUUID();
   const second=createDeviceBinding({},order.id);
   order.device_bind_token_hash=second.tokenHash;
   headers.cookie='advpro_device_id='+second.cookie;
   await pg.query('insert into orders values ($1,$2)',[order.id,second.tokenHash]);
-  const attempts=Array.from({length:5},()=>({chip:1,id:randomUUID(),nonce:randomUUID()}));
+  const attempts=Array.from({length:5},()=>({message,id:randomUUID(),nonce:randomUUID()}));
   let waiting=attempts, results=[];
-  while(waiting.length && results.length<3){
+  while(waiting.length){
     await advance();
-    const batch=await Promise.all(waiting.map(body=>call('quick',body)));
-    assert.equal(batch.filter(r=>r.status==='saved').length,1);
+    const batch=await Promise.all(waiting.map(body=>call('send',body)));
+    assert.equal(batch.filter(r=>r.status==='saved').length,results.length<3?1:0);
     results.push(...batch.filter(r=>r.status!=='busy'));
     waiting=waiting.filter((_,i)=>batch[i].status==='busy');
   }
   assert.equal(results.filter(r=>r.status==='saved').length,3);
   assert.equal(results.filter(r=>r.status==='limit').length,2);
   const original=attempts[0];
-  assert.equal((await call('quick',original)).status,'saved');
+  assert.equal((await call('send',original)).status,'saved');
   assert.equal((await call('list')).chats.length,3);
-  assert.equal(requests,2);
+  assert.equal(requests,16);
+  requests=0;
   async function fresh(){
     order.id=randomUUID();
     const next=createDeviceBinding({},order.id);
@@ -148,14 +160,14 @@ test('ISO authenticates every operation and commits only complete turns under a 
   buckets.clear();
   unavailable=true;
   assert.equal((await call('send',{message})).status,'fallback');
-  assert.equal(requests,2);
+  assert.equal(requests,0);
   unavailable=false;
   provider=429;
   for(let i=1;i<=22;i++){
     await advance();
     assert.equal((await call('send',{message,id:randomUUID()},{'x-forwarded-for':'192.0.2.'+i})).status,'fallback');
   }
-  assert.equal(requests,22,'failed attempts remain bounded even across IP changes');
+  assert.equal(requests,20,'failed attempts remain bounded even across IP changes');
   assert.equal((await call('list')).chats.length,0);
   await advance();buckets.clear();provider=200;
   for(let c=0;c<3;c++){
@@ -174,7 +186,7 @@ test('ISO authenticates every operation and commits only complete turns under a 
     await call('hide',{id:thread});
   }
   assert.equal((await call('send',{id:randomUUID(),message})).status,'limit');
-  assert.equal(requests,52,'only thirty successful calls even after retries and deletions');
+  assert.equal(requests,50,'only thirty successful calls even after retries and deletions');
   await fresh();
   buckets.clear();
   for(let i=0;i<20;i++){
@@ -185,5 +197,23 @@ test('ISO authenticates every operation and commits only complete turns under a 
   await fresh();
   provider=200;
   assert.equal((await call('send',{message})).status,'fallback');
-  assert.equal(requests,72,'one IP stays capped across orders');
+  assert.equal(requests,70,'one IP stays capped across orders');
+  // A disconnected browser must cancel the upstream request and release the lease.
+  buckets.clear();
+  await advance();
+  const client=new AbortController();
+  let cancelled=false;
+  globalThis.fetch=async(url,options)=>{
+    client.abort();
+    cancelled=options.signal.aborted;
+    options.signal.throwIfAborted();
+  };
+  const res={setHeader(){},status(code){this.code=code;return this},json(){return this.code}};
+  assert.equal(await isoHandler({headers,method:'POST',signal:client.signal,body:{
+    op:'send',id:randomUUID(),nonce:randomUUID(),token:'abcdefghijklmno1234567',message
+  }},res,db),503);
+  assert.equal(cancelled,true);
+  assert.equal((await call('list')).chats.length,0);
+  assert.deepEqual((await pg.query('select conversations_used,lease from iso_order_usage where order_id=$1',[order.id])).rows[0],
+    {conversations_used:0,lease:null});
 });
