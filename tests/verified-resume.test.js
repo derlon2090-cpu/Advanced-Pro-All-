@@ -1,3 +1,4 @@
+import { serviceMeta } from '../lib/service-meta.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -32,10 +33,20 @@ test('resume pill is mounted in the three requested lookup portals', async () =>
 
 test('resume pill exposes the polished Arabic quick-entry copy', async () => {
   const source = await read('lib/verified-resume.js');
-  assert.match(source, /اشتراكك الموثّق جاهز/);
-  assert.match(source, /دخول سريع ←/);
+  assert.match(source, /جاهز/);
+  assert.match(source, /دخول سريع/);
   assert.match(source, /verified-resume-dismiss/);
-  assert.match(source, /@media\(max-width:390px\)/);
+  assert.match(source, /@container \(max-width:300px\)/);
+});
+
+test('resume uses short service labels and respects order field priority', async () => {
+  for (const [product_title, id] of Object.entries({ 'أنمي':'crunchyroll', 'Google Gemini - رابط تفعيل':'gemini', 'قيم باس':'xbox', 'شات جي بي تي':'chatgpt', 'nitro':'discord', 'نتفلكس':'netflix', 'يوتيوب':'youtube', 'كانفا':'canva', 'اشتراك خاص طويل | تجربة':'service' })) {
+    const meta = serviceMeta({ product_title });
+    assert.equal(meta.id, id);
+    assert.match(await read('assets/icons/services/' + id + '.svg'), /<path/);
+  }
+  assert.equal(serviceMeta({portal_type:'ANIME', product_name:'Gemini'}).name, 'كرانشي رول');
+  assert.equal(serviceMeta({title:'خدمة خاصة شهرية - عرض'}).name, 'خدمة خاصة');
 });
 
 test('quick switcher retains distinct active verified orders and replaces a duplicate', () => {

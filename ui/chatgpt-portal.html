@@ -80,6 +80,8 @@
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } from '/lib/order-progress.js';
     import { isChatgptOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
+    import { ServiceIcon, serviceMeta } from '/lib/service-meta.js';
+    document.querySelector('.hero-copy h1')?.prepend(ServiceIcon({ service_type: 'chatgpt' }));
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
     import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';

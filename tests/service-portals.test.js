@@ -134,7 +134,9 @@ test('service and warranty forms wait for submission and verify only after a mat
     let status = 404;
     runInNewContext(script, {
       cleanOrder: normalizeOrderNumber, isAdministrativeOrderBlock, URLSearchParams, TypeError,
-      document: { getElementById: element, querySelector: element, querySelectorAll: () => [] },
+      ServiceIcon: order => order.service_type,
+      document: { getElementById: element, querySelector: selector => selector === '.hero-copy h1'
+        ? { prepend: icon => assert.equal(icon, file) } : element(selector), querySelectorAll: () => [] },
       location: { hostname: host, pathname: '/', search: '?order=123456' },
       localStorage: { getItem: () => 'browser-anchor' },
       requestAnimationFrame() {},

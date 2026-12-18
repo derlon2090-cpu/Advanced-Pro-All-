@@ -526,6 +526,7 @@
       return mountRenewalCard(portal, data);
     };
     let stopExpiryWatch = () => {};
+    const { ServiceIcon, serviceMeta } = await import('/lib/service-meta.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { mountCustomerSecurityLog } = await import('/lib/customer-security-log.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
@@ -629,6 +630,7 @@
       const phoneField = directCompensation ? phoneInput : `<div class="credential-otp" dir="ltr">${phoneInput}${'<span aria-hidden="true">–</span>'.repeat(4)}</div>`;
       const accountCard = order.credentials_available ? `<section class="account-card">
         <h2>${cardNumber('01')}بيانات الحساب <span aria-hidden="true">🔒</span></h2>
+        <div class="account-package">${escapeHtml(serviceMeta(order).name)}</div>
         <div id="credentialGate" class="credential-unlock">
           <p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة (عرض لمدة دقيقة).</p>
           <form class="credential-unlock-form" data-credential-unlock>
@@ -737,6 +739,9 @@
           </div></footer>
         </main>`;
 
+      for (const label of portal.querySelectorAll('.account-package, .dashboard-service strong, .dashboard-product, .identity-top h1')) {
+        label.prepend(ServiceIcon(order));
+      }
       bindCopyButtons();
       stopCredentialReveal();
       const credentialGate=document.getElementById('credentialGate'),credentialFields=document.getElementById('credentialFields');

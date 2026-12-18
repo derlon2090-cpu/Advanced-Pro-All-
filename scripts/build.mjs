@@ -57,7 +57,7 @@ const progressBoot = "document.documentElement.dataset.orderProgress=location.ha
 const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,128}\\/?$/.test(location.pathname))${progressBoot}</script>`;
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
-const portalThemeColor = "#090d16";
+const portalThemeColor = "#070b14";
 const localFont = `<link rel="preload" href="/assets/fonts/Cairo-Arabic.woff2" as="font" type="font/woff2" crossorigin><style>
 @font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Arabic.woff2') format('woff2');font-style:normal;font-weight:400 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
 @font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Latin.woff2') format('woff2');font-style:normal;font-weight:400 900;font-display:swap;unicode-range:U+0000-024F,U+2000-206F}
@@ -72,7 +72,7 @@ const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
-const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#090d16"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
+const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#070b14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
 await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
@@ -81,7 +81,7 @@ const browserModules = [
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
   'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js',
-  'subscription-renewal-client.js', 'verified-resume.js', 'quick-ops.js',
+  'subscription-renewal-client.js', 'verified-resume.js', 'service-meta.js', 'quick-ops.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
 await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));

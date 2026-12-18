@@ -34,7 +34,7 @@
   .portal-health[hidden] { display: none !important; }
   .portal-health[data-status="pending"],.portal-health[data-status="degraded"],.portal-health[data-status="unavailable"] { border-color: #f59e0b55; color: #fbbf24; }
   .portal-health[data-status="pending"] .radar-indicator i,.portal-health[data-status="degraded"] .radar-indicator i,.portal-health[data-status="unavailable"] .radar-indicator i { background: #f59e0b; box-shadow: none; }
-  html.current-home body, body.split-home-ready { background: #070a13 !important; }
+  html.current-home body, body.split-home-ready { background: #070b14 !important; }
   .single-home { display: flex; flex-direction: column; min-height: 100vh; overflow: visible; background: #070a13; }
   .portal-nav { position: sticky; top: 0; inset-inline: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; min-height: 76px; padding: 10px max(24px, calc((100vw - 1300px)/2)); border-bottom: 1px solid #ffffff1a; background: #0a0f1ce8; backdrop-filter: blur(20px); }
   .portal-brand { display: inline-flex; align-items: center; gap: 9px; width: max-content; color: white; text-decoration: none; }
@@ -54,7 +54,9 @@
   .single-card { padding: 28px; border-color: #ffffff1a; border-radius: 24px; background: #0e1220ed; transition: border-color .2s, box-shadow .2s; }
   .single-card[data-state="loading"] { border-color: #f4752199; box-shadow: 0 20px 58px #02081799,0 0 30px #f4752129; }
   .single-card[data-state="success"] { border-color: #10b981b3; box-shadow: 0 20px 58px #02081799,0 0 28px #10b98124; }
-  .single-card[data-state="not_found"] { border-color: #f43f5e99; }
+  .single-card[data-state="not_found"] .lookup-feedback { margin-top:14px; background:#f43f5e12; border:1px solid #fb718540; border-radius:12px; padding:14px; text-align:center; }
+  .lookup-feedback .single-message { margin:0; line-height:1.75; }
+  .lookup-feedback .lookup-support:not([hidden]) { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; background:#f475211a; border-radius:10px; }
   .single-card[data-state="rate_limited"] { border-color: #f59e0b99; }
   .single-card[data-state="success"] .single-action { background: #10b981; }
   .single-card[data-state="rate_limited"] .single-action { background: #92400e; }
@@ -125,12 +127,29 @@
   @media (max-width: 650px) { .portal-nav { grid-template-columns: 1fr auto; } .portal-links,.portal-nav .account-vip { display: none; } .portal-mobile-menu { display: block; justify-self: end; position: relative; } .portal-mobile-menu summary { padding: 8px 11px; border: 1px solid #ffffff30; border-radius: 8px; color: white; list-style: none; cursor: pointer; } .portal-mobile-menu nav { position: absolute; left: 0; top: 44px; display: grid; gap: 12px; min-width: 200px; padding: 16px; border: 1px solid #ffffff30; border-radius: 12px; background: #0e1220; } .split-top { min-height: 170px; padding: 18px 16px 56px; } .split-title { font-size: 2rem; } .split-bottom { padding: 0 14px 6px; } .floating-wrap { transform: translateY(-32px); } .single-card { padding: 18px 16px; } .single-home .order-stage-layout > .single-card { min-height: 365px; } .single-input { padding-inline: 42px 76px; } .clean-footer { padding: 8px 12px; } .footer-row { display: grid; justify-items: center; text-align: center; } .footer-brand small { display: none; } .footer-links { justify-content: center; gap: 3px 7px; } .footer-end { display: grid; justify-items: center; margin-top: 5px; text-align: center; } .footer-end .copyright { font-size: .66rem; } .footer-badges { justify-content: center; } .footer-badges span { font-size: .58rem; padding: 3px 5px; } html[data-order-progress="mismatch"] .split-top { min-height: 110px; padding: 9px 16px 32px; } html[data-order-progress="mismatch"] .split-title { font-size: 1.35rem; } html[data-order-progress="mismatch"] .split-copy p { font-size: .75rem; } }
   /* Shared mobile shell and information pages */
   * { box-sizing: border-box; }
-  html,body { margin: 0; background: #090d16 !important; overflow-x: clip; }
+  html,body { margin: 0; background: #070b14 !important; overflow-x: clip; }
   html { color-scheme: dark; }
-  body { padding-top: env(safe-area-inset-top,0px); padding-bottom: env(safe-area-inset-bottom,0px); }
-  .single-home { min-height: 100dvh; background: #090d16; }
-  .portal-nav { top: env(safe-area-inset-top,0px); }
-  .clean-footer { padding-bottom: max(24px, env(safe-area-inset-bottom,0px)); }
+  html, body, .single-home { min-height: 100dvh; background-color: #070b14; }
+  .portal-nav { top:0; overflow:visible; padding-block:max(12px,env(safe-area-inset-top,0px)) 12px; background:#070b14f2; }
+  .single-home .clean-footer { padding-bottom:32px; }
+  .single-home .split-lead { text-wrap:balance; }
+  .single-home .single-card .portal-health { width:fit-content; max-width:100%; min-height:34px; padding:6px 14px; border-radius:999px; font-size:12px; }
+  .single-home .portal-health[data-status="operational"] { background:#10b98114; color:#a7f3d0; }
+  .single-home .split-top { padding-inline:32px; }
+  .order-input-wrap .single-input { padding-inline:72px; }
+  .order-input-wrap .paste-tool { right:6px; left:auto; min-width:0; width:60px; padding:0 4px; font-size:13px; }
+  .order-input-wrap .clear-tool { left:8px; right:auto; }
+  @media(max-width:639px) {
+    .single-home .clean-footer { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 5.5rem); }
+    .single-home .portal-nav { padding-inline:16px; display:flex; justify-content:space-between; }
+    .single-home .split-top { padding-inline:20px; }
+  }
+  @media(max-width:360px) {
+    .single-home .single-card { padding-inline:10px; }
+    .single-home .split-bottom { padding-inline:10px; }
+    .order-input-wrap .single-input { padding-inline:64px; font-size:16px; }
+    .order-input-wrap .paste-tool { width:55px; }
+  }
   .info-main { width: min(720px,calc(100% - 32px)); margin: 0 auto; padding: 24px 0 56px; min-width: 0; overflow-wrap: anywhere; }
   .info-back { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 14px; border: 1px solid #f59e0b55; border-radius: 11px; background: #f59e0b12; color: #fdba74 !important; text-decoration: none; font-weight: 700; font-size: .88rem; }
   .info-intro { padding: 32px 0 10px; }
@@ -224,7 +243,7 @@
       } catch (error) { status.textContent = error.message; button.disabled = false; }
     };
     let lookupState = 'idle', retryTimer = null;
-    const stateLabel = { idle:'متابعة الطلب ←', loading:'جارٍ مطابقة الطلب مع سلة…', success:'✓ تم التحقق — جاري فتح البوابة…', not_found:'حاول مرة أخرى', rejected:'تحقق من الطلب مجددًا' };
+    const stateLabel = { idle:'متابعة الطلب ←', loading:'جارٍ مطابقة الطلب مع سلة…', success:'✓ تم التحقق — جاري فتح البوابة…', not_found:'متابعة الطلب ←', rejected:'تحقق من الطلب مجددًا' };
     const setState = (state, seconds = 0) => {
       lookupState = state;
       if (card) card.dataset.state = state;
@@ -236,7 +255,7 @@
           if (row) { row.className = phase; const icon = row.querySelector('span'); if (icon) icon.textContent = phase === 'done' ? '✓' : phase === 'active' ? '⟳' : '○'; }
         }
       }
-      if (health) health.hidden = state !== 'idle';
+      if (health) health.hidden = !['idle','not_found'].includes(state);
       if (supportLink) supportLink.hidden = state !== 'not_found';
       if (actionLabel) actionLabel.textContent = state === 'rate_limited' ? 'انتظر ' + String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0') : stateLabel[state] || stateLabel.idle;
       button.disabled = state === 'loading' || state === 'success' || state === 'rate_limited';
@@ -452,7 +471,8 @@
         if (result.status === 404) {
           orderInput.setAttribute('aria-invalid', 'true');
           setState('not_found');
-          showMessage('لم نجد طلبًا بهذا الرقم. تأكد من إدخال الأرقام فقط من فاتورة سلة. تواصل مع الدعم الفني عند الحاجة.');
+          if (supportLink) supportLink.href = '/support?order=' + encodeURIComponent(orderNumber);
+          showMessage('لم نجد طلبًا بهذا الرقم. تأكد من إدخال أرقام فاتورة سلة فقط.');
           return;
         }
         if (result.status === 409 && ['ORDER_PREPARING','PAYMENT_PENDING','pending_salla_sync','awaiting_restock'].includes(data.code)) {

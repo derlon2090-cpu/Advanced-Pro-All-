@@ -523,6 +523,8 @@
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
     import { isCrunchyrollOrder } from '/lib/service-product.js';
     import { bindingHeaders } from '/lib/device-bind-client.js';
+    import { ServiceIcon, serviceMeta } from '/lib/service-meta.js';
+    document.querySelector('.hero-copy h1')?.prepend(ServiceIcon({ service_type: 'crunchyroll' }));
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
     import { detectInAppBrowser } from '/lib/in-app-browser.js';
@@ -996,7 +998,7 @@
       stopExpiryWatch();
       stopExpiryWatch=watchSubscriptionExpiry(order,showExpired);
       plainPassword='';
-      $('orderLabel').textContent=order.product_name||'Crunchyroll';
+      $('orderLabel').replaceChildren(ServiceIcon(order), serviceMeta(order).name);
       $('dashboardOrder').textContent='طلب #' + order.order_number + (order.is_profile_renewal ? ' · تم تجديد نفس الملف وحفظ سجل المشاهدة ✓' : '');
       const safeDate=value=>value&&!Number.isNaN(Date.parse(value))?new Date(value).toLocaleDateString('ar-SA'):'—';
       $('warrantyPrintSummary').textContent=`الطلب #${order.order_number} · ${order.product_name||'كرانشي رول'} · البداية ${safeDate(order.starts_at)} · النهاية ${safeDate(order.expires_at)} · الضمان حتى ${safeDate(order.warranty_expires_at)}`;
