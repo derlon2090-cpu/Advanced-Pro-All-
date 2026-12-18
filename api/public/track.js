@@ -66,7 +66,7 @@ async function readCrunchyrollViolations(order, deviceVerified) {
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : '';
 const displayOrderNumber = order => {
   const values = [order.order_number, order.reference_id, order.salla_reference_id, order.salla_order_id]
-    .map(value => String(value || '').trim().replace(/^#/, '')).filter(Boolean);
+    .map(value => String(value || '').trim().replace(/^#/, '')).filter(value => value && !/^0+$/.test(value));
   return values.find(value => /^[0-9]+$/.test(value)) || values[0] || '';
 };
 const deviceSecret = () => process.env.DEVICE_BINDING_SECRET;
@@ -143,7 +143,7 @@ export default async function handler(request, response) {
     const service_ready = row.payment_status === 'paid' && orderState(row).active &&
       (portal_type !== 'none' || service_type === 'crunchyroll');
     const order = {order_number:displayOrderNumber(row),product_name,service_type,portal_type,service_ready,
-      can_bind_device:row.payment_status === 'paid',status,salla_status,starts_at,expires_at,
+      can_bind_device:true,status,salla_status,starts_at,expires_at,
       has_warranty,warranty_expires_at,duration_days:row.duration_days};
     if (isSubscriptionExpired(row)) return sendSubscriptionExpired(response,row,database);
     if (!orderState(row).active) order.starts_at = order.expires_at = order.warranty_expires_at = null;

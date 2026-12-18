@@ -30,7 +30,8 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source, /const policyCard = points\.length \?/);
   assert.match(source,/regularCards = packageCard \+ statusCard \+ \(trustedDeviceCard \|\| summaryDeviceCard\)/);
   assert.match(source,/summaryReminderCard \+ summaryRatingCard \+ summarySessionCard/);
-  assert.match(source,/order\.service_type === 'crunchyroll' \? 'https:\/\/anime\.advpro\.app'/);
+  assert.match(source,/const crunchyOrder = order\.service_type === 'crunchyroll'/);
+  assert.match(source,/const crunchyPortalLink = crunchyOrder && state\.active/);
   assert.match(source,/if \(summary\.order\?\.can_bind_device\) await showOrder\(\)/);
   assert.doesNotMatch(source,/id="summaryVerifyForm"/);
   assert.match(source,/reminderCard \+ rating .*orderSessionLog/);

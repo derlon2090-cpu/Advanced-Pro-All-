@@ -568,7 +568,7 @@
     .order-details .dashboard-badges { display:flex; justify-content:center; flex-wrap:wrap; }
     .order-details .dashboard-badges > span { font-size:10px; padding:4px 6px; }
     .order-details .dashboard-summary .order-wrap { font-size:11px; justify-content:center; }
-    .order-details .dashboard-summary .summary-device,.order-details .dashboard-summary .summary-transfer { display:none; }
+    .order-details .dashboard-summary .order-wrap > .summary-device,.order-details .dashboard-summary .order-wrap > .summary-transfer { display:none; }
     .order-details .reminder-form { grid-template-columns:minmax(0,1fr); }
     .order-details .reminder-form input { width:100%; min-width:0; font-size:16px; }
     .order-details .dashboard-footer .order-wrap { justify-content:center; }
@@ -578,6 +578,17 @@
     .order-details .dashboard-summary .order-wrap > span { padding-inline:5px; }
     .order-details .dashboard-summary .summary-order-number .copy-button,.order-details .dashboard-summary .summary-number-full { display:none; }
     .order-details .dashboard-summary .summary-number-short { display:inline; }
+  }
+  .order-details .portal-mast { padding-block:max(5px,env(safe-area-inset-top)) 5px; }
+  .order-details .portal-mast .switch-order-button { min-height:26px; padding:3px 8px; border:1px solid #ffc38855; border-radius:5px; background:#efb47729; color:#fff0de; font-size:.72rem; box-shadow:inset 0 1px #ffffff18; }
+  .order-details .portal-mast .switch-order-button:hover,.order-details .portal-mast .switch-order-button:focus-visible { border-color:#ffd0a0a8; background:#efb47742; }
+  .order-details .dashboard-summary .order-wrap { padding-block:3px; font-size:.72rem; }
+  .order-details .dashboard-summary .copy-button { min-width:0; min-height:0; padding:2px 5px; font-size:.68rem; line-height:1.1; border-radius:5px; }
+  .order-details .package-card .crunchy-action { min-height:30px; padding:4px 8px; font-size:clamp(.7rem,.9vw,.83rem); border:1px solid #ffa45d82; box-shadow:0 3px 12px #f4752133; }
+  @media (max-width:743px) {
+    .order-details .portal-mast .switch-order-button { min-height:24px; padding:2px 7px; font-size:10px; }
+    .order-details .dashboard-summary .order-wrap { font-size:10px; }
+    .order-details .package-card .crunchy-action { min-height:29px; }
   }
 </style>
 <script>
@@ -684,11 +695,13 @@
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
       const points = String(order.acknowledgment_text || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && x !== '-');
       const productName = String(order.product_name || 'اشتراك رقمي');
-      const publicPortal = order.service_type === 'crunchyroll' ? 'https://anime.advpro.app' :
+      const crunchyOrder = order.service_type === 'crunchyroll' || order.portal_type === 'crunchyroll' || /crunchy[ -]?roll|كرانشي/i.test(productName);
+      const publicPortal = crunchyOrder ? 'https://anime.advpro.app' :
         order.service_type === 'chatgpt' && order.portal_type !== 'none' ? 'https://gpt.advpro.app' : '';
+      const crunchyPortalLink = crunchyOrder && state.active ? publicPortal + (hasNumber ? '/?order=' + encodeURIComponent(number) : '/') : '';
       const servicePortalUrl = general
-        ? order.service_ready && state.active && publicPortal && hasNumber ? publicPortal + '/?order=' + encodeURIComponent(number) : ''
-        : serviceDestination(order, actions, token);
+        ? crunchyPortalLink || (order.service_ready && state.active && publicPortal && hasNumber ? publicPortal + '/?order=' + encodeURIComponent(number) : '')
+        : serviceDestination(order, actions, token) || crunchyPortalLink;
       const detailsButton = '';
       const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لاستلام الحساب ←</a>' : '';
       const directCompensation = location.pathname.startsWith('/compensate/');
@@ -717,7 +730,7 @@
       const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
       const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
       const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card">
-        <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
+        <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : pending && transferRemaining ? 'متاحة بعد التنفيذ' : 'غير متاحة'} (${transferCount})</span></div>
         <div class="trusted-device-copy"><bdi>${escapeHtml(deviceDescription)}</bdi>
           ${trustedDevice.deviceId ? '<span>معرّف الجهاز <bdi dir="ltr">' + escapeHtml(trustedDevice.deviceId) + '</bdi></span>' : ''}
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi dir="ltr">' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}

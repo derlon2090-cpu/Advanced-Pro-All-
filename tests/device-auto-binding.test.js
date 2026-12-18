@@ -7,14 +7,14 @@ import { encryptPassword } from '../lib/account-credentials.js';
 import { canonicalDeviceCore } from '../lib/browser-context.js';
 import { createHash } from 'node:crypto';
 
-test('first verified visit atomically registers the paid order device without phone digits', async t => {
+test('first verified visit atomically registers an under-review order device without phone digits', async t => {
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://db.example.test',
     SUPABASE_SERVICE_ROLE_KEY:'test-key', DEVICE_BINDING_SECRET:'test-binding-key' })) {
     const before=process.env[key]; process.env[key]=value;
     t.after(()=>before===undefined ? delete process.env[key] : process.env[key]=before);
   }
   const token='fixture-autobind-order-0001';
-  const order={ id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',status:'delivered',payment_status:'paid',service_type:'chatgpt',
+  const order={ id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',status:'received',payment_status:'pending',service_type:'chatgpt',
     customer_phone:'0501231234',locked_device_fingerprint_hash:null,device_bind_token_hash:null };
   let claims=0, cookies=0, nonce='';
   t.mock.method(globalThis,'fetch',async (input,options={})=>{
