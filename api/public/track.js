@@ -120,7 +120,10 @@ export default async function handler(request, response) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return response.status(503).json({ message: 'خدمة الطلبات غير متاحة مؤقتًا.' });
   const presentedToken = String(request.query?.token || request.body?.token || '');
-  const token = resolveLookupTicket(request, presentedToken) || cleanToken(presentedToken);
+  const ticket = presentedToken.startsWith('lt_');
+  const token = ticket ? resolveLookupTicket(request, presentedToken) : cleanToken(presentedToken);
+  if (ticket && !token) return response.status(410).setHeader('Cache-Control','private, no-store')
+    .json({ code:'LOOKUP_TICKET_EXPIRED', message:'انتهت صلاحية رابط الاستعلام المؤقت. أعد الاستعلام برقم الطلب.' });
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
 
   if (request.method === 'GET' && request.query?.view === 'summary' && !request.query?._route) {

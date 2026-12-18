@@ -659,6 +659,7 @@
       const pending = !state.active && !state.expired;
       const verified = order.device_verified === true;
       const number = String(order.order_number || '').replace(/^#/, '');
+      if (general && /^[0-9]{1,30}$/.test(number)) sessionStorage.setItem('ap_summary_order_number:' + token, number);
       const hasNumber = /^[0-9]+$/.test(number) && Number(number) > 0;
       const orderId = hasNumber ? '<bdi dir="ltr">#' + number + '</bdi>' : '<span class="number-skeleton" aria-label="جارٍ التحميل"></span>';
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
@@ -821,6 +822,7 @@
         const status = portal.querySelector('#summaryVerifyStatus');
         button.disabled = true; status.textContent = 'جارٍ توثيق الجهاز…';
         try {
+          if (token.startsWith('lt_')) await renewSummaryTicket(number);
           const verifiedToken = await verifyOrderDevice({ token, phoneLast4:portal.querySelector('#summaryPhoneLast4').value, onOtherOrder:returnToOrderLookup });
           if (verifiedToken) location.assign('/' + encodeURIComponent(verifiedToken));
         } catch (error) { status.textContent = error.message || 'تعذر التحقق. أعد المحاولة.'; }
@@ -980,8 +982,18 @@
         };
       }
     };
-    const shell = content => '<main class="order-portal"><section class="track-hero"><header class="order-brand"><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></header><div class="track-hero-copy"><span class="order-number">تحقق أمني صامت</span><h1>التحقق الأمني من الجهاز</h1></div></section><section class="track-night"><div class="order-wrap">'+content+'</div></section></main>';
+    const shell = content => '<main class="order-portal"><section class="track-hero"><header class="order-brand"><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></header><div class="track-hero-copy"><h1>بوابة الطلب</h1></div></section><section class="track-night"><div class="order-wrap">'+content+'</div></section></main>';
     const generalView = new URLSearchParams(location.search).get('view') === 'summary' && !location.pathname.startsWith('/compensate/');
+    const renewSummaryTicket = async orderNumber => {
+      if (!/^[0-9]{1,30}$/.test(orderNumber)) throw new Error('أعد الاستعلام برقم الطلب.');
+      const response = await fetch('/api/public/lookup', { method:'POST', headers:{'content-type':'application/json'},
+        body:JSON.stringify({orderNumber}) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.generalDetails || !/^lt_[A-Za-z0-9_-]{70,240}$/.test(data.trackingToken || ''))
+        throw new Error(data.message || 'تعذر تحديث رابط الطلب. أعد الاستعلام.');
+      token = data.trackingToken;
+      if (generalView) history.replaceState(history.state, '', '/' + encodeURIComponent(token) + '?view=summary');
+    };
     const orderEndpoint = trackingToken => '/api/public/track?token=' + encodeURIComponent(trackingToken) + (generalView ? '&view=summary' : '');
     const loadOrder = async (trackingToken = token) => {
       const orderResponse = await fetchOrderRequest(orderEndpoint(trackingToken), { headers: await bindingHeaders(trackingToken, { accept: 'application/json' }) });
@@ -1006,6 +1018,17 @@
         portal.firstElementChild?.classList.add('verification-reveal');
       } catch (error) {
         if (showExpired(error.data)) return;
+        if (generalView && error.data?.code === 'LOOKUP_TICKET_EXPIRED') {
+          const saved = sessionStorage.getItem('ap_summary_order_number:' + token);
+          if (saved && !window.apSummaryRenewed) {
+            window.apSummaryRenewed = true;
+            try { await renewSummaryTicket(saved); return loadVerifiedOrder(); } catch { /* Show a fresh lookup action below. */ }
+          }
+        }
+        if (error.data?.code === 'LOOKUP_TICKET_EXPIRED') {
+          portal.innerHTML = shell('<article class="digital-order device-card track-error"><h1>انتهت صلاحية رابط الطلب</h1><p>استعلم برقم الطلب للحصول على رابط جديد.</p><a class="verify-details" href="/">استعلام جديد</a></article>');
+          return;
+        }
         portal.innerHTML = shell('<article class="digital-order device-card track-error"><div class="device-icon">!</div><h1>تعذر تحميل تفاصيل الاشتراك</h1><p>'+escapeHtml(error.message)+'</p><button id="retryOrderDetails" class="ack-button" type="button">إعادة تحميل معلومات الطلب</button></article>');
         const retry = document.getElementById('retryOrderDetails');
         retry.onclick = async () => { retry.disabled = true; await loadVerifiedOrder(); };

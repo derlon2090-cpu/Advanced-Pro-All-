@@ -164,6 +164,10 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
   assert.match(direct.body.redirectTo,/^\/lt_/);
   assert.equal(direct.body.targetPortalUrl, undefined);
   assert.equal(direct.body.order.portal_url,null);
+  const expired = reply();
+  await track({method:'GET',headers:{host:'advpro.app'},query:{view:'summary',token:'lt_'+'a'.repeat(90)}},expired);
+  assert.equal(expired.statusCode,410);
+  assert.equal(expired.body.code,'LOOKUP_TICKET_EXPIRED');
   for (const type of ['none','main','crunchyroll']) {
     portalType = type;
     const result = await search();
