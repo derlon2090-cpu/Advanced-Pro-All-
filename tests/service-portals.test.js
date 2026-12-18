@@ -362,7 +362,7 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
 test('Crunchyroll resolves step three and its session history before showing an order', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
   const start = source.indexOf('    async function openPortal()');
-  const end = source.indexOf('    function deviceIcon(', start);
+  const end = source.indexOf('    function renderOrderNumber(', start);
   assert.ok(start > 0 && end > start);
   assert.match(source, /<section id="sessionActivity" aria-label="سجل الجلسة"><\/section>/);
   assert.match(source, /mountSessionLog\(\$\('sessionActivity'\), token, order\.id\)/);

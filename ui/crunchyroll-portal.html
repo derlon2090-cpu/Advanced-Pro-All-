@@ -12,9 +12,9 @@
 #credentialFields{position:relative}#vaultOrderMark{position:absolute;inset:35% 0 auto;text-align:center;font-size:clamp(2rem,7vw,5rem);font-weight:900;opacity:.04;pointer-events:none;user-select:none}#credentialFields .cred-row{cursor:pointer}
 .device-presets{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}
 .service-shell{min-height:100dvh}.issue-explanation{display:block;margin-top:10px;padding:12px;border:1px solid #ffffff24;border-radius:12px;background:#0e1220eb;color:#e2e8f0;line-height:1.7}.credential-countdown::after{content:"";display:block;height:5px;margin-top:7px;border-radius:8px;background:#fb923c;transform-origin:right;animation:vaultDrain 60s linear forwards}@keyframes vaultDrain{to{transform:scaleX(0)}}
-#dashboard.first-vault > :not(.dashboard-head,.details-columns),
+#dashboard.first-vault > :not(.dashboard-head,.details-columns,.order-back),
     #dashboard.first-vault .details-columns > :not(.vault-card),
-    #dashboard.first-vault .dashboard-head > div > :not(img,#returnToOrder,#dashboardOrder){display:none!important}
+    #dashboard.first-vault .dashboard-head > div > :not(.order-ref){display:none!important}
     #dashboard.first-vault .details-columns {display:block;max-width:680px;margin-inline:auto}
   </style>
   <style>
@@ -383,6 +383,37 @@
     .approval-support { display:grid; place-items:center; border:1px solid #4ade8070; background:#176044; color:#dcfce7; text-align:center; text-decoration:none; }
     .approval-delay button { margin-block-start:6px; padding:4px 8px; border:1px solid #fb923c55; border-radius:8px; background:#ffffff09; color:#ffddb1; font-size:.72rem; }
     @media(prefers-reduced-motion:reduce){.details-columns>.card{transition:none}}
+    .anime-page.order-details-open #dashboard .dashboard-head{padding:0;min-height:0;background:linear-gradient(90deg,#3b241c,#151b26 76%);border-bottom:1px solid #343d49;justify-content:center}
+    #dashboard .order-strip{display:flex;align-items:center;justify-content:center;flex-flow:row nowrap;gap:0;white-space:nowrap;padding:6px 0;width:100%;font-size:.77rem;line-height:1.4;color:#e0d5cb}
+    #dashboard .order-strip>span{display:inline-flex;align-items:center;gap:5px;padding:0 10px;font:inherit;color:inherit;background:none;border-radius:0}
+    #dashboard .order-strip>span+span{border-inline-start:1px solid #ffffff32}
+    #dashboard .order-strip #dashboardOrder{font:inherit;color:inherit}
+    #dashboard .order-strip #dashboardStatus{color:#79da9b}
+    #dashboard .order-strip #dashboardStatus.is-pending{color:#fdba74}
+    #dashboardStatus:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+    #dashboard .order-strip .strip-device{min-width:0;overflow:hidden}
+    #trustedDevice{overflow:hidden;text-overflow:ellipsis}
+    #copyDashboardNumber{font:inherit;font-size:.7rem;line-height:1.25;border:1px solid #ffffff45;border-radius:5px;background:#241918;color:#ffede1;min-height:0;padding:2px 6px}
+    .order-back{justify-self:start;font-size:.78rem;margin-block:-4px}
+    .order-back a,#quickRenewal{color:#e0d5cb}
+    .current-device-row:has([aria-pressed=true]),.current-device-row.is-approved-device{border-color:#fa8e53;background:#f9731614}
+    #seatModeOptions .seat-mode[aria-pressed=true] .seat-mode-icon{border:2px solid #ff7934;border-radius:50%;background:radial-gradient(circle,#ff7934 0 43%,transparent 47%)}
+    #seatModeOptions .current-device-row{padding:0;gap:0}
+    #seatModeOptions .current-device-row .seat-mode{padding:12px;min-height:66px;background:transparent;box-shadow:none}
+    #seatModeOptions .seat-mode-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;text-align:start}
+    #seatModeOptions .seat-mode-copy>*{grid-column:1;grid-row:auto;text-align:start;overflow-wrap:anywhere}
+    #seatModeOptions .seat-device-proof{font-style:normal;max-width:100%;white-space:normal}
+    #seatSelector{position:fixed;inset:0;margin:auto;width:min(610px,94vw);max-height:85dvh;overflow:auto;background:#111c30;color:#fafafa;border:1px solid #ffffff35;border-radius:18px;padding:20px;box-shadow:0 18px 90px #0009}
+    #seatSelector::backdrop{background:#020817be;backdrop-filter:blur(4px)}
+    #seatSelector header,.custom-device{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    #seatSelector h3{margin:0;font-size:1.05rem}
+    #devicePresets{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:7px;margin:16px 0}
+    #devicePresets button{font-size:.85rem;min-height:40px;padding:5px;white-space:normal}
+    #devicePresets button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:#fb923c;background:#f9731626}
+    #customDeviceName{min-width:0;flex:1;background:#091324;border:1px solid #ffffff38;color:white;border-radius:9px;padding:10px;font:inherit}
+    #seatSelector:not([open]),#seatModeOptions [hidden]{display:none!important}
+    @media(max-width:760px){#dashboard .order-strip .strip-device,#dashboard .order-strip .strip-reset{display:none}#dashboard .order-strip{font-size:11px}#dashboard .order-strip>span{padding-inline:5px}#seatModeOptions .device-reset-shortcut{grid-column:1/-1;justify-self:center;margin:4px}}
+    @media(max-width:460px){#dashboard .order-strip{font-size:10px}#dashboard .order-strip .order-ref bdi{max-width:76px;text-overflow:ellipsis;overflow:hidden}#copyDashboardNumber{font-size:10px}#seatSelector{padding:14px}#dashboard .order-strip:has(#quickRenewal:not([hidden])){flex-wrap:wrap}}
   </style>
   <link rel="stylesheet" href="/assets/session-log.css">
 </head>
@@ -415,7 +446,15 @@
         </section>
       </div>
       <div id="dashboard" class="dashboard" hidden>
-        <div class="dashboard-head"><div><img width="30" height="30" src="/assets/icons/services/crunchyroll.svg" alt="كرانشي رول"><a id="returnToOrder" class="mini" href="https://advpro.app/">العودة لتفاصيل الطلب ←</a><span id="dashboardOrder"></span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><a id="quickRenewal" class="mini" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span></div></div>
+        <div class="dashboard-head"><div class="order-strip">
+          <span class="order-ref"><bdi id="dashboardOrder" dir="ltr"></bdi><button id="copyDashboardNumber" type="button">⧉ نسخ الرقم</button></span>
+          <span id="dashboardStatus">تم التنفيذ</span>
+          <span>متبقي <bdi id="daysRemaining">—</bdi></span>
+          <span class="strip-device">الجهاز الحالي: <bdi id="trustedDevice">—</bdi></span>
+          <span class="strip-reset">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span>
+          <a id="quickRenewal" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a>
+        </div></div>
+        <nav class="order-back"><a id="returnToOrder" href="https://advpro.app/">العودة لتفاصيل الطلب ←</a></nav>
         <ol class="portal-steps" aria-label="خطوات تفعيل الطلب"><li id="stepVault" class="is-current"><span class="step-number">01</span><span class="step-label">بيانات الحساب والملف</span></li><li id="stepDevice"><span class="step-number">02</span><span class="step-label">جهاز المشاهدة المعتمد</span></li><li id="stepApproval"><span class="step-number">03</span><span class="step-label">استقبال موافقة الدخول</span></li></ol>
         <div class="details-columns">
         <section class="card decor-card vault-card">
@@ -430,11 +469,11 @@
         <section class="card decor-card device-card">
           <div class="activation-head"><div><h2>جهاز المشاهدة المعتمد 📺</h2><p>اختر الجهاز الذي ستستخدمه في تطبيق Crunchyroll الرسمي.</p></div></div>
           <div id="seatModeOptions" class="seat-mode-options" hidden>
-            <div class="current-device-row">
-              <button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-copy"><strong>جهازي الحالي</strong><small id="primaryDeviceDescription">—</small></span></button>
+            <div class="current-device-row" id="currentDeviceRow">
+              <button id="currentDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true"></span><span class="seat-mode-copy"><strong>الجهاز الحالي</strong><small id="primaryDeviceDescription">—</small></span></button>
             </div>
             <div id="viewingDeviceRow" class="viewing-device-row">
-              <button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true">✓</span><span class="seat-mode-copy"><strong id="viewingDeviceTitle">جهاز آخر</strong><small id="viewingDeviceName">اختر جهاز المشاهدة الآخر</small><em id="seatDeviceProof" class="seat-device-proof" hidden>🔒 معتمد</em></span></button>
+              <button id="otherDeviceMode" class="seat-mode" type="button" aria-pressed="false"><span class="seat-mode-icon" aria-hidden="true"></span><span class="seat-mode-copy"><strong id="viewingDeviceTitle">جهاز آخر</strong><small id="viewingDeviceName">اختر جهاز المشاهدة الآخر</small><em id="seatDeviceProof" class="seat-device-proof" hidden>🔒 معتمد</em></span></button>
               <button id="deviceResetShortcut" class="device-reset-shortcut" type="button" aria-controls="deviceResetControls" aria-expanded="false" hidden><span id="resetShortcutLabel">↻ تصفير</span> • <bdi dir="ltr">1/1</bdi> <span id="resetShortcutArrow" aria-hidden="true">⌄</span></button>
               <div id="deviceResetControls" class="device-reset-controls" hidden>
                 <strong class="reset-panel-heading">إعادة فتح الدخول لنفس الجهاز فقط</strong>
@@ -449,16 +488,44 @@
           </div>
           <p id="deviceLockedNote" class="device-locked-note" hidden>🔒 <strong>معتمد نهائيًا</strong> — لا يمكن تغييره</p>
           <div class="client-guard"><strong>⚠ سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. إذا وصلت رسالة موافقة ناتجة عن تسجيل دخول من المتصفح، فستُحجب تلقائيًا.</div>
-          <section id="seatSelector" class="seat-selector-panel" hidden>
-            <h3>جهاز المشاهدة · مقعد 1 / 1</h3><p>اختر جهازًا واحدًا لمشاهدة كرانشي رول.</p>
-            <form id="seatForm"><fieldset id="seatCategories" class="seat-choices" aria-label="فئة جهاز المشاهدة"><label class="seat-choice"><input type="radio" name="category" value="tv"><span><strong>📺 شاشة تلفاز ذكية</strong><small>Samsung / LG / Android TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="apple"><span><strong>🍎 أجهزة آبل</strong><small>iPhone / iPad / Apple TV</small></span></label><label class="seat-choice"><input type="radio" name="category" value="android"><span><strong>📱 جوال / تابلت أندرويد</strong><small>Android</small></span></label><label class="seat-choice"><input type="radio" name="category" value="windows"><span><strong>🖥️ جهاز Windows</strong><small>تطبيق Crunchyroll الرسمي</small></span></label><label class="seat-choice"><input type="radio" name="category" value="linux"><span><strong>🖥️ جهاز Linux</strong><small>التطبيق الرسمي فقط</small></span></label><label class="seat-choice"><input type="radio" name="category" value="chromeos"><span><strong>💻 جهاز ChromeOS</strong><small>التطبيق الرسمي فقط</small></span></label><label class="seat-choice"><input type="radio" name="category" value="console"><span><strong>🎮 جهاز ألعاب</strong><small>PlayStation / Xbox</small></span></label><label class="seat-choice"><input type="radio" name="category" value="other"><span><strong>🔹 جهاز بنظام آخر</strong><small>التطبيق الرسمي فقط</small></span></label></fieldset><div id="devicePresets" class="device-presets" aria-label="اختيارات سريعة">
-              <button type="button" class="mini" data-category="tv">Samsung TV</button>
-              <button type="button" class="mini" data-category="tv">LG TV</button>
-              <button type="button" class="mini" data-category="tv">Android TV</button>
-              <button type="button" class="mini" data-category="apple">Apple TV</button>
-              <button type="button" class="mini" data-category="console">PlayStation / Xbox</button>
-            </div><label class="seat-label">اسم الجهاز (اختياري)<input name="deviceLabel" maxlength="100" placeholder="مثل غرفة المعيشة"></label><p id="seatMessage" class="message" role="status"></p></form>
-          </section>
+          <dialog id="seatSelector" class="seat-selector-panel" aria-labelledby="seatPickerTitle" hidden>
+            <form id="seatForm">
+              <header><h3 id="seatPickerTitle">اختر جهاز المشاهدة</h3><button type="button" class="mini" id="closePicker" aria-label="إغلاق">×</button></header>
+              <div id="seatCategories">
+                <div id="devicePresets" class="device-presets">
+                  <button type="button" class="mini" data-category="tv">Samsung TV</button>
+                  <button type="button" class="mini" data-category="tv">LG TV</button>
+                  <button type="button" class="mini" data-category="tv">Android TV</button>
+                  <button type="button" class="mini" data-category="tv">Google TV</button>
+                  <button type="button" class="mini" data-category="tv">Fire TV</button>
+                  <button type="button" class="mini" data-category="tv">Roku</button>
+                  <button type="button" class="mini" data-category="tv">Sony BRAVIA</button>
+                  <button type="button" class="mini" data-category="tv">Hisense TV</button>
+                  <button type="button" class="mini" data-category="tv">TCL TV</button>
+                  <button type="button" class="mini" data-category="apple">iPhone</button>
+                  <button type="button" class="mini" data-category="apple">iPad</button>
+                  <button type="button" class="mini" data-category="apple">Apple TV</button>
+                  <button type="button" class="mini" data-category="apple">Mac</button>
+                  <button type="button" class="mini" data-category="android">Android</button>
+                  <button type="button" class="mini" data-category="android">Android Tablet</button>
+                  <button type="button" class="mini" data-category="android">Samsung Galaxy</button>
+                  <button type="button" class="mini" data-category="android">Google Pixel</button>
+                  <button type="button" class="mini" data-category="android">Xiaomi</button>
+                  <button type="button" class="mini" data-category="console">PlayStation 4</button>
+                  <button type="button" class="mini" data-category="console">PlayStation 5</button>
+                  <button type="button" class="mini" data-category="console">Xbox One</button>
+                  <button type="button" class="mini" data-category="console">Xbox Series X|S</button>
+                  <button type="button" class="mini" data-category="windows">Windows 11</button>
+                  <button type="button" class="mini" data-category="windows">Windows 10</button>
+                  <button type="button" class="mini" data-category="chromeos">Chromebook</button>
+                  <button type="button" class="mini" data-category="linux">Linux</button>
+                </div>
+                <label for="customDeviceName">جهاز آخر</label>
+                <div class="custom-device"><input id="customDeviceName" name="deviceLabel" maxlength="100" placeholder="اكتب اسم الجهاز فقط" autocomplete="off"><button class="soft" type="submit">اختيار</button></div>
+                <p id="seatMessage" class="message" role="status"></p>
+              </div>
+            </form>
+          </dialog>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
         </section>
         <div class="approval-column">
@@ -656,7 +723,7 @@
       const dashboard = $('dashboard');
       dashboard.classList.add('first-vault');
       $('returnToOrder').href = 'https://advpro.app/' + encodeURIComponent(token);
-      $('dashboardOrder').textContent = 'طلب #' + payload.order.order_number;
+      renderOrderNumber(payload.order);
       $('orderLabel').replaceChildren(ServiceIcon(payload.order), serviceMeta(payload.order).name);
       let claimed = false;
       stopCredentialReveal();
@@ -753,34 +820,62 @@
         setOrderProgress();
       }
     }
-    function deviceIcon(name){return /iphone|android|mobile/i.test(name)?'▯':/ipad|tablet/i.test(name)?'▭':'▣'}
+    function renderOrderNumber(order) {
+      const number=String(order.order_number || '').replace(/^#/,'');
+      $('dashboardOrder').textContent=number ? '#'+number : 'الطلب';
+      $('copyDashboardNumber').hidden=!number;
+      $('copyDashboardNumber').onclick=()=>copy(number,$('copyDashboardNumber'));
+    }
     const seatNames = {tv:'📺 شاشة تلفاز ذكية', apple:'🍎 أجهزة آبل', android:'📱 جوال / تابلت أندرويد', windows:'🖥️ جهاز Windows', linux:'🖥️ جهاز Linux', chromeos:'💻 جهاز ChromeOS', console:'🎮 جهاز ألعاب', other:'🔹 جهاز بنظام آخر'};
+    let deviceChoice = null;
+    const draftKey = () => 'crunchy-choice:' + orderData.order.trusted_device?.deviceId + ':' + orderData.order.order_number;
     function renderSeat(seat) {
-      const selected = Boolean(seat?.category);
-      const hint = $('mailMatchHint');
-      $('viewingDeviceRow').classList.toggle('is-approved-device', selected);
-      $('viewingDeviceTitle').textContent = selected ? seatNames[seat.category] || 'جهاز المشاهدة المعتمد' : 'جهاز آخر';
-      $('viewingDeviceName').textContent = selected ? seat.name || (seat.verified ? 'جهاز المشاهدة المعتمد' : 'بانتظار أول رسالة مطابقة') : 'اختر جهاز المشاهدة الآخر';
-      $('seatDeviceProof').hidden = !selected;
-      $('deviceLockedNote').hidden = !selected;
-      if (hint) hint.hidden = !selected;
-      $('approvalSeatLabel').textContent = selected ? seat.name || seatNames[seat.category] || 'جهاز المشاهدة المعتمد' : '';
+      const locked = Boolean(seat?.category);
+      if (locked) {
+        const current = seat.locked_device?.type === 'current_device' ||
+          (!seat.locked_device?.type && deviceChoice?.mode === 'current' && deviceChoice.category === seat.category);
+        deviceChoice={mode:current?'current':'other', category:seat.category, label:seat.name || seatNames[seat.category]};
+        selectedSeatMode='trusted';
+        deviceChoiceConfirmed=true;
+      }
+      const current=deviceChoice?.mode==='current';
+      const selected=locked || deviceChoiceConfirmed;
+      if (current && deviceChoice?.label && !seat?.verified) $('primaryDeviceDescription').textContent=deviceChoice.label;
+      const row=$(current?'currentDeviceRow':'viewingDeviceRow');
+      const mode=$(current?'currentDeviceMode':'otherDeviceMode');
+      $('currentDeviceMode').setAttribute('aria-pressed',String(current));
+      $('otherDeviceMode').setAttribute('aria-pressed',String(Boolean(deviceChoice)&&!current));
+      $('currentDeviceRow').classList.toggle('is-approved-device',selected&&current);
+      $('viewingDeviceRow').classList.toggle('is-approved-device',selected&&!current);
+      $('viewingDeviceTitle').textContent='جهاز آخر';
+      $('viewingDeviceName').textContent=!current && deviceChoice ? deviceChoice.label : 'اختر جهاز المشاهدة الآخر';
+      if (current && seat?.verified && seat.name) $('primaryDeviceDescription').textContent=seat.name;
+      const proof=$('seatDeviceProof');
+      mode.querySelector('.seat-mode-copy').append(proof);
+      proof.hidden=!selected;
+      proof.textContent=seat?.verified ? 'معتمد ✓' + (seat.deviceId ? ' · '+seat.deviceId : '') :
+        locked ? 'بانتظار أول موافقة مطابقة' : 'تم الاختيار ✓';
+      for (const id of ['deviceResetShortcut','deviceResetControls','selfResetStatus']) row.append($(id));
+      $('deviceLockedNote').hidden=!locked;
+      $('mailMatchHint').hidden=!locked;
+      $('approvalSeatLabel').textContent=selected ? deviceChoice.label : '';
+      if (locked) $('deviceConfirmStatus').textContent='جهازك محفوظ. افتح البيانات وأكّد الإقرار لبدء الموافقة.';
     }
     function updateApprovalButton() {
       const button=$('startReauth'), approval=orderData?.order?.approval_once||{};
       button.disabled=approvalSubmitting||Boolean(approval.consumed)||!deviceChoiceConfirmed||!selectedSeatMode||!$('approvalConsent').checked||Date.now()-vaultConfirmedAt>=600_000||
-        (Boolean(orderData?.order?.streaming_seat?.available&&!orderData.order.streaming_seat.category)&&!$('seatForm').querySelector('input[name="category"]:checked'));
+        !deviceChoice?.category;
     }
     function updateDeviceConfirmButton() {
       const order = orderData?.order, seat = order?.streaming_seat;
       const consumed = Boolean(order?.approval_once?.consumed);
-      const unavailable = consumed || Boolean(order?.security_cooldown_until) || !seat?.available;
-      $('currentDeviceMode').disabled = unavailable;
+      const unavailable = approvalSubmitting || consumed || Boolean(order?.security_cooldown_until) || !seat?.available;
+      $('currentDeviceMode').disabled = unavailable || Boolean(seat?.category);
       $('otherDeviceMode').disabled = unavailable || Boolean(seat?.category);
       $('deviceConfirmPanel').hidden = consumed;
       $('confirmDevice').textContent=deviceChoiceConfirmed?'تم اعتماد الجهاز ✓':'اعتماد الجهاز المختار ✓';
       $('confirmDevice').disabled=unavailable||deviceChoiceConfirmed||!selectedSeatMode||
-        (!seat?.category&&!$('seatForm').querySelector('input[name="category"]:checked'));
+        !deviceChoice?.category;
       updateApprovalButton();
     }
     let approvalWindowState = null, approvalClockOffset = 0, approvalWindowSync = null;
@@ -904,6 +999,7 @@
         $('refreshButton').disabled = true;
       }
       updateDeviceConfirmButton();
+      renderResetControls(orderData.order);
       if (before !== state.status || from !== state.expiresAt || !approvalCountdownTimer) renderApprovalState(orderData.order.approval_once);
       paintApprovalWindow();
       updatePortalSteps();
@@ -1067,7 +1163,7 @@
       stopExpiryWatch=watchSubscriptionExpiry(order,showExpired);
       plainPassword='';
       $('orderLabel').replaceChildren(ServiceIcon(order), serviceMeta(order).name);
-      $('dashboardOrder').textContent='طلب #' + order.order_number + (order.is_profile_renewal ? ' · تم تجديد نفس الملف وحفظ سجل المشاهدة ✓' : '');
+      renderOrderNumber(order);
       $('returnToOrder').href = 'https://advpro.app/' + encodeURIComponent(token);
       $('auditBadge').textContent='طلب #'+order.order_number;
       const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;
@@ -1085,8 +1181,18 @@
       const hasAccount=Boolean(seat?.available||order.reauth_required||ready), consumed=Boolean(approval.consumed);
       const active=days>0||hasAccount||['active','delivered','fulfilled','completed'].includes(String(order.status||'').toLowerCase());
       const selecting=seat?.available && !seat.category && !cooldown && !consumed;
-      const selector = $('seatSelector'), pending = $('deliveryPending');
-      if (selector) selector.hidden = !selecting || selectedSeatMode!=='other';
+      const pending = $('deliveryPending');
+      if (!selecting && $('seatSelector').open) $('seatSelector').close();
+      if (!deviceChoice && order.trusted_device?.deviceId) {
+        try {
+          const saved=JSON.parse(sessionStorage.getItem(draftKey()));
+          if (saved && ['current','other'].includes(saved.mode) && Object.hasOwn(seatNames,saved.category) && typeof saved.label==='string') {
+            deviceChoice=saved;
+            selectedSeatMode=saved.mode;
+            deviceChoiceConfirmed=true;
+          }
+        } catch {}
+      }
       renderResetControls(order);
       $('credentialGate').hidden=!active||!ready||cooldown;
       $('credentialFields').hidden=true;
@@ -1101,10 +1207,10 @@
       const device = order.trusted_device || {};
       const name = device.name || 'الجهاز الموثّق';
       const displayName = device.browser && !name.includes('•') ? name + ' • ' + device.browser : name;
-      $('trustedDevice').textContent = deviceIcon(displayName) + ' ' + displayName;
-      $('primaryDeviceDescription').textContent = displayName;
+      $('trustedDevice').textContent = displayName.replace(/^كمبيوتر\s+/, '');
+      $('primaryDeviceDescription').textContent = $('trustedDevice').textContent;
       $('daysRemaining').textContent=days+' يوم';
-      $('dashboardStatus').textContent=active?'سارٍ ✓':'قيد التجهيز';
+      $('dashboardStatus').textContent=active?'تم التنفيذ':'قيد التجهيز';
       $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
       renderViolations(order.security_activity?.violations);
@@ -1113,7 +1219,7 @@
       if (!seat?.available) $('deviceConfirmStatus').textContent='تظهر خيارات الجهاز الآن؛ يتاح الاعتماد بعد تجهيز الحساب.';
       else if (!deviceChoiceConfirmed) $('deviceConfirmStatus').textContent='اختر جهاز المشاهدة ثم اضغط «اعتماد الجهاز المختار».';
       updateDeviceConfirmButton();
-      $('seatCategories').hidden=selecting && selectedSeatMode!=='other';
+      if (selecting && deviceChoiceConfirmed) $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+'. يُحفظ الجهاز عند بدء الموافقة.';
       renderApprovalState(approval);
       updatePortalSteps();
       if (sessionLogToken !== token) { stopSessionLog(); stopSessionLog = mountSessionLog($('sessionActivity'), token, order.id); sessionLogToken = token; }
@@ -1171,6 +1277,11 @@
       } finally { approvalSubmitting = false; }
     }
     function renderMessages(data) {
+      if (data.seat?.verified && orderData.order.streaming_seat) {
+        Object.assign(orderData.order.streaming_seat,data.seat);
+        renderSeat(orderData.order.streaming_seat);
+        renderResetControls(orderData.order);
+      }
       const feature = data.featured;
       const preview = $('featured');
       const message = data.messages?.[0];
@@ -1251,11 +1362,6 @@
         $('approvalFeedback').textContent='';
         $('screenAlert').hidden=true;
         if (result.windowStatus === 'link_opened') { applyApprovalWindow({ ...approvalWindowState, status:'link_opened' }); return; }
-        if (result.seat) {
-          Object.assign(orderData.order.streaming_seat, result.seat);
-          renderSeat(orderData.order.streaming_seat);
-          renderResetControls(orderData.order);
-        }
         if (result.blocked_mismatch_alert) showBlockedToast(result.blocked_mismatch_alert);
         renderMessages(result);
         if (result.featured && !$('featured').hidden) {
@@ -1342,56 +1448,67 @@
       stopCredentialWatch();
       if (plainPassword) stopCredentialWatch=watchPortalCredentials(token,{reauth:true,onExpired:showExpired,onCredentials:updateCredentials});
     }
-    $('seatForm')?.addEventListener('submit',event=>event.preventDefault());
-    $('devicePresets')?.addEventListener('click', event => {
-      const preset = event.target.closest('button[data-category]');
-      if (!preset || selectedSeatMode !== 'other' || orderData?.order?.streaming_seat?.category) return;
-      const form = $('seatForm');
-      const choice = [...form.querySelectorAll('input[name="category"]')].find(input => input.value === preset.dataset.category);
-      if (!choice) return;
-      form.elements.deviceLabel.value = preset.textContent.trim();
-      choice.checked = true;
-      choice.dispatchEvent(new Event('change', { bubbles:true }));
-    });
-    const updateSeatSubmit=()=>updateDeviceConfirmButton();
-    const selectSeatMode=mode=>{
-      const category=$('seatCategories'), seat=orderData?.order?.streaming_seat;
+    function chooseDevice(mode,category,label) {
+      if (!category || orderData?.order?.streaming_seat?.category || approvalSubmitting) return;
+      deviceChoice={mode,category,label};
+      selectedSeatMode=mode;
       deviceChoiceConfirmed=false;
+      try { sessionStorage.removeItem(draftKey()); } catch {}
+      $('deviceConfirmStatus').textContent='اضغط «اعتماد الجهاز المختار» لتأكيد '+label+'.';
+      $('reauthMessage').textContent='';
+      renderSeat(orderData.order.streaming_seat);
+      renderResetControls(orderData.order);
+      updateDeviceConfirmButton();
+      updatePortalSteps();
+    }
+    $('currentDeviceMode').onclick=()=>{
       const ua=navigator.userAgent;
       const currentCategory=/play\s*station|\bPS[345]\b|xbox/i.test(ua)?'console':
         /smart[ -]?tv|hbbtv|tizen|web[o0]s|android[ -]?tv|google[ -]?tv|roku|fire[ -]?tv/i.test(ua)?'tv':
         /apple[ -]?tv|\btvOS\b|iPhone|iPad|iPod|iOS|iPadOS|macOS|Macintosh|Mac OS X/i.test(ua)?'apple':
         /\bCrOS\b|Chrome\s*OS|Chromebook/i.test(ua)?'chromeos':/Android/i.test(ua)?'android':
         /Windows/i.test(ua)?'windows':/Linux|Ubuntu|Debian|Fedora|Mint/i.test(ua)?'linux':ua.trim()?'other':null;
-      const chosenMode=mode==='current'&&seat?.category?'trusted':mode;
-      if(chosenMode==='current'&&!currentCategory){
-        selectedSeatMode=null;
-        $('deviceConfirmStatus').textContent='تعذر تحديد هذا الجهاز لتطبيق Crunchyroll. اختر جهازًا آخر.';
-      } else {
-        selectedSeatMode=chosenMode;
-        $('deviceConfirmStatus').textContent=chosenMode==='trusted'?'الجهاز الموثّق محدد؛ اضغط «اعتماد الجهاز المختار».':
-          chosenMode==='current'?'تم تحديد جهازك الحالي؛ اضغط «اعتماد الجهاز المختار».':'حدد فئة الجهاز الآخر، ثم اعتمد الاختيار.';
-        $('reauthMessage').textContent='';
-        $('seatMessage').textContent=chosenMode==='current'?'تم تحديد جهازك الحالي تلقائيًا: '+(seatNames[currentCategory]||'جهاز غير مدعوم')+'. سجّل الدخول من التطبيق الرسمي على هذا الجهاز؛ رسالة الدخول من المتصفح لا تُقبل.':
-          chosenMode==='trusted'?'تم اختيار جهاز المشاهدة الموثّق.':
-          seat?.category?'ستظهر رسائل الجهاز المختار سابقًا.':'اختر فئة جهاز المشاهدة.';
-      }
-      $('currentDeviceMode').setAttribute('aria-pressed',String(['current','trusted'].includes(selectedSeatMode)));
-      $('otherDeviceMode').setAttribute('aria-pressed',String(selectedSeatMode==='other'));
-      $('seatSelector').hidden=Boolean(seat?.category)||chosenMode!=='other';
-      category.hidden=chosenMode==='current';
-      for(const input of category.querySelectorAll('input[name="category"]'))input.checked=chosenMode==='current'&&input.value===currentCategory;
-      updateSeatSubmit();
-      updatePortalSteps();
+      chooseDevice('current',currentCategory,$('primaryDeviceDescription').textContent);
     };
-    $('currentDeviceMode').onclick=()=>selectSeatMode('current');$('otherDeviceMode').onclick=()=>selectSeatMode('other');
-    $('seatForm')?.addEventListener('change',()=>{const choice=$('seatForm').querySelector('input[name="category"]:checked');deviceChoiceConfirmed=false;if(selectedSeatMode==='other'&&choice){$('seatMessage').textContent='تم تحديد '+seatNames[choice.value]+'.';$('deviceConfirmStatus').textContent='اضغط «اعتماد الجهاز المختار» لتأكيد '+seatNames[choice.value]+'.'}updateSeatSubmit()});updateSeatSubmit();
+    const picker=$('seatSelector');
+    $('otherDeviceMode').onclick=()=>{
+      picker.hidden=false;
+      $('seatMessage').textContent='';
+      for (const button of $('devicePresets').querySelectorAll('button')) {
+        button.setAttribute('aria-pressed',String(deviceChoice?.mode==='other' && deviceChoice.label===button.textContent.trim()));
+      }
+      picker.showModal();
+    };
+    $('closePicker').onclick=()=>picker.close();
+    picker.onclose=()=>{picker.hidden=true};
+    $('devicePresets').onclick=event=>{
+      const preset=event.target.closest('button[data-category]');
+      if (!preset) return;
+      chooseDevice('other',preset.dataset.category,preset.textContent.trim());
+      picker.close();
+    };
+    $('seatForm').onsubmit=event=>{
+      event.preventDefault();
+      const name=$('customDeviceName').value.trim().replace(/[<>]/g,'');
+      if(!name){$('seatMessage').textContent='اكتب اسم الجهاز أولًا.';return}
+      const category=/iphone|ipad|apple|mac|آيفون|آيباد|ايفون/i.test(name)?'apple':
+        /xbox|playstation|ps[345]|بلايستيشن/i.test(name)?'console':
+        /tv|television|webos|tizen|شاشة|تلفاز/i.test(name)?'tv':
+        /android|galaxy|pixel|xiaomi|أندرويد|اندرويد/i.test(name)?'android':
+        /windows|ويندوز/i.test(name)?'windows':/chromebook|chromeos/i.test(name)?'chromeos':
+        /linux|ubuntu/i.test(name)?'linux':'other';
+      chooseDevice('other',category,name);
+      picker.close();
+    };
     $('confirmDevice').onclick=()=>{
-      if ($('confirmDevice').disabled) return;
+      if ($('confirmDevice').disabled || !deviceChoice) return;
       deviceChoiceConfirmed=true;
-      const category=$('seatForm').querySelector('input[name="category"]:checked')?.value;
-      const label=selectedSeatMode==='other'?seatNames[category]:selectedSeatMode==='trusted'?'جهاز المشاهدة الموثّق':$('primaryDeviceDescription').textContent;
-      $('deviceConfirmStatus').textContent='تم اعتماد '+label+' ✓ · يمكنك الآن فتح البيانات والإقرار ثم بدء الموافقة.';
+      if(orderData.order.trusted_device?.deviceId) {
+        try { sessionStorage.setItem(draftKey(),JSON.stringify(deviceChoice)); } catch {}
+      }
+      $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+' ✓ افتح البيانات وأكّد الإقرار. يُحفظ الجهاز عند بدء الموافقة.';
+      renderSeat(orderData.order.streaming_seat);
+      renderResetControls(orderData.order);
       updateDeviceConfirmButton();
       updatePortalSteps();
     };
@@ -1400,13 +1517,18 @@
       const button=$('startReauth'),message=$('reauthMessage');
       if(button.disabled||!$('approvalConsent')?.checked)return;
       const activeToken=token;
-      approvalSubmitting=true;updateApprovalButton();message.textContent='';
+      approvalSubmitting=true;updateDeviceConfirmButton();message.textContent='';
       try {
         const selecting=!orderData?.order?.streaming_seat?.category;
-        const values=new FormData($('seatForm'));
-        const result=await seatRequest(selecting?'select-device':'start-reauth',{accepted:true,device_mode:selectedSeatMode,
-          ...(selecting?{order_number:orderData.order.order_number,device_category:values.get('category'),device_label:selectedSeatMode==='current'?seatNames[values.get('category')]?.replace(/^[^\p{L}\p{N}]+/u,''):values.get('deviceLabel')}: {})});
+        const result=await seatRequest(selecting?'select-device':'start-reauth',{
+          accepted:true,device_mode:selecting?deviceChoice.mode:'trusted',
+          ...(selecting?{order_number:orderData.order.order_number,device_category:deviceChoice.category,device_label:deviceChoice.label}: {})
+        });
         if(!result) return;
+        if (result.seat?.category) {
+          Object.assign(orderData.order.streaming_seat,result.seat);
+          renderSeat(orderData.order.streaming_seat);
+        }
         if (Date.parse(result.expiresAt) > approvalNow()) applyApprovalWindow({ ...result, status:'waiting' });
         void syncApprovalWindow();
         const payload=await fetchOrder(true);
@@ -1417,7 +1539,7 @@
           (isWindowLive(approvalWindowState) ? $('approvalFeedback') : message).textContent=error.message;
         }
       } finally {
-        if (token === activeToken) { approvalSubmitting=false; updateApprovalButton(); }
+        if (token === activeToken) { approvalSubmitting=false; updateDeviceConfirmButton(); }
       }
     };
     $('refreshButton').onclick=()=>autoTimer ? refreshMessages(true) : syncApprovalWindow();
@@ -1447,7 +1569,8 @@
       $('resetShortcutArrow').hidden = !available;
       shortcut.setAttribute('aria-label', !remaining ? 'تم استهلاك فرص التصفير (' + counter + ')' :
         available ? 'تصفير الشاشة (' + counter + ')' : 'تصفير الشاشة غير متاح حاليًا (' + counter + ')');
-      shortcut.hidden = !approved;
+      shortcut.hidden = !approved && !(seat?.available && deviceChoiceConfirmed);
+      shortcut.title = available ? 'تصفير جلسة الجهاز نفسه' : remaining ? 'يتاح بعد أول موافقة مطابقة' : 'استهلكت فرصة التصفير';
       shortcut.disabled = !available || resetInProgress;
       const submit = $('selfResetButton');
       submit.disabled = !available || resetInProgress;
@@ -1504,7 +1627,7 @@
         orderData.order.approval_once = { ...orderData.order.approval_once, consumed: false, expiresAt: null };
         renderResetControls(orderData.order);
         $('resetPhoneLast4').value = '';
-        selectedSeatMode = null; deviceChoiceConfirmed = false; vaultConfirmedAt = 0;
+        selectedSeatMode = 'trusted'; deviceChoiceConfirmed = true; vaultConfirmedAt = 0;
         clearInterval(autoTimer); autoTimer = null;
         clearApproval();
         renderApprovalState(orderData.order.approval_once);
@@ -1629,7 +1752,7 @@
       approvalClockOffset=lastInboxCheck=0;
       dismissedDelayFor=auditedDelayFor='';
       token=''; orderData=null; plainPassword='';
-      selectedSeatMode=null; deviceChoiceConfirmed=false; vaultConfirmedAt=0; approvalSubmitting=false;
+      deviceChoice=null; selectedSeatMode=null; deviceChoiceConfirmed=false; vaultConfirmedAt=0; approvalSubmitting=false;
       lastBlockedEventId=null;
       clearTimeout(toastTimer);
       $('blockedMismatchToast').hidden=true;

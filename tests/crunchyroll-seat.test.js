@@ -7,11 +7,24 @@ import crunchyroll from '../api/public/crunchyroll.js';
 import inboundEmail from '../api/webhooks/email.js';
 import { encryptPassword, encryptSensitivePayload } from '../lib/account-credentials.js';
 import { bindingCookieName } from '../lib/device-binding.js';
-import { parseCrunchyrollScreen, currentStreamCategory } from '../lib/crunchyroll-seat.js';
+import { parseCrunchyrollScreen, currentStreamCategory, seatStatus } from '../lib/crunchyroll-seat.js';
 
 const mailSubject = 'Verify your new login';
 const parse = (device, location = 'Riyadh, Saudi Arabia') =>
   parseCrunchyrollScreen(mailSubject, 'Device: ' + device + '\nLocation: ' + location);
+
+test('provider device identifiers distinguish identical names and survive a city change without exposing the token', () => {
+  const parseId = (id, city='Riyadh') => parseCrunchyrollScreen(mailSubject,
+    'Device: Samsung Tizen TV\nDevice ID: '+id+'\nLocation: '+city+', Saudi Arabia');
+  const first = parseId('screen-1234');
+  assert.ok(first.fingerprint);
+  assert.notEqual(first.fingerprint, parseId('screen-5678').fingerprint);
+  assert.equal(first.fingerprint, parseId('screen-1234','Jeddah').fingerprint);
+  assert.ok(!JSON.stringify(first).includes('screen-1234'));
+  const seat = seatStatus({id:'order',bound_stream_device_fingerprint:first.fingerprint});
+  assert.match(seat.deviceId,/^[A-F0-9]{16}$/);
+  assert.ok(!JSON.stringify(seat).includes(first.fingerprint));
+});
 
 test('uses labeled device and location fields, normalizes them and rejects incomplete identity', () => {
   const samsung = parse('Samsung Tizen TV');
@@ -84,7 +97,9 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.exec(await readFile(new URL('20261204090000_crunchyroll_verified_same_device_reset.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261205110000_crunchyroll_approval_window_lifecycle.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('20261205120000_crunchyroll_single_activation_guard.sql', migrations), 'utf8'));
-  await pg.exec('alter table public.orders add column crunchyroll_device_permanently_locked boolean not null default false');
+  await pg.exec('alter table public.orders add column locked_os_name text, add column locked_browser_family text, add column crunchyroll_tv_reset_expected_fingerprint text, add column crunchyroll_tv_reset_count integer default 0, add column reference_id text');
+  const choiceSql = await readFile(new URL('20261204010000_crunchyroll_permanent_viewing_device.sql',migrations),'utf8');
+  await pg.exec(choiceSql.slice(0,choiceSql.indexOf('to service_role;')+'to service_role;'.length)+' commit;');
   await pg.exec(await readFile(new URL('20261212000000_crunchyroll_windows_app_seat.sql', migrations), 'utf8'));
   await pg.exec(await readFile(new URL('../supabase/migrations/20261218140000_direct_order_details.sql', import.meta.url), 'utf8'));
   const previousEnv = {};
@@ -176,6 +191,12 @@ test('verified customer selects and permanently retains a streaming screen', asy
           args.p_name??null,args.p_fingerprint??null,args.p_message_id??null,args.p_owner_proof??null,args.p_browser??false]);
       return Response.json(rows[0].result);
     }
+    if (table === 'consume_crunchyroll_approval_with_device') {
+      const a = JSON.parse(options.body);
+      const {rows} = await pg.query('select consume_crunchyroll_approval_with_device($1,$2,$3,$4,$5,$6,$7,$8,$9) result',
+        [a.p_order_id,a.p_account_id,a.p_token,a.p_binding_hash,a.p_consent_text,a.p_category,a.p_name,a.p_select_device,a.p_choice]);
+      return Response.json(rows[0].result);
+    }
     if (table === 'consume_crunchyroll_approval_once') {
       const args = JSON.parse(options.body);
       const { rows } = await pg.query('select consume_crunchyroll_approval_once($1,$2,$3,$4,$5,$6,$7,$8) result',
@@ -228,6 +249,25 @@ test('verified customer selects and permanently retains a streaming screen', asy
   assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'})).code,400);
   assert.equal((await request('select-device',{...choice,accepted:false})).code,400);
   assert.equal((await request('select-device',{...choice,device_mode:'current'}, {...headers,'user-agent':'Mozilla/5.0 (Linux; Android 15)'})).body.code,'CURRENT_DEVICE_MISMATCH');
+  await pg.exec('begin');
+  await pg.query("update orders set order_number='000',locked_os_name='Windows 11' where id=$1",[orderId]);
+  const current = {...choice,order_number:'000',device_category:'windows',device_label:'Windows 11 • Edge',device_mode:'current'};
+  const edge = {...headers,'user-agent':'Mozilla/5.0 (Windows NT 10.0) Chrome/132.0 Edg/132.0'};
+  assert.equal((await request('select-device',{...current,order_number:'999'},edge)).body.code,'ORDER_REFERENCE_CHANGED');
+  assert.equal((await request('select-device',current,edge)).body.code,'OK');
+  assert.equal((await pg.query('select crunchyroll_locked_device_type from orders where id=$1',[orderId])).rows[0].crunchyroll_locked_device_type,'current_device');
+  await sendMail('Windows 11 App\nDevice ID: desktop-0001');
+  const approvedCurrent = await request('messages');
+  assert.equal(approvedCurrent.body.seat.name,'Windows 11 App');
+  assert.match(approvedCurrent.body.seat.deviceId,/^[A-F0-9]{16}$/);
+  assert.equal((await request('reset-screen',{phoneLast4:'4567'},edge)).body.ok,true);
+  assert.equal((await request('start-reauth',{accepted:true,device_mode:'trusted'},edge)).body.code,'OK');
+  await sendMail('Windows 11 App\nDevice ID: desktop-0002');
+  assertBlocked(await request('messages'),'EXACT_SCREEN_MISMATCH');
+  await sendMail('Windows 11 App\nDevice ID: desktop-0001');
+  assert.equal((await request('messages')).body.seat.deviceId,approvedCurrent.body.seat.deviceId);
+  await pg.exec('rollback');
+  await pg.query("update orders set order_number='manual:000',reference_id='22' where id=$1",[orderId]);
   const selected=await request('select-device',choice);
   assert.equal(selected.code,200);
   assert.equal(Date.parse(selected.body.expiresAt)-Date.parse(selected.body.consumedAt),600_000);

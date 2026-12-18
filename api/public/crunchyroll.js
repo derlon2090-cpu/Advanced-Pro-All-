@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { normalizeNetworkCountry } from '../../lib/network-country.js';
-import { seatCategories, screenCountryCode, currentStreamCategory } from '../../lib/crunchyroll-seat.js';
+import { seatCategories, viewingDeviceId, screenCountryCode, currentStreamCategory } from '../../lib/crunchyroll-seat.js';
 import { allowVerification } from '../../lib/verification-burst.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
-import { normalizeOrderNumber } from '../../lib/order-number.js';
+import { displayOrderNumber, normalizeOrderNumber } from '../../lib/order-number.js';
 import { decryptSensitivePayload } from '../../lib/account-credentials.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { isCrunchyrollOrder, portalForOrder, wrongProductMessage } from '../../lib/service-product.js';
@@ -50,7 +50,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,status,customer_expires_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,order_number,reference_id,salla_reference_id,salla_order_id,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,status,customer_expires_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -91,7 +91,7 @@ async function applySeat(order, action, fields = {}) {
 }
 
 async function consumeApproval(order, selecting, fields = {}) {
-  const data = await db('rpc/consume_crunchyroll_approval_once', { method: 'POST', body: JSON.stringify({
+  const args = {
     p_order_id: order.id,
     p_account_id: activeAssignment(order).email_account_id,
     p_token: order.tracking_token,
@@ -100,7 +100,15 @@ async function consumeApproval(order, selecting, fields = {}) {
     p_category: selecting ? fields.p_category : null,
     p_name: selecting ? fields.p_name : null,
     p_select_device: selecting,
-  }) });
+  };
+  // Persist the original choice in the same transaction that opens the window.
+  if (selecting && !order.bound_stream_device_type && order.service_type === 'crunchyroll') {
+    const saved = await db('rpc/consume_crunchyroll_approval_with_device', { method:'POST',
+      body:JSON.stringify({ ...args, p_choice:fields.mode === 'current' ? 'current_device' : 'other_device' }) });
+    if (saved.ok) return saved.json();
+    if ((await saved.json().catch(() => ({}))).code !== 'PGRST202') return { code:'SEAT_TEMPORARY_ERROR' };
+  }
+  const data = await db('rpc/consume_crunchyroll_approval_once', { method:'POST', body:JSON.stringify(args) });
   return data.ok ? data.json() : { code: 'SEAT_TEMPORARY_ERROR' };
 }
 
@@ -168,10 +176,13 @@ async function handleStartReauth(request, response, selecting) {
       (account?.integrity_status && account.integrity_status !== 'healthy')) {
     return sendSeatError(response, { code:'ACCOUNT_UNHEALTHY' });
   }
+  const expectedNumber = normalizeOrderNumber(displayOrderNumber(order) || order.order_number);
+  if (selecting && (!expectedNumber || normalizeOrderNumber(body.order_number) !== expectedNumber)) {
+    return response.status(409).json({ code:'ORDER_REFERENCE_CHANGED', message:'تغيّر رقم الطلب. أعد الاستعلام قبل بدء الموافقة.' });
+  }
   if (body.accepted !== true || !['current','other','trusted'].includes(body.device_mode) ||
       (body.device_mode === 'trusted' && (selecting || !order.bound_stream_device_type)) ||
-      (selecting && (normalizeOrderNumber(body.order_number) !== normalizeOrderNumber(order.order_number) ||
-      !Object.hasOwn(seatCategories, body.device_category)))) {
+      (selecting && !Object.hasOwn(seatCategories, body.device_category))) {
     return response.status(400).json({ code:'APPROVAL_CONSENT_REQUIRED', message: 'اختر جهاز المشاهدة وأكّد الإقرار النهائي لهذا الطلب.' });
   }
   const verifiedSince = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -193,7 +204,7 @@ async function handleStartReauth(request, response, selecting) {
     }
   }
   const result = await consumeApproval(order, selecting, selecting ? {
-    p_category: body.device_category, p_name: cleanText(body.device_label, 100),
+    mode:body.device_mode, p_category: body.device_category, p_name: cleanText(body.device_label, 100),
   } : {});
   if (result.code !== 'OK') return sendSeatError(response, result);
   const isPrivate = accountFor(activeAssignment(order))?.account_mode === 'private';
@@ -489,7 +500,7 @@ async function handleMessages(request, response) {
   }
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   return response.status(200).json({ messages: [{ id: row.id, receivedAt: row.received_at,
-    subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: checked.seat,
+    subject: 'رسالة تسجيل دخول من Crunchyroll', deviceLabel: screen.name }], featured, seat: { ...checked.seat, deviceId:viewingDeviceId(order.id, screen.fingerprint) },
     matchedLocation:messageCountry === approvedCountry ? approvedCountry : null, blocked_mismatch_alert: blocked });
 }
 
