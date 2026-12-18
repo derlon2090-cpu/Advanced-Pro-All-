@@ -138,6 +138,10 @@ export default async function handler(request, response) {
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+  // A newly imported snapshot can still carry the column default before item options arrive.
+  if (order.salla_order_id && order.status === 'received' && order.payment_status === 'pending' && !order.expires_at) {
+    order.duration_days = null;
+  }
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok && !strictBinding.unbound ? { physicalHash: order.locked_device_fingerprint_hash } : null;

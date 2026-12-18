@@ -418,6 +418,9 @@
   .order-details .trusted-device-count { padding:4px 7px; font-size:.64rem; }
   .order-details .trusted-device-copy { display:flex; align-items:center; justify-content:center; gap:6px; min-height:42px; border:1px solid #707c894f; border-radius:10px; background:#a2afbc0b; text-align:center; direction:ltr; }
   .order-details .trusted-device-copy strong { margin:0; font-size:.9rem; font-weight:600; }
+  .trusted-device-copy .device-specs { display:grid; gap:4px; direction:rtl; text-align:start; min-width:0; padding:10px; overflow-wrap:anywhere; }
+  .trusted-device-copy .device-specs span { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; color:#b2bfd0; font-size:.78rem; }
+  .trusted-device-copy .device-specs span bdi { color:#fdba74; font:600 .78rem ui-monospace,monospace; }
   .order-details .trusted-device-icon { background:none; width:auto; height:auto; flex:none; font-style:normal; font-size:.9rem; }
   .order-details .device-transfer-instructions { margin:0; font-size:.72rem; }
   .order-details .device-transfer-button { padding:4px 7px; }
@@ -528,7 +531,7 @@
     let stopExpiryWatch = () => {};
     const { ServiceIcon, serviceMeta } = await import('/lib/service-meta.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
-    const { mountCustomerSecurityLog } = await import('/lib/customer-security-log.js');
+    const { mountCustomerSecurityLog, describeDevice } = await import('/lib/customer-security-log.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
     if (await window.apMaintenanceGate?.()) { setOrderProgress(); return; }
@@ -608,7 +611,7 @@
       stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);
       const state = statusInfo(order), statusLabel=state.label, statusClass=state.cls;
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
-      const activationDate = order.activated_at || order.starts_at || '';
+      const activationDate = order.starts_at || order.activated_at || '';
       const started = activationDate ? new Date(activationDate).getTime() : Date.now();
       const ending = order.expires_at ? new Date(order.expires_at).getTime() : started;
       const elapsedProgress = ending > started ? Math.max(0, Math.min(100, ((Date.now() - started) / (ending - started)) * 100)) : 0;
@@ -616,6 +619,8 @@
       const warrantyActive = order.has_warranty && warrantyRemaining > 0;
       const warranty = !order.has_warranty
         ? { cls: 'off', title: 'بدون ضمان (تسليم لمرة واحدة)', text: 'تم تسليم هذا المنتج مرة واحدة ولا يشمله التعويض بعد التسليم.' }
+        : !Date.parse(order.warranty_expires_at || '')
+          ? { cls:'off', title:'موعد انتهاء الضمان غير محدد', text:'لم يتوفر تاريخ انتهاء الضمان حتى الآن.' }
         : warrantyActive
           ? { cls: '', title: 'مشمول بالضمان — متبقي ' + warrantyRemaining + ' يوم', text: 'يشمل الضمان التعويض عند التوقف غير الناتج عن مخالفة شروط المنتج.' }
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
@@ -643,14 +648,18 @@
         <div id="credentialFields" hidden><small class="credential-countdown" data-credential-countdown></small></div>
       </section>` : '';
       const trustedDevice = order.trusted_device || {};
-      const trustedName = String(trustedDevice.name || 'جهازك الحالي');
-      const trustedIcon = /iphone|android|mobile/i.test(trustedName) ? '📱' : /ipad|tablet/i.test(trustedName) ? '▭' : '💻';
+      const device = describeDevice(order);
+      const trustedIcon = {mobile:'📱',tablet:'▭',tv:'📺',computer:'💻'}[device.category] || '◈';
       const transferRemaining = Math.max(0, Math.min(1, Number(order.security_activity?.deviceTransferRemaining ?? trustedDevice.deviceTransferRemaining ?? 0) || 0));
       const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
       const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
       const trustedDeviceCard = `<section class="trusted-device-card">
-        <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
-        <div class="trusted-device-copy"><i class="trusted-device-icon" aria-hidden="true">${trustedIcon}</i><strong><bdi>${escapeHtml(trustedName)}</bdi></strong>${directCompensation ? '<small>البصمة: '+escapeHtml(trustedDevice.fingerprintId||'—')+'</small>' : ''}</div>
+        <div class="trusted-device-head"><h2>${cardNumber('03')}${device.verified ? 'الجهاز الموثّق' : 'الجهاز الحالي'}</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
+        <div class="trusted-device-copy"><i class="trusted-device-icon" aria-hidden="true">${trustedIcon}</i><div class="device-specs">
+          <strong><bdi>${escapeHtml(device.name)}</bdi></strong>
+          <span>المتصفح <bdi>${escapeHtml(device.browser)}</bdi></span>
+          <span>${device.verified ? 'معرّف الجهاز' : 'معرّف الجلسة'} <bdi dir="ltr">${escapeHtml(device.id)}</bdi></span>
+        </div></div>
       </section>`;
       const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
       const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 72*60*60*1000);
@@ -689,12 +698,12 @@
               <circle class="ring-track" cx="39" cy="39" r="32" fill="none" stroke-width="6"/>
               <circle class="ring-value" cx="39" cy="39" r="32" fill="none" stroke-width="6" stroke-dasharray="${ringDash} 201" ${remainingProgress ? '' : 'hidden'}/>
             </svg>
-            <span><strong>${state.active || state.expired ? remaining : '–'}</strong><small>${state.active ? 'يوم متبقٍ' : state.expired ? 'انتهى' : 'قيد التجهيز'}</small></span>
+            <span><strong>${state.expired || (state.active && ending > started) ? remaining : '–'}</strong><small>${state.active ? ending > started ? 'يوم متبقٍ' : 'غير محدد' : state.expired ? 'انتهى' : 'قيد التجهيز'}</small></span>
           </div>
           <div class="time-grid">
             <div class="time-cell"><span>بداية السريان</span><strong><bdi>${formatDashboardDate(activationDate)}</bdi></strong></div>
             <div class="time-cell"><span>تاريخ الانتهاء</span><strong><bdi>${formatDashboardDate(order.expires_at)}</bdi></strong></div>
-            <div class="time-cell"><span>المدة الكلية</span><strong>${escapeHtml(order.duration_days || 30)} يوم</strong></div>
+            <div class="time-cell"><span>المدة الكلية</span><strong>${order.duration_days ? escapeHtml(order.duration_days)+' يوم' : 'غير محددة'}</strong></div>
           </div>
         </div>
         <div class="progress" role="progressbar" aria-label="نسبة المدة المتبقية" aria-valuenow="${Math.round(remainingProgress)}"><i style="width:${remainingProgress.toFixed(1)}%"></i></div>
@@ -727,7 +736,7 @@
               <span class="copy-inline"><bdi>#${escapeHtml(order.order_number)}</bdi> ${copyButton(order.order_number,'نسخ الرقم')}</span>
               <span class="summary-state ${statusClass}">${summaryState}</span>
               <span>${remainingLabel}</span>
-              <span>الجهاز الموثّق: <bdi>${escapeHtml(trustedName)}</bdi></span>
+              <span>${device.verified?'الجهاز الموثّق':'الجهاز الحالي'}: <bdi>${escapeHtml(device.name)} · ${escapeHtml(device.browser)}</bdi></span>
               <span>فرصة النقل: ${transferCount}</span>
             </div>
           </div>

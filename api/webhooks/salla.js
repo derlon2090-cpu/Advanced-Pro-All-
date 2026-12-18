@@ -1,6 +1,7 @@
 import { sallaCustomerPhone } from '../../lib/salla-order-phone.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-products.js';
+import { subscriptionDays, termDates } from '../../lib/salla-term.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { exchangeSallaAuthorizationCode, saveSallaTokens } from '../../lib/salla-oauth.js';
@@ -214,7 +215,9 @@ export async function handler(request, response, sync = {}) {
   const revokedStatus = event === 'order.refunded' || [orderStatus, paymentStatus].includes('refunded') ? 'refunded'
     : event === 'order.cancelled' || [orderStatus, paymentStatus].some(status => ['cancelled','canceled'].includes(status)) ? 'cancelled' : null;
   const paid = acceptsSallaOrder(orderStatus, explicitPaymentStatus);
+  let loadedItems = false;
   if (sync.context?.poll && !order.items?.length && !order.product && !revokedStatus) {
+    loadedItems = true;
     order.items = await loadSallaOrderItems(order.id,sync);
     if (!order.items.length) sync.context.retryItems = true;
   }
@@ -236,6 +239,14 @@ export async function handler(request, response, sync = {}) {
     }
   }
   const firstProduct = firstItem.product?.name || firstItem.name || order.product_name || '';
+  let selectedDays = subscriptionDays(firstItem) || subscriptionDays({name:firstProduct});
+  if (!selectedDays && !loadedItems && !revokedStatus && /على\s*[اإ]يميلك/.test(firstProduct)) {
+    const details = await loadSallaOrderItems(order.id,sync);
+    const exact = details.find(i=>i.id && String(i.id)===String(firstItem.id))
+      || details.find(i=>(i.product?.name || i.name)===firstProduct);
+    selectedDays = subscriptionDays(exact || (details.length===1 ? details[0] : undefined));
+    if (sync.context && !details.length) sync.context.retryItems=true;
+  }
   const snapshotSaved = await supabase('rpc/record_salla_order_snapshot', {
     method:'POST',
     body:JSON.stringify({
@@ -257,6 +268,16 @@ export async function handler(request, response, sync = {}) {
   if (sync.context?.history) {
     if (!snapshotSaved?.ok) return retryableFailure('history_snapshot',null,'Snapshot unavailable');
     if (sync.context.retryItems) return retryableFailure('history_items',null,'Items unavailable');
+    if (!revokedStatus && ['completed','delivered'].includes(orderStatus)) {
+      const days = selectedDays || firstMapping?.duration_days;
+      const dates = termDates(sync.context.orderedAt,days,firstMapping?.has_warranty===false ? 0 : firstMapping?.warranty_days || days);
+      const savedId = await snapshotSaved.json();
+      if (savedId && sync.context.orderedAt) {
+        const patched = await supabase(`orders?id=eq.${encodeURIComponent(savedId)}&payment_status=eq.pending&status=eq.received&expires_at=is.null`,
+          {method:'PATCH',body:JSON.stringify(dates || {starts_at:sync.context.orderedAt})});
+        if (!patched.ok) return retryableFailure('history_dates',patched,'Dates unavailable');
+      }
+    }
     return json(response,200,{accepted:true,saved:true});
   }
   if(revokedStatus){
@@ -289,7 +310,8 @@ export async function handler(request, response, sync = {}) {
   const productId = String(item.product?.id || item.product_id || item.id || item.sku || order.product_id || order.sku || '');
   const mapping = primary?.mapping || null;
   const crunch = primary?.portal_type === 'crunchyroll' ? parseCrunchyrollProduct(item, mapping) : null;
-  const fallbackDuration = /(?:2\s*month|شهرين|60\s*يوم)/i.test(productName) ? 60 : /(?:3\s*month|3\s*أشهر|90\s*يوم)/i.test(productName) ? 90 : 30;
+  const inferredDays = subscriptionDays(item) || (productName===firstProduct ? selectedDays : null);
+  const fallbackDuration = inferredDays || crunch?.duration_days || mapping?.duration_days || 30;
   const serviceType = mapping?.service_type || serviceFromProduct(productName);
   const args = {
     p_event_id: eventId,
@@ -298,9 +320,9 @@ export async function handler(request, response, sync = {}) {
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
     p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: serviceType === 'crunchyroll' ? sallaCustomerPhone(order.customer) : String(order.customer?.mobile || order.customer?.phone || ''),
     p_product_name: productName, p_service_type: serviceType,
-    p_duration_days: crunch?.duration_days || mapping?.duration_days || fallbackDuration,
+    p_duration_days: fallbackDuration,
     p_has_warranty: mapping?.has_warranty !== false,
-    p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || mapping?.duration_days || fallbackDuration),
+    p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || fallbackDuration),
     p_acknowledgment_text: mapping?.acknowledgment_text || null,
     p_items: items.slice(0, 100).map((entry, index) => ({
       id: String(entry?.product?.id || entry?.product_id || entry?.id || entry?.sku || (index === 0 ? productId : '')) || null,
@@ -326,7 +348,8 @@ export async function handler(request, response, sync = {}) {
   const routeSaved = await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH',
     body: JSON.stringify({ reference_id: args.p_order_number, salla_reference_id: args.p_order_number,
       portal_type: primary?.portal_type || 'none', portal_url: primary?.portal_url || null,
-      ...(crunch && { tier_type: crunch.tier_type, requested_account_mode: crunch.requested_account_mode, duration_days: crunch.duration_days }) }) });
+      ...(createdOrderId && !crunch && termDates(sync.context?.orderedAt || order.date || order.created_at,args.p_duration_days,args.p_warranty_days)),
+      ...(crunch && { tier_type: crunch.tier_type, requested_account_mode: crunch.requested_account_mode, duration_days: fallbackDuration }) }) });
   if (!routeSaved.ok) return retryableFailure('routing',routeSaved,'Order portal routing failed');
   for (const routed of routedItems) {
     const saved = await supabase('salla_order_portal_items?on_conflict=order_id,item_key', {

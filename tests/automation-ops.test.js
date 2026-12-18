@@ -7,6 +7,35 @@ import { createHmac } from 'node:crypto';
 import { dailyDigest, emailRadarHeartbeat } from '../lib/cron-handlers.js';
 import { acceptScheduledPoll, orderRevision, pollSallaOrders } from '../lib/salla-poll.js';
 import { sallaOrderError } from '../lib/lookup-diagnostics.js';
+import { subscriptionDays, termDates } from '../lib/salla-term.js';
+import { describeDevice, subscriptionLabel } from '../lib/customer-security-log.js';
+
+test('Salla terms use the product name then duration options, never arbitrary email or warranty text',()=>{
+  const name='اشتراك جيمني برو | على ايميلك | Gemini Pro';
+  assert.equal(subscriptionDays({name}),null);
+  assert.equal(subscriptionDays({name:name+' شهر'}),30);
+  assert.equal(subscriptionDays({name,options:[{name:'الضمان',value:'30 يوم'},{name:'اختر المدة',value:{name:'٣ أشهر'}}]}),90);
+  assert.equal(subscriptionDays({name:'شهرين',options:[{value:'3 months'}]}),60);
+  assert.equal(subscriptionDays({name:'12 months'}),365);
+  assert.equal(termDates('2026-12-11T08:00:00Z',null,30),null);
+  const dates=termDates({date:'2026-12-11 11:00:00',timezone:'Asia/Riyadh'},30,30);
+  assert.equal(dates.starts_at,'2026-12-11T08:00:00.000Z');
+  assert.equal(dates.expires_at,'2027-01-10T08:00:00.000Z');
+  assert.equal(dates.warranty_expires_at,dates.expires_at);
+  assert.equal(termDates(dates.starts_at,30,0).warranty_expires_at,null);
+});
+
+test('email subscription label does not imply account privileges or device verification',()=>{
+  const order={product_name:'جيمني برو | على إيميلك',account_mode:'shared',trusted_device:{fingerprintId:'#1234…'}};
+  assert.equal(subscriptionLabel(order),'على إيميلك - خاص');
+  assert.equal(order.account_mode,'shared');
+  const local=describeDevice(order,{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Version/18.0 Safari/605.1'});
+  assert.equal(local.browser,'Safari');
+  assert.equal(local.category,'mobile');
+  assert.equal(local.verified,false);
+  assert.notEqual(local.id,'#1234…');
+  assert.equal(describeDevice({...order,device_verified:true}).id,'#1234…');
+});
 
 test('order API network rejection is distinct from other 401s without echoing the caller address',async ()=>{
   for (const [message,reason] of [
@@ -44,12 +73,12 @@ test('poll checks newest and backfill pages, merges address and maps historical 
   }
   const pages=[],snapshots=[],unexpected=[];
   const start='2026-12-17T12:00:00Z';
-  let released=false,marked=false;
+  let released=false,marked=false,term;
   t.mock.method(globalThis,'fetch',async (input,options={})=>{
     const url=new URL(input), path=url.pathname;
     const body=options.body && JSON.parse(options.body);
     if(path.endsWith('/claim_salla_poll')) return Response.json([{started_at:start,next_page:2,lease:'test'}]);
-    if(path.endsWith('/orders')) {
+    if(url.hostname==='api.salla.dev' && path.endsWith('/orders')) {
       const page=Number(url.searchParams.get('page'));
       pages.push(page);
       return Response.json({pagination:{totalPages:3},data:page===1?[{id:2,date:'2026-12-09T00:00:00Z'}]:[{id:3,date:'2026-12-14T12:00:00Z'}]});
@@ -59,9 +88,14 @@ test('poll checks newest and backfill pages, merges address and maps historical 
       assert.equal(body.p_next,3);
       return Response.json([{order_id:'3',...body.p_rows[0]}]);
     }
-    if(path.endsWith('/orders/3'))return Response.json({data:{id:3,reference_id:33,payment_status:'paid',customer:{address:{city:'Riyadh'}}}});
+    if(path.endsWith('/orders/3'))return Response.json({data:{id:3,reference_id:33,status:{slug:'completed'},payment_status:'paid',customer:{address:{city:'Riyadh'}}}});
     if(path.endsWith('/shipments'))return Response.json({data:[{order_id:3,ship_to:{street:'Fixture'}}]});
-    if(path.endsWith('/orders/items'))return Response.json({data:[{name:'Direct'},{product:{id:7,name:'Subscription'}}]});
+    if(path.endsWith('/orders/items'))return Response.json({data:[{name:'Direct'},{product:{id:7,name:'Subscription'},options:[{name:'المدة',value:{name:'3 أشهر'}}]}]});
+    if(path.endsWith('/orders') && options.method==='PATCH'){
+      assert.equal(url.searchParams.get('expires_at'),'is.null');
+      assert.equal(url.searchParams.get('payment_status'),'eq.pending');
+      term=body;return Response.json([]);
+    }
     if(path.endsWith('/salla_product_mappings'))return Response.json([{service_type:'crunchyroll',portal_type:'crunchyroll'}]);
     if(path.endsWith('/processed_webhook_events'))return Response.json([]);
     if(path.endsWith('/record_salla_order_snapshot')) {snapshots.push(body);return Response.json('saved');}
@@ -75,6 +109,9 @@ test('poll checks newest and backfill pages, merges address and maps historical 
   assert.deepEqual(unexpected,[]);
   assert.equal(snapshots[0].p_portal,'crunchyroll');
   assert.deepEqual(snapshots[0].p_customer,{city:'Riyadh',street:'Fixture'});
+  assert.equal(term.starts_at,'2026-12-14T12:00:00.000Z');
+  assert.equal(term.duration_days,90);
+  assert.equal(term.warranty_expires_at,term.expires_at);
   assert.ok(released && marked);
 });
 

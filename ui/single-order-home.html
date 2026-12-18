@@ -317,8 +317,15 @@
         canceled:'ملغي',cancelled:'ملغي',refunded:'مسترد',restored:'مرتجع',paid:'مدفوع',active:'نشط',received:'تم الاستلام'};
       const status = order.salla_status || order.status;
       const state = Object.hasOwn(labels,status) ? labels[status] : 'مسجّل لدى المتجر';
+      const dates = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'});
+      const displayDate = value => dates.format(Date.parse(value)).replaceAll('-','/');
+      const start = Date.parse(order.starts_at), end = Date.parse(order.expires_at);
+      const term = end > start ? 'من ' + displayDate(order.starts_at) + ' إلى ' + displayDate(order.expires_at) +
+        ' · المتبقي ' + Math.max(0,Math.ceil((end-Date.now())/86400000)) + ' يوم' : '';
+      const coverage = order.has_warranty && Date.parse(order.warranty_expires_at) ?
+        'نهاية الضمان ' + displayDate(order.warranty_expires_at) : '';
       for (const [tag,value] of [['strong','طلب رقم ' + order.order_number],['span',order.product_name],
-        ['span','حالة الطلب في المتجر: ' + state],['span',note]]) {
+        ['span','حالة الطلب في المتجر: ' + state],['span',term],['span',coverage],['span',note]]) {
         if (!value) continue;
         const row = document.createElement(tag);
         row.className = 'order-fact';
@@ -441,6 +448,13 @@
         }
         if (result.ok && data.order?.status === 'received' && data.order.salla_status) {
           showOrderSummary(data.order);
+          if (/^\/[A-Za-z0-9_-]{16,256}$/.test(data.redirectTo || '') && data.redirectTo === '/' + data.trackingToken) {
+            const details = document.createElement('a');
+            details.href = data.redirectTo + '?preview=1';
+            details.textContent = 'عرض تفاصيل الطلب والضمان';
+            details.className = 'ap-btn primary';
+            message.append(details);
+          }
           return;
         }
         if ((result.ok || data.code === 'DEVICE_MISMATCH') && data.redirectTo) {
