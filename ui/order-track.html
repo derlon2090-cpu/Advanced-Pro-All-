@@ -346,9 +346,13 @@
   .order-details .switch-order-button { justify-self:end; width:auto; min-height:38px; padding:7px 12px; border-radius:9px; background:#ffe0ab42; border-color:#ffdf9e70; color:#fff5e8; box-shadow:0 4px 14px #58300852,inset 0 0 9px #ffdea531; }
   .order-details .switch-order-button span { color:inherit; }
   .order-details .dashboard-summary { background:linear-gradient(90deg,#3b241c,#151b26 76%); border-bottom:1px solid #343d49; }
-  .order-details .dashboard-summary .order-wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 9px; padding-block:6px; color:#e0d5cb; font-size:.77rem; line-height:1.5; }
-  .order-details .dashboard-summary .order-wrap > span { min-width:0; overflow-wrap:anywhere; }
-  .order-details .dashboard-summary .order-wrap > span + span { border-inline-start:1px solid #ffffff32; padding-inline-start:9px; }
+  .order-details .portal-mast-bar { background:linear-gradient(105deg,#462719,#743716 58%,#9b481d); border-bottom:1px solid #e9783470; }
+  .order-details .dashboard-summary .order-wrap { display:flex; flex-wrap:nowrap; align-items:center; justify-content:center; gap:0; padding-block:7px; color:#e0d5cb; font-size:.77rem; line-height:1.4; white-space:nowrap; overflow:hidden; }
+  .order-details .dashboard-summary .order-wrap > span { display:inline-flex; align-items:center; flex:none; min-width:0; overflow:hidden; text-overflow:ellipsis; padding-inline:10px; }
+  .order-details .dashboard-summary .order-wrap > span + span { border-inline-start:1px solid #ffffff32; }
+  .order-details .dashboard-summary .summary-device { flex:0 1 auto!important; }
+  .order-details .dashboard-summary .summary-device bdi { overflow:hidden; text-overflow:ellipsis; }
+  .order-details .dashboard-summary .summary-number-short { display:none; }
   .order-details .summary-state { display:inline-flex; align-items:center; gap:6px; }
   .order-details .summary-state.active { color:#9de6ac; }
   .order-details .dashboard-summary .copy-button { padding:2px 6px; }
@@ -491,8 +495,8 @@
     .order-details .dashboard-badges { grid-row:2; }
     .order-details .switch-order-button { min-height:44px; padding-inline:9px; font-size:.7rem; }
     .order-details .dashboard-badges > span { padding-inline:6px; font-size:.68rem; }
-    .order-details .dashboard-summary .order-wrap { gap:4px 6px; justify-content:flex-start; }
-    .order-details .dashboard-summary .order-wrap > span + span { padding-inline-start:6px; }
+    .order-details .dashboard-summary .order-wrap { justify-content:center; }
+    .order-details .dashboard-summary .order-wrap > span { padding-inline:6px; }
     .order-details .track-night { padding-block:18px; }
     .order-details .order-info-grid,.order-details .order-info-grid.without-account,.order-details .loyalty-grid { grid-template-columns:minmax(0,1fr); }
     .order-details .status-overview { gap:13px; }
@@ -569,9 +573,16 @@
     .order-details .dashboard-badges { display:flex; justify-content:center; flex-wrap:wrap; }
     .order-details .dashboard-badges > span { font-size:10px; padding:4px 6px; }
     .order-details .dashboard-summary .order-wrap { font-size:11px; justify-content:center; }
+    .order-details .dashboard-summary .summary-device,.order-details .dashboard-summary .summary-transfer { display:none; }
     .order-details .reminder-form { grid-template-columns:minmax(0,1fr); }
     .order-details .reminder-form input { width:100%; min-width:0; font-size:16px; }
     .order-details .dashboard-footer .order-wrap { justify-content:center; }
+  }
+  @media (max-width:430px) {
+    .order-details .dashboard-summary .order-wrap { font-size:10px; }
+    .order-details .dashboard-summary .order-wrap > span { padding-inline:5px; }
+    .order-details .dashboard-summary .summary-order-number .copy-button,.order-details .dashboard-summary .summary-number-full { display:none; }
+    .order-details .dashboard-summary .summary-number-short { display:inline; }
   }
 </style>
 <script>
@@ -796,19 +807,19 @@
       portal.innerHTML = directCompensation
         ? '<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1>'+switchButton+'</div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+compensationCards+'</div></div></section></main>'
         : `<main class="order-portal order-details" dir="rtl">
-          <header class="order-wrap portal-mast">
+          <div class="portal-mast-bar"><header class="order-wrap portal-mast">
             <div class="dashboard-wordmark"><span class="brand-symbol" aria-hidden="true"></span><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span></div>
             ${switchButton}
-          </header>
+          </header></div>
           <div class="track-hero"><div class="order-wrap dashboard-heading">
             <div class="dashboard-badges"><span class="salla-verified">✓ تم التحقق من متجر سلة</span><span class="dashboard-status">حالة الطلب: ${summaryState}</span></div>
             <div class="dashboard-brand"><h1>بوابة الطلب</h1></div>
           </div></div>
           <div class="dashboard-summary"><div class="order-wrap">
-              <span class="copy-inline">${orderId} ${number ? copyButton(number,'نسخ الرقم') : ''}</span>
+              <span class="copy-inline summary-order-number"><span class="summary-number-full">${orderId}</span><bdi class="summary-number-short" dir="ltr">${number ? '#…'+escapeHtml(number.slice(-6)) : '—'}</bdi> ${number ? copyButton(number,'نسخ الرقم') : ''}</span>
               <span class="summary-state ${statusClass}">${summaryState}</span>
-              <span>${remainingLabel}</span>
-              ${trustedDeviceCard ? '<span>الجهاز الحالي: <bdi>'+escapeHtml(trustedName)+'</bdi></span><span>فرصة النقل: '+transferCount+'</span>' : ''}
+              <span class="summary-remaining">${remainingLabel}</span>
+              ${trustedDeviceCard ? '<span class="summary-device">الجهاز الحالي: <bdi>'+escapeHtml(trustedName)+'</bdi></span><span class="summary-transfer">فرصة النقل: '+transferCount+'</span>' : ''}
           </div></div>
           <section class="track-night"><div class="order-wrap"><div class="track-stack">${regularCards}</div>${supportShortcut}</div></section>
           <footer class="dashboard-footer"><div class="order-wrap">
