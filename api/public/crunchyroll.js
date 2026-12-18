@@ -214,7 +214,7 @@ async function handleAccess(request, response) {
   catch { return response.status(503).json({code:'TEMP_UNAVAILABLE',message:'تعذر تشغيل حماية الاستعلام مؤقتًا.'}); }
   if (guard.blocked) return response.status(429).setHeader('Retry-After',String(guard.retry_after||60)).json({code:'RATE_LIMITED',message:'محاولات كثيرة. حاول لاحقًا.'});
   const query = new URLSearchParams({
-    select: 'id,tracking_token,service_type,portal_type,' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,tracking_token,service_type,portal_type,account_assignments(email_account_id,released_at),' + expiryFields + ',' + lookupBindingFields,
     or: `(reference_id.eq.${orderNumber},salla_reference_id.eq.${orderNumber},salla_order_id.eq.${orderNumber},order_number.eq.${orderNumber},order_number.eq.#${orderNumber})`,
     order: 'tracking_token.desc.nullslast,id.asc',
     limit: '1',
@@ -247,6 +247,16 @@ async function handleAccess(request, response) {
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
   if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
+  if (['active','delivered'].includes(order.status) && !activeAssignment(order)?.email_account_id) {
+    const settings = await db('system_settings?select=auto_assignment_paused&singleton=eq.true&limit=1').catch(() => null);
+    if (!settings?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر التحقق من جاهزية التسليم حاليًا.' });
+    const [configuration] = await settings.json();
+    if (configuration?.auto_assignment_paused) return response.status(409).json({ code:'ORDER_PREPARING', message:'تخصيص الحسابات متوقف مؤقتًا. حاول مجددًا بعد قليل.' });
+    const allocation = await db('rpc/allocate_best_slot', { method:'POST', body:JSON.stringify({ p_order_id:order.id }) }).catch(() => null);
+    if (!allocation?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر تجهيز الحساب حاليًا. حاول مجددًا.' });
+    const result = await allocation.json().catch(() => null);
+    if (!result?.assigned) return response.status(409).json({ code:'ORDER_PREPARING', message:'اشتراكك مسجّل ومدفوع، لكن لم يتوفر مقعد جاهز على حساب أم مناسب بعد.' });
+  }
   const ticket = issueLookupTicket(request, order.tracking_token);
   return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
 }

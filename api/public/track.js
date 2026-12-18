@@ -203,7 +203,8 @@ export default async function handler(request, response) {
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
   const credentialsPrepared = () => Boolean(state.active && assignedAccount &&
-    Date.parse(assignment?.customer_expires_at) > Date.now() && !cooldownActive &&
+    !['expired','revoked'].includes(assignment?.status) &&
+    Date.parse(assignment?.customer_expires_at || order.expires_at) > Date.now() && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   const canRevealCredentials = () => credentialsPrepared() && deviceVerified;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
@@ -253,7 +254,6 @@ export default async function handler(request, response) {
       deviceVerified = true;
       firstClaimVerified = true;
     }
-    if (!canRevealCredentials()) return response.status(409).json({ code:'CREDENTIALS_NOT_READY', message:'بيانات الدخول غير متاحة حاليًا لهذا الطلب.' });
     if (streaming) {
       const location = crunchyrollCountryStatus(crunchyrollNetwork(request), order.registered_country_code);
       if (location === 'unavailable') {
@@ -271,8 +271,12 @@ export default async function handler(request, response) {
     }
     if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
     if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
+    if (!canRevealCredentials()) return response.status(409).json({
+      code: assignedAccount ? 'CREDENTIALS_NOT_READY' : 'ORDER_PREPARING',
+      message: assignedAccount ? 'الحساب المخصص لهذا الطلب يحتاج تجهيز بيانات الدخول. حاول بعد قليل أو تواصل مع الدعم.' : 'لم يُخصّص مقعد لهذا الطلب بعد. أعد الاستعلام ليحاول النظام تخصيص حساب أم متاح.',
+    });
     const revealed = credentials();
-    if (!revealed.account_email || !revealed.account_password) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'بيانات الحساب غير جاهزة بعد.'});
+    if (!revealed.account_email || !revealed.account_password) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'الحساب الأم المخصص لا يحتوي بيانات دخول جاهزة. تواصل مع الدعم لتجهيزها.'});
     if (streaming) {
       const audit = await database('audit_logs', { method:'POST', body:JSON.stringify({ actor_type:'customer', action:'crunchyroll_vault_consent', entity_type:'order', entity_id:order.id, metadata:{ ...requestSessionDetails(request), consent_type:'vault', order_number:order.order_number, consent_text:'أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.', device_binding_hash:order.device_bind_token_hash, occurred_at:new Date().toISOString() } }) }).catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل الإقرار. حاول مجددًا.' });
@@ -423,7 +427,7 @@ export default async function handler(request, response) {
   delete order.tracking_token;
   delete order.locked_device_name;
   delete order.locked_device_fingerprint_hash;
-  const firstVault = !order.device_bind_token_hash && streaming && order.portal_type !== 'none';
+  const firstVault = !order.device_bind_token_hash && streaming;
   delete order.device_bind_token_hash;
   delete order.locked_browser_fingerprint_hash;
   delete order.locked_browser_family;

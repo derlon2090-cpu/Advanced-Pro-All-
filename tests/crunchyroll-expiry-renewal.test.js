@@ -147,3 +147,23 @@ test('allocation fills an open account before another and restock serves the old
   const {rows:assigned}=await pg.query("select id from orders where id in ($1,$2) and status::text='delivered' order by created_at,id",[id(63),id(64)]);
   assert.deepEqual(assigned.map(row=>row.id),[id(63),id(64)]);
 });
+
+test('legacy paid Crunchyroll order receives an available parent account without restarting its term', async t => {
+  const pg=await fixture(t);
+  await account(pg,9,150);
+  const expires=new Date(Date.now()+30*86400000).toISOString();
+  await order(pg,91,30,'active',expires);
+  const {rows:[before]}=await pg.query('select starts_at,expires_at from orders where id=$1',[id(91)]);
+  const {rows:[allocation]}=await pg.query('select public.allocate_best_slot($1) as value',[id(91)]);
+  assert.equal(allocation.value.assigned,true);
+  assert.equal(allocation.value.email_account_id,id(9));
+  const {rows:[after]}=await pg.query('select starts_at,expires_at,status from orders where id=$1',[id(91)]);
+  assert.deepEqual(after,{...before,status:'active'});
+  const {rows:[seat]}=await pg.query('select email_account_id,customer_expires_at,status from account_assignments where order_id=$1',[id(91)]);
+  assert.equal(seat.email_account_id,id(9));
+  assert.equal(seat.status,'active');
+  assert.ok(new Date(seat.customer_expires_at)>new Date());
+  const {rows:[repeat]}=await pg.query('select public.allocate_best_slot($1) as value',[id(91)]);
+  assert.equal(repeat.value.assigned,false);
+  assert.equal(repeat.value.email_account_id,id(9));
+});
