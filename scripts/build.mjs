@@ -43,6 +43,7 @@ if (!lookupNav) throw new Error("Missing lookup navigation");
 const orderProgress = await readFile(resolve(root, "ui/order-progress.html"), "utf8");
 const lookupFooter = await readFile(resolve(root, "ui/lookup-footer.html"), "utf8");
 const orderProgressStyle = `<style>${await readFile(resolve(root, "ui/order-progress.css"), "utf8")}</style>`;
+const trackLoadingStyle = '<style>#portalLoading{min-height:100dvh;display:grid;place-items:center;background:#080f1d;color:#f8fafc;font-weight:700}#portal:has(> *) + #portalLoading{display:none}</style>';
 const crunchyrollPortal = await readFile(resolve(root, "ui/crunchyroll-portal.html"), "utf8");
 const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "utf8");
 const compensatePortal = await readFile(resolve(root, "ui/compensate-portal.html"), "utf8");
@@ -109,7 +110,7 @@ const finishPage = (source, boot, injected, headStyle = '') => withHoneypot(sour
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + lookupBehavior, lookupStyle)), "utf8");
 await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions), "utf8");
-await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle), trackSearchBoot), "utf8");
+await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle + trackLoadingStyle), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");

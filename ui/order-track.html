@@ -2,11 +2,6 @@
 <style>
   html.current-track body { visibility: visible !important; }
   body.order-track-ready { background: #071a35 !important; }
-  #portalLoading { min-height:100dvh; display:grid; align-content:center; justify-items:center; gap:14px; background:#080f1d; color:#f8fafc; font-weight:700; }
-  #portalLoading img { width:48px; height:48px; object-fit:contain; animation:portalLoadingPulse 1.5s ease-in-out infinite; }
-  #portal:has(> *) + #portalLoading { display:none; }
-  @keyframes portalLoadingPulse { 50% { opacity:.55; transform:scale(.95); } }
-  @media (prefers-reduced-motion:reduce) { #portalLoading img { animation:none; } }
   html.current-track body { background: #071a35 !important; }
   html.current-track .top, html.current-track .shell > .footer { display: none !important; }
   html.current-track .shell { max-width: none; padding: 0; }
