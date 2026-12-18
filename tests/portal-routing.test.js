@@ -181,8 +181,9 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     assert.equal(summary.body.order.order_number,'303');
     assert.doesNotMatch(JSON.stringify(summary.body),/private@example.com|vault-secret|id-private|tracking_token|payment_status/);
   }
-  savedOrderNumber = '000'; referenceNumber = '937735309';
+  savedOrderNumber = 'manual:000'; referenceNumber = '937735309';
   const fallbackLookup = await search(), fallbackSummary = reply();
+  assert.equal(fallbackLookup.body.order.order_number,'937735309');
   await track({method:'GET',headers:{host:'advpro.app'},query:{view:'summary',token:fallbackLookup.body.trackingToken}},fallbackSummary);
   assert.equal(fallbackSummary.body.order.order_number,'937735309');
 });

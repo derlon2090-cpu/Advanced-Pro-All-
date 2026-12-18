@@ -3,6 +3,7 @@ import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyr
 import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { orderState } from '../../lib/order-state.js';
+import { displayOrderNumber } from '../../lib/order-number.js';
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
 import verifyDeviceHandler, { resetDevice, readDna, location as deviceLocation } from '../../lib/verify-device-api.js';
@@ -64,11 +65,6 @@ async function readCrunchyrollViolations(order, deviceVerified) {
   } catch { return { count, recent: [] }; }
 }
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : '';
-const displayOrderNumber = order => {
-  const values = [order.order_number, order.reference_id, order.salla_reference_id, order.salla_order_id]
-    .map(value => String(value || '').trim().replace(/^#/, '')).filter(value => value && !/^0+$/.test(value));
-  return values.find(value => /^[0-9]+$/.test(value)) || values[0] || '';
-};
 const deviceSecret = () => process.env.DEVICE_BINDING_SECRET;
 const legacyDeviceSecrets = () => [process.env.DEVICE_DNA_SECRET, process.env.ENCRYPTION_KEY].filter(Boolean);
 const deviceSession = (request, orderId) => {
