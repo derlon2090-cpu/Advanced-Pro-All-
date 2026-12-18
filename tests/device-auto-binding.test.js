@@ -7,14 +7,14 @@ import { encryptPassword } from '../lib/account-credentials.js';
 import { canonicalDeviceCore } from '../lib/browser-context.js';
 import { createHash } from 'node:crypto';
 
-test('first lookup and verification issue a short handoff without binding the device', async t => {
+test('first verified visit atomically registers the paid order device without phone digits', async t => {
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://db.example.test',
     SUPABASE_SERVICE_ROLE_KEY:'test-key', DEVICE_BINDING_SECRET:'test-binding-key' })) {
     const before=process.env[key]; process.env[key]=value;
     t.after(()=>before===undefined ? delete process.env[key] : process.env[key]=before);
   }
   const token='fixture-autobind-order-0001';
-  const order={ id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',status:'delivered',service_type:'chatgpt',
+  const order={ id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',status:'delivered',payment_status:'paid',service_type:'chatgpt',
     customer_phone:'0501231234',locked_device_fingerprint_hash:null,device_bind_token_hash:null };
   let claims=0, cookies=0, nonce='';
   t.mock.method(globalThis,'fetch',async (input,options={})=>{
@@ -47,17 +47,11 @@ test('first lookup and verification issue a short handoff without binding the de
     physicalSignals:Object.fromEntries(['gpu','screen','platform','dpr','cores'].map(key=>[key,'a'.repeat(64)]))};
   const result=await send({action:'verify',challenge:challenge.data.challenge,handoff:true,...dna});
   assert.equal(result.code,200);
-  assert.equal(result.data.state,'unbound');
+  assert.equal(result.data.state,'trusted_first_device');
   assert.match(result.data.proof,/^\d+\.[a-f0-9]{64}$/);
-  assert.equal(result.data.bindAnchor,undefined);
+  assert.ok(result.data.bindAnchor);
   assert.equal(order.device_bind_token_hash,null);
   assert.equal(claims,0);
-  assert.equal(cookies,0);
-  const secondChallenge=await send({action:'challenge'});
-  const claimed=await send({action:'verify',challenge:secondChallenge.data.challenge,phoneLast4:'1234',...dna});
-  assert.equal(claimed.code,200);
-  assert.equal(claimed.data.state,'trusted_first_device');
-  assert.equal(claims,1);
   assert.equal(cookies,1);
 });
 

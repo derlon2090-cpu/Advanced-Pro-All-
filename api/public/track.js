@@ -142,7 +142,8 @@ export default async function handler(request, response) {
     const {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,has_warranty,warranty_expires_at} = row;
     const service_ready = row.payment_status === 'paid' && orderState(row).active &&
       (portal_type !== 'none' || service_type === 'crunchyroll');
-    const order = {order_number:displayOrderNumber(row),product_name,service_type,portal_type,service_ready,status,salla_status,starts_at,expires_at,
+    const order = {order_number:displayOrderNumber(row),product_name,service_type,portal_type,service_ready,
+      can_bind_device:row.payment_status === 'paid',status,salla_status,starts_at,expires_at,
       has_warranty,warranty_expires_at,duration_days:row.duration_days};
     if (isSubscriptionExpired(row)) return sendSubscriptionExpired(response,row,database);
     if (!orderState(row).active) order.starts_at = order.expires_at = order.warranty_expires_at = null;

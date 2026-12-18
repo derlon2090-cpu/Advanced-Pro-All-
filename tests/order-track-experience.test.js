@@ -31,7 +31,8 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source,/regularCards = packageCard \+ statusCard \+ \(trustedDeviceCard \|\| summaryDeviceCard\)/);
   assert.match(source,/summaryReminderCard \+ summaryRatingCard \+ summarySessionCard/);
   assert.match(source,/order\.service_type === 'crunchyroll' \? 'https:\/\/anime\.advpro\.app'/);
-  assert.match(source,/id="summaryVerifyForm"/);
+  assert.match(source,/if \(summary\.order\?\.can_bind_device\) await showOrder\(\)/);
+  assert.doesNotMatch(source,/id="summaryVerifyForm"/);
   assert.match(source,/reminderCard \+ rating .*orderSessionLog/);
   assert.doesNotMatch(source,/VISA|Mastercard/);
   assert.match(source, /const quickActions = .*quick-action-dock/);
@@ -52,7 +53,7 @@ test('order tracking verifies automatically and opens details behind the verifie
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
   assert.match(source, /await previewOrder\(token\);\s+await showOrder\(\)/);
   assert.match(source, /const resumed = await resumeOrderDetails\(token, orderEndpoint\(token\)\);\s+if \(resumed\) \{\s+await loadVerifiedOrder\(false/);
-  assert.match(source, /const verifiedToken = await verifyOrderDevice\([\s\S]*?\);\s+if \(!verifiedToken\) return;\s+token = verifiedToken;\s+await loadVerifiedOrder\(true\)/);
+  assert.match(source, /const verifiedToken = await verifyOrderDevice\([\s\S]*?\);\s+if \(!verifiedToken\) return;\s+token = verifiedToken;[\s\S]*?await loadVerifiedOrder\(true\)/);
   assert.doesNotMatch(source, /ackCheckbox|stageAckCheckbox|confirmOrderFound|journey-stepper|journey-step/);
   assert.match(source, /confirmed \? await revealVerified\(loadOrder\)/);
   assert.match(source, /retryOrderDetails/);
