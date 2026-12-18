@@ -89,9 +89,6 @@
   .ack-box { margin-top: 14px; padding: 19px; border: 1px solid #1e3a5f; border-radius: 17px; background: #071426; }
   .ack-box h2 { margin: 0 0 12px; font-size: 1.05rem; }
   .ack-list { margin: 0; padding: 0 20px 0 0; color: #cbd5e1; line-height: 1.85; }
-  .ack-control { display: grid; gap: 12px; margin-top: 17px; padding-top: 15px; border-top: 1px solid #1e293b; }
-  .ack-check { display: flex; align-items: flex-start; gap: 9px; color: #e2e8f0; line-height: 1.6; cursor: pointer; }
-  .ack-check input { width: 18px; height: 18px; margin-top: 3px; accent-color: #c2410c; }
   .ack-button { width: 100%; padding: 14px; border: 0; border-radius: 12px; color: #fff; background: linear-gradient(110deg, #9a3412, #ea580c); font-weight: 900; }
   .ack-button:disabled { cursor: not-allowed; opacity: .55; }
   .ack-message { min-height: 18px; margin: 0; color: #fda4af; text-align: center; font-size: .82rem; }
@@ -598,15 +595,6 @@
       if (!portal.isConnected) return;
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
       const general = payload.generalDetails === true;
-      if (!general && !order.acknowledged_at && !['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(order.status)) {
-        const consentPoints=String(order.acknowledgment_text||'ألتزم بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط، وعدم مشاركة بيانات الاشتراك.').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-        portal.innerHTML='<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><span class="order-number">ختم موافقة موثّق زمنيًا</span><h1>تأكيد شروط استلام الاشتراك</h1></div></section><section class="track-night"><div class="order-wrap"><article class="digital-order device-card"><div class="device-icon">✓</div><h1>أقرّ بشروط الاستخدام قبل استلام البيانات</h1><ul class="ack-list">'+consentPoints.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul><label class="consent-confirm"><input id="termsConsent" type="checkbox"> <span>أقرّ بالالتزام بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط</span></label><button id="confirmTermsConsent" class="ack-button" type="button" disabled>تأكيد واستلام البيانات ←</button><p id="termsConsentStatus" class="message" role="status"></p></article></div></section></main>';
-        const checkbox=document.getElementById('termsConsent'),button=document.getElementById('confirmTermsConsent'),status=document.getElementById('termsConsentStatus');
-        if (!checkbox || !button || !status) return;
-        checkbox.onchange=()=>{button.disabled=!checkbox.checked};
-        button.onclick=async()=>{button.disabled=true;button.textContent='جارِ توثيق موافقتك…';try{const response=await fetch('/api/public/track?token='+encodeURIComponent(token),{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({accepted:true})}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||'تعذر توثيق الموافقة.');render(await withDeliveryEstimate(data))}catch(error){status.textContent=error.message;button.disabled=false;button.textContent='تأكيد واستلام البيانات ←'}};
-        return;
-      }
       if (!general) saveVerifiedResume({ order, token });
       stopExpiryWatch();
       stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);

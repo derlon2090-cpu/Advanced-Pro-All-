@@ -167,7 +167,7 @@ test('hardening migration restricts legacy tables and serializes first device cl
   const secondOrder = '22222222-2222-4222-8222-222222222222';
   const accountId = '33333333-3333-4333-8333-333333333333';
   await pg.query("insert into email_accounts(id,account_mode) values ($1,'shared')",[accountId]);
-  await pg.query('update orders set acknowledged_at=now() where id=$1',[id]);
+  await pg.exec(await readFile(new URL('../supabase/migrations/20261218140000_direct_order_details.sql', import.meta.url), 'utf8'));
   await pg.query("insert into orders(id,tracking_token,device_bind_token_hash,acknowledged_at,payment_status,status,expires_at) values ($1,'token-456',$2,now(),'paid','delivered',now()+interval '1 day')",[secondOrder,'e'.repeat(64)]);
   await pg.query('insert into account_assignments(order_id,email_account_id) values ($1,$3),($2,$3)',[id,secondOrder,accountId]);
   const start = await pg.query('select chatgpt_verification_window($1,$2,$3,$4,true) as result',[id,accountId,'token-123',device.token_hash]);

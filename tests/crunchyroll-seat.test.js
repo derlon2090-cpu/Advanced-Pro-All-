@@ -86,6 +86,7 @@ test('verified customer selects and permanently retains a streaming screen', asy
   await pg.exec(await readFile(new URL('20261205120000_crunchyroll_single_activation_guard.sql', migrations), 'utf8'));
   await pg.exec('alter table public.orders add column crunchyroll_device_permanently_locked boolean not null default false');
   await pg.exec(await readFile(new URL('20261212000000_crunchyroll_windows_app_seat.sql', migrations), 'utf8'));
+  await pg.exec(await readFile(new URL('../supabase/migrations/20261218140000_direct_order_details.sql', import.meta.url), 'utf8'));
   const previousEnv = {};
   for (const [key,value] of Object.entries({ SUPABASE_URL:'https://seat-test.invalid', SUPABASE_SERVICE_ROLE_KEY:'test-key',
     CREDENTIALS_ENCRYPTION_KEY:'test-credentials', DEVICE_BINDING_SECRET:'test-device-secret', CRUNCHYROLL_GEO_PROXY_SECRET:'test-geo-secret', INBOUND_EMAIL_SECRET:'test-inbound' })) {
@@ -102,7 +103,7 @@ test('verified customer selects and permanently retains a streaming screen', asy
   const headers = { host:'anime.advpro.app', 'x-device-bind-anchor':portalToken, 'x-vercel-ip-country':'SA', cookie:bindingCookieName(orderId)+'='+portalToken };
   await pg.query("insert into email_accounts(id,service_type,account_mode,max_slots,is_active) values($1,'crunchyroll','shared',4,true)", [accountId]);
   await pg.query(`insert into orders(id,order_number,product_name,service_type,payment_status,status,tracking_token,acknowledged_at,
-    expires_at,device_bind_token_hash,customer_phone) values($1,'22','Crunchyroll','crunchyroll','paid','delivered',$2,now(),now()+interval '30 days',$3,'0501234567')`,
+    expires_at,device_bind_token_hash,customer_phone) values($1,'22','Crunchyroll','crunchyroll','paid','delivered',$2,null,now()+interval '30 days',$3,'0501234567')`,
     [orderId,token,bindingHash]);
   await pg.query("update orders set registered_country_code='SA' where id=$1",[orderId]);
   await pg.query('insert into account_assignments values($1,$2,null)', [orderId,accountId]);

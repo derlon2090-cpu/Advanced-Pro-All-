@@ -192,7 +192,7 @@ test('credential reveal requires phone last four digits and a verified device', 
     }
     if (pathname.endsWith('/orders')) return Response.json([{
       id: order, order_number: '12345', product_name: 'ChatGPT Plus', service_type: 'chatgpt',
-      status: 'delivered', acknowledged_at: '2026-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', customer_phone:'0501234567',
+      status: 'delivered', acknowledged_at: null, expires_at: '2099-01-01T00:00:00Z', customer_phone:'0501234567',
       device_bind_token_hash: tokenHash, account_assignments: [{ customer_expires_at:'2099-01-01T00:00:00Z', email_accounts: account }],
     }]);
     assert.fail('Unexpected request during credential refresh ' + pathname);

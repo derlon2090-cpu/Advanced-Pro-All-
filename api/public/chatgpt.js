@@ -89,7 +89,7 @@ async function handleTotp(request, response) {
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const params = new URLSearchParams({
-    select: 'id,service_type,security_strikes,acknowledged_at,account_assignments(email_account_id,released_at,email_accounts(account_mode,mailbox_alias,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,service_type,security_strikes,account_assignments(email_account_id,released_at,email_accounts(account_mode,mailbox_alias,totp_secret)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -104,7 +104,6 @@ async function handleTotp(request, response) {
     return response.status(403).json({ code: 'OFFICIAL_APP_CONFIRMATION_REQUIRED', message: 'أكد أنك تسجّل الدخول من تطبيق ChatGPT الرسمي قبل إظهار الكود.' });
   }
   if (activeCooldown(order)) return sendCooldown(response, order);
-  if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب الموافقة على إقرار الضمان أولًا.' });
   const binding = inspectBinding(request, order);
   if (!binding.ok) return bindingError(response, order, binding.code);
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية.' });

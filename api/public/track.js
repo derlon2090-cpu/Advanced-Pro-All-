@@ -162,8 +162,7 @@ export default async function handler(request, response) {
   let deviceVerified = Boolean(verifiedSession);
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
-  if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal'
-    && !(request.body?.accepted === true && !order.acknowledged_at && !request.query?._route)) return bindingError(response, order, strictBinding.code);
+  if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') return bindingError(response, order, strictBinding.code);
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   if (request.query?._route === 'session-logs' || request.query?._route === 'session-log-flag') {
     if (!deviceVerified) return bindingError(response, order, strictBinding.code);
@@ -190,7 +189,7 @@ export default async function handler(request, response) {
     reauthExpiresAt = session?.expires_at || null;
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const credentialsPrepared = () => Boolean(order.acknowledged_at && assignedAccount &&
+  const credentialsPrepared = () => Boolean(assignedAccount &&
     Date.parse(assignment?.customer_expires_at) > Date.now() && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   const canRevealCredentials = () => credentialsPrepared() && deviceVerified;
@@ -274,7 +273,7 @@ export default async function handler(request, response) {
   if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
   const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
   if (request.method === 'POST' && request.query?._route === 'review') {
-    if (!order.acknowledged_at) return response.status(403).json({ message: 'يجب توثيق استلام الطلب قبل إرسال التقييم.' });
+    if (!order.starts_at && !['delivered','active','fulfilled','completed'].includes(order.status)) return response.status(403).json({ message: 'يمكنك التقييم بعد استلام الطلب.' });
     const rating = Number(request.body?.rating);
     const comment = String(request.body?.comment || '').trim().slice(0, 2000) || null;
     const suggestionCategory = String(request.body?.suggestionCategory || '').trim() || null;
@@ -313,27 +312,11 @@ export default async function handler(request, response) {
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ ok: true, emailMasked: maskEmail(email), subscribedAt });
   }
 
-  if (request.method === 'POST' && !order.acknowledged_at) {
-    if (request.body?.accepted !== true) return response.status(400).json({ message: 'يجب الموافقة على سياسة المنتج أولًا.' });
-    const acknowledgedAt = new Date().toISOString();
-    const update = await database(`orders?id=eq.${encodeURIComponent(order.id)}&acknowledged_at=is.null`, {
-      method: 'PATCH',
-      headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({
-        acknowledged_at: acknowledgedAt,
-        acknowledged_ip: clientIp(request),
-        acknowledged_user_agent: String(request.headers['user-agent'] || '').slice(0, 500) || null,
-        updated_at: acknowledgedAt,
-      }),
-    });
-    if (!update.ok) return response.status(502).json({ message: 'تعذر توثيق الإقرار. حاول مجددًا.' });
-    const [updated] = await update.json();
-    order.acknowledged_at = updated?.acknowledged_at || acknowledgedAt;
-  }
+  if (request.method === 'POST') return response.status(405).json({ message: 'طلب غير مدعوم.' });
 
   const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
   const [reviewResponse, referralResponse, violations] = await Promise.all([
-    order.acknowledged_at && deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
+    deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
     deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
     readCrunchyrollViolations(order, deviceVerified),
   ]);
@@ -430,14 +413,15 @@ export default async function handler(request, response) {
   order.device_verified = deviceVerified;
   order.reauth_required = isCrunchyrollOrder(order) && deviceVerified && !reauthActive;
   order.trusted_device = trustedDevice;
-  const compensationAvailable = Boolean(deviceVerified && order.acknowledged_at && order.has_warranty && order.warranty_expires_at && new Date(order.warranty_expires_at) > new Date());
+  const compensationAvailable = Boolean(deviceVerified && order.has_warranty && order.warranty_expires_at && new Date(order.warranty_expires_at) > new Date());
   const compensationEligible = compensationAvailable && Number(order.security_strikes || 0) === 0;
   const appBase=(process.env.APP_BASE_URL||process.env.PUBLIC_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'https://advpro.app').replace(/\/$/,'');
   const referralUrl=deviceVerified&&order.referral_code?`${appBase}/?ref=${encodeURIComponent(order.referral_code)}`:null;
   const referralTarget=Math.min(Math.max(Number(portalSettings.referral_coupon_target)||5,1),100);
   const referralCycleCount=referralCount%referralTarget;
   const referralProgram=referralUrl?{url:referralUrl,count:referralCycleCount,totalCount:referralCount,cycle:Math.floor(referralCount/referralTarget)+1,target:referralTarget,enabled:portalSettings.referral_coupon_enabled!==false,discountLabel:portalSettings.referral_coupon_discount_label||'خصم خاص 25% لعملائنا السفراء',coupon:order.referral_coupon_unlocked_at&&order.referral_assigned_coupon?order.referral_assigned_coupon:null,storeUrl:publicUrl(portalSettings.renewal_store_url)}:null;
-  const offerMinutes=Math.min(Math.max(Number(portalSettings.upsell_duration_minutes)||30,1),1440),offerExpiresAt=order.acknowledged_at?new Date(new Date(order.acknowledged_at).getTime()+offerMinutes*60000):null;
+  const offerStart = order.acknowledged_at || order.starts_at;
+  const offerMinutes=Math.min(Math.max(Number(portalSettings.upsell_duration_minutes)||30,1),1440),offerExpiresAt=offerStart?new Date(new Date(offerStart).getTime()+offerMinutes*60000):null;
   const upsellOffer=deviceVerified&&portalSettings.upsell_enabled&&offerExpiresAt>Date.now()&&publicUrl(portalSettings.upsell_url)?{title:portalSettings.upsell_title||'عرض خاص لعملائنا المميزين',description:portalSettings.upsell_description||'أضف منتجًا مكملًا بخصم حصري الآن',url:publicUrl(portalSettings.upsell_url),expiresAt:offerExpiresAt.toISOString()}:null;
   delete order.referral_code;
   delete order.security_strikes;

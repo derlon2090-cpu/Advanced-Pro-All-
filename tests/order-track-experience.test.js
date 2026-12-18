@@ -268,7 +268,7 @@ test('pending orders open the details page without a device challenge or vault d
   assert.match(home,/previewOnly:.*awaiting_restock/);
   assert.match(progress,/if \(previewOnly\) \{[\s\S]*?url\.searchParams\.set\('preview', '1'\);[\s\S]*?location\.assign\(url\)/);
   assert.match(details,/get\('preview'\) === '1'[\s\S]*?await loadVerifiedOrder\(\)/);
-  assert.match(details,/!order\.acknowledged_at && !\['awaiting_restock'/);
+  assert.doesNotMatch(details,/order\.acknowledged_at/);
 });
 
 test('home verifies on the lookup page before opening the details document', async () => {
@@ -494,7 +494,7 @@ test('device challenge carries the stored anchor for cookie recovery', async () 
   assert.match(source, /const bindAnchor = await getBindAnchor\(token\);\s+const \{ response, data \} = await post\(\{ action: 'challenge', bindAnchor \}\)/);
 });
 
-test('all public portals serve a shared loader and order details require explicit terms consent', async () => {
+test('all public portals serve a shared loader and order details open directly', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
   assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
@@ -517,9 +517,8 @@ test('all public portals serve a shared loader and order details require explici
     }
   }
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
-  assert.match(source, /id=\"termsConsent\"/);
-  assert.match(source, /id=\"confirmTermsConsent\"/);
-  assert.match(source, /accepted:true/);
+  assert.doesNotMatch(source, /termsConsent|confirmTermsConsent|accepted:true/);
+  assert.match(source, /data-vault-consent/);
 });
 
 test('fulfillment migration resets subscription and warranty start dates', async () => {

@@ -48,7 +48,7 @@ const safeApprovalUrl = value => {
 
 async function findOrderByToken(token) {
   const params = new URLSearchParams({
-    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,acknowledged_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,status,customer_expires_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
+    select: 'id,store_id,order_number,service_type,payment_status,security_strikes,has_warranty,warranty_expires_at,tracking_token,bound_stream_device_type,bound_stream_device_fingerprint,registered_country_code,account_assignments(email_account_id,released_at,status,customer_expires_at,email_accounts(account_mode,integrity_status,operational_status,is_active,archived_at)),' + expiryFields + ',' + lookupBindingFields,
     tracking_token: `eq.${token}`,
     limit: '1',
   });
@@ -68,8 +68,8 @@ async function verifiedSeatOrder(request, response, token, endpoint) {
   if (!isCrunchyrollOrder(order)) {
     response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) }); return;
   }
-  if (!order.acknowledged_at || order.payment_status !== 'paid' || ['failed','suspended_security'].includes(order.status)) {
-    response.status(403).json({ message: 'يلزم طلب سارٍ ومدفوع وإقرار الضمان.' }); return;
+  if (order.payment_status !== 'paid' || ['failed','suspended_security'].includes(order.status)) {
+    response.status(403).json({ message: 'يلزم طلب سارٍ ومدفوع.' }); return;
   }
   if (activeCooldown(order)) { sendCooldown(response, order); return; }
   const binding = inspectBinding(request, order);
