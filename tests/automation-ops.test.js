@@ -6,6 +6,20 @@ import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
 import { createHmac } from 'node:crypto';
 import { dailyDigest, emailRadarHeartbeat } from '../lib/cron-handlers.js';
 import { acceptScheduledPoll, orderRevision, pollSallaOrders } from '../lib/salla-poll.js';
+import { sallaOrderError } from '../lib/lookup-diagnostics.js';
+
+test('order API network rejection is distinct from other 401s without echoing the caller address',async ()=>{
+  for (const [message,reason] of [
+    ["Your IP address (192.0.2.1) isn't in the current App's IP whitelist!",'SALLA_IP_BLOCKED'],
+    ['Unauthorized','SALLA_API_UNAUTHORIZED'],
+  ]) {
+    const context={};
+    const error=await sallaOrderError(Response.json({error:{message}},{status:401}),context);
+    assert.equal(error.status,401);
+    assert.deepEqual(context,{reason});
+    assert.equal(error.message,'Salla order list failed');
+  }
+});
 
 test('scheduled reconciliation requires a POST and a confirmed one-time ticket',async t=>{
   let calls=0;
