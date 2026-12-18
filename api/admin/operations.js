@@ -875,7 +875,11 @@ export default async function handler(request, response) {
     } else if (action === 'save_account_expiry') {
       if(!/^[0-9a-f-]{36}$/i.test(String(emailAccountId||'')))return response.status(400).json({message:'معرّف الحساب غير صالح.'});
       const expiry=String(settings?.subscription_expires_at||'').trim();let parsed=null;if(expiry){parsed=new Date(expiry);if(Number.isNaN(parsed.getTime()))return response.status(400).json({message:'تاريخ الانتهاء غير صالح.'})}
-      result=await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`,{method:'PATCH',body:JSON.stringify({subscription_expires_at:parsed?parsed.toISOString():null,operational_status:parsed&&parsed<=new Date()?'quarantined':'available',health_failure_reason:parsed&&parsed<=new Date()?'subscription_expired':null})});
+      const found=await db(`email_accounts?select=service_type&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);
+      if(!found.ok)return response.status(502).json({message:'تعذر التحقق من نوع الحساب.'});
+      const [account]=await found.json();if(!account)return response.status(404).json({message:'الحساب غير موجود.'});
+      const expired=account.service_type!=='crunchyroll'&&parsed&&parsed<=new Date();
+      result=await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`,{method:'PATCH',body:JSON.stringify({subscription_expires_at:parsed?parsed.toISOString():null,operational_status:expired?'quarantined':'available',health_failure_reason:expired?'subscription_expired':null})});
     } else if (action === 'test_totp_secret') {
       let candidate = String(totpSecret || '');
       if (!candidate && emailAccountId) {

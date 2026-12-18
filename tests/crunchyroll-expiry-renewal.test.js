@@ -186,3 +186,27 @@ test('a shorter active parent term can fulfill a longer customer term and flags 
   assert.equal(alerts.length,1);
   assert.equal(alerts[0].entity_id,id(10));
 });
+
+test('a renewable parent with a past recorded term still assigns a fresh customer term', async t => {
+  const pg=await fixture(t);
+  await account(pg,12,-10);
+  await order(pg,121,30);
+  const {rows:[result]}=await pg.query('select public.allocate_best_slot($1) as value',[id(121)]);
+  assert.equal(result.value.assigned,true);
+  assert.equal(result.value.email_account_id,id(12));
+  const {rows:[seat]}=await pg.query('select customer_expires_at from account_assignments where order_id=$1',[id(121)]);
+  assert.ok(new Date(seat.customer_expires_at).getTime()>Date.now()+29*86400000);
+  const {rows:alerts}=await pg.query("select entity_id from admin_notifications where source='crunchyroll_allocation'");
+  assert.equal(alerts.length,1);
+  assert.equal(alerts[0].entity_id,id(12));
+});
+
+test('migration heals paid active orders whose only parent has a past recorded term', async t => {
+  const pg=await fixture(t);
+  await account(pg,13,-10);
+  await order(pg,131,30,'active',new Date(Date.now()+30*86400000).toISOString());
+  const migration=await readFile(new URL('20261218200000_crunchyroll_renewable_parent_unbounded.sql',migrations),'utf8');
+  await pg.exec(migration);
+  const {rows:[seat]}=await pg.query('select email_account_id from account_assignments where order_id=$1',[id(131)]);
+  assert.equal(seat.email_account_id,id(13));
+});

@@ -49,3 +49,23 @@ test('recovery reports a stock mismatch without claiming an unsuitable account',
   assert.deepEqual(await recoverActiveCrunchyrollAssignment(db,order),{assigned:false,reason:'mode_mismatch'});
   assert.equal(calls,1);
 });
+
+test('recovery uses a healthy renewable parent even when its recorded term passed', async t => {
+  const previous=process.env.CREDENTIALS_ENCRYPTION_KEY;
+  process.env.CREDENTIALS_ENCRYPTION_KEY='test-recovery-key';
+  t.after(()=>previous===undefined ? delete process.env.CREDENTIALS_ENCRYPTION_KEY : process.env.CREDENTIALS_ENCRYPTION_KEY=previous);
+  const order={id:'id',store_id:'store',order_number:'000',requested_account_mode:'shared',
+    payment_status:'paid',status:'active',expires_at:new Date(Date.now()+30*86400000).toISOString()};
+  const calls=[];
+  const db=async (path,options={})=>{
+    calls.push({path,options});
+    if(path.startsWith('email_accounts?')) return {ok:true,json:async()=>[{
+      id:'renewable',account_mode:'shared',is_active:true,operational_status:'available',
+      encrypted_connection:{password:encryptPassword('secret')},
+      subscription_expires_at:new Date(Date.now()-10*86400000).toISOString(),
+    }]};
+    return {ok:true,json:async()=>({code:'OK',account_id:'renewable'})};
+  };
+  assert.deepEqual(await recoverActiveCrunchyrollAssignment(db,order),{assigned:true,accountId:'renewable'});
+  assert.equal(calls.length,2);
+});

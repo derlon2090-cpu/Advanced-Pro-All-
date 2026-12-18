@@ -338,7 +338,7 @@ async function troubleshoot(request, response) {
     }
     return response.status(200).json({ ok:true, reopened:false, state, message:state.status === 'waiting' ? 'رادار البريد متصل، والنافذة ما زالت مفتوحة.' : 'رادار البريد متصل. راجع حالة الموافقة المعروضة في البطاقة.' });
   }
-  const unhealthy = !account.is_active || Boolean(account.archived_at) || account.integrity_status === 'rotation_required' || account.operational_status === 'quarantined' || Boolean(account.subscription_expires_at && Date.parse(account.subscription_expires_at) <= Date.now());
+  const unhealthy = !account.is_active || Boolean(account.archived_at) || account.integrity_status === 'rotation_required' || account.operational_status === 'quarantined';
   const [ordersResponse, claimsResponse, devicesResponse] = await Promise.all([
     db(`orders?select=id,customer_phone,customer_email,reminder_email,security_strikes,customers(name)&store_id=eq.${encodeURIComponent(order.store_id)}&limit=1000`),
     db('compensation_requests?select=order_id,status,review_mode&limit=2000'),
