@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { seatCategories, screenCountryCode, currentStreamCategory } from '../../lib/crunchyroll-seat.js';
@@ -244,23 +245,30 @@ async function handleAccess(request, response) {
   const route = portalRoute(order, 'crunchyroll');
   if (route) return response.status(409).json({ ...route, explanation: await staticErrorMessage({ code: route.code === 'no_portal_product' ? 'NO_PORTAL_PRODUCT' : 'WRONG_PORTAL' }) });
   if (!isCrunchyrollOrder(order)) return response.status(409).json({ message: wrongProductMessage(order, 'Crunchyroll'), redirectTo: portalForOrder(order) });
-  if (order.status === 'awaiting_restock') return response.status(409).json({code:'awaiting_restock',status:'awaiting_restock',explanation:await staticErrorMessage({code:'AWAITING_RESTOCK'})});
   if (String(order.payment_status).toLowerCase() !== 'paid') return response.status(403).json({ message: 'الطلب غير مدفوع أو لم يكتمل بعد.' });
   if (order.status === 'suspended_security') return response.status(403).json({ message: 'الوصول موقوف للمراجعة الأمنية. تواصل مع الدعم.' });
-  if (!order.tracking_token) return response.status(409).json({ code: 'ORDER_PREPARING', message: 'طلبك مسجل وقيد التجهيز. حاول مجددًا بعد قليل لعرض حالة التسليم.' });
+  if (!order.tracking_token && ['awaiting_restock','received','pending_assignment','active','delivered'].includes(order.status)) {
+    const path = 'orders?id=eq.' + encodeURIComponent(order.id) +
+      '&payment_status=eq.paid&status=eq.' + order.status;
+    const issued = await db(path + '&tracking_token=is.null', {
+      method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({tracking_token:randomBytes(24).toString('hex')}),
+    });
+    if (issued.ok) {
+      order.tracking_token = (await issued.json())[0]?.tracking_token;
+      if (!order.tracking_token) {
+        const current = await db(path + '&select=tracking_token');
+        if (current.ok) order.tracking_token = (await current.json())[0]?.tracking_token;
+      }
+    }
+  }
+  if (!order.tracking_token) return response.status(409).json({code:'ORDER_PREPARING',message:'تعذر فتح تفاصيل الطلب الآن. حاول مجددًا.'});
   if (['active','delivered'].includes(order.status) && !activeAssignment(order)?.email_account_id) {
     const settings = await db('system_settings?select=auto_assignment_paused&singleton=eq.true&limit=1').catch(() => null);
-    if (!settings?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر التحقق من جاهزية التسليم حاليًا.' });
-    const [configuration] = await settings.json();
-    if (configuration?.auto_assignment_paused) return response.status(409).json({ code:'ORDER_PREPARING', message:'تخصيص الحسابات متوقف مؤقتًا. حاول مجددًا بعد قليل.' });
-    const allocation = await db('rpc/allocate_best_slot', { method:'POST', body:JSON.stringify({ p_order_id:order.id }) }).catch(() => null);
-    if (!allocation?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر تجهيز الحساب حاليًا. حاول مجددًا.' });
-    const result = await allocation.json().catch(() => null);
-    if (!result?.assigned && !result?.email_account_id) {
-      const recovered = await recoverActiveCrunchyrollAssignment(db, order);
-      if (recovered.unavailable) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر تخصيص الحساب حاليًا. حاول مجددًا بعد قليل.' });
-      if (!recovered.assigned) return response.status(409).json({ code:'ORDER_PREPARING', inventoryReason:recovered.reason,
-        message:'اشتراكك مسجّل ومدفوع، لكن لم يتوفر مقعد جاهز مطابق لنوع اشتراكك ومدته. يتطلب المخزون مراجعة قبل التسليم.' });
+    const configuration = settings?.ok && (await settings.json())[0];
+    if (configuration && !configuration.auto_assignment_paused) {
+      const allocation = await db('rpc/allocate_best_slot', {method:'POST',body:JSON.stringify({p_order_id:order.id})}).catch(() => null);
+      const result = allocation?.ok && await allocation.json();
+      if (result && !result.assigned && !result.email_account_id) await recoverActiveCrunchyrollAssignment(db, order);
     }
   }
   const ticket = issueLookupTicket(request, order.tracking_token);

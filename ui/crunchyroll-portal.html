@@ -558,7 +558,7 @@
     $('clearOrder').onclick=()=>{$('orderNumber').value='';syncClearOrder();$('orderNumber').focus()};
     $('orderNumber').oninput=e=>{const value=cleanOrder(e.target.value);e.target.value=value?`#${value}`:'';$('accessMessage').textContent='';syncClearOrder()};
     $('mobileSwitchOrder').onclick=()=>location.assign(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
-    const lookupCacheKey='ap_crunchy_lookup_status';
+    const lookupCacheKey='ap_crunchy_lookup_status_v2';
     const readLookupCache=orderNumber=>{try{const value=JSON.parse(sessionStorage.getItem(lookupCacheKey)||'null');return value?.orderNumber===orderNumber&&Date.now()-value.at<15000?value:null}catch{return null}};
     const saveLookupCache=(orderNumber,status,message='',code='')=>{try{sessionStorage.setItem(lookupCacheKey,JSON.stringify({orderNumber,status,message,code,at:Date.now()}))}catch{}};
     let lastLookupAt=0;

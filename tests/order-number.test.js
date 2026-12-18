@@ -100,10 +100,17 @@ test('public lookup distinguishes unregistered, pending and traceable orders usi
     assert.equal(missingCode, 404);
     assert.match(missingOrder.message, /تعذر إكمال الاستعلام/);
     rows = [{ id: 'registered', tracking_token: null, service_type: service, product_name: product, payment_status: 'paid' }];
+    rows[0].status = 'awaiting_restock';
     const [waitingCode, waitingOrder] = await submit(undefined, handler);
-    assert.equal(waitingCode, 409);
-    assert.equal(waitingOrder.code, 'ORDER_PREPARING');
-    assert.match(waitingOrder.message, /قيد التجهيز/);
+    if (service === 'crunchyroll') {
+      assert.equal(waitingCode, 200);
+      assert.match(waitingOrder.redirectTo, /^\/lt_/);
+      rows[0].status = 'active';
+    } else {
+      assert.equal(waitingCode, 409);
+      assert.equal(waitingOrder.code, 'ORDER_PREPARING');
+      assert.match(waitingOrder.message, /قيد التجهيز/);
+    }
     rows[0].tracking_token = 'registered-tracking-token';
     const [verifiedCode, matchingOrder] = await submit(undefined, handler);
     assert.equal(verifiedCode, 200);
