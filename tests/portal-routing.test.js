@@ -130,6 +130,7 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
   let portalType = 'crunchyroll';
+  let savedOrderNumber = '303', referenceNumber = null;
   context.mock.method(globalThis, 'fetch', async input => {
     const path = new URL(input).pathname;
     if (path.endsWith('/take_public_rate_limit')) return Response.json(true);
@@ -138,7 +139,7 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     if (path.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
     if (path.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
     if (path.endsWith('/orders')) return Response.json([{ id: 'id-private',tracking_token:'saved-private-tracking-token', portal_type: portalType, service_type: 'crunchyroll',
-      order_number: '303', product_name:'Direct', salla_status:'completed', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
+      order_number: savedOrderNumber, reference_id:referenceNumber, product_name:'Direct', salla_status:'completed', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
     assert.fail(`Unexpected lookup request: ${path}`);
   });
   const search = async () => {
@@ -180,6 +181,10 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     assert.equal(summary.body.order.order_number,'303');
     assert.doesNotMatch(JSON.stringify(summary.body),/private@example.com|vault-secret|id-private|tracking_token|payment_status/);
   }
+  savedOrderNumber = null; referenceNumber = '937735309';
+  const fallbackLookup = await search(), fallbackSummary = reply();
+  await track({method:'GET',headers:{host:'advpro.app'},query:{view:'summary',token:fallbackLookup.body.trackingToken}},fallbackSummary);
+  assert.equal(fallbackSummary.body.order.order_number,'937735309');
 });
 
 test('portal route ignores private order fields', () => {

@@ -64,6 +64,11 @@ async function readCrunchyrollViolations(order, deviceVerified) {
   } catch { return { count, recent: [] }; }
 }
 const cleanToken = value => /^[a-zA-Z0-9_-]{16,128}$/.test(String(value || '')) ? String(value) : '';
+const displayOrderNumber = order => {
+  const values = [order.order_number, order.reference_id, order.salla_reference_id, order.salla_order_id]
+    .map(value => String(value || '').trim().replace(/^#/, '')).filter(Boolean);
+  return values.find(value => /^[0-9]+$/.test(value)) || values[0] || '';
+};
 const deviceSecret = () => process.env.DEVICE_BINDING_SECRET;
 const legacyDeviceSecrets = () => [process.env.DEVICE_DNA_SECRET, process.env.ENCRYPTION_KEY].filter(Boolean);
 const deviceSession = (request, orderId) => {
@@ -127,7 +132,7 @@ export default async function handler(request, response) {
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
 
   if (request.method === 'GET' && request.query?.view === 'summary' && !request.query?._route) {
-    const select = 'order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,duration_days,has_warranty,warranty_expires_at,payment_status';
+    const select = 'order_number,reference_id,salla_reference_id,salla_order_id,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,duration_days,has_warranty,warranty_expires_at,payment_status';
     const query = new URLSearchParams({select,tracking_token:'eq.'+token,limit:'1'});
     const result = await database('orders?' + query);
     if (!result.ok) return response.status(502).json({message:'تعذر تحميل تفاصيل الطلب.'});
@@ -137,7 +142,7 @@ export default async function handler(request, response) {
     const {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,has_warranty,warranty_expires_at} = row;
     const service_ready = row.payment_status === 'paid' && orderState(row).active &&
       (portal_type !== 'none' || service_type === 'crunchyroll');
-    const order = {order_number,product_name,service_type,portal_type,service_ready,status,salla_status,starts_at,expires_at,
+    const order = {order_number:displayOrderNumber(row),product_name,service_type,portal_type,service_ready,status,salla_status,starts_at,expires_at,
       has_warranty,warranty_expires_at,duration_days:row.duration_days};
     if (isSubscriptionExpired(row)) return sendSubscriptionExpired(response,row,database);
     if (!orderState(row).active) order.starts_at = order.expires_at = order.warranty_expires_at = null;
@@ -145,18 +150,18 @@ export default async function handler(request, response) {
   }
 
   if (request.method === 'GET' && request.query?.view === 'verification') {
-    const query = new URLSearchParams({ select: 'id,service_type,salla_status,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
+    const query = new URLSearchParams({ select: 'id,order_number,reference_id,salla_reference_id,salla_order_id,service_type,salla_status,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
     const result = await database('orders?' + query);
     if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
     const [order] = await result.json();
     if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
     if (sendAdministrativeOrderBlock(response, order)) return;
     if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
-    const { order_number, product_name, service_type } = order;
-    return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order: { order_number, product_name, service_type } });
+    const { product_name, service_type } = order;
+    return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order: { order_number:displayOrderNumber(order), product_name, service_type } });
   }
 
-  const legacySelect = 'id,order_number,product_name,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
+  const legacySelect = 'id,order_number,reference_id,salla_reference_id,product_name,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
   const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
@@ -165,6 +170,7 @@ export default async function handler(request, response) {
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+  order.order_number = displayOrderNumber(order);
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok && !strictBinding.unbound ? { physicalHash: order.locked_device_fingerprint_hash } : null;
@@ -355,6 +361,7 @@ export default async function handler(request, response) {
     name: String(order.locked_device_name || 'الجهاز الموثّق').replace(/[<>\r\n]/g, '').slice(0, 140),
     os: order.locked_os_name || null,
     sessionRef: createHmac('sha256', key).update(order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,8).toUpperCase(),
+    deviceId: createHmac('sha256', key).update('device:' + order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,12).toUpperCase(),
     browser: String(order.locked_browser_family || '').replace(/[<>\r\n]/g, '').slice(0, 50) || null,
     fingerprintId: order.locked_device_fingerprint_hash
       ? `#${String(order.locked_device_fingerprint_hash).slice(0, 4).toUpperCase()}…` : null,
@@ -409,6 +416,8 @@ export default async function handler(request, response) {
   delete order.customer_email;
   delete order.customer_phone;
   delete order.salla_order_id;
+  delete order.reference_id;
+  delete order.salla_reference_id;
   const credentialsAvailable = Boolean(credentialsPrepared() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
   delete order.payment_status;
   delete order.customer_device_resets_used;

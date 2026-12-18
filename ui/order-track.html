@@ -661,7 +661,7 @@
       const number = String(order.order_number || '').replace(/^#/, '');
       if (general && /^[0-9]{1,30}$/.test(number)) sessionStorage.setItem('ap_summary_order_number:' + token, number);
       const hasNumber = /^[0-9]+$/.test(number) && Number(number) > 0;
-      const orderId = hasNumber ? '<bdi dir="ltr">#' + number + '</bdi>' : '<span class="number-skeleton" aria-label="جارٍ التحميل"></span>';
+      const orderId = number ? '<bdi dir="ltr">#' + escapeHtml(number) + '</bdi>' : '<span aria-label="رقم الطلب غير متاح">غير متاح</span>';
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
       const activationDate = order.starts_at || order.activated_at || '';
       const started = activationDate ? new Date(activationDate).getTime() : Date.now();
@@ -706,14 +706,16 @@
       </section>` : '';
       const trustedDevice = order.trusted_device || {};
       const trustedName = verified ? describeDevice(order).name : '';
-      const deviceDescription = [...new Set([trustedName, trustedDevice.os, trustedDevice.browser].filter(Boolean))].join(' • ');
+      const deviceDescription = [trustedName, trustedDevice.os, trustedDevice.browser]
+        .filter((value, index, all) => value && !all.slice(0,index).some(previous => previous?.includes(value))).join(' • ');
       const transferRemaining = Math.max(0, Math.min(1, Number(order.security_activity?.deviceTransferRemaining ?? trustedDevice.deviceTransferRemaining ?? 0) || 0));
       const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
       const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
       const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card">
         <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
         <div class="trusted-device-copy"><bdi>${escapeHtml(deviceDescription)}</bdi>
-          ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi>' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
+          ${trustedDevice.deviceId ? '<span>معرّف الجهاز <bdi dir="ltr">' + escapeHtml(trustedDevice.deviceId) + '</bdi></span>' : ''}
+          ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi dir="ltr">' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
         </div>
       </section>` : '';
       const verifyLink = '<a class="verify-details" href="#summaryVerification">توثيق الجهاز وفتح التفاصيل</a>';
@@ -803,7 +805,7 @@
             <div class="dashboard-brand"><h1>بوابة الطلب</h1></div>
           </div></div>
           <div class="dashboard-summary"><div class="order-wrap">
-              <span class="copy-inline">${orderId} ${hasNumber ? copyButton(number,'نسخ الرقم') : ''}</span>
+              <span class="copy-inline">${orderId} ${number ? copyButton(number,'نسخ الرقم') : ''}</span>
               <span class="summary-state ${statusClass}">${summaryState}</span>
               <span>${remainingLabel}</span>
               ${trustedDeviceCard ? '<span>الجهاز الحالي: <bdi>'+escapeHtml(trustedName)+'</bdi></span><span>فرصة النقل: '+transferCount+'</span>' : ''}
