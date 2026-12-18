@@ -6,7 +6,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
 import operations from '../api/admin/operations.js';
-import { setSession } from '../lib/admin-auth.js';
+import { allowedAdmin, authenticatedAdmin, primaryAdminEmail, setSession } from '../lib/admin-auth.js';
 import { decryptPassword } from '../lib/account-credentials.js';
 import { trustedAdminBrowser } from './helpers/admin-browser.js';
 import { generateTotp } from '../lib/totp.js';
@@ -25,6 +25,32 @@ function responseStub() {
     send(body) { this.body = body; return this; },
   };
 }
+
+test('additional admins have the same trusted-device sessions and lose access when removed', context => {
+  for (const [key,value] of Object.entries({
+    ADMIN_EMAILS:'owner@example.com, staff@example.com', ADMIN_ADDITIONAL_EMAILS:' New@example.com ',
+    ADMIN_SESSION_SECRET:'test-only-session',
+  })) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    context.after(() => previous === undefined ? delete process.env[key] : process.env[key] = previous);
+  }
+  assert.equal(primaryAdminEmail(),'owner@example.com');
+  assert.equal(allowedAdmin('other@example.com'),false);
+  const identity = {owner_state:'trusted',p_device_hash:'a'.repeat(64)};
+  for (const email of ['owner@example.com','staff@example.com','new@example.com']) {
+    assert.equal(allowedAdmin(email),true);
+    const response = responseStub();
+    setSession(response,{email,deviceHash:identity.p_device_hash});
+    const request = {headers:{cookie:response.getHeader('set-cookie').split(';')[0]}};
+    assert.equal(authenticatedAdmin(request,identity)?.email,email);
+    assert.equal(authenticatedAdmin(request,{...identity,owner_state:'denied'}),null);
+    if (email === 'new@example.com') {
+      delete process.env.ADMIN_ADDITIONAL_EMAILS;
+      assert.equal(authenticatedAdmin(request,identity),null);
+    }
+  }
+});
 
 test('manual Crunchyroll orders encrypt legacy inventory and retry the rolled-back assignment', async context => {
   const settings = {

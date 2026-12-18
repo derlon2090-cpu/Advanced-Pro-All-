@@ -9,6 +9,7 @@ Configure these runtime secrets in Site settings; never put them in source code:
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 - `ADMIN_EMAILS` — comma-separated approved admin email addresses.
+- `ADMIN_ADDITIONAL_EMAILS` — optional comma-separated admins with identical permissions and device checks. Requires `ADMIN_EMAILS` to remain configured.
 
 The service-role key is not used for sign-in and must never be exposed to the browser.
 
