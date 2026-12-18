@@ -126,6 +126,7 @@ html[data-order-progress="mismatch"] .order-stage-layout { --verification-width:
 .transfer-fields input { width: 40px; height: 40px; padding: 0; border: 1px solid #f59e0b66; border-radius: 9px; background: #111a2e; color: white; text-align: center; font-size: 1.1rem; }
 .verification-transfer input[type="hidden"] { display: none; }
 .verification-actions a { flex: 1 1 155px; display: inline-flex; justify-content: center; align-items: center; min-height: 42px; padding: 8px 12px; border: 1px solid #f59e0b80; border-radius: 10px; color: #fbbf24; text-decoration: none; }
+.verification-actions [hidden] { display: none; }
 .transfer-used { color: #fbbf24; }
 .verification-transfer [data-transfer-status]:empty { display: none; }
 .verification-transfer [data-transfer-confirm-row] { display: flex; align-items: center; gap: 7px; text-align: right; color: #cbd5e1; font-size: .7rem; line-height: 1.35; }
