@@ -72,6 +72,10 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     "record_salla_order_snapshot('merchant','555','22','under_review',$1,'باقة ثلاثة أشهر','crunchyroll','crunchyroll')",
     [customer],
   );
+  const archived = await scalar("record_salla_order_snapshot('merchant','554','21','completed','{}','باقة ثلاثة أشهر','crunchyroll','crunchyroll')");
+  await pg.query("update orders set starts_at='2025-01-01T00:00:00Z', duration_days=90, expires_at='2025-04-01T00:00:00Z' where id=$1 and expires_at is null", [archived]);
+  assert.equal(await scalar("(select starts_at='2025-01-01T00:00:00Z' and expires_at='2025-04-01T00:00:00Z' from orders where id=$1)", [archived]),true);
+  await pg.query("delete from orders where id=$1", [archived]);
   const pending = await snapshot({ name:'عميل تجريبي', city:'Riyadh', street:'Example Street' });
   assert.equal(await scalar("(select payment_status from orders where id=$1)",[pending]),'pending');
   assert.equal(await snapshot({ postal_code:'12345' }),pending);
@@ -80,7 +84,17 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   assert.equal(await scalar("(select payment_status from orders where id=$1)",[pending]),'paid');
   assert.equal(await scalar("(select salla_customer_snapshot->>'street' from orders where id=$1)",[pending]),'Example Street');
   assert.equal(await scalar('loyalty_balance($1)', [phone]), 0);
+  const clock = async () => (await pg.query('select starts_at, expires_at, warranty_expires_at, duration_days from orders where id=$1',[order])).rows[0];
+  assert.deepEqual(await clock(),{starts_at:null,expires_at:null,warranty_expires_at:null,duration_days:90});
+  const complete = () => scalar("record_salla_order_snapshot('merchant','555','22','completed','{}','باقة ثلاثة أشهر','crunchyroll','crunchyroll')");
+  await complete();
+  const fulfilledClock = await clock();
+  assert.ok(fulfilledClock.starts_at);
+  assert.equal(fulfilledClock.expires_at - fulfilledClock.starts_at,90 * 86400000);
+  assert.equal(fulfilledClock.warranty_expires_at - fulfilledClock.starts_at,90 * 86400000);
+  await complete();
   await pg.query("update orders set status='delivered' where id=$1", [order]);
+  assert.deepEqual(await clock(),fulfilledClock);
   assert.equal(await scalar('loyalty_balance($1)', [phone]), 280);
   await pg.exec("update salla_product_mappings set loyalty_points=999 where salla_product_id='78'");
   await ingest('retry-1', '555', '22');

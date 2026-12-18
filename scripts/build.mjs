@@ -52,9 +52,9 @@ const quickOpsStyle = `<style>${await readFile(resolve(root, 'ui/quick-ops.css')
 const maintenanceMode = await readFile(resolve(root, "ui/maintenance-mode.html"), "utf8");
 const palette = "<style>:root{--bg:#071A35!important;--panel:#0A1428!important;--line:#1B3158!important;--blue:#C2410C!important;--cyan:#9A3412!important;--accent:#C2410C!important}body{background:radial-gradient(circle at 85% 0,#9A341233,transparent 32rem),#071A35!important}.top .logo{display:flex!important;align-items:center!important;gap:11px!important;min-width:0}.top .logo>span{display:block;min-width:0;line-height:1.2}.top .logo strong{display:inline-block;color:#F8FAFC}.top .logo b{color:#FB923C}.top .logo .logo-art{width:42px!important;height:42px!important;aspect-ratio:1/1!important;object-fit:cover!important;object-position:50% 37%!important;flex:0 0 42px!important;border-radius:11px!important;display:block!important}.tag.gpt,.status{color:#FDBA74!important;background:#9A341233!important;border-color:#C2410C66!important}.chip{color:#FDBA74!important;background:#9A34121f!important;border-color:#C2410C55!important}.bar i{background:#C2410C!important}</style>";
 const currentHomeBoot = "<script>if(location.pathname==='/')document.documentElement.classList.add('current-home')</script>";
-const currentTrackBoot = "<script>if(location.pathname.startsWith('/track/')||location.pathname.startsWith('/compensate/')||/^\\/[a-zA-Z0-9_-]{16,128}\\/?$/.test(location.pathname))document.documentElement.classList.add('current-track')</script>";
+const currentTrackBoot = "<script>if(location.pathname.startsWith('/track/')||location.pathname.startsWith('/compensate/')||/^\\/[a-zA-Z0-9_-]{16,256}\\/?$/.test(location.pathname))document.documentElement.classList.add('current-track')</script>";
 const progressBoot = "document.documentElement.dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'";
-const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,128}\\/?$/.test(location.pathname))${progressBoot}</script>`;
+const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,256}\\/?$/.test(location.pathname))${progressBoot}</script>`;
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
 const portalThemeColor = "#070b14";
@@ -79,7 +79,7 @@ await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: tru
 const browserModules = [
   'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
-  'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-progress.js',
+  'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-state.js', 'order-progress.js',
   'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js',
   'subscription-renewal-client.js', 'verified-resume.js', 'service-meta.js', 'quick-ops.js',
 ];

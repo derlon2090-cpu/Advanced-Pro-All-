@@ -170,7 +170,7 @@ export default async function handler(request, response) {
   if (sendAdministrativeOrderBlock(response, found)) return;
   if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
   const orderSummary = {
-    salla_status:found.salla_status || null,
+    portal_type:found.portal_type, salla_status:found.salla_status || null,
     order_number:found.order_number, product_name:found.product_name, service_type:found.service_type,
     status:found.status, starts_at:found.starts_at, expires_at:found.expires_at,
     days_remaining:found.expires_at ? Math.max(0,Math.ceil((Date.parse(found.expires_at)-Date.now())/86400000)) : null,

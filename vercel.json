@@ -18,6 +18,9 @@
       { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
       { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" }
     ]
+  }, {
+    "source": "/assets/icons/services/:icon*.svg",
+    "headers": [{"key":"Cache-Control","value":"public, max-age=2592000, stale-while-revalidate=86400"}]
   }],
   "redirects": [
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.advpro.app" }], "destination": "https://advpro.app/:path*", "statusCode": 301 },

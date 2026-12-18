@@ -265,6 +265,21 @@ export async function handler(request, response, sync = {}) {
     // Existing paid-order provisioning can run while the new RPC is being deployed.
     await sqlFailure('order_snapshot_migration_pending', snapshotSaved);
   }
+  // Pending snapshots do not yet run the paid-order provisioning RPC.
+  const pendingDays = selectedDays || firstMapping?.duration_days;
+  if ((!paid || sync.context?.history) && !revokedStatus && pendingDays && snapshotSaved?.ok &&
+      ['pending','under_review','in_progress','processing','received','preparing'].includes(orderStatus)) {
+    const id = await snapshotSaved.json();
+    if (id) {
+      const plan = await supabase('orders?id=eq.' + encodeURIComponent(id) + '&payment_status=eq.pending&status=eq.received', {
+        method:'PATCH', body:JSON.stringify({
+          duration_days:pendingDays, has_warranty:firstMapping?.has_warranty !== false,
+          warranty_days:firstMapping?.has_warranty === false ? 0 : firstMapping?.warranty_days || pendingDays,
+        }),
+      });
+      if (!plan.ok) return retryableFailure('snapshot_plan',plan,'Order plan unavailable');
+    }
+  }
   if (sync.context?.history) {
     if (!snapshotSaved?.ok) return retryableFailure('history_snapshot',null,'Snapshot unavailable');
     if (sync.context.retryItems) return retryableFailure('history_items',null,'Items unavailable');
@@ -348,7 +363,7 @@ export async function handler(request, response, sync = {}) {
   const routeSaved = await supabase(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH',
     body: JSON.stringify({ reference_id: args.p_order_number, salla_reference_id: args.p_order_number,
       portal_type: primary?.portal_type || 'none', portal_url: primary?.portal_url || null,
-      ...(createdOrderId && !crunch && termDates(sync.context?.orderedAt || order.date || order.created_at,args.p_duration_days,args.p_warranty_days)),
+      ...(createdOrderId && !crunch && !['completed','delivered','تم التنفيذ'].includes(orderStatus) && termDates(sync.context?.orderedAt || order.date || order.created_at,args.p_duration_days,args.p_warranty_days)),
       ...(crunch && { tier_type: crunch.tier_type, requested_account_mode: crunch.requested_account_mode, duration_days: fallbackDuration }) }) });
   if (!routeSaved.ok) return retryableFailure('routing',routeSaved,'Order portal routing failed');
   for (const routed of routedItems) {

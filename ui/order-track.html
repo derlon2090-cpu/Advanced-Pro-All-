@@ -305,9 +305,9 @@
   /* Verified order dashboard */
   .order-details {
     --dashboard-width: 1240px;
-    --dashboard-bg: #0a111b;
+    --dashboard-bg: #070b14;
     --card-shine: radial-gradient(ellipse at 3% 0%, #58616d58, transparent 47%), linear-gradient(145deg,#1a222d,#131a24 76%);
-    min-height:100svh;
+    min-height:100dvh;
     display:flex;
     flex-direction:column;
     background:var(--dashboard-bg);
@@ -318,7 +318,7 @@
     min-height:0;
     padding:0;
     border-bottom:1px solid #ff995156;
-    background:linear-gradient(95deg,#fe8513 0%,#c94c08 40%,#532c22 69%,#151c2a 100%);
+    background:linear-gradient(95deg,#f47521,#df5e10 55%,#d45a10);
   }
   .order-details .track-hero::before { background-size:10px 10px; opacity:.46; mask-image:linear-gradient(90deg,#000,transparent 37%,transparent 75%,#000); }
   .order-details .dashboard-heading {
@@ -395,7 +395,7 @@
   .order-details .progress-ring { position:relative; display:grid; place-items:center; flex:0 0 auto; width:clamp(65px,8vw,91px); aspect-ratio:1; text-align:center; }
   .order-details .progress-ring svg { position:absolute; width:100%; inset:0; transform:rotate(-90deg); }
   .order-details .ring-track { stroke:#364051; }
-  .order-details .ring-value { stroke:url(#orderRingGradient); stroke-linecap:round; filter:drop-shadow(0 0 4px #eea85065); }
+  .order-details .ring-value { stroke:#4ade80; stroke-linecap:round; filter:drop-shadow(0 0 4px #eea85065); }
   .order-details .progress-ring strong { display:block; font-size:clamp(1.15rem,2vw,1.55rem); line-height:1.05; }
   .order-details .progress-ring small { color:#ded9d2; font-size:.61rem; }
   .order-details .status-card .time-grid { flex:1; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; margin:0; }
@@ -433,7 +433,7 @@
   .order-details .reminder-enabled button{border:1px solid #ea580c66;border-radius:9px;padding:7px 10px;color:#fdba74;background:#7c2d1228;font:inherit;cursor:pointer}
   .order-details .reminder-form[hidden]{display:none}
   .order-details .reminder-enabled[hidden]{display:none}
-  .order-details .status-card.expiring .ring-value{stroke:#fbbf24}
+
   .order-details .renewal-priority{order:-1}
   .order-details .reminder-form button { background:linear-gradient(#d16b2b,#a54114); }
   .order-details .loyalty-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:inherit; }
@@ -468,13 +468,7 @@
   .order-details .quick-action-dock details[open] { flex-basis:100%; }
   .order-details .quick-action-dock .ap-security-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); overflow-wrap:anywhere; }
   .order-details .quick-action-dock .policy-body { padding:3px 0 8px; }
-  .order-details .dashboard-payments { display:flex; justify-content:center; align-items:center; gap:6px; direction:ltr; }
-  .order-details .dashboard-audit { display:grid; place-items:center; padding:3px 6px; border:1px solid #59616e73; border-radius:4px; color:#e5e8ee; font-size:.61rem; line-height:1.15; }
-  .order-details .dashboard-audit bdi { font-size:.66rem; }
-  .order-details .dashboard-product { justify-self:end; align-self:center; color:#c5cbd3; font-size:.73rem; overflow-wrap:anywhere; }
-  .order-details .payment-mark { display:grid; place-items:center; width:35px; height:23px; border-radius:4px; background:#f9f8f4; color:#131923; font:bold italic .69rem Arial,sans-serif; }
-  .order-details .mastercard-mark { display:flex; justify-content:center; }
-  .order-details .mastercard-mark i { width:13px; height:13px; border-radius:50%; background:#292c31; }
+
   .order-details .mastercard-mark i + i { margin-left:-4px; background:#777b80; }
   .order-details :is(button,a,input,summary):focus-visible { outline:2px solid #ffd5a3; outline-offset:2px; }
 
@@ -511,10 +505,70 @@
     .order-details .dashboard-product { grid-column:1/-1; justify-self:start; }
   }
 
+  .order-details .order-wrap {
+    --gutter:clamp(20px,2vw,24px);
+    width:100%; max-width:var(--dashboard-width); margin:0 auto; box-sizing:border-box;
+    padding-left:max(var(--gutter),env(safe-area-inset-left));
+    padding-right:max(var(--gutter),env(safe-area-inset-right));
+  }
+  .order-details .portal-mast { margin-block:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding-block:max(12px,env(safe-area-inset-top)) 12px; }
+  .order-details .brand-symbol::after { background:#101725; }
+  .order-details .switch-order-button { white-space:nowrap; font-size:12px; padding:6px 14px; background:#222936; border:1px solid #ffffff2b; box-shadow:none; }
+  .order-details .track-night { padding-block:clamp(16px,2vw,26px) 10px; }
+  .order-details .track-stack { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:stretch; }
+  .order-details .track-stack > * { animation:none; min-width:0; overflow-wrap:anywhere; }
+  .order-details :is(.package-card,#orderSessionLog) { display:flex; flex-direction:column; gap:10px; padding:clamp(14px,1.5vw,20px); border:1px solid #63708073; border-radius:15px; background:var(--card-shine); margin:0; }
+  .order-details :is(.package-card,#orderSessionLog) h2 { font-size:clamp(.96rem,1.55vw,1.28rem); line-height:1.4; margin:0; }
+  .order-details .package-card dl { display:grid; gap:6px; margin:0; font-size:clamp(.8rem,1.1vw,.96rem); }
+  .package-card dl div { display:flex; gap:12px; justify-content:space-between; align-items:baseline; }
+  .package-card dt { color:#c4c8cf; flex:none; }
+  .package-card dd { margin:0; text-align:end; }
+  .order-details .package-card .crunchy-action { width:100%; margin:auto 0 0; display:grid; place-items:center; min-height:44px; padding:8px; border-radius:9px; color:white; background:linear-gradient(95deg,#df6115,#ca4905); font-size:clamp(.8rem,1.16vw,1rem); font-weight:700; text-align:center; }
+  .order-details .verify-details { display:grid; place-items:center; min-height:44px; color:#ffbe8a; border:1px solid #f4752155; border-radius:9px; }
+  .instant-chip,.delivery-notice { color:#ffc88f; font-size:.82rem; }
+  .delivery-notice { border:1px solid #f4752150; background:#f4752110; border-radius:9px; padding:10px; }
+  .delivery-notice small,.waiting-time span,.review-card small { display:block; color:#d2d9e1; margin-top:6px; font-size:.8rem; }
+  .waiting-time { margin:auto 0; padding-block:12px; }
+  .order-details .status-overview { flex-direction:row-reverse; margin-block:auto; }
+  .order-details .progress-ring { width:clamp(74px,8vw,98px); }
+  .order-details .expiring .ring-value { stroke:#f47521; }
+  .order-details .expiring .progress i { background:#f47521; }
+  .order-details .time-cell :is(span,strong) { font-size:clamp(.76rem,1.1vw,.95rem); }
+  .order-details .trusted-device-copy,.order-details .reminder-enabled { flex-wrap:wrap; direction:rtl; }
+  .order-details :is(button,.review-star,.reminder-form input,.reminder-form button) { min-height:44px; }
+  .order-details :is(.review-star,.copy-button) { min-width:44px; }
+  .order-details .dashboard-footer { padding-bottom:calc(env(safe-area-inset-bottom) + 1.5rem); }
+  .order-details .dashboard-footer .order-wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:.8rem; padding-top:16px; }
+  .order-details .dashboard-footer a { color:inherit; }
+  .order-details bdi { font-variant-numeric:tabular-nums; }
+  .number-skeleton { display:inline-block; width:6em; height:1em; background:#ffffff20; border-radius:6px; }
+  .order-details .waiting-time button { color:#ffc88f; background:transparent; border:1px solid currentColor; border-radius:8px; }
+  .order-details .session-log-live[data-error] { background:#ffb54917; border:1px solid #f2a84a66; color:#ffd196; cursor:pointer; white-space:normal; }
+  @media (min-width:1024px) and (orientation:landscape), (min-width:1100px) {
+    .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,1.4vw,20px); }
+    .order-details .track-stack > :last-child:nth-child(odd) { grid-column:1/-1; }
+  }
+  @media (min-width:744px) and (max-width:1099px) and (orientation:portrait),
+         (min-width:744px) and (max-width:1023px) and (orientation:landscape) {
+    .order-details .order-wrap { --dashboard-width:720px; --gutter:24px; }
+    .order-details .track-stack > section { padding:20px; gap:16px; }
+  }
+  @media (max-width:743px) {
+    .order-details .order-wrap { --gutter:clamp(14px,3vw,16px); }
+    .order-details .portal-mast .switch-order-button { min-height:32px; padding:6px 10px; font-size:11px; }
+    .order-details .dashboard-wordmark { gap:5px; font-size:13px; }
+    .order-details .dashboard-heading { display:flex; flex-direction:column-reverse; gap:8px; padding-block:16px; }
+    .order-details .dashboard-badges { display:flex; justify-content:center; flex-wrap:wrap; }
+    .order-details .dashboard-badges > span { font-size:10px; padding:4px 6px; }
+    .order-details .dashboard-summary .order-wrap { font-size:11px; justify-content:center; }
+    .order-details .reminder-form { grid-template-columns:minmax(0,1fr); }
+    .order-details .reminder-form input { width:100%; min-width:0; font-size:16px; }
+    .order-details .dashboard-footer .order-wrap { justify-content:center; }
+  }
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
-    const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,128})\/?$/);
+    const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,256})\/?$/);
     if (!directOrderMatch && !location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
     const { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
@@ -522,13 +576,15 @@
     const showExpired = data => {
       if (data?.code !== 'SUBSCRIPTION_EXPIRED' || !portal?.isConnected) return false;
       stopCredentialReveal();
+      stopSessionLog();
+      clearTimeout(statusRefreshTimer);
       portal.replaceChildren();
       return mountRenewalCard(portal, data);
     };
     let stopExpiryWatch = () => {};
     const { ServiceIcon, serviceMeta } = await import('/lib/service-meta.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
-    const { mountCustomerSecurityLog, describeDevice } = await import('/lib/customer-security-log.js');
+    const { mountCustomerSecurityLog, describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
     if (await window.apMaintenanceGate?.()) { setOrderProgress(); return; }
@@ -577,17 +633,10 @@
         } catch { button.textContent = 'تعذر النسخ'; }
       };
     });
-    const statusInfo = order => {
-      const value = String(order.salla_status || order.status || '').toLowerCase();
-      if (value === 'refunded') return { label:'حالة الطلب: مسترد', detail:'تم استرداد قيمة الطلب', cls:'expired', active:false, expired:true };
-      if (value === 'expired' || (order.expires_at && new Date(order.expires_at) <= new Date())) return { label:'حالة الطلب: منتهي', detail:'اكتملت مدة الاشتراك ويمكنك تجديده الآن', cls:'expired', active:false, expired:true };
-      if (value === 'awaiting_restock') return { label:'حالة الطلب: انتظار تجهيز مقعد', detail:'تم تثبيت الدفع، وسيصلك إشعار عند التخصيص', cls:'pending', active:false, expired:false };
-      if (value === 'pending_salla_sync') return { label:'حالة الطلب: جارٍ المزامنة', detail:'تم استلام الدفع وجارٍ مزامنة الطلب من سلة', cls:'pending', active:false, expired:false };
-      const positiveDays = Number(order.days_remaining ?? order.remaining_days ?? 0) > 0;
-      const activeDates = Boolean(order.activated_at || order.starts_at || (order.expires_at && new Date(order.expires_at) > new Date()));
-      if (activeDates || positiveDays || ['delivered','follow_up_complete','completed','active','تم التنفيذ'].includes(value)) return { label:'حالة الطلب: سارٍ ✓', detail:'تم تفعيل اشتراكك بنجاح ويعمل بكفاءة', cls:'active', active:true, expired:false };
-      return { label:'حالة الطلب: تحت المراجعة والتجهيز ⏳', detail:'طلبك محفوظ ويجري تجهيزه للتفعيل', cls:'pending', active:false, expired:false };
-    };
+    const { orderState, serviceDestination } = await import('/lib/order-state.js');
+    matchMedia('(orientation: portrait)').addEventListener('change', () => {
+      portal.querySelectorAll('details[open]').forEach(item => item.open = false);
+    });
     portal.addEventListener('click', event => {
       if (event.target.closest('#switchOrder')) returnToOrderLookup();
     });
@@ -597,8 +646,13 @@
       const general = payload.generalDetails === true;
       if (!general) saveVerifiedResume({ order, token });
       stopExpiryWatch();
-      stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);
-      const state = statusInfo(order), statusLabel=state.label, statusClass=state.cls;
+      stopExpiryWatch = orderState(order).active ? watchSubscriptionExpiry(order, showExpired) : () => {};
+      const state = orderState(order), statusLabel = state.label, statusClass = state.cls;
+      const pending = !state.active && !state.expired;
+      const verified = order.device_verified === true;
+      const number = String(order.order_number || '').replace(/^#/, '');
+      const hasNumber = /^[0-9]+$/.test(number) && Number(number) > 0;
+      const orderId = hasNumber ? '<bdi dir="ltr">#' + number + '</bdi>' : '<span class="number-skeleton" aria-label="جارٍ التحميل"></span>';
       const remaining = daysLeft(order.expires_at), warrantyRemaining = daysLeft(order.warranty_expires_at);
       const activationDate = order.starts_at || order.activated_at || '';
       const started = activationDate ? new Date(activationDate).getTime() : Date.now();
@@ -606,7 +660,7 @@
       const elapsedProgress = ending > started ? Math.max(0, Math.min(100, ((Date.now() - started) / (ending - started)) * 100)) : 0;
       const remainingProgress = state.active ? Math.max(0,100-elapsedProgress) : state.expired ? 0 : 100;
       const warrantyActive = order.has_warranty && warrantyRemaining > 0;
-      const warranty = !order.has_warranty
+      const warranty = pending && order.has_warranty ? {cls:'',title:'مشمول بالضمان فور التسليم والتفعيل',text:'تبدأ التغطية فور التفعيل.'} : !order.has_warranty
         ? { cls: 'off', title: 'بدون ضمان (تسليم لمرة واحدة)', text: 'تم تسليم هذا المنتج مرة واحدة ولا يشمله التعويض بعد التسليم.' }
         : !Date.parse(order.warranty_expires_at || '')
           ? { cls:'off', title:'موعد انتهاء الضمان غير محدد', text:'لم يتوفر تاريخ انتهاء الضمان حتى الآن.' }
@@ -614,16 +668,21 @@
           ? { cls: '', title: 'مشمول بالضمان — متبقي ' + warrantyRemaining + ' يوم', text: 'يشمل الضمان التعويض عند التوقف غير الناتج عن مخالفة شروط المنتج.' }
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
       const points = String(order.acknowledgment_text || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && x !== '-');
-      const servicePortalBase = actions.crunchyrollPortalUrl || actions.chatgptPortalUrl || '';
       const productName = String(order.product_name || 'اشتراك رقمي');
-      const servicePortalUrl = servicePortalBase ? servicePortalBase.replace(/\/$/, '') + '/' + encodeURIComponent(token) : '';
-      const servicePortalAction = state.active && servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لطلب كود الدخول / الموافقة ↗</a>' : '';
+      const publicPortal = order.portal_type === 'crunchyroll' ? 'https://anime.advpro.app' :
+        order.service_type === 'chatgpt' && order.portal_type !== 'none' ? 'https://gpt.advpro.app' : '';
+      const servicePortalUrl = general
+        ? order.service_ready && state.active && publicPortal && hasNumber ? publicPortal + '/?order=' + encodeURIComponent(number) : ''
+        : serviceDestination(order, actions, token);
+      const detailsButton = general && order.service_ready && state.active && ['main','crunchyroll'].includes(order.portal_type)
+        ? '<a class="verify-details" href="/'+encodeURIComponent(token)+'">التحقق لفتح بيانات الاشتراك</a>' : '';
+      const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لاستلام الحساب ←</a>' : '';
       const directCompensation = location.pathname.startsWith('/compensate/');
       const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
       const phoneInput = '<input id="accountPhoneLast4" data-phone-last4 type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" aria-label="آخر أربعة أرقام من الجوال" required>';
       const phoneField = directCompensation ? phoneInput : `<div class="credential-otp" dir="ltr">${phoneInput}${'<span aria-hidden="true">–</span>'.repeat(4)}</div>`;
-      const accountCard = order.credentials_available ? `<section class="account-card">
-        <h2>${cardNumber('01')}بيانات الحساب <span aria-hidden="true">🔒</span></h2>
+      const accountCard = state.active && order.credentials_available && (directCompensation || !state.instant) ? `<section class="account-card">
+        <h2>بيانات الحساب <span aria-hidden="true">🔒</span></h2>
         <div class="account-package">${escapeHtml(serviceMeta(order).name)}</div>
         <div id="credentialGate" class="credential-unlock">
           <p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة (عرض لمدة دقيقة).</p>
@@ -637,23 +696,21 @@
         <div id="credentialFields" hidden><small class="credential-countdown" data-credential-countdown></small></div>
       </section>` : '';
       const trustedDevice = order.trusted_device || {};
-      const device = describeDevice(order);
-      const trustedIcon = {mobile:'📱',tablet:'▭',tv:'📺',computer:'💻'}[device.category] || '◈';
+      const trustedName = verified ? describeDevice(order).name : '';
+      const deviceDescription = [...new Set([trustedName, trustedDevice.os, trustedDevice.browser].filter(Boolean))].join(' • ');
       const transferRemaining = Math.max(0, Math.min(1, Number(order.security_activity?.deviceTransferRemaining ?? trustedDevice.deviceTransferRemaining ?? 0) || 0));
       const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
       const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
-      const trustedDeviceCard = `<section class="trusted-device-card">
-        <div class="trusted-device-head"><h2>${cardNumber('03')}${device.verified ? 'الجهاز الموثّق' : 'الجهاز الحالي'}</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
-        <div class="trusted-device-copy"><i class="trusted-device-icon" aria-hidden="true">${trustedIcon}</i><div class="device-specs">
-          <strong><bdi>${escapeHtml(device.name)}</bdi></strong>
-          <span>المتصفح <bdi>${escapeHtml(device.browser)}</bdi></span>
-          <span>${device.verified ? 'معرّف الجهاز' : 'معرّف الجلسة'} <bdi dir="ltr">${escapeHtml(device.id)}</bdi></span>
-        </div></div>
-      </section>`;
-      const renewalUrl = order.renewal_url || actions.renewalStoreUrl || '';
+      const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card">
+        <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : 'غير متاحة'} (${transferCount})</span></div>
+        <div class="trusted-device-copy"><bdi>${escapeHtml(deviceDescription)}</bdi>
+          ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi>' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
+        </div>
+      </section>` : '';
+      const renewalUrl = [order.renewal_url, actions.renewalStoreUrl].find(value => /^https:\/\//i.test(value)) || '';
       const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 72*60*60*1000);
       const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent renewal-priority"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 72 ساعة' : state.label.includes('مسترد') ? 'أعد الاشتراك الآن' : 'انتهى اشتراكك') + '</h2><p>' + (remaining > 0 && order.service_type === 'crunchyroll' ? 'التجديد المبكر يساعدك على الاحتفاظ بنفس ملفك وقائمة المتابعة وسجل المشاهدة، بحسب توفر الملف عند التجديد.' : 'جدّد الآن لتفادي انقطاع الخدمة.') + '</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">' + (remaining > 0 ? 'جدّد نفس ملفك ←' : 'إعادة الاشتراك ←') + '</a></section>' : '';
-      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>' + (order.status === 'awaiting_restock' ? 'إشعار تخصيص المقعد' : 'تذكير التجديد بالبريد') + '</h2><p>' + (order.reminder_email_masked ? '' : 'أضف بريدك لاستلام تنبيه فور جاهزية الاشتراك أو قبل انتهائه.') + '</p></div></div><div id="reminderEnabled" class="reminder-enabled" ' + (order.reminder_email_masked ? '' : 'hidden') + '><span>✓ تم تفعيل التذكير على <bdi dir="ltr">' + escapeHtml(order.reminder_email_masked || '') + '</bdi></span><button id="changeReminder" type="button">تغيير</button></div><form id="reminderEmailForm" class="reminder-form" ' + (order.reminder_email_masked ? 'hidden' : '') + '><input id="reminderEmailInput" type="email" inputmode="email" dir="ltr" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">تفعيل التذكير</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
+      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>' + (order.status === 'awaiting_restock' ? 'إشعار تخصيص المقعد' : 'تذكير التجديد بالبريد') + '</h2><p>' + (order.reminder_email_masked ? '' : 'أضف بريدك لاستلام تنبيه فور جاهزية الاشتراك أو قبل انتهائه.') + '</p></div></div><div id="reminderEnabled" class="reminder-enabled" ' + (order.reminder_email_masked ? '' : 'hidden') + '><span>تم تفعيل التذكير ✓  <bdi dir="ltr">' + escapeHtml(order.reminder_email_masked || '') + '</bdi></span><button id="changeReminder" type="button">تعديل</button><button id="cancelReminder" type="button">إلغاء</button></div><form id="reminderEmailForm" class="reminder-form" ' + (order.reminder_email_masked ? 'hidden' : '') + '><input id="reminderEmailInput" type="email" inputmode="email" dir="ltr" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">تفعيل التذكير</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
       const showCompensation = directCompensation && (actions.compensationEligible || actions.compensationManualAvailable);
       const compensationCard = showCompensation ? '<section class="compensation-card"><h2>مشكلة في الحساب؟</h2><p>'+(actions.compensationEligible?'سجلك الحالي نظيف وضمانك سارٍ. أرفق لقطة شاشة حقيقية، وسيفحص النظام السجل والصورة قبل الاستبدال.':'ضمانك سارٍ، لكن الطلب يحتاج مراجعة بشرية بسبب السجل الأمني. أرفق الإثبات وسيصل الطلب للإدارة دون استبدال آلي.')+'</p><button id="compensationOpen" class="compensation-open" type="button">'+(actions.compensationEligible?'طلب استبدال فوري':'إرسال طلب للمراجعة')+'</button><form id="compensationForm" class="compensation-form" hidden><select id="compensationReason" required><option value="">اختر سبب المشكلة</option><option value="password_changed">تغيّرت كلمة المرور</option><option value="account_not_working">الحساب لا يعمل</option><option value="signed_out">تم تسجيل خروجي</option><option value="other">مشكلة أخرى</option></select><label class="compensation-file">لقطة شاشة للإثبات — PNG/JPG/WEBP حتى 5MB<input id="compensationEvidence" type="file" accept="image/png,image/jpeg,image/webp" required></label><img id="compensationPreview" class="compensation-preview" alt="معاينة صورة الإثبات"><input id="compensationEmail" type="email" maxlength="254" placeholder="بريدك للإشعار (اختياري)"><textarea id="compensationNote" maxlength="1000" placeholder="ملاحظة إضافية (اختياري)"></textarea><button type="submit">فحص الأهلية وإرسال الطلب</button></form><p id="compensationResult" role="status"></p></section>' : '';
       const offer = actions.upsellOffer;
@@ -668,22 +725,20 @@
       const reviewCard = review.submitted
         ? '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك واقتراحات التطوير</h2><div class="review-existing">✓ وصلنا تقييمك وهو الآن ' + (review.status === 'published' ? 'منشور بعد الاعتماد.' : review.status === 'hidden' ? 'محفوظ لدى فريق الجودة.' : 'بانتظار مراجعة فريق الجودة.') + '</div></section>'
         : '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك</h2><form id="reviewForm"><div class="review-stars" role="radiogroup" aria-label="تقييم الخدمة">'+stars+'</div><p id="reviewRatingLabel" class="review-rating-label" aria-live="polite" hidden></p><div id="reviewExtra" class="review-extra" hidden><label>ملاحظة اختيارية<textarea id="reviewComment" maxlength="2000" placeholder="اكتب تجربتك هنا (اختياري)"></textarea></label><details class="review-suggestion"><summary>أضف اقتراحًا لتطوير البوابة ▾</summary><div><label>تصنيف الاقتراح<select id="suggestionCategory"><option value="">اختر التصنيف</option><option value="activation_speed">سرعة التفعيل</option><option value="portal_ux">سهولة البوابة</option><option value="new_feature">إضافة ميزة جديدة</option><option value="support">الدعم الفني</option><option value="other">أخرى</option></select></label><label>تفاصيل الاقتراح<textarea id="suggestionText" maxlength="2000" placeholder="ما الذي تحب أن نطوره؟"></textarea></label></div></details><button class="review-submit" type="submit">إرسال التقييم بأمان</button></div><p id="reviewMessage" class="review-message" role="status"></p></form><div id="reviewResult" hidden></div></section>';
-      const deliveryEstimate = String(payload.defaultDeliveryEstimate || 'فوري خلال 5 – 18 ساعة').trim();
-      const deliveryCard = !state.active && !state.expired
-        ? '<section class="glass-card delivery-card pending"><span class="card-watermark" aria-hidden="true">◷</span><span class="delivery-icon">◷</span><div class="delivery-copy"><h2>الوقت المتوقع للتسليم والتفعيل</h2><strong>'+escapeHtml(deliveryEstimate)+'</strong><small>'+(order.created_at?'استلمنا طلبك في '+dateTime(order.created_at)+' — ':'')+'نتحقق من اكتمال التفعيل تلقائيًا كل 30 ثانية.</small></div></section>'
-        : '';
-      const policyCard = points.length ? '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>' : '';
-      const identityCard = '<section class="glass-card identity-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+(servicePortalAction?'<div class="identity-action">'+servicePortalAction+'</div>':'')+'</section>';
+      const deliveryEstimate = state.instant ? 'تسليم فوري ومباشر ⚡' : 'من دقيقة إلى 18 ساعة كحد أقصى';
+      const deliveryCard = !state.active && !state.expired && !state.instant
+        ? '<div class="delivery-notice"><strong>جارٍ تجهيز طلبك — مدة التسليم ' + deliveryEstimate + '.</strong><small>سيصلك إشعار عبر الرسائل النصية أو البريد الإلكتروني المسجل في سلة فور اكتمال الطلب.</small></div>' : '';
+      const policyCard = points.length ? '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>' : '<a href="/terms-warranty">شروط المنتج والضمان</a>';
+      const identityCard = '<section class="glass-card identity-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.label+'</small></span></span></div></div>'+(servicePortalAction?'<div class="identity-action">'+servicePortalAction+'</div>':'')+'</section>';
       const ringDash = (remainingProgress * 2.01).toFixed(1);
-      const remainingLabel = state.active ? ending > started ? 'متبقي '+remaining+' يوم' : 'المدة غير محددة' : state.expired ? 'انتهت مدة الاشتراك' : 'بانتظار بدء الاشتراك';
+      const remainingLabel = pending ? deliveryEstimate : state.expired ? state.label : order.expires_at ? 'متبقي '+remaining+' يوم' : 'تم التنفيذ';
       const warrantyLabel = `<span aria-hidden="true">✦</span> ${warranty.title}`;
-      const warrantyHeading = directCompensation ? warrantyLabel : `<a href="https://warranty.advpro.app/${encodeURIComponent(token)}" aria-label="${escapeHtml(warranty.title)}. فتح بوابة الضمان والتعويض">${warrantyLabel}</a>`;
+      const warrantyHeading = directCompensation || !verified || !order.has_warranty ? warrantyLabel : `<a href="https://warranty.advpro.app/${encodeURIComponent(token)}" aria-label="${escapeHtml(warranty.title)}. فتح بوابة الضمان والتعويض">${warrantyLabel}</a>`;
       const statusCard = `<section class="glass-card status-card ${renewalUrgent && remaining > 0 ? 'expiring' : ''}">
         <div class="status-head"><h2>${cardNumber('02')}الوقت المتبقي والضمان</h2></div>
-        <div class="status-overview">
+        ${pending ? `<div class="waiting-time"><strong>مدة الباقة · ${escapeHtml(order.duration_days || '—')} يوم</strong><span>لم يبدأ احتساب المدة بعد. يبدأ فور تنفيذ الطلب.</span></div>` : `<div class="status-overview">
           <div class="progress-ring" role="img" aria-label="${remainingLabel}">
             <svg viewBox="0 0 78 78" aria-hidden="true">
-              <defs><linearGradient id="orderRingGradient" x1="1" y1="1" x2="0" y2="0"><stop stop-color="#46ba69"/><stop offset=".45" stop-color="#83be57"/><stop offset=".87" stop-color="#f89b46"/><stop offset="1" stop-color="#df7946"/></linearGradient></defs>
               <circle class="ring-track" cx="39" cy="39" r="32" fill="none" stroke-width="6"/>
               <circle class="ring-value" cx="39" cy="39" r="32" fill="none" stroke-width="6" stroke-dasharray="${ringDash} 201" ${remainingProgress ? '' : 'hidden'}/>
             </svg>
@@ -695,66 +750,62 @@
             <div class="time-cell"><span>المدة الكلية</span><strong>${order.duration_days ? escapeHtml(order.duration_days)+' يوم' : 'غير محددة'}</strong></div>
           </div>
         </div>
-        <div class="progress" role="progressbar" aria-label="نسبة المدة المتبقية" aria-valuenow="${Math.round(remainingProgress)}"><i style="width:${remainingProgress.toFixed(1)}%"></i></div>
+        <div class="progress" role="progressbar" aria-label="نسبة المدة المتبقية" aria-valuenow="${Math.round(remainingProgress)}"><i style="width:${remainingProgress.toFixed(1)}%"></i></div>`}
         <section class="warranty-card ${warranty.cls}" title="${escapeHtml(warranty.text)}"><h2>${warrantyHeading}</h2>${directCompensation ? `<p>${warranty.text}</p>` : ''}</section>
       </section>`;
-      const infoGrid = '<div class="order-info-grid'+(accountCard?'':' without-account')+'">'+accountCard+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+reminderCard+'</div></div>';
-      const loyaltyGrid = '<div class="loyalty-grid'+(referralCard?'':' solo')+'">'+referralCard+reviewCard+'</div>';
-      const quickActions = general ? '' : '<div class="quick-action-dock" id="quickActionDock">'+policyCard+'</div>';
-      const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">↶</span></button>';
+      const packageCard = `<section class="package-card">
+        <h2>${cardNumber('01')}تفاصيل الطلب والباقة</h2>
+        <dl>
+          <div><dt>اسم الباقة</dt><dd class="package-title">${escapeHtml(productName)}</dd></div>
+          <div><dt>نوع الخدمة</dt><dd>${escapeHtml(subscriptionLabel(order))}</dd></div>
+          <div><dt>حالة الطلب</dt><dd class="summary-state ${statusClass}">${statusLabel}</dd></div>
+        </dl>
+        ${state.instant && !state.expired ? '<span class="instant-chip">تسليم فوري ومباشر ⚡</span>' : deliveryCard}
+        ${servicePortalAction}${detailsButton}
+      </section>`;
+      const rating = review.submitted || review.eligible === true ? reviewCard :
+        '<section class="review-card"><h2>تقييم تجربتك</h2><small>يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.</small></section>';
+      const securityInfo = verified ? '' : '<details class="policy-details"><summary>سجل أمان اشتراكي</summary><p>يظهر السجل بعد توثيق الجهاز.</p></details>';
+      const quickActions = '<div class="quick-action-dock" id="quickActionDock">'+securityInfo+policyCard+'</div>';
+      const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">←</span></button>';
       const supportMessage = 'مرحبًا، أحتاج مساعدة بشأن الطلب #' + order.order_number;
       const supportNumber = String(actions.supportWhatsapp || '').replace(/\D/g,'');
       const supportHref = supportNumber ? 'https://wa.me/' + supportNumber + '?text=' + encodeURIComponent(supportMessage) : '/support?order=' + encodeURIComponent(order.order_number);
-      const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني ↗</a>';
-      const specialized = order.portal_type === 'crunchyroll' || (!order.portal_type && order.service_type === 'crunchyroll')
-        ? ['https://anime.advpro.app','بوابة كرانشي رول'] : order.service_type === 'chatgpt' && order.portal_type !== 'none'
-        ? ['https://gpt.advpro.app','بوابة ChatGPT'] : null;
-      const serviceButton = specialized ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="'+specialized[0]+'/?order='+encodeURIComponent(order.order_number)+'">فتح '+specialized[1]+' ↗</a>' : '';
-      const detailsButton = order.portal_type !== 'none' && !state.expired
-        ? '<a class="ap-btn primary" href="/'+encodeURIComponent(token)+'">التحقق لفتح بيانات الاشتراك</a>' : '';
-      const publicCards = '<section class="glass-card dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+serviceButton+'</section>'+
-        '<div class="order-info-grid without-account">'+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+detailsButton+'</div></div>'+supportShortcut;
-      const regularCards = general ? publicCards : renewalCard+infoGrid+deliveryCard+loyaltyGrid+'<section id="orderSessionLog" aria-label="سجل الجلسة"></section>'+supportShortcut+
-        (servicePortalAction ? '<div class="dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+servicePortalAction+'</div>' : '')+upsellCard;
+      const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>';
+      const regularCards = packageCard + statusCard + trustedDeviceCard +
+        (verified ? reminderCard + rating + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : '') +
+        renewalCard + (servicePortalAction ? '' : accountCard) + referralCard + upsellCard;
       const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
-      const summaryState = state.active ? 'سارٍ' : state.expired ? 'منتهي' : 'قيد التجهيز';
+      const summaryState = state.label;
       portal.innerHTML = directCompensation
         ? '<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1>'+switchButton+'</div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+compensationCards+'</div></div></section></main>'
         : `<main class="order-portal order-details" dir="rtl">
-          <header class="track-hero">
-            <div class="order-wrap dashboard-heading">
-              <div class="dashboard-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="dashboard-status">حالة الطلب: ${summaryState}</span></div>
-              <div class="dashboard-brand"><div class="dashboard-wordmark"><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span><span class="brand-symbol" aria-hidden="true"></span></div><h1>بوابة الطلب</h1></div>
-              ${switchButton}
-            </div>
+          <header class="order-wrap portal-mast">
+            <div class="dashboard-wordmark"><span class="brand-symbol" aria-hidden="true"></span><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span></div>
+            ${switchButton}
           </header>
-          <div class="dashboard-summary">
-            <div class="order-wrap">
-              <span class="copy-inline"><bdi>#${escapeHtml(order.order_number)}</bdi> ${copyButton(order.order_number,'نسخ الرقم')}</span>
+          <div class="track-hero"><div class="order-wrap dashboard-heading">
+            <div class="dashboard-badges"><span class="salla-verified">✓ تم التحقق من متجر سلة</span><span class="dashboard-status">حالة الطلب: ${summaryState}</span></div>
+            <div class="dashboard-brand"><h1>بوابة الطلب</h1></div>
+          </div></div>
+          <div class="dashboard-summary"><div class="order-wrap">
+              <span class="copy-inline">${orderId} ${hasNumber ? copyButton(number,'نسخ الرقم') : ''}</span>
               <span class="summary-state ${statusClass}">${summaryState}</span>
               <span>${remainingLabel}</span>
-              <span>${device.verified?'الجهاز الموثّق':'الجهاز الحالي'}: <bdi>${escapeHtml(device.name)} · ${escapeHtml(device.browser)}</bdi></span>
-              <span>فرصة النقل: ${transferCount}</span>
-            </div>
-          </div>
-          <section class="track-night"><div class="order-wrap"><div class="track-stack">${regularCards}</div></div></section>
+              ${trustedDeviceCard ? '<span>الجهاز الحالي: <bdi>'+escapeHtml(trustedName)+'</bdi></span><span>فرصة النقل: '+transferCount+'</span>' : ''}
+          </div></div>
+          <section class="track-night"><div class="order-wrap"><div class="track-stack">${regularCards}</div>${supportShortcut}</div></section>
           <footer class="dashboard-footer"><div class="order-wrap">
             ${quickActions}
-            <div class="dashboard-payments"><span class="dashboard-audit"><span dir="rtl">رقم الطلب</span><bdi>#${escapeHtml(order.order_number)}</bdi></span><span class="payment-mark">VISA</span><span class="payment-mark mastercard-mark" role="img" aria-label="Mastercard"><i></i><i></i></span></div>
-            ${servicePortalAction ? '' : '<span class="dashboard-product">'+escapeHtml(productName)+'</span>'}
+            <span>رقم الطلب ${orderId}</span>
+            <span class="dashboard-product">${escapeHtml(serviceMeta(order).name)} · أدفانسد برو</span>
           </div></footer>
         </main>`;
 
-      for (const label of portal.querySelectorAll('.account-package, .dashboard-service strong, .dashboard-product, .identity-top h1')) {
+      for (const label of portal.querySelectorAll('.account-package, .package-title, .dashboard-product, .identity-top h1')) {
         label.prepend(ServiceIcon(order));
       }
       bindCopyButtons();
-      if (general) {
-        portal.querySelector('.trusted-device-count')?.remove();
-        portal.querySelector('.dashboard-summary .order-wrap > span:last-child')?.remove();
-        mountCustomerSecurityLog(portal.querySelector('.track-stack'),token,order);
-        return;
-      }
       stopCredentialReveal();
       const credentialGate=document.getElementById('credentialGate'),credentialFields=document.getElementById('credentialFields');
       if (credentialGate && credentialFields) {
@@ -782,7 +833,7 @@
         });
       }
       mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
-      mountCustomerSecurityLog(portal.querySelector('#quickActionDock') || portal.querySelector('.track-stack'), token, order);
+      if (verified) mountCustomerSecurityLog(portal.querySelector('#quickActionDock') || portal.querySelector('.track-stack'), token, order);
       stopSessionLog();
       stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id);
       clearTimeout(statusRefreshTimer);
@@ -791,8 +842,18 @@
         statusRefreshTimer = setTimeout(async () => {
           try {
             const payload = await loadOrder(displayedToken);
-            if (token === displayedToken) render(payload);
-          } catch {}
+            if (token !== displayedToken) return;
+            if (!general && orderState(payload.order).active && !payload.order.device_verified) await showOrder();
+            else render(payload);
+          } catch (error) {
+            if (showExpired(error.data)) return;
+            const waiting = portal.querySelector('.waiting-time');
+            if (!waiting) return;
+            const retry = document.createElement('button');
+            retry.textContent = 'تحديث حالة الطلب';
+            retry.onclick = () => loadVerifiedOrder();
+            waiting.replaceChildren('تعذر تحديث الحالة. ', retry);
+          }
         }, 30000);
       }
       const countdown=document.getElementById('offerCountdown');if(countdown){const tick=()=>{const left=Math.max(0,new Date(countdown.dataset.expires)-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);countdown.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');if(!left)countdown.closest('.upsell-card').hidden=true};tick();const timer=setInterval(()=>{if(!countdown.isConnected){clearInterval(timer);return}tick()},1000)}
@@ -818,11 +879,25 @@
       const reminderForm = document.getElementById('reminderEmailForm');
       const reminderEnabled = document.getElementById('reminderEnabled');
       document.getElementById('changeReminder')?.addEventListener('click', () => { reminderEnabled.hidden = true; reminderForm.hidden = false; reminderForm.querySelector('input')?.focus(); });
+      document.getElementById('cancelReminder')?.addEventListener('click', async event => {
+        const button = event.currentTarget, status = document.getElementById('reminderEmailStatus');
+        button.disabled = true;
+        try {
+          const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', {
+            method:'POST', headers:await bindingHeaders(token,{'content-type':'application/json'}), body:JSON.stringify({cancel:true})
+          });
+          if (!response.ok) throw new Error();
+          reminderEnabled.hidden = true; reminderForm.hidden = false;
+          status.textContent = 'تم إلغاء التذكير.';
+        } catch { status.textContent = 'تعذر إلغاء التذكير. حاول مرة أخرى.'; }
+        finally { button.disabled = false; }
+      });
       if (reminderForm) reminderForm.onsubmit = async event => {
         event.preventDefault(); const input = document.getElementById('reminderEmailInput'), status = document.getElementById('reminderEmailStatus'), button = reminderForm.querySelector('button');
         if (!input || !status || !button) return;
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.value.trim())) { status.textContent = 'أدخل بريدًا إلكترونيًا صالحًا.'; return; }
         button.disabled = true; button.textContent = 'جارِ التفعيل…'; status.textContent = '';
-        try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر تفعيل التذكير.'); const email = input.value.trim(); const masked = email.replace(/^(.).*(@.*)$/, '$1***$2'); reminderEnabled.querySelector('bdi').textContent = masked; reminderEnabled.hidden = false; reminderForm.hidden = true; status.textContent = 'تم حفظ البريد وإرسال روابط اشتراكك وتجديده.'; input.value = ''; button.disabled = false; button.textContent = 'تفعيل التذكير'; }
+        try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok && !result.saved) throw new Error(result.message || 'تعذر تفعيل التذكير.'); const email = input.value.trim(); const masked = email.replace(/^(.).*(@.*)$/, '$1***$2'); reminderEnabled.querySelector('bdi').textContent = masked; reminderEnabled.hidden = false; reminderForm.hidden = true; status.textContent = result.saved ? result.message : ''; input.value = ''; button.disabled = false; button.textContent = 'تفعيل التذكير'; }
         catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير'; }
       };
       const reviewForm = document.getElementById('reviewForm');
@@ -833,12 +908,14 @@
         starButtons.forEach(button => {
           button.onmouseenter = () => { const preview = Number(button.dataset.rating); starButtons.forEach(star => star.classList.toggle('is-preview', Number(star.dataset.rating) <= preview)); };
           button.onmouseleave = () => starButtons.forEach(star => star.classList.remove('is-preview'));
-          button.onclick = () => { selectedRating = Number(button.dataset.rating); starButtons.forEach(star => { star.classList.toggle('on', Number(star.dataset.rating) <= selectedRating); star.setAttribute('aria-checked', String(Number(star.dataset.rating) === selectedRating)); }); document.getElementById('reviewRatingLabel').textContent = labels[selectedRating]; document.getElementById('reviewRatingLabel').hidden = false; document.getElementById('reviewExtra').hidden = false; };
+          button.onclick = () => { selectedRating = Number(button.dataset.rating); starButtons.forEach(star => { star.classList.toggle('on', Number(star.dataset.rating) <= selectedRating); star.setAttribute('aria-checked', String(Number(star.dataset.rating) === selectedRating)); }); document.getElementById('reviewRatingLabel').textContent = labels[selectedRating]; document.getElementById('reviewRatingLabel').hidden = false; document.getElementById('reviewExtra').hidden = false;
+            document.getElementById('reviewComment').parentElement.hidden = selectedRating > 3;
+            reviewForm.querySelector('.review-suggestion').hidden = selectedRating > 3; };
         });
         reviewForm.onsubmit = async event => {
           event.preventDefault(); const message = document.getElementById('reviewMessage'), submit = reviewForm.querySelector('[type="submit"]');
           if (!message || !submit) return;
-          const suggestionCategory = document.getElementById('suggestionCategory').value, suggestionText = document.getElementById('suggestionText').value.trim(), comment = document.getElementById('reviewComment').value.trim();
+          const suggestionCategory = selectedRating > 3 ? '' : document.getElementById('suggestionCategory').value, suggestionText = selectedRating > 3 ? '' : document.getElementById('suggestionText').value.trim(), comment = selectedRating > 3 ? '' : document.getElementById('reviewComment').value.trim();
           if (!selectedRating) { message.textContent = 'اختر عدد النجوم أولًا.'; return; }
           if (Boolean(suggestionCategory) !== Boolean(suggestionText)) { message.textContent = 'أكمل تصنيف الاقتراح ونصه معًا.'; return; }
           submit.disabled = true; submit.textContent = 'جارِ إرسال تقييمك…'; message.textContent = '';
@@ -851,7 +928,7 @@
               const share = document.getElementById('shareSallaReview'); if (share) share.onclick = async () => { try { await navigator.clipboard.writeText(comment || labels[selectedRating]); } catch {} fetch('/api/public/track/'+encodeURIComponent(token)+'/review-share',{method:'POST',headers:await bindingHeaders(token)}).catch(()=>{});window.open(result.sallaReviewUrl, '_blank', 'noopener'); share.textContent = 'تم نسخ رأيك — جارِ فتح سلة ↗'; };
             } else {
               const whatsappText = encodeURIComponent('مرحبًا، لدي ملاحظة على الطلب #' + order.order_number + ': ' + (comment || labels[selectedRating]));
-              box.className = 'review-result negative'; box.innerHTML = '<h3>نعتذر عن أي تقصير!</h3><p>تم رفع ملاحظتك لإدارة الجودة برقم طلبك وسنتواصل معك فورًا لحلها.</p>' + (result.supportWhatsapp ? '<a target="_blank" rel="noopener" href="https://wa.me/'+escapeHtml(result.supportWhatsapp)+'?text='+whatsappText+'">تواصل مباشر مع الدعم لحل ملاحظتك الآن (واتساب)</a>' : '');
+              box.className = 'review-result negative'; box.innerHTML = '<h3>نعتذر عن أي تقصير!</h3><p>تم رفع ملاحظتك لإدارة الجودة برقم طلبك وسنتواصل معك فورًا لحلها.</p>' + (result.supportWhatsapp || actions.supportWhatsapp ? '<a target="_blank" rel="noopener" href="https://wa.me/'+escapeHtml(result.supportWhatsapp || actions.supportWhatsapp)+'?text='+whatsappText+'">تواصل مباشر مع الدعم لحل ملاحظتك الآن (واتساب)</a>' : supportShortcut);
             }
           } catch (error) { message.textContent = error.message; submit.disabled = false; submit.textContent = 'إرسال التقييم بأمان'; }
         };
@@ -881,16 +958,15 @@
     const shell = content => '<main class="order-portal"><section class="track-hero"><header class="order-brand"><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></header><div class="track-hero-copy"><span class="order-number">تحقق أمني صامت</span><h1>التحقق الأمني من الجهاز</h1></div></section><section class="track-night"><div class="order-wrap">'+content+'</div></section></main>';
     const generalView = new URLSearchParams(location.search).get('view') === 'summary' && !location.pathname.startsWith('/compensate/');
     const orderEndpoint = trackingToken => '/api/public/track?token=' + encodeURIComponent(trackingToken) + (generalView ? '&view=summary' : '');
-    const withDeliveryEstimate = async data => {
-      const settings = await window.apMaintenanceState;
-      data.defaultDeliveryEstimate = settings?.defaultDeliveryEstimate || 'فوري خلال 5 – 18 ساعة';
-      return data;
-    };
     const loadOrder = async (trackingToken = token) => {
       const orderResponse = await fetchOrderRequest(orderEndpoint(trackingToken), { headers: await bindingHeaders(trackingToken, { accept: 'application/json' }) });
       const data = await orderResponse.json().catch(() => ({}));
-      if (!orderResponse.ok) throw expiryError(data, 'تعذر تحميل الطلب.');
-      return withDeliveryEstimate(data);
+      if (!orderResponse.ok) {
+        const ref = orderResponse.headers.get('x-request-id')?.slice(0,8);
+        if (ref && orderResponse.status >= 500) data.message = 'تعذر تحميل الطلب. (ref ' + ref + ')';
+        throw expiryError(data, 'تعذر تحميل الطلب.');
+      }
+      return data;
     };
     let stopSessionLog = () => {};
     const enterVerified = payload => {
@@ -925,7 +1001,7 @@
       }
       const resumed = await resumeOrderDetails(token, orderEndpoint(token));
       if (resumed) {
-        await loadVerifiedOrder(false, await withDeliveryEstimate(resumed));
+        await loadVerifiedOrder(false, resumed);
       } else {
         setOrderProgress('search');
         await previewOrder(token);

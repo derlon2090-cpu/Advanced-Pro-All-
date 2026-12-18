@@ -1,21 +1,7 @@
 import { allowedAdmin, configured, setSession, supabaseConfig } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
 import { adminSecurityRpc, adminSecurityUnavailable, describeAdminLogin, guardAdminRequest, isCrossOriginAdminRequest, rejectBannedAdmin } from "../../lib/admin-security.js";
-import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
-import { timingSafeEqual } from 'node:crypto';
-
-function validMfaCode(value) {
-  const configuredSecret = process.env.ADMIN_MFA_TOTP_SECRET;
-  if (!configuredSecret) return false;
-  let secret;
-  try { secret = normalizeTotpSecret(configuredSecret); } catch { return false; }
-  const supplied = String(value || '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(supplied)) return false;
-  return [-30_000, 0, 30_000].some(offset => {
-    const expected = generateTotp(secret, { timestamp: Date.now() + offset }).code;
-    return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
-  });
-}
+import { validMfaCode } from '../../lib/admin-step-up.js';
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;

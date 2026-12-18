@@ -12,7 +12,11 @@
 #credentialFields{position:relative}#vaultOrderMark{position:absolute;inset:35% 0 auto;text-align:center;font-size:clamp(2rem,7vw,5rem);font-weight:900;opacity:.04;pointer-events:none;user-select:none}#credentialFields .cred-row{cursor:pointer}
 .device-presets{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}
 .service-shell{min-height:100dvh}.issue-explanation{display:block;margin-top:10px;padding:12px;border:1px solid #ffffff24;border-radius:12px;background:#0e1220eb;color:#e2e8f0;line-height:1.7}.credential-countdown::after{content:"";display:block;height:5px;margin-top:7px;border-radius:8px;background:#fb923c;transform-origin:right;animation:vaultDrain 60s linear forwards}@keyframes vaultDrain{to{transform:scaleX(0)}}
-</style>
+#dashboard.first-vault > :not(.dashboard-head,.details-columns),
+    #dashboard.first-vault .details-columns > :not(.vault-card),
+    #dashboard.first-vault .dashboard-head > div > :not(img,#returnToOrder,#dashboardOrder){display:none!important}
+    #dashboard.first-vault .details-columns {display:block;max-width:680px;margin-inline:auto}
+  </style>
   <style>
     .mail-match-hint{margin:-7px 0 18px;padding:13px 15px;border:1px solid #f4c5a4;border-radius:14px;background:#fff7f0;color:#754022;font-size:.84rem;line-height:1.8}.mail-match-hint strong{color:#a43e13}.mail-actions{display:flex;gap:8px;margin-top:11px}
 </style>
@@ -408,13 +412,13 @@
         <div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
       </div>
       <div id="dashboard" class="dashboard" hidden>
-        <div class="dashboard-head"><div><span id="dashboardOrder">طلب #—</span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><a id="quickRenewal" class="mini" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span></div></div>
+        <div class="dashboard-head"><div><img width="30" height="30" src="/assets/icons/services/crunchyroll.svg" alt="كرانشي رول"><a id="returnToOrder" class="mini" href="https://advpro.app/">العودة لتفاصيل الطلب ←</a><span id="dashboardOrder"></span><strong id="dashboardStatus">سارٍ ✓</strong><span class="summary-item">متبقي <strong id="daysRemaining">—</strong></span><a id="quickRenewal" class="mini" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a><span class="summary-item">الجهاز الموثّق <strong id="trustedDevice">—</strong></span><span class="summary-item">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span></div></div>
         <ol class="portal-steps" aria-label="خطوات تفعيل الطلب"><li id="stepVault" class="is-current"><span class="step-number">01</span><span class="step-label">بيانات الحساب والملف</span></li><li id="stepDevice"><span class="step-number">02</span><span class="step-label">جهاز المشاهدة المعتمد</span></li><li id="stepApproval"><span class="step-number">03</span><span class="step-label">استقبال موافقة الدخول</span></li></ol>
         <section class="warranty-print-card" aria-label="ملخص الضمان"><strong>ملخص ضمان أدفانسد برو</strong><p id="warrantyPrintSummary">—</p><p>يسري الضمان خلال مدة الاشتراك وفق شروط الطلب. للمساعدة استخدم بوابة الدعم؛ لا تتضمن هذه البطاقة أي بيانات دخول.</p><button id="printWarranty" type="button">حفظ أو طباعة الملخص</button></section>
         <div class="details-columns">
         <section class="card decor-card vault-card">
           <div class="vault-head"><div><h2>خزنة بيانات حساب Crunchyroll</h2><p id="orderLabel">بيانات الدخول محمية ولا تظهر إلا بعد مطابقة رقم الجوال.</p></div><span class="vault-lock-badge">🔒 محمي برقم الواتساب المسجل</span></div>
-          <div class="expired-vault-copy" aria-hidden="true"><i></i><b>تم إخفاء البيانات لانتهاء الاشتراك</b><i></i></div><div id="deliveryPending" class="delivery-pending" hidden><strong>طلبك قيد التجهيز</strong><small>الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.</small></div>
+          <div class="expired-vault-copy" aria-hidden="true"><i></i><b>تم إخفاء البيانات لانتهاء الاشتراك</b><i></i></div><div id="deliveryPending" class="delivery-pending" hidden><strong>طلبك قيد التجهيز</strong><small>تسليم فوري ومباشر ⚡</small></div>
           <div id="credentialGate" class="credential-unlock" hidden><strong>🔑 أدخل آخر 4 أرقام من رقم الواتساب المسجّل</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة. تُطابَق قبل عرض بيانات الحساب، ولديك 3 محاولات قبل القفل الأمني.</p><form class="credential-unlock-form" data-credential-unlock><label for="crunchyPhoneLast4">آخر 4 أرقام من الجوال</label><div class="otp-display" dir="ltr"><input id="crunchyPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="آخر أربعة أرقام من رقم الجوال" required><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span></div>
             <label class="strict-consent"><input type="checkbox" data-vault-consent required><span>سأستخدم الملف المخصص لي فقط.</span></label>
             <label class="strict-consent"><input type="checkbox" data-vault-password-consent required><span>لن أغيّر كلمة المرور أو إعدادات الحساب.</span></label>
@@ -614,6 +618,38 @@
       }
     };
     async function fetchOrder(reauth=false){const headers=await bindingHeaders(token,{accept:'application/json',...(reauth?{'x-reauth-window':'1'}:{})}),response=await fetchOrderRequest('/api/public/track?token='+encodeURIComponent(token),{headers,cache:'no-store'}),result=await response.json().catch(()=>({}));if(!response.ok)throw expiryError(result,'تعذر تحميل بيانات الاشتراك.');return result}
+    function showFirstVault(payload) {
+      orderData = payload;
+      const dashboard = $('dashboard');
+      dashboard.classList.add('first-vault');
+      $('returnToOrder').href = 'https://advpro.app/' + encodeURIComponent(token);
+      $('dashboardOrder').textContent = 'طلب #' + payload.order.order_number;
+      $('orderLabel').replaceChildren(ServiceIcon(payload.order), serviceMeta(payload.order).name);
+      let claimed = false;
+      stopCredentialReveal();
+      stopCredentialReveal = mountCredentialReveal({
+        gate:$('credentialGate'), fields:$('credentialFields'), token, onValueChange:updateOtpDisplay,
+        onReveal(details) { claimed = true; vaultConfirmedAt = Date.now(); updateCredentials(details); },
+        onHide() {
+          plainPassword = '';
+          payload.order.account_email = payload.order.account_password = null;
+          for (const id of ['accountEmail','profileName','profilePin','assignedProfileName']) $(id).textContent = '—';
+          maskPassword();
+          if (claimed) {
+            done.remove();
+            claimed = false;
+            dashboard.classList.remove('first-vault');
+            if (document.visibilityState === 'visible' && orderData === payload) void openPortal();
+            else show('entry');
+          }
+        }
+      });
+      const done = document.createElement('button');
+      done.type = 'button'; done.className = 'primary'; done.textContent = 'قفل الخزنة ومتابعة تفعيل الجهاز ←';
+      done.onclick = () => { done.remove(); stopCredentialReveal(); };
+      $('credentialFields').append(done);
+      show('dashboard');
+    }
     async function openPortal() {
       try {
         const resumed = await resumeOrderDetails(token, '/api/public/track?token=' + encodeURIComponent(token));
@@ -628,6 +664,10 @@
           token = verifiedToken;
         }
         const payload = resumed || await revealVerified(fetchOrder);
+        if (payload.order?.first_vault_ready && !payload.order.device_verified && isCrunchyrollOrder(payload.order)) {
+          showFirstVault(payload);
+          return;
+        }
         if (!payload.order?.device_verified) throw new Error('تعذر توثيق الجهاز لهذا الطلب.');
         if (!isCrunchyrollOrder(payload.order)) throw new Error('هذا الطلب تابع لبوابة أخرى. ارجع إلى بوابة الاستعلام الرئيسية واختر البوابة المناسبة.');
         void saveVerifiedResume({ order: payload.order, token });
@@ -1001,6 +1041,7 @@
       $('orderLabel').replaceChildren(ServiceIcon(order), serviceMeta(order).name);
       $('dashboardOrder').textContent='طلب #' + order.order_number + (order.is_profile_renewal ? ' · تم تجديد نفس الملف وحفظ سجل المشاهدة ✓' : '');
       const safeDate=value=>value&&!Number.isNaN(Date.parse(value))?new Date(value).toLocaleDateString('ar-SA'):'—';
+      $('returnToOrder').href = 'https://advpro.app/' + encodeURIComponent(token);
       $('warrantyPrintSummary').textContent=`الطلب #${order.order_number} · ${order.product_name||'كرانشي رول'} · البداية ${safeDate(order.starts_at)} · النهاية ${safeDate(order.expires_at)} · الضمان حتى ${safeDate(order.warranty_expires_at)}`;
       $('auditBadge').textContent='طلب #'+order.order_number;
       const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;
@@ -1030,7 +1071,7 @@
       maskPassword();
       const pendingTitle = pending?.querySelector('strong'), pendingDetail = pending?.querySelector('small');
       if (pendingTitle) pendingTitle.textContent = cooldown ? 'عرض البيانات معلّق مؤقتًا' : 'طلبك قيد التجهيز';
-      if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : 'الوقت المتوقع للتسليم والتفعيل: فوري خلال 5 – 18 ساعة.';
+      if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : 'تسليم فوري ومباشر ⚡';
       const device = order.trusted_device || {};
       const name = device.name || 'الجهاز الموثّق';
       const displayName = device.browser && !name.includes('•') ? name + ' • ' + device.browser : name;

@@ -60,6 +60,18 @@ test('concurrent misses share recovery, redact upstream errors and cache confirm
   assert.equal((await run('91234569')).code,404);
   assert.equal((await run('91234569')).code,404);
   assert.equal(calls,3);
+  const start = Date.now();
+  const clock = t.mock.method(Date,'now',()=>start);
+  mode='timeout';
+  for (const id of ['91234570','91234571','91234572','91234573']) assert.equal((await run(id)).code,503);
+  assert.equal(calls,6);
+  assert.equal(logs.at(-1).reason,'SALLA_CIRCUIT_OPEN');
+  clock.mock.mockImplementation(()=>start+31000);
+  mode='missing';
+  assert.equal((await run('91234569')).code,404);
+  assert.equal(calls,6);
+  assert.equal((await run('91234574')).code,404);
+  assert.equal(calls,7);
 });
 
 test('lookup accepts forwarded IPv4 lists and IPv6 without requiring device secret', async t => {

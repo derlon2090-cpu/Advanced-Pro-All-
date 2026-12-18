@@ -2,7 +2,8 @@ import { sallaOrderPhoneCountry } from '../../lib/salla-order-phone.js';
 import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { orderState } from '../../lib/order-state.js';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
 import verifyDeviceHandler, { resetDevice, readDna, location as deviceLocation } from '../../lib/verify-device-api.js';
 import { sendReminderConfirmation } from '../../lib/renewal-email.js';
@@ -94,6 +95,11 @@ const sameOriginWrite = request => {
 };
 
 export default async function handler(request, response) {
+  const requestId = randomUUID();
+  response.setHeader('x-request-id', requestId);
+  response.once?.('finish', () => {
+    if (response.statusCode >= 500) console.error(JSON.stringify({requestId, step:'order_track', status:response.statusCode}));
+  });
   if (request.query?._route === 'vault-reveal') {
     response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     if (request.method !== 'POST') return response.status(405).json({ code:'METHOD_NOT_ALLOWED' });
@@ -113,8 +119,8 @@ export default async function handler(request, response) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return response.status(503).json({ message: 'خدمة الطلبات غير متاحة مؤقتًا.' });
-  const presentedToken = cleanToken(request.query?.token || request.body?.token);
-  const token = resolveLookupTicket(request, presentedToken) || presentedToken;
+  const presentedToken = String(request.query?.token || request.body?.token || '');
+  const token = resolveLookupTicket(request, presentedToken) || cleanToken(presentedToken);
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
 
   if (request.method === 'GET' && request.query?.view === 'summary' && !request.query?._route) {
@@ -126,13 +132,16 @@ export default async function handler(request, response) {
     if (!row) return response.status(404).json({message:'لم يتم العثور على الطلب.'});
     if (sendAdministrativeOrderBlock(response,row)) return;
     const {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,has_warranty,warranty_expires_at} = row;
-    const order = {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,
-      has_warranty,warranty_expires_at,duration_days:expires_at ? row.duration_days : null};
+    const service_ready = row.payment_status === 'paid' && orderState(row).active && portal_type !== 'none';
+    const order = {order_number,product_name,service_type,portal_type,service_ready,status,salla_status,starts_at,expires_at,
+      has_warranty,warranty_expires_at,duration_days:row.duration_days};
+    if (isSubscriptionExpired(row)) return sendSubscriptionExpired(response,row,database);
+    if (!orderState(row).active) order.starts_at = order.expires_at = order.warranty_expires_at = null;
     return response.status(200).setHeader('Cache-Control','private, no-store').json({generalDetails:true,order});
   }
 
   if (request.method === 'GET' && request.query?.view === 'verification') {
-    const query = new URLSearchParams({ select: 'id,service_type,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
+    const query = new URLSearchParams({ select: 'id,service_type,salla_status,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
     const result = await database('orders?' + query);
     if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
     const [order] = await result.json();
@@ -143,7 +152,7 @@ export default async function handler(request, response) {
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order: { order_number, product_name, service_type } });
   }
 
-  const legacySelect = 'id,order_number,product_name,service_type,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
+  const legacySelect = 'id,order_number,product_name,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
   const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
@@ -152,10 +161,6 @@ export default async function handler(request, response) {
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
-  // A newly imported snapshot can still carry the column default before item options arrive.
-  if (order.salla_order_id && order.status === 'received' && order.payment_status === 'pending' && !order.expires_at) {
-    order.duration_days = null;
-  }
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok && !strictBinding.unbound ? { physicalHash: order.locked_device_fingerprint_hash } : null;
@@ -189,7 +194,8 @@ export default async function handler(request, response) {
     reauthExpiresAt = session?.expires_at || null;
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const credentialsPrepared = () => Boolean(assignedAccount &&
+  const state = orderState(order);
+  const credentialsPrepared = () => Boolean(state.active && assignedAccount &&
     Date.parse(assignment?.customer_expires_at) > Date.now() && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
   const canRevealCredentials = () => credentialsPrepared() && deviceVerified;
@@ -258,6 +264,8 @@ export default async function handler(request, response) {
     }
     if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
     if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
+    const revealed = credentials();
+    if (!revealed.account_email || !revealed.account_password) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'بيانات الحساب غير جاهزة بعد.'});
     if (streaming) {
       const audit = await database('audit_logs', { method:'POST', body:JSON.stringify({ actor_type:'customer', action:'crunchyroll_vault_consent', entity_type:'order', entity_id:order.id, metadata:{ ...requestSessionDetails(request), consent_type:'vault', order_number:order.order_number, consent_text:'أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.', device_binding_hash:order.device_bind_token_hash, occurred_at:new Date().toISOString() } }) }).catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل الإقرار. حاول مجددًا.' });
@@ -266,14 +274,21 @@ export default async function handler(request, response) {
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
     }
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(600, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
-    return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...credentials(), expiresIn:sessionSeconds });
+    return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...revealed, expiresIn:sessionSeconds });
   }
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
   let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
   if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
   const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
+  async function reviewEligible() {
+    if (!deviceVerified || !state.active) return false;
+    const first = await database('audit_logs?select=created_at&entity_type=eq.order&entity_id=eq.' +
+      encodeURIComponent(order.id) + '&action=in.(crunchyroll_vault_consent,customer_credential_reveal)&order=created_at.asc&limit=1').catch(() => null);
+    const [event] = first?.ok ? await first.json() : [];
+    return Date.parse(event?.created_at) <= Date.now() - 86400000;
+  }
   if (request.method === 'POST' && request.query?._route === 'review') {
-    if (!order.starts_at && !['delivered','active','fulfilled','completed'].includes(order.status)) return response.status(403).json({ message: 'يمكنك التقييم بعد استلام الطلب.' });
+    if (!await reviewEligible()) return response.status(403).json({message:'يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.'});
     const rating = Number(request.body?.rating);
     const comment = String(request.body?.comment || '').trim().slice(0, 2000) || null;
     const suggestionCategory = String(request.body?.suggestionCategory || '').trim() || null;
@@ -284,14 +299,14 @@ export default async function handler(request, response) {
     const existingResponse = await database(`order_reviews?select=id,status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`);
     if (!existingResponse.ok) return response.status(502).json({ message: 'تعذر التحقق من التقييم الحالي.' });
     const [existing] = await existingResponse.json();
-    if (existing && existing.status !== 'pending') return response.status(409).json({ message: 'تمت مراجعة تقييم هذا الطلب ولا يمكن تعديله.' });
+    if (existing) return response.status(409).json({ message: 'سبق أن استلمنا تقييم هذا الطلب.' });
     const customer = Array.isArray(order.customers) ? order.customers[0] : order.customers;
     const review = { order_id: order.id, order_number: order.order_number, customer_name: customer?.name || null, product_name: order.product_name || 'منتج رقمي', rating, comment, suggestion_category: suggestionCategory, suggestion_text: suggestionText, status: 'pending' };
-    const saved = await database(existing ? `order_reviews?id=eq.${encodeURIComponent(existing.id)}` : 'order_reviews', { method: existing ? 'PATCH' : 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(review) });
+    const saved = await database('order_reviews', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(review) });
     if (!saved.ok) return response.status(502).json({ message: 'تعذر حفظ تقييمك حاليًا. حاول مرة أخرى.' });
     const sallaReviewUrl = publicUrl(process.env.PUBLIC_SALLA_REVIEW_URL || portalSettings.salla_review_url);
     const supportWhatsapp = String(process.env.PUBLIC_SUPPORT_WHATSAPP || portalSettings.support_whatsapp || '').replace(/\D/g, '').slice(0, 20) || null;
-    return response.status(existing ? 200 : 201).setHeader('Cache-Control', 'private, no-store').json({ ok: true, rating, positive: rating >= 4, sallaReviewUrl: rating >= 4 ? sallaReviewUrl : null, supportWhatsapp: rating <= 3 ? supportWhatsapp : null });
+    return response.status(201).setHeader('Cache-Control', 'private, no-store').json({ ok: true, rating, positive: rating >= 4, sallaReviewUrl: rating >= 4 ? sallaReviewUrl : null, supportWhatsapp: rating <= 3 ? supportWhatsapp : null });
   }
   if(request.method==='POST'&&request.query?._route==='review-share'){
     const sharedAt=new Date().toISOString(),saved=await database(`order_reviews?order_id=eq.${encodeURIComponent(order.id)}&rating=gte.4`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({salla_shared_at:sharedAt})});
@@ -299,6 +314,13 @@ export default async function handler(request, response) {
   }
 
   if (request.method === 'POST' && request.query?._route === 'reminder-email') {
+    if (request.body?.cancel === true) {
+      // Null inherits the checkout email. An explicit empty address opts out.
+      const saved = await database('orders?id=eq.' + encodeURIComponent(order.id), {
+        method:'PATCH', body:JSON.stringify({reminder_email:'',reminder_subscribed_at:null,reminder_consent_ip_hash:null})
+      });
+      return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'تعذر إلغاء التذكير.'});
+    }
     const email = String(request.body?.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return response.status(400).json({ message: 'أدخل بريدًا إلكترونيًا صالحًا.' });
     const subscribedAt = new Date().toISOString(), consentHash = createHmac('sha256', deviceSecret()).update(clientIp(request)).digest('hex');
@@ -315,10 +337,10 @@ export default async function handler(request, response) {
   if (request.method === 'POST') return response.status(405).json({ message: 'طلب غير مدعوم.' });
 
   const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
-  const [reviewResponse, referralResponse, violations] = await Promise.all([
+  const [reviewResponse, referralResponse, violations, eligible] = await Promise.all([
     deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
     deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
-    readCrunchyrollViolations(order, deviceVerified),
+    readCrunchyrollViolations(order, deviceVerified), reviewEligible(),
   ]);
   const [existingReview] = reviewResponse?.ok ? await reviewResponse.json() : [];
   const referralCount = referralResponse?.ok ? (await referralResponse.json()).length : 0;
@@ -327,6 +349,8 @@ export default async function handler(request, response) {
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const trustedDevice = deviceVerified ? {
     name: String(order.locked_device_name || 'الجهاز الموثّق').replace(/[<>\r\n]/g, '').slice(0, 140),
+    os: order.locked_os_name || null,
+    sessionRef: createHmac('sha256', key).update(order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,8).toUpperCase(),
     browser: String(order.locked_browser_family || '').replace(/[<>\r\n]/g, '').slice(0, 50) || null,
     fingerprintId: order.locked_device_fingerprint_hash
       ? `#${String(order.locked_device_fingerprint_hash).slice(0, 4).toUpperCase()}…` : null,
@@ -370,16 +394,18 @@ export default async function handler(request, response) {
   delete order.bound_stream_device_name;
   delete order.bound_stream_device_fingerprint;
   delete order.customer_screen_swaps_used;
+  if (!state.active && !state.expired) order.starts_at = order.expires_at = order.warranty_expires_at = null;
   delete order.id;
   delete order.account_assignments;
   delete order.customers;
-  const reminderAddress = order.reminder_email || order.customer_email;
+  const reminderAddress = order.reminder_email ?? order.customer_email;
   order.reminder_email_masked = deviceVerified ? maskEmail(reminderAddress) : null;
-  order.reminder_subscribed = Boolean(order.reminder_subscribed_at || order.customer_email);
+  order.reminder_subscribed = Boolean(reminderAddress);
   delete order.reminder_email;
   delete order.customer_email;
   delete order.customer_phone;
   delete order.salla_order_id;
+  const credentialsAvailable = Boolean(credentialsPrepared() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
   delete order.payment_status;
   delete order.customer_device_resets_used;
   delete order.reset_has_contact;
@@ -387,6 +413,7 @@ export default async function handler(request, response) {
   delete order.tracking_token;
   delete order.locked_device_name;
   delete order.locked_device_fingerprint_hash;
+  const firstVault = !order.device_bind_token_hash && streaming && order.portal_type !== 'none';
   delete order.device_bind_token_hash;
   delete order.locked_browser_fingerprint_hash;
   delete order.locked_browser_family;
@@ -397,10 +424,11 @@ export default async function handler(request, response) {
   order.profile_name = profileName;
   order.profile_pin = profilePin;
   order.account_mode = accountMode;
-  order.credentials_available = Boolean(credentialsPrepared() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
+  order.credentials_available = credentialsAvailable;
+  order.first_vault_ready = firstVault && order.credentials_available;
   order.password_change_allowed = accountMode==='private' && order.service_type==='crunchyroll' && assignedAccount?.credential_scope==='crunchyroll_native';
   order.security_activity = {
-    activatedAt: order.starts_at || order.created_at,
+    activatedAt: state.active ? order.starts_at : null,
     expiresAt: order.expires_at,
     device: trustedDevice?.name || null,
     deviceTransferRemaining,
@@ -428,9 +456,9 @@ export default async function handler(request, response) {
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({
     order,
     actions: {
-      crunchyrollPortalUrl: deviceVerified && isCrunchyrollOrder(order) ? publicUrl(process.env.CR_PORTAL_URL || process.env.CRUNCHYROLL_PORTAL_URL || process.env.PUBLIC_CRUNCHYROLL_PORTAL_URL || portalSettings.crunchyroll_portal_url || 'https://anime.advpro.app') : null,
-      chatgptPortalUrl: deviceVerified && order.service_type === 'chatgpt' ? portalUrl(process.env.GPT_PORTAL_URL || process.env.CHATGPT_PORTAL_URL || process.env.PUBLIC_CHATGPT_PORTAL_URL || portalSettings.chatgpt_portal_url || 'https://gpt.advpro.app') : null,
-      supportWhatsapp: deviceVerified ? String(process.env.PUBLIC_SUPPORT_WHATSAPP || '').replace(/\D/g, '').slice(0, 20) || null : null,
+      crunchyrollPortalUrl: (deviceVerified || order.first_vault_ready) && order.credentials_available && state.active && order.portal_type !== 'none' && isCrunchyrollOrder(order) ? publicUrl(process.env.CR_PORTAL_URL || process.env.CRUNCHYROLL_PORTAL_URL || process.env.PUBLIC_CRUNCHYROLL_PORTAL_URL || portalSettings.crunchyroll_portal_url || 'https://anime.advpro.app') : null,
+      chatgptPortalUrl: deviceVerified && state.active && order.portal_type !== 'none' && order.service_type === 'chatgpt' ? portalUrl(process.env.GPT_PORTAL_URL || process.env.CHATGPT_PORTAL_URL || process.env.PUBLIC_CHATGPT_PORTAL_URL || portalSettings.chatgpt_portal_url || 'https://gpt.advpro.app') : null,
+      supportWhatsapp: deviceVerified ? String(process.env.PUBLIC_SUPPORT_WHATSAPP || portalSettings.support_whatsapp || '').replace(/\D/g, '').slice(0, 20) || null : null,
       sallaReviewUrl: deviceVerified ? publicUrl(process.env.PUBLIC_SALLA_REVIEW_URL || portalSettings.salla_review_url) : null,
       renewalStoreUrl: deviceVerified ? publicUrl(portalSettings.renewal_store_url) : null,
       compensationEligible,
@@ -439,7 +467,7 @@ export default async function handler(request, response) {
       referralProgram,
       upsellOffer,
     },
-    review: existingReview ? { submitted: true, status: existingReview.status } : { submitted: false },
+    review: existingReview ? { submitted: true, status: existingReview.status } : { submitted: false, eligible },
   });
 }
 

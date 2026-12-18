@@ -225,6 +225,7 @@
     const tracker = document.getElementById('lookupTracker');
     const actionLabel = button.querySelector?.('.action-label');
     const health = card?.querySelector('.portal-health');
+    let lookupUnavailable = false;
     const supportLink = document.getElementById('lookupSupport');
     const restockCard = document.getElementById('restockCard');
     const syncTimeline = document.getElementById('syncTimeline');
@@ -255,7 +256,7 @@
           if (row) { row.className = phase; const icon = row.querySelector('span'); if (icon) icon.textContent = phase === 'done' ? '✓' : phase === 'active' ? '⟳' : '○'; }
         }
       }
-      if (health) health.hidden = !['idle','not_found'].includes(state);
+      if (health) health.hidden = lookupUnavailable || !['idle','not_found'].includes(state);
       if (supportLink) supportLink.hidden = state !== 'not_found';
       if (actionLabel) actionLabel.textContent = state === 'rate_limited' ? 'انتظر ' + String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0') : stateLabel[state] || stateLabel.idle;
       button.disabled = state === 'loading' || state === 'success' || state === 'rate_limited';
@@ -370,7 +371,7 @@
         setTimeout(() => { pasteButton.classList.remove('success'); pasteButton.innerHTML = original; }, 1500);
       } catch {
         orderInput.focus();
-        showMessage('اضغط مطولًا داخل الحقل واختر لصق.');
+        showMessage('اضغط مطولًا للصق داخل الحقل.');
       }
     });
     form.addEventListener('submit', async event => {
@@ -408,11 +409,15 @@
             showMessage('تم تفعيل الحماية المؤقتة لكثرة المحاولات');
             return;
           }
-          if (result.status !== 503) break;
+          lookupUnavailable = result.status === 503;
+          if (!lookupUnavailable) break;
+          if (health) health.hidden = true;
+          const reference = result.headers?.get?.('x-request-id')?.slice(0,8);
+          const suffix = reference ? ' (ref ' + reference + ')' : '';
           const retryAfter = Number(result.headers?.get?.('Retry-After'));
-          if (retryAfter > 5) break;
-          if (attempt === 1) {
-            showMessage('خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.');
+          if (retryAfter > 5 || attempt === 1) {
+            const errorData = await result.json().catch(() => ({}));
+            showMessage((errorData.message || 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.') + suffix);
             return;
           }
           const jitter = 1500 + Math.random() * 2000;
@@ -479,7 +484,7 @@
         if (result.status === 403 || result.status === 423) {
           setState('rejected');
           showMessage(data.message || (result.status === 423 ? 'تم قفل التحقق مؤقتًا بعد محاولات غير مطابقة. تواصل مع الدعم برقم الطلب.' : 'تعذر التحقق من صلاحية الوصول لهذا الطلب. افتح الرابط من متصفحك الأساسي أو تواصل مع الدعم.'));
-          if (supportLink) supportLink.hidden = false;
+          if (supportLink) { supportLink.href = '/support?order=' + encodeURIComponent(orderNumber); supportLink.hidden = false; }
           return;
         }
         if (result.status === 404) {

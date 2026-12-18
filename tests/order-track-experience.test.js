@@ -7,29 +7,30 @@ import { headScriptText } from './helpers/built-scripts.js';
 
 test('order tracking uses the split brand layout and explicit lifecycle labels', async () => {
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
-  assert.match(source, /linear-gradient\(135deg, #c2410c 0%, #ea580c 52%, #f97316 100%\)/);
-  assert.match(source, /حالة الطلب: سارٍ ✓/);
-  assert.match(source, /حالة الطلب: تحت المراجعة والتجهيز ⏳/);
-  assert.match(source, /حالة الطلب: منتهي/);
-  assert.match(source, /الوقت المتوقع للتسليم والتفعيل/);
-  assert.match(source, /defaultDeliveryEstimate/);
-  assert.match(source, /setTimeout\(async \(\) => \{\s+try \{\s+const payload = await loadOrder\(displayedToken\);\s+if \(token === displayedToken\) render\(payload\)/);
+  const {orderState} = await import('../lib/order-state.js');
+  assert.equal(orderState({status:'delivered'}).label,'تم التنفيذ');
+  assert.equal(orderState({status:'under_review'}).label,'تحت المراجعة');
+  assert.equal(orderState({status:'expired'}).label,'منتهي');
+  assert.match(source,/من دقيقة إلى 18 ساعة كحد أقصى/);
+  assert.match(source,/await loadOrder\(displayedToken\)/);
+  assert.match(source,/if \(token !== displayedToken\) return/);
   assert.match(source, /بداية السريان/);
   assert.match(source, /الجهاز الموثّق/);
   assert.match(source, /order-info-grid/);
-  assert.match(source, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(source,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(source, /referral-title-row/);
   assert.doesNotMatch(source, /أصدقاء مكتملين/);
 });
 
 test('order details use the unified active-state rules and premium card hierarchy', async () => {
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
-  assert.match(source, /order\.activated_at \|\| order\.starts_at/);
-  assert.match(source, /order\.days_remaining \?\? order\.remaining_days/);
+  assert.match(source, /order\.starts_at \|\| order\.activated_at/);
+  assert.equal((await import('../lib/order-state.js')).orderState({days_remaining:3}).active,true);
   assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
   assert.match(source, /const policyCard = points\.length \?/);
-  assert.match(source, /const infoGrid = .*accountCard\+statusCard.*order-side-stack.*trustedDeviceCard\+reminderCard/);
-  assert.match(source, /const loyaltyGrid = .*referralCard\+reviewCard/);
+  assert.match(source,/regularCards = packageCard \+ statusCard \+ trustedDeviceCard/);
+  assert.match(source,/reminderCard \+ rating .*orderSessionLog/);
+  assert.doesNotMatch(source,/VISA|Mastercard/);
   assert.match(source, /const quickActions = .*quick-action-dock/);
   assert.doesNotMatch(source, /class="support-action"/);
   assert.match(source, /class="dashboard-footer"[\s\S]*?\$\{quickActions\}/);
@@ -425,7 +426,7 @@ test('tracking page links to the dedicated compensation portal without legacy su
   assert.doesNotMatch(source, /بوابة Crunchyroll غير مهيأة حاليًا/);
   assert.doesNotMatch(source, /order-watermark/);
   assert.doesNotMatch(source, /Array\.from\(\{ length: 15 \}/);
-  assert.match(source, /servicePortalBase = actions\.crunchyrollPortalUrl \|\| actions\.chatgptPortalUrl/);
+  assert.match(source, /serviceDestination\(order, actions, token\)/);
   assert.match(source, /policy-details/);
 });
 
@@ -470,7 +471,7 @@ test('main lookup keeps order details on advpro and exposes service portals only
   assert.match(lookup, /verificationRequired:\s*true/);
   assert.doesNotMatch(lookup, /trackingToken:\s*found\.tracking_token/);
   assert.doesNotMatch(lookup, /portalForOrder|redirectTo:\s*['"`]https:\/\/(?:anime|gpt)\.advpro\.app/);
-  assert.match(tracking, /الانتقال لبوابة الخدمة لطلب كود الدخول \/ الموافقة ↗/);
+  assert.match(tracking, /الانتقال لبوابة الخدمة لاستلام الحساب ←/);
   assert.match(tracking, /directOrderMatch/);
   assert.doesNotMatch(tracking, /location\.(?:assign|replace|href)\s*=?.*https:\/\/(?:anime|gpt)\.advpro\.app/);
 });
