@@ -36,9 +36,9 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.doesNotMatch(source,/id="summaryVerifyForm"/);
   assert.match(source,/reminderCard \+ rating .*orderSessionLog/);
   assert.doesNotMatch(source,/VISA|Mastercard/);
-  assert.match(source, /const quickActions = .*quick-action-dock/);
+  assert.match(source, /<iso-bar><\/iso-bar>/);
   assert.doesNotMatch(source, /class="support-action"/);
-  assert.match(source, /class="dashboard-footer"[\s\S]*?\$\{quickActions\}/);
+  assert.doesNotMatch(source, /class="dashboard-footer"|id="quickActionDock"/);
   assert.match(source, /progress-ring/);
   assert.match(source, /reviewExtra.*hidden/);
   assert.match(source, /نسخ الرقم'\)/);

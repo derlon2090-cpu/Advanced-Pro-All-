@@ -1,3 +1,4 @@
+import { isoHandler } from '../../lib/iso-api.js';
 import { sallaOrderPhoneCountry } from '../../lib/salla-order-phone.js';
 import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
 import { normalizeNetworkCountry } from '../../lib/network-country.js';
@@ -107,6 +108,7 @@ export default async function handler(request, response) {
   }
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
+  if (request.query?._route === 'iso') return isoHandler(request, response, database);
   if (request.query?._route === 'activity') return activityHandler(request, response);
   if (request.query?._route === 'verify-device') {
     return verifyDeviceHandler(request, response);
@@ -289,7 +291,7 @@ export default async function handler(request, response) {
       const audit = await recordOrderSessionEvent(database, request, order, 'customer_credential_reveal').catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
     }
-    const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(600, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
+    const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(60, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
     return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...revealed, expiresIn:sessionSeconds });
   }
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
