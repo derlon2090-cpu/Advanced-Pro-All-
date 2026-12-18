@@ -5,6 +5,73 @@ import { buildSallaCouponPayload } from '../lib/salla-referral-coupons.js';
 import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
 import { createHmac } from 'node:crypto';
 import { dailyDigest, emailRadarHeartbeat } from '../lib/cron-handlers.js';
+import { acceptScheduledPoll, orderRevision, pollSallaOrders } from '../lib/salla-poll.js';
+
+test('scheduled reconciliation requires a POST and a confirmed one-time ticket',async t=>{
+  let calls=0;
+  const headers={'x-salla-poll-ticket':'36f98115-432b-42db-aa43-bb5f7624d977'};
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.match(url,/rpc\/accept_salla_poll$/);
+    assert.equal(JSON.parse(options.body).p_ticket,headers['x-salla-poll-ticket']);
+    return Response.json(++calls===1);
+  });
+  assert.equal(await acceptScheduledPoll({method:'GET',headers}),false);
+  assert.equal(await acceptScheduledPoll({method:'POST',headers:{}}),false);
+  assert.equal(await acceptScheduledPoll({method:'POST',headers}),true);
+  assert.equal(await acceptScheduledPoll({method:'POST',headers}),false);
+  assert.equal(calls,2);
+});
+
+test('poll checks newest and backfill pages, merges address and maps historical items without delivery',async t=>{
+  for (const [key,value] of Object.entries({SUPABASE_URL:'https://db.example',SUPABASE_SERVICE_ROLE_KEY:'test',
+    SALLA_MERCHANT_ID:'99',SALLA_WEBHOOK_SECRET:'test',SALLA_ACCESS_TOKEN:'access'})) {
+    const before=process.env[key]; process.env[key]=value;
+    t.after(()=>before===undefined?delete process.env[key]:process.env[key]=before);
+  }
+  const pages=[],snapshots=[],unexpected=[];
+  const start='2026-12-17T12:00:00Z';
+  let released=false,marked=false;
+  t.mock.method(globalThis,'fetch',async (input,options={})=>{
+    const url=new URL(input), path=url.pathname;
+    const body=options.body && JSON.parse(options.body);
+    if(path.endsWith('/claim_salla_poll')) return Response.json([{started_at:start,next_page:2,lease:'test'}]);
+    if(path.endsWith('/orders')) {
+      const page=Number(url.searchParams.get('page'));
+      pages.push(page);
+      return Response.json({pagination:{totalPages:3},data:page===1?[{id:2,date:'2026-12-09T00:00:00Z'}]:[{id:3,date:'2026-12-14T12:00:00Z'}]});
+    }
+    if(path.endsWith('/queue_salla_poll')) {
+      assert.deepEqual(body.p_rows.map(row=>row.id),['3']);
+      assert.equal(body.p_next,3);
+      return Response.json([{order_id:'3',...body.p_rows[0]}]);
+    }
+    if(path.endsWith('/orders/3'))return Response.json({data:{id:3,reference_id:33,payment_status:'paid',customer:{address:{city:'Riyadh'}}}});
+    if(path.endsWith('/shipments'))return Response.json({data:[{order_id:3,ship_to:{street:'Fixture'}}]});
+    if(path.endsWith('/orders/items'))return Response.json({data:[{name:'Direct'},{product:{id:7,name:'Subscription'}}]});
+    if(path.endsWith('/salla_product_mappings'))return Response.json([{service_type:'crunchyroll',portal_type:'crunchyroll'}]);
+    if(path.endsWith('/processed_webhook_events'))return Response.json([]);
+    if(path.endsWith('/record_salla_order_snapshot')) {snapshots.push(body);return Response.json('saved');}
+    if(path.endsWith('/salla_poll_orders')) {marked=body.retry_at===null;return Response.json([]);}
+    if(path.endsWith('/salla_poll_state')) {released=body.lease===null;return Response.json([]);}
+    unexpected.push(path);
+    throw new Error('Unexpected request');
+  });
+  assert.deepEqual(await pollSallaOrders(),{checked:1,assigned:0,failed:0});
+  assert.deepEqual(pages,[1,2]);
+  assert.deepEqual(unexpected,[]);
+  assert.equal(snapshots[0].p_portal,'crunchyroll');
+  assert.deepEqual(snapshots[0].p_customer,{city:'Riyadh',street:'Fixture'});
+  assert.ok(released && marked);
+});
+
+test('Salla history starts exactly seven days before first poll in Riyadh',()=>{
+  const start=Date.parse('2026-12-17T12:00:00+03:00');
+  const row={id:42,date:{date:'2026-12-10 11:59:59.000000',timezone:'Asia/Riyadh'}};
+  assert.equal(orderRevision(row,start),null);
+  row.date.date='2026-12-10 12:00:00.000000';
+  assert.equal(orderRevision(row,start).created_at,'2026-12-10T09:00:00.000Z');
+  assert.throws(()=>orderRevision({id:42},start));
+});
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 

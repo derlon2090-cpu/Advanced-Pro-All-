@@ -1,6 +1,6 @@
 import { dailyDigest, emailRadarHeartbeat, inventoryHealth, mailRetention, renewalReminders } from '../lib/cron-handlers.js';
-import { autoRefreshSallaToken, getSallaAccessToken, sallaConnectionStatus } from '../lib/salla-oauth.js';
-import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
+import { autoRefreshSallaToken } from '../lib/salla-oauth.js';
+import { acceptScheduledPoll, pollSallaOrders } from '../lib/salla-poll.js';
 
 export default async function handler(request, response) {
   if (request.query?.job === 'renewal-reminders') return renewalReminders(request, response);
@@ -9,15 +9,12 @@ export default async function handler(request, response) {
   if (request.query?.job === 'inventory-health') return inventoryHealth(request, response);
   if (request.query?.job === 'email-radar-heartbeat') return emailRadarHeartbeat(request, response);
   if (request.query?.job === 'salla-reconcile') {
-    if (!process.env.CRON_SECRET || request.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return response.status(401).json({ error:'Unauthorized' });
+    const vercel = process.env.CRON_SECRET && request.headers.authorization === `Bearer ${process.env.CRON_SECRET}`;
     try {
-      const connection = await sallaConnectionStatus();
-      const accessToken = await getSallaAccessToken();
-      const merchantId = connection.merchantId || process.env.SALLA_MERCHANT_ID;
-      const summary = await syncLateSallaOrders({ accessToken, merchantId });
+      if (!vercel && !await acceptScheduledPoll(request)) return response.status(401).json({error:'Unauthorized'});
+      const summary = await pollSallaOrders();
       return response.status(summary.failed ? 502 : 200).json({ checked:summary.checked, assigned:summary.assigned, failed:summary.failed });
     } catch {
-      console.error('Salla scheduled reconciliation failed');
       return response.status(502).json({ error:'Salla reconciliation unavailable' });
     }
   }

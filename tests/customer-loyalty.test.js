@@ -33,10 +33,28 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+    if (file==='20261203030000_admin_pgcrypto_search_path.sql') await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     try { await pg.exec(await readFile(new URL(file, directory), 'utf8')); }
     catch (error) { throw new Error(file + ': ' + error.message, { cause: error }); }
   }
   const scalar = async (command, params = []) => (await pg.query('select ' + command + ' as result', params)).rows[0].result;
+  const lease=await scalar("(select lease from claim_salla_poll('shop'))");
+  const ticket=randomUUID();
+  await pg.query("insert into salla_poll_dispatch(ticket_hash,expires_at) values(sha256(uuid_send($1::uuid)),now()+interval '29 seconds')",[ticket]);
+  assert.equal(await scalar("has_function_privilege('anon','accept_salla_poll(uuid)','execute')"),false);
+  assert.equal(await scalar("accept_salla_poll($1)",[randomUUID()]),false);
+  assert.equal(await scalar("accept_salla_poll($1)",[ticket]),true);
+  assert.equal(await scalar("accept_salla_poll($1)",[ticket]),false);
+  assert.ok(lease);
+  assert.equal(await scalar("(select count(*)::int from claim_salla_poll('shop'))"),0);
+  const queue=()=>scalar(`(select count(*)::int from queue_salla_poll('shop',$1,
+    jsonb_build_array(jsonb_build_object('id','1','revision','a','created_at',now()-interval '6 days'),
+      jsonb_build_object('id','2','revision','b','created_at',now()-interval '8 days')),2))`,[lease]);
+  assert.equal(await queue(),1);
+  assert.equal(await scalar("(select order_id from salla_poll_orders)"),'1');
+  await pg.exec("update salla_poll_orders set retry_at=null");
+  assert.equal(await queue(),0);
+  assert.equal(await scalar("(select next_page from salla_poll_state)"),2);
   const db = async (path, options) => {
     assert.match(path, /^rpc\/loyalty_[a-z_]+$/);
     const args = JSON.parse(options.body);

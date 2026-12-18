@@ -20,8 +20,7 @@ import { portalRoute, portalLink } from '../../lib/portal-routing.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 import { randomUUID } from 'node:crypto';
 
-const safeError = error => ({ name: String(error?.name || 'Error').slice(0,40), code: String(error?.code || error?.cause?.code || '').slice(0,40) });
-const logLookup = (requestId, reason, error) => console.error(JSON.stringify({ event:'public_lookup_unavailable', requestId, reason, ...safeError(error) }));
+import { lookupDiagnostics, upstreamError } from '../../lib/lookup-diagnostics.js';
 const recordAuditNonBlocking = (requestId, action, details = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -41,6 +40,7 @@ const failureGuard=(request,order,record=false)=>lookupFailureGuard({request,db:
 
 export default async function handler(request, response) {
   const requestId = randomUUID();
+  const log = lookupDiagnostics(requestId);
   response.setHeader('x-request-id', requestId);
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (request.query?._route === 'health') {
@@ -49,6 +49,7 @@ export default async function handler(request, response) {
     if (!isOfficialHost(host) || isAdminHost(host)) return response.status(404).json({ status:'unavailable' });
     if (request.method !== 'GET') return response.status(405).json({ status:'unavailable' });
     const health = await publicPortalHealth();
+    if (!health.ok) log('supabase_lookup','HEALTH_DEGRADED');
     return response.status(health.ok ? 200 : 503).json({
       status:health.ok ? 'ok' : 'degraded', checkedAt:health.checkedAt,
       components:{ portal:health.ok ? 'operational' : 'degraded', database:health.checks.database.ok ? 'operational' : 'degraded' },
@@ -65,6 +66,7 @@ export default async function handler(request, response) {
       : network.risk || !network.country ? 'country-unavailable' : !network.clientIp ? 'address-unavailable' : 'verified';
     response.setHeader('X-Advpro-Network-Status', status);
     response.setHeader('X-Advpro-Network-Policy', requiresNetworkProof(request) ? 'required' : 'optional');
+    if (status !== 'verified') log('supabase_lookup',status);
     return response.status(status === 'verified' ? 204 : 503).end();
   }
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
@@ -74,7 +76,7 @@ export default async function handler(request, response) {
   if (request.query?._route === 'reviews') return handlePublicReviews(request, response);
   if (request.query?._route === 'storefront-points') return handleStorefrontPoints(request, response, database);
   if (['hub','claim-referral','rate-order','redeem-points'].includes(request.query?._route)) {
-    if (await blockForMaintenance(request, response)) return;
+    if (await blockForMaintenance(request, response)) return log('supabase_lookup','PORTAL_MAINTENANCE');
     const isFirstHubLogin = request.query?._route === 'hub' && ['phone', 'customer_phone', 'order_number']
       .some(key => Object.hasOwn(request.body || {}, key));
     if (isFirstHubLogin && !await requireLookupHoneypot(request, response)) return;
@@ -85,8 +87,8 @@ export default async function handler(request, response) {
   if (request.method !== 'POST') return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const order = normalizeOrderNumber(request.body?.orderNumber || request.body?.order_number || request.body?.salla_reference_id);
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
-  const unavailable = (reason='UNCAUGHT_EXCEPTION', error) => {
-    logLookup(requestId, reason, error);
+  const unavailable = (reason, error, step='supabase_lookup') => {
+    log(step, reason, error);
     return response.status(503).setHeader('Retry-After','5').json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
   };
   const privateLookupFailure = async () => {
@@ -111,7 +113,7 @@ export default async function handler(request, response) {
       const query = new URLSearchParams({select:'id,status,payment_status',
         or:`(reference_id.eq.${order},salla_reference_id.eq.${order},salla_order_id.eq.${order},order_number.eq.${order},order_number.eq.#${order})`,limit:'1'});
       const found = await database(`orders?${query}`);
-      if (!found.ok) return unavailable();
+      if (!found.ok) return unavailable('RESTOCK_LOOKUP_FAILED',await upstreamError(found));
       const [row] = await found.json();
       if (!row || row.status !== 'awaiting_restock' || row.payment_status !== 'paid') {
         const failure = await failureGuard(request, order, true);
@@ -119,7 +121,7 @@ export default async function handler(request, response) {
       }
       const verifiedResponse = await database('rpc/verify_order_phone_last4', {method:'POST',
         body:JSON.stringify({p_order_id:row.id,p_last4:phoneLast4})});
-      if (!verifiedResponse.ok) return unavailable();
+      if (!verifiedResponse.ok) return unavailable('RESTOCK_VERIFY_FAILED',await upstreamError(verifiedResponse));
       const verification = await verifiedResponse.json();
       if (verification?.status === 'locked') return response.status(423).json({message:'تم قفل التحقق لهذا الطلب بعد ثلاث محاولات خاطئة. تواصل مع الدعم.'});
       if (verification?.status !== 'verified') return response.status(403).json({message:'الأرقام غير مطابقة. استخدم آخر 4 أرقام من جوالك المسجل في سلة.',attemptsRemaining:verification?.attempts_remaining});
@@ -129,12 +131,12 @@ export default async function handler(request, response) {
           reminder_consent_ip_hash:lookupAddressHashes(request)?.p_ip_hash,updated_at:subscribedAt}),
       });
       return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'تعذر حفظ البريد الآن.'});
-    } catch { return unavailable(); }
+    } catch (error) { return unavailable('RESTOCK_FAILED',error); }
   }
 
   let found;
   try {
-    if (await blockForMaintenance(request, response)) return;
+    if (await blockForMaintenance(request, response)) return log('supabase_lookup','PORTAL_MAINTENANCE');
     const guard = await failureGuard(request,order).catch(error => { error.lookupRateLimit = true; throw error; });
     if (guard.blocked) return lookupRateLimited(guard.retry_after || 60);
     const query = new URLSearchParams({
@@ -144,14 +146,14 @@ export default async function handler(request, response) {
     });
     const result = await database(`orders?${query}`);
     if (!result.ok) {
-      const error = await result.json().catch(() => ({}));
+      const error = await upstreamError(result);
       return unavailable(dbReason(error,result.status),error);
     }
     [found] = await result.json();
     if (!found) {
-      const recovery = await recoverSallaLookup({request,db:database,orderNumber:order,readOrder:async () => {
+      const recovery = await recoverSallaLookup({request,log,db:database,orderNumber:order,readOrder:async () => {
         const refreshed = await database(`orders?${query}`);
-        if (!refreshed.ok) throw new Error('Order lookup failed after Salla sync');
+        if (!refreshed.ok) throw await upstreamError(refreshed);
         return (await refreshed.json())[0];
       }});
       if (recovery.status === 'unavailable') return sallaLookupUnavailable(response);
@@ -183,17 +185,17 @@ export default async function handler(request, response) {
     const assigned = await database(`orders?id=eq.${encodeURIComponent(found.id)}&tracking_token=is.null`, {
       method:'PATCH', headers:{Prefer:'return=representation'},
       body:JSON.stringify({tracking_token:generated}),
-    }).catch(() => null);
-    if (!assigned?.ok) return unavailable();
+    }).catch(error => error);
+    if (!assigned?.ok) return unavailable('TRACKING_WRITE_FAILED',assigned instanceof Error ? assigned : await upstreamError(assigned),'supabase_upsert');
     const [updated] = await assigned.json().catch(() => []);
     if (updated?.tracking_token) found.tracking_token = updated.tracking_token;
     else {
-      const current = await database(`orders?select=tracking_token&id=eq.${encodeURIComponent(found.id)}&limit=1`).catch(() => null);
-      if (!current?.ok) return unavailable();
+      const current = await database(`orders?select=tracking_token&id=eq.${encodeURIComponent(found.id)}&limit=1`).catch(error => error);
+      if (!current?.ok) return unavailable('TRACKING_READ_FAILED',current instanceof Error ? current : await upstreamError(current));
       const [row] = await current.json().catch(() => []);
       found.tracking_token = row?.tracking_token;
     }
-    if (!found.tracking_token) return unavailable();
+    if (!found.tracking_token) return unavailable('TRACKING_MISSING');
   }
   // Keep every customer inside the portal they deliberately opened. A relative
   // destination prevents cross-portal handoffs while preserving the current host.

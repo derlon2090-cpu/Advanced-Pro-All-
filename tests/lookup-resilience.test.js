@@ -5,6 +5,63 @@ import crunchyroll from '../api/public/crunchyroll.js';
 import chatgpt from '../api/public/chatgpt.js';
 import { lookupClientIp } from '../lib/lookup-failure-guard.js';
 
+test('concurrent misses share recovery, redact upstream errors and cache confirmed misses', async t => {
+  for (const [key,value] of Object.entries({
+    SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'private-key',
+    DEVICE_BINDING_SECRET:'private-secret',SALLA_WEBHOOK_SECRET:'webhook-secret',
+    SALLA_ACCESS_TOKEN:'private-access',SALLA_MERCHANT_ID:'123',
+  })) {
+    const before=process.env[key]; process.env[key]=value;
+    t.after(()=>before===undefined?delete process.env[key]:process.env[key]=before);
+  }
+  const logs=[];
+  t.mock.method(console,'error',line=>logs.push(JSON.parse(line)));
+  let calls=0, mode='failure', leases=0;
+  t.mock.method(globalThis,'fetch',async (input,options={})=>{
+    const url=new URL(input);
+    if (url.hostname==='api.salla.dev') {
+      calls++;
+      assert.ok(options.signal);
+      await new Promise(resolve=>setTimeout(resolve,15));
+      if (mode==='timeout') throw new DOMException('sensitive','TimeoutError');
+      return mode==='failure' ? Response.json({error:'private-access',message:'a@example.org'},{status:429}) : Response.json({data:[]});
+    }
+    if (url.pathname.endsWith('/take_public_rate_limit')) {
+      const body=JSON.parse(options.body);
+      if(body.p_scope==='salla_lookup_order') {
+        assert.equal(body.p_limit,1);
+        assert.equal(body.p_window_seconds,30);
+        leases++;
+      }
+      return Response.json(true);
+    }
+    if (url.pathname.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
+    return Response.json([]);
+  });
+  const run=async orderNumber=>{
+    const res={status(code){this.code=code;return this},setHeader(k,v){this[k]=v;return this},json(body){this.body=body;return this}};
+    await lookup({method:'POST',headers:{host:'advpro.app',origin:'https://advpro.app'},body:{orderNumber}},res);
+    return res;
+  };
+  const replies=await Promise.all(Array.from({length:100},()=>run('91234567')));
+  assert.equal(calls,1);
+  assert.equal(leases,1);
+  assert.equal(logs.length,100);
+  for (const reply of replies) {
+    assert.equal(reply.code,503);
+    assert.equal(reply.body.code,'SALLA_UNAVAILABLE');
+    const log=logs.find(row=>row.requestId===reply['x-request-id']);
+    assert.deepEqual(log,{requestId:reply['x-request-id'],step:'salla_fetch_order',reason:'ORDER_LIST_FAILED',upstreamStatus:429,errorCode:null,durationMs:log.durationMs});
+  }
+  mode='timeout';
+  assert.equal((await run('91234568')).code,503);
+  assert.equal(logs.at(-1).errorCode,'TIMEOUT');
+  mode='missing';
+  assert.equal((await run('91234569')).code,404);
+  assert.equal((await run('91234569')).code,404);
+  assert.equal(calls,3);
+});
+
 test('lookup accepts forwarded IPv4 lists and IPv6 without requiring device secret', async t => {
   const values={SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test-key'};
   for (const [key,value] of Object.entries(values)) {

@@ -3,11 +3,12 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-products.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
-import { exchangeSallaAuthorizationCode } from '../../lib/salla-oauth.js';
+import { exchangeSallaAuthorizationCode, saveSallaTokens } from '../../lib/salla-oauth.js';
 import { productPortal, portalLink } from '../../lib/portal-routing.js';
 import { dispatchSallaPortalLinks } from '../../lib/salla-portal-delivery.js';
 import { loadSallaOrderItems } from '../../lib/salla-order-items.js';
 import { parseCrunchyrollProduct } from '../../lib/crunchyroll-product-parser.js';
+import { lookupDiagnostics, upstreamError } from '../../lib/lookup-diagnostics.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -23,7 +24,9 @@ const textFields = fields => Object.fromEntries(Object.entries(fields).flatMap((
 
 export function sallaCustomerSnapshot(order) {
   const customer = order.customer || {};
-  const address = order.shipping?.address || order.shipping_address || order.shipments?.[0]?.ship_to || customer.address || {};
+  const address = [customer.address,order.shipments?.[0]?.ship_to,order.shipping_address,order.shipping?.address]
+    .reduce((fields, source) => ({...fields,...(typeof source === 'string' ? {address:source} :
+      Object.fromEntries(Object.entries(source || {}).filter(([,value])=>value != null && value !== '')))}), {});
   const email = String(customer.email || order.customer_email || '').trim().toLowerCase();
   return textFields({
     id: customer.id || order.customer_id,
@@ -33,20 +36,14 @@ export function sallaCustomerSnapshot(order) {
     city: address.city?.name || address.city || customer.city?.name || customer.city,
     country: address.country?.name || address.country || customer.country?.name || customer.country,
     country_code: address.country_code || customer.country_code,
-    district: address.district,
+    district: address.district?.name || address.district || address.block,
     street: address.street || address.street_number,
     address: (typeof address === 'string' ? address : null) || address.shipping_address || address.address_line || address.address,
     building: address.building_number,
-    postal_code: address.postal_code,
+    postal_code: address.postal_code || address.zip_code,
     short_address: address.short_address || address.national_address?.short_address,
   });
 }
-const sqlFailure = async (stage, result) => {
-  const body = await result.text().catch(() => '');
-  let code = '';
-  try { code = String(JSON.parse(body).code || '').slice(0, 32); } catch {}
-  console.error(JSON.stringify({ route:'salla-webhook', stage, httpStatus:result.status, sqlCode:code }));
-};
 const supabaseUrl = () => process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabase = (path, options = {}) => fetch(`${supabaseUrl()}/rest/v1/${path}`, {
   ...options,
@@ -56,7 +53,7 @@ async function productMapping(productId) {
   if (!productId) return null;
   const params = new URLSearchParams({ select: 'service_type,duration_days,has_warranty,warranty_days,acknowledgment_text,renewal_url,salla_product_url,renewal_discount_code,portal_type,tier_type', salla_product_id: `eq.${productId}`, limit: '1' });
   const response = await supabase(`salla_product_mappings?${params}`);
-  if (!response.ok) return null;
+  if (!response.ok) throw await upstreamError(response);
   return (await response.json())[0] || null;
 }
 async function assignmentPaused() {
@@ -121,10 +118,20 @@ function testWebhook(payload, event) {
   return marked && !order?.number && !order?.reference_id;
 }
 
-export async function handler(request, response) {
+export async function handler(request, response, sync = {}) {
+  const log = sync.context?.log || lookupDiagnostics();
+  const sqlFailure = async (stage,result) => {
+    const error = result ? await upstreamError(result) : undefined;
+    if (sync.context) Object.assign(sync.context,{reason:stage,error});
+    log('supabase_upsert',stage,error);
+  };
+  const unavailable = (step,reason,error) => {
+    log(step,reason);
+    return json(response,503,{error});
+  };
   if (request.method === 'GET' && request.query?._route === 'oauth-callback') {
     const configuredState = process.env.SALLA_OAUTH_STATE;
-    if (!configuredState || configuredState.length < 32) return json(response, 503, { error:'OAuth state is not configured' });
+    if (!configuredState || configuredState.length < 32) return unavailable('salla_token_load','OAUTH_STATE_MISSING','OAuth state is not configured');
     const code = String(request.query?.code || '');
     if (!code || code.length > 2048) return json(response, 400, { error:'Missing authorization code' });
     const supplied = Buffer.from(String(request.query?.state || '')), expected = Buffer.from(configuredState);
@@ -134,39 +141,65 @@ export async function handler(request, response) {
       response.setHeader('Cache-Control', 'no-store');
       return response.redirect(302, 'https://waleed.advpro.app/?salla=connected');
     } catch (error) {
-      console.error('Salla OAuth callback failed', String(error.message || error));
+      log('salla_token_load','OAUTH_CALLBACK_FAILED',error);
       return json(response, 502, { error:'تعذر إكمال ربط سلة. تحقق من إعدادات التطبيق وحاول مجددًا.' });
     }
   }
   if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed' });
-  if (!process.env.SALLA_WEBHOOK_SECRET) return json(response, 503, { error: 'Webhook secret is not configured' });
+  if (!process.env.SALLA_WEBHOOK_SECRET) return unavailable('salla_token_load','WEBHOOK_SECRET_MISSING','Webhook secret is not configured');
   let raw;
   try { raw = await rawPayload(request); } catch { return json(response, 400, { error: 'Invalid webhook body' }); }
-  if (!signatureValid(request, raw) && !tokenValid(request)) return json(response, 401, { error: 'Invalid signature or token' });
+  if (!signatureValid(request, raw) && !tokenValid(request)) {
+    log('salla_token_load','WEBHOOK_AUTH_FAILED');
+    return json(response, 401, { error: 'Invalid signature or token' });
+  }
   let payload;
   try { payload = JSON.parse(raw.toString('utf8')); } catch { return json(response, 400, { error: 'Invalid JSON' }); }
   if (!payload || typeof payload !== 'object') return json(response, 400, { error: 'Invalid webhook body' });
   const event = payload.event || payload.type || request.headers['x-salla-event'];
   if (testWebhook(payload, event)) return json(response, 200, { accepted: true, test: true });
-  if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return json(response, 503, { error: 'Server is not configured' });
+  if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return unavailable('supabase_upsert','ENV_MISSING','Server is not configured');
+  if (event === 'app.store.authorize') {
+    const merchant = String(payload.merchant?.id || payload.merchant || '');
+    const token = payload.data;
+    if (!process.env.SALLA_MERCHANT_ID) return unavailable('salla_token_load','MERCHANT_MISSING','Store configuration required');
+    if (merchant !== process.env.SALLA_MERCHANT_ID) return json(response,403,{accepted:false});
+    if (!['access_token','refresh_token'].every(key=>typeof token?.[key]==='string' && token[key].trim())
+        || !(Number(token.expires) > Date.now()/1000)) return json(response,400,{accepted:false});
+    try {
+      await saveSallaTokens(token,{merchant:{id:merchant}});
+      return json(response,200,{accepted:true});
+    } catch (error) {
+      log('supabase_upsert','AUTHORIZATION_SAVE_FAILED',error);
+      return json(response,502,{accepted:false});
+    }
+  }
   if (!['order.created', 'order.updated', 'order.status.updated', 'order.payment.updated', 'order.shipping.address.updated', 'order.products.updated', 'order.coupon.updated', 'order.cancelled', 'order.refunded'].includes(event)) return json(response, 202, { ignored: true });
-  const order = payload.data?.order || payload.data || payload.order || payload;
+  const order = payload.data?.order ? {...payload.data, ...payload.data.order} : payload.data || payload.order || payload;
   const merchantId = String(payload.merchant?.id || (['string','number'].includes(typeof payload.merchant) ? payload.merchant : '') || order.merchant_id || process.env.SALLA_MERCHANT_ID || '');
+  if (process.env.SALLA_MERCHANT_ID && merchantId !== process.env.SALLA_MERCHANT_ID) return json(response,403,{accepted:false});
   if (!merchantId || !order.id) return json(response, 400, { error: 'Missing merchant or order identifier' });
   const payloadHash = createHash('sha256').update(raw).digest('hex');
   // If Salla omits an event id, identical signed bytes still map to one receipt.
   // Distinct updates for the same order keep distinct hashes.
   const eventId = String(request.headers['x-salla-event-id'] || payload.event_id || payloadHash);
   const retryableFailure = async (stage, result, message) => {
-    if (result) await sqlFailure(stage,result);
+    await sqlFailure(stage,result);
     const released=await supabase(`processed_webhook_events?provider=eq.salla&event_id=eq.${encodeURIComponent(eventId)}`,{method:'DELETE'}).catch(()=>null);
-    if (!released?.ok) console.error(JSON.stringify({route:'salla-webhook',stage:'release_replay_claim',httpStatus:released?.status||0}));
+    if (!released?.ok) log('supabase_upsert','RELEASE_CLAIM_FAILED',null,released?.status);
     return json(response,502,{error:message});
   };
   const claim=await supabase('processed_webhook_events',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({provider:'salla',event_id:eventId,event_type:event,payload_hash:payloadHash})});
   // A prior delivery can fail after recording its receipt. The mutations below deduplicate independently.
   if (!claim.ok && claim.status !== 409) { await sqlFailure('replay_claim',claim); return json(response,502,{error:'Webhook idempotency check failed'}); }
   if (claim.status === 409) return json(response, 200, { accepted: true, duplicate: true });
+  try {
+    return await processOrder();
+  } catch (error) {
+    log('supabase_upsert','ORDER_PROCESSING_FAILED',error);
+    return retryableFailure('order_processing',null,'Order processing failed');
+  }
+  async function processOrder() {
   const couponUsed=String(order.coupon?.code||order.coupon_code||'').trim().toUpperCase();
   if(couponUsed&&event==='order.coupon.updated')await supabase(`referral_coupons?code=eq.${encodeURIComponent(couponUsed)}`,{method:'PATCH',body:JSON.stringify({status:'used',used_at:new Date().toISOString()})}).catch(()=>null);
   const statusSlug = status => String(status?.slug || status?.value || (typeof status === 'string' ? status : '')).toLowerCase();
@@ -176,7 +209,27 @@ export async function handler(request, response) {
   const revokedStatus = event === 'order.refunded' || [orderStatus, paymentStatus].includes('refunded') ? 'refunded'
     : event === 'order.cancelled' || [orderStatus, paymentStatus].some(status => ['cancelled','canceled'].includes(status)) ? 'cancelled' : null;
   const paid = acceptsSallaOrder(orderStatus, explicitPaymentStatus);
-  const firstItem = order.items?.[0] || (order.product ? { product:order.product } : {});
+  if (sync.context?.poll && !order.items?.length && !order.product && !revokedStatus) {
+    order.items = await loadSallaOrderItems(order.id,sync);
+    if (!order.items.length) sync.context.retryItems = true;
+  }
+  const mappings = new Map();
+  const findMapping = async id => {
+    if (!id) return null;
+    if (!mappings.has(id)) mappings.set(id,await productMapping(id));
+    return mappings.get(id);
+  };
+  const candidates = Array.isArray(order.items) && order.items.length ? order.items : [order.product ? {product:order.product} : {}];
+  let firstItem = candidates[0], firstMapping = null;
+  if (!revokedStatus) for (const candidate of candidates) {
+    const id = String(candidate.product?.id || candidate.product_id || candidate.sku || candidate.product?.sku || '');
+    const mapping = await findMapping(id);
+    if (candidate === candidates[0] || productPortal(candidate,mapping).portal_type !== 'none') {
+      firstItem = candidate;
+      firstMapping = mapping;
+      if (productPortal(candidate,mapping).portal_type !== 'none') break;
+    }
+  }
   const firstProduct = firstItem.product?.name || firstItem.name || order.product_name || '';
   const snapshotSaved = await supabase('rpc/record_salla_order_snapshot', {
     method:'POST',
@@ -184,7 +237,8 @@ export async function handler(request, response) {
       p_merchant_id:merchantId, p_order_id:String(order.id),
       p_order_number:String(order.reference_id || order.number || order.id), p_status:orderStatus,
       p_customer:sallaCustomerSnapshot(order), p_product:firstProduct,
-      p_service:serviceFromProduct(firstProduct), p_portal:firstProduct ? productPortal(firstItem).portal_type : 'main',
+      p_service:firstMapping?.service_type || serviceFromProduct(firstProduct,firstItem.product?.sku || firstItem.sku),
+      p_portal:firstProduct || firstMapping ? productPortal(firstItem,firstMapping).portal_type : 'main',
     }),
   }).catch(() => null);
   if (!snapshotSaved?.ok) {
@@ -194,6 +248,11 @@ export async function handler(request, response) {
     }
     // Existing paid-order provisioning can run while the new RPC is being deployed.
     await sqlFailure('order_snapshot_migration_pending', snapshotSaved);
+  }
+  if (sync.context?.history) {
+    if (!snapshotSaved?.ok) return retryableFailure('history_snapshot',null,'Snapshot unavailable');
+    if (sync.context.retryItems) return retryableFailure('history_items',null,'Items unavailable');
+    return json(response,200,{accepted:true,saved:true});
   }
   if(revokedStatus){
     if (!order.id) return json(response, 400, { error: 'Missing order identifier' });
@@ -205,7 +264,7 @@ export async function handler(request, response) {
   }
   if (!paid) return json(response, 200, { accepted:true, saved:true, paymentPending:true });
   let items = Array.isArray(order.items) ? order.items : [];
-  if (!items.length) items = await loadSallaOrderItems(order.id);
+  if (!items.length) items = await loadSallaOrderItems(order.id,sync);
   if (!items.length && order.product) items = [{ product: order.product }];
   if (!items.length) return retryableFailure('order_items',null,'Order saved; order items unavailable');
   let productAutoAdded = false;
@@ -214,7 +273,7 @@ export async function handler(request, response) {
     const synced = await insertUnknownSallaProduct(supabase, orderItem).catch(() => null);
     productAutoAdded = Boolean(synced?.inserted) || productAutoAdded;
     const productId = String(orderItem?.product?.id || orderItem?.product_id || orderItem?.sku || orderItem?.product?.sku || orderItem?.id || '');
-    const mapping = await productMapping(productId);
+    const mapping = await findMapping(productId);
     const portal = productPortal(orderItem, mapping);
     routedItems.push({ item_key: String(orderItem?.id || `${productId || 'item'}:${index}`), salla_order_item_id: orderItem?.id ? String(orderItem.id) : null,
       salla_product_id: productId || null, ...portal, mapping, orderItem });
@@ -273,7 +332,8 @@ export async function handler(request, response) {
     if (!saved.ok) return retryableFailure('item_routing',saved,'Order item routing failed');
   }
   if (routedItems.some(entry => entry.portal_type !== 'none')) {
-    const delivery = await dispatchSallaPortalLinks({ db: supabase, orderId, sallaOrderId: args.p_order_id, orderNumber: args.p_order_number, items: routedItems });
+    const delivery = await dispatchSallaPortalLinks({ db: supabase, orderId, sallaOrderId: args.p_order_id, orderNumber: args.p_order_number, items: routedItems,
+      fetcher:sync.fetcher, tokenProvider:sync.accessToken ? async () => sync.accessToken : undefined });
     if (!delivery.ok) return retryableFailure('portal_delivery',null,'Portal link delivery failed');
   }
   if (!createdOrderId) return json(response, 200, { accepted: true, duplicate: true });
@@ -316,6 +376,7 @@ export async function handler(request, response) {
     }
   }
   return json(response, 200, { accepted: true, assigned: wasAssigned, pendingAssignment: !wasAssigned, awaitingRestock:Boolean(result?.awaitingRestock), isRenewal:Boolean(result?.isRenewal), productMappingUsed: Boolean(mapping), productAutoAdded, whatsappSent, emailSent, portalUrl:wasAssigned?servicePortalUrl(args.p_service_type,result?.tracking_token):null });
+  }
 }
 
 // Vercel's Node request helper parses JSON before a legacy handler sees it.

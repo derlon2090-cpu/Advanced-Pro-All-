@@ -3,6 +3,33 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { Readable } from 'node:stream';
 import sallaWeb, { handler, acceptsSallaOrder } from '../api/webhooks/salla.js';
+import { decryptSensitivePayload } from '../lib/account-credentials.js';
+
+test('signed Salla authorization pins the merchant and stores only encrypted credentials', async t=>{
+  for(const [key,value] of Object.entries({SALLA_MERCHANT_ID:'42',SALLA_WEBHOOK_SECRET:'test',SUPABASE_URL:'https://db.example',SUPABASE_SERVICE_ROLE_KEY:'key',CREDENTIALS_ENCRYPTION_KEY:'fixture-key'})){
+    const before=process.env[key];process.env[key]=value;
+    t.after(()=>before===undefined?delete process.env[key]:process.env[key]=before);
+  }
+  const writes=[];
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.match(url,/salla_oauth_credentials/);
+    writes.push(JSON.parse(options.body));
+    return Response.json([]);
+  });
+  const submit=async merchant=>{
+    const body=Buffer.from(JSON.stringify({event:'app.store.authorize',merchant,data:{
+      access_token:'test-access',refresh_token:'test-refresh',expires:Math.floor(Date.now()/1000)+3600,
+    }}));
+    const reply=response();
+    await handler({method:'POST',body,headers:{'x-salla-signature':createHmac('sha256','test').update(body).digest('hex')}},reply);
+    return reply;
+  };
+  assert.equal((await submit(51)).statusCode,403);
+  assert.deepEqual((await submit(42)).body,{accepted:true});
+  assert.equal(writes.length,1);
+  assert.doesNotMatch(JSON.stringify(writes),/test-access|test-refresh/);
+  assert.equal(decryptSensitivePayload(writes[0].encrypted_tokens).refresh_token,'test-refresh');
+});
 
 function response() {
   return {
