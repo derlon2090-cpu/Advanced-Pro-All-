@@ -393,7 +393,7 @@
     <header class="crunchy-header" dir="rtl"><div class="crunchy-header-inner">
       <a class="crunchy-brand" href="/" aria-label="أدفانسد برو — الرئيسية"><img class="advanced-mark" src="/assets/bawaba-favicon.png" alt=""><span class="brand-name">أدفانسد برو<small>ADVANCED PRO</small></span><span class="brand-divider" aria-hidden="true"></span><img class="crunchy-mark" src="/icons/crunchyroll.svg" alt="كرانشي رول"></a>
       <nav class="crunchy-nav" aria-label="روابط كرانشي رول"><a href="/">الرئيسية</a><a href="https://advpro.app/terms-warranty?from=anime">قوانين كرانشي رول</a><a href="https://advpro.app/status?from=anime">حالة الخوادم</a><a href="https://advpro.app/privacy-security?from=anime">الخصوصية والضمان</a><a href="https://advpro.app/support?from=anime">الدعم الفني</a></nav>
-      <a class="crunchy-account" href="https://my.advpro.app/">✦ حسابي ونقاطي <span>قريباً</span></a>
+      <span class="crunchy-account" aria-label="حسابي ونقاطي، قريباً">🔒 حسابي ونقاطي <span>قريباً</span></span>
       <button class="crunchy-mobile-return" id="mobileSwitchOrder" type="button">استعلام آخر ↩</button>
     </div></header>
     <section class="hero"><div class="hero-matrix" aria-hidden="true"></div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill" role="status"><span id="geoCountryLabel">🌐 الموقع: يتم التحقق</span><span id="geoSallaMatch" class="geo-match" hidden>✓ مطابق لدولة رقم سلة</span></span></div><h1>بوابة كرانشي رول</h1><p>أدخل رقم الطلب الموجود في فاتورتك لمتابعة حالة تسليم اشتراك كرانشي رول.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
@@ -625,8 +625,8 @@
           if(['ORDER_PREPARING','awaiting_restock'].includes(result.code))saveLookupCache(orderNumber,'pending',result.message||'طلبك قيد التجهيز.',result.code);
           if(result.code==='awaiting_restock')$('restockNotice').hidden=false;
           message.toggleAttribute('data-lookup-pending',result.code==='ORDER_PREPARING');
-          message.textContent = result.message || (result.code==='awaiting_restock' ? 'ثبت دفع طلبك، وهو الآن بانتظار تجهيز مقعدك.' : 'تعذر فتح البوابة.');
-          if(result.explanation){const detail=document.createElement('span');detail.className='issue-explanation';detail.textContent=`${result.explanation.title} — ${result.explanation.message}`;message.append(detail)}
+          message.textContent = result.code==='no_portal_product' ? 'هذا الرقم لا يخص اشتراك كرانشي رول المُسلّم عبر هذه البوابة. أدخل رقم طلب كرانشي رول من فاتورة سلة.' : result.message || (result.code==='awaiting_restock' ? 'ثبت دفع طلبك، وهو الآن بانتظار تجهيز مقعدك.' : 'تعذر فتح البوابة.');
+          if(result.explanation&&result.code!=='no_portal_product'){const detail=document.createElement('span');detail.className='issue-explanation';detail.textContent=`${result.explanation.title} — ${result.explanation.message}`;message.append(detail)}
           if (result.targetPortalUrl && ['https://advpro.app','https://anime.advpro.app'].includes(result.targetPortalUrl)) {
             const link = document.createElement('a');
             link.href = result.targetPortalUrl + '?order=' + encodeURIComponent(orderNumber);

@@ -16,6 +16,11 @@ test('no portal, cancellation, refund or expiry disables service navigation', ()
   for (const patch of [{portal_type:'none'},{status:'cancelled'},{status:'refunded'},{status:'expired'}])
     assert.equal(serviceDestination({...order,...patch},actions,'token'),'');
 });
+test('an identified Crunchyroll order can recover a stale no-portal link after device verification', () => {
+  const legacy = { ...order, portal_type:'none', service_type:'crunchyroll', product_name:'Crunchyroll Mega Fan' };
+  assert.equal(serviceDestination(legacy,actions,'token'),'https://anime.advpro.app/token');
+  assert.equal(serviceDestination({...legacy,device_verified:false},actions,'token'),'');
+});
 test('review overrides local dates and hides delivery actions until completion', () => {
   for (const salla_status of ['pending','in_progress','under_review']) {
     const held = {salla_status, status:'delivered', starts_at:'2020-01-01', expires_at:'2020-02-01'};

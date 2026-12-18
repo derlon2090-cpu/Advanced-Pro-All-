@@ -14,14 +14,24 @@ test('every product has a portal decision, with safe defaults and SKU detection'
   const gemini = {name:'اشتراك جيمني برو شهر | على ايميلك | Gemini Pro (عرض لفترة محدودة)'};
   assert.deepEqual(productPortal(gemini,null),{portal_type:'main',portal_url:'https://advpro.app'});
   assert.equal(productPortal(gemini,{portal_type:'none'}).portal_type,'none');
+  assert.equal(productPortal({name:'اشتراك كرانشي شهر'},{service_type:'crunchyroll',portal_type:'none'}).portal_type,'crunchyroll');
   assert.equal(detectedPortalType({name:'Google Gemini – رابط تفعيل عرض 18 شهرًا'}),'none');
   assert.equal(detectedPortalType({ name: 'اشتراك عام' }), 'none');
   assert.equal(detectedPortalType({ sku: 'CRUNCHYROLL-30' }), 'crunchyroll');
   assert.equal(detectedPortalType({ name: 'كرانشي رول' }), 'crunchyroll');
+  assert.equal(detectedPortalType({ name: 'Crunchy Roll 30 days' }), 'crunchyroll');
   assert.deepEqual(productPortal({ name: 'منتج مباشر' }, null), { portal_type: 'none', portal_url: null });
   assert.deepEqual(productPortal({ name: 'كرانشي' }, { portal_type: 'main' }), { portal_type: 'main', portal_url: 'https://advpro.app' });
   assert.equal(portalLink('crunchyroll', '123'), 'https://anime.advpro.app?order=123');
   assert.equal(portalLink('none', '123'), null);
+});
+
+test('a confirmed Crunchyroll order with an old no-portal flag reaches its secure portal', () => {
+  const crunchy = { order_number:'000', service_type:'crunchyroll', product_name:'كرانشي رول', portal_type:'none' };
+  assert.equal(portalRoute(crunchy, 'crunchyroll'), null);
+  assert.equal(portalRoute(crunchy, 'main')?.targetPortalUrl, 'https://anime.advpro.app');
+  assert.equal(portalRoute({ ...crunchy, product_name:'تسليم مباشر' }, 'crunchyroll')?.code, 'no_portal_product');
+  assert.equal(portalRoute({ ...crunchy, service_type:'general_subscription' }, 'crunchyroll')?.code, 'no_portal_product');
 });
 
 test('paid Salla orders store all items and deliver only active portal links once', async context => {

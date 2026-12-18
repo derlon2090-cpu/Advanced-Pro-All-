@@ -17,6 +17,8 @@ test('strict service isolation routes only matching products to their portals', 
   const crunchyroll = { service_type: 'crunchyroll', product_name: 'Crunchyroll Mega Fan' };
   const chatgpt = { service_type: 'chatgpt', product_name: 'ChatGPT Plus' };
   assert.equal(isCrunchyrollOrder(crunchyroll), true);
+  assert.equal(isCrunchyrollOrder({ service_type:'crunchyroll', product_name:'كرانشي شهر' }), true);
+  assert.equal(isCrunchyrollOrder({ service_type:'crunchyroll', product_name:'Crunchy Roll 30 days' }), true);
   assert.equal(isChatgptOrder(chatgpt), true);
   assert.equal(portalForOrder(crunchyroll, 'token_1234567890123456'), 'https://anime.advpro.app/token_1234567890123456');
   assert.equal(portalForOrder(chatgpt, 'token_1234567890123456'), 'https://gpt.advpro.app/token_1234567890123456');
