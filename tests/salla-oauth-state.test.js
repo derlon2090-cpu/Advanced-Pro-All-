@@ -31,6 +31,25 @@ test('signed Salla authorization pins the merchant and stores only encrypted cre
   assert.equal(decryptSensitivePayload(writes[0].encrypted_tokens).refresh_token,'test-refresh');
 });
 
+test('webhook rejects missing and incorrect authentication without logging header values', async t=>{
+  const previous=process.env.SALLA_WEBHOOK_SECRET;
+  process.env.SALLA_WEBHOOK_SECRET='fixture-secret';
+  t.after(()=>previous===undefined?delete process.env.SALLA_WEBHOOK_SECRET:process.env.SALLA_WEBHOOK_SECRET=previous);
+  const logs=[];
+  t.mock.method(console,'error',line=>logs.push(JSON.parse(line)));
+  const submit=headers=>sallaWeb.fetch(new Request('https://example.org/api/webhooks/salla',{
+    method:'POST',headers,body:JSON.stringify({event:'webhook.test'})
+  }));
+  for(const headers of [{},{'x-salla-token':'wrong-value'},{authorization:'Bearer wrong-value'},{'x-salla-signature':'wrong-value'}]){
+    assert.equal((await submit(headers)).status,401);
+  }
+  assert.deepEqual(logs.map(x=>x.reason),['WEBHOOK_AUTH_HEADER_MISSING','WEBHOOK_TOKEN_MISMATCH','WEBHOOK_BEARER_UNEXPECTED','WEBHOOK_SIGNATURE_MISMATCH']);
+  assert.doesNotMatch(JSON.stringify(logs),/wrong-value|fixture-secret/);
+  for(const headers of [{'x-salla-token':'fixture-secret'},{authorization:'fixture-secret'}]){
+    assert.equal((await submit(headers)).status,200);
+  }
+});
+
 function response() {
   return {
     statusCode: 200,

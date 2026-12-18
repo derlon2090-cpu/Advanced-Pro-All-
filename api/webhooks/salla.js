@@ -150,7 +150,12 @@ export async function handler(request, response, sync = {}) {
   let raw;
   try { raw = await rawPayload(request); } catch { return json(response, 400, { error: 'Invalid webhook body' }); }
   if (!signatureValid(request, raw) && !tokenValid(request)) {
-    log('salla_token_load','WEBHOOK_AUTH_FAILED');
+    const headers = request.headers;
+    const reason = headers['x-salla-signature'] || headers['x-webhook-signature'] ? 'WEBHOOK_SIGNATURE_MISMATCH'
+      : headers['x-salla-token'] ? 'WEBHOOK_TOKEN_MISMATCH'
+      : /^Bearer /i.test(headers.authorization || '') ? 'WEBHOOK_BEARER_UNEXPECTED'
+      : headers.authorization ? 'WEBHOOK_AUTHORIZATION_MISMATCH' : 'WEBHOOK_AUTH_HEADER_MISSING';
+    log('salla_token_load',reason);
     return json(response, 401, { error: 'Invalid signature or token' });
   }
   let payload;
