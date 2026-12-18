@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { mergeVerifiedResumes } from '../lib/verified-resume.js';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -35,4 +36,13 @@ test('resume pill exposes the polished Arabic quick-entry copy', async () => {
   assert.match(source, /دخول سريع ←/);
   assert.match(source, /verified-resume-dismiss/);
   assert.match(source, /@media\(max-width:390px\)/);
+});
+
+test('quick switcher retains distinct active verified orders and replaces a duplicate', () => {
+  const expires_at = new Date(Date.now() + 86400000).toISOString();
+  const token = 'a'.repeat(24);
+  const first = { order_number:'1001', tracking_token:token, expires_at };
+  const second = { order_number:'1002', tracking_token:'b'.repeat(24), expires_at };
+  assert.deepEqual(mergeVerifiedResumes(second, [first]).map(item => item.order_number), ['1002','1001']);
+  assert.deepEqual(mergeVerifiedResumes({ ...first, product_title:'renewed' }, [second, first]).map(item => item.order_number), ['1001','1002']);
 });

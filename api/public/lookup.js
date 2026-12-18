@@ -47,6 +47,19 @@ async function resetFailures(hash) {
   await database(`public_lookup_limits?ip_hash=eq.${hash}`, { method: 'PATCH', body: JSON.stringify({ failed_attempts: 0, updated_at: new Date().toISOString() }) });
 }
 export default async function handler(request, response) {
+  if (request.query?._route === 'health') {
+    response.setHeader('Cache-Control', 'no-store');
+    if (request.method !== 'GET') return response.status(405).json({ status: 'unavailable' });
+    const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) return response.status(503).json({ status: 'unavailable', checkedAt: new Date().toISOString() });
+    try {
+      const probe = await fetch(`${url}/rest/v1/orders?select=id&limit=0`, { headers: { apikey: key, authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) });
+      return response.status(probe.ok ? 200 : 503).json({ status: probe.ok ? 'operational' : 'degraded', checkedAt: new Date().toISOString() });
+    } catch {
+      return response.status(503).json({ status: 'degraded', checkedAt: new Date().toISOString() });
+    }
+  }
   if (request.query?._route === 'pre-auth') return handleRecaptchaPreauth(request, response);
   if (request.query?._route === 'portal-page') return servePortalPage(request, response, String(request.query?.portal || 'home'));
   if (request.query?._route === 'not-found') {
@@ -68,6 +81,7 @@ export default async function handler(request, response) {
   if (!/^\d{1,30}$/.test(order)) return response.status(400).json({ message: 'أدخل رقم الطلب بالأرقام فقط.' });
   const unavailable = () => response.status(503).json({ message: 'خدمة الاستعلام غير متاحة مؤقتًا. حاول بعد قليل.' });
   const privateLookupFailure = () => response.status(404).json({ message: 'تعذر إكمال الاستعلام. تحقق من بيانات الطلب وحاول لاحقًا.' });
+  const lookupRateLimited = seconds => response.status(429).setHeader('Retry-After', String(Math.max(1, seconds))).json({ code: 'RATE_LIMITED', message: 'تم تفعيل الحماية المؤقتة لكثرة المحاولات.' });
   if (!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.DEVICE_BINDING_SECRET) return unavailable();
   if (await adminOrderPreview(request, response, database, { or: `(order_number.eq.${order},order_number.eq.#${order})` })) return;
   if (!await requireRecaptchaOrPreauth(request, response)) return;
@@ -81,7 +95,7 @@ export default async function handler(request, response) {
     if (state.blocked_until) {
       const seconds = Math.ceil((new Date(state.blocked_until) - Date.now()) / 1000);
       if (seconds > 0) {
-        return privateLookupFailure();
+        return lookupRateLimited(seconds);
       }
       state = { failed_attempts: 0 };
     }
@@ -95,8 +109,8 @@ export default async function handler(request, response) {
     if (!result.ok) return unavailable();
     [found] = await result.json();
     if (!found) {
-      await recordFailure(hash, state);
-      return privateLookupFailure();
+      const failure = await recordFailure(hash, state);
+      return failure.blockedUntil ? lookupRateLimited(Math.ceil((new Date(failure.blockedUntil) - Date.now()) / 1000)) : privateLookupFailure();
     }
   } catch {
     return unavailable();

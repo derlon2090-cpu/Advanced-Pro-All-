@@ -1,16 +1,12 @@
 <div id="portal">
   <main class="single-home">
+    <header class="portal-nav" dir="rtl">
+      <a class="portal-brand" href="/" aria-label="أدفانسد برو، الرئيسية"><img src="/assets/bawaba-favicon.png" alt=""><span><strong>أدفانسد برو</strong><small>ADVANCED PRO</small></span></a>
+      <nav class="portal-links" aria-label="التنقل الرئيسي"><a href="/" aria-current="page">الرئيسية</a><a href="/status">حالة الخوادم</a><a href="/privacy-security">جمع البيانات والشروط</a></nav>
+      <span class="account-vip">✦ حسابي ونقاطي <span class="account-vip-soon">قريبًا</span></span>
+      <details class="portal-mobile-menu"><summary aria-label="فتح القائمة">☰</summary><nav aria-label="قائمة الجوال"><a href="/">الرئيسية</a><a href="/status">حالة الخوادم</a><a href="/privacy-security">جمع البيانات والشروط</a></nav></details>
+    </header>
     <section class="split-top">
-      <div class="account-nav">
-        <span class="account-vip">
-          <svg class="account-vip-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="5" y="10" width="14" height="11" rx="2"/>
-            <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2"/>
-          </svg>
-          <span>حسابي ونقاطي</span>
-          <span class="account-vip-soon">قريبًا</span>
-        </span>
-      </div>
       <div class="split-copy">
         <h1 class="split-title">بوابة استعلام عن طلبك</h1>
         <p class="split-lead">أدخل رقم الطلب الموجود في فاتورتك لمتابعة حالة التسليم.</p>
@@ -27,21 +23,23 @@
               <label class="single-label" for="singleOrderNumber">
                 <span><b>#</b> رقم الطلب</span>
                 <span class="order-input-wrap">
-                  <input id="singleOrderNumber" class="single-input" name="orderNumber" type="text" required inputmode="numeric" maxlength="120" autocomplete="off" aria-describedby="singleLookupMessage" placeholder="مثال: #19482011">
+                  <input id="singleOrderNumber" class="single-input" name="orderNumber" type="text" required inputmode="numeric" maxlength="120" autocomplete="off" aria-describedby="singleLookupMessage" placeholder="رقم الطلب">
                   <button id="pasteOrderNumber" class="input-tool paste-tool" type="button" aria-label="لصق رقم الطلب من الحافظة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 5h6m-5-2h4a2 2 0 0 1 2 2v1h2a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2V5a2 2 0 0 1 2-2Z"/><path d="M8 6h8v4H8z"/></svg><span>لصق</span></button>
                   <button id="clearOrderNumber" class="input-tool clear-tool" type="button" aria-label="مسح رقم الطلب" hidden>×</button>
                 </span>
               </label>
             </div>
-            <button class="single-action" type="submit" disabled>عرض بيانات الاشتراك ←</button>
+            <button class="single-action" type="submit" disabled><span class="action-spinner" aria-hidden="true"></span><span class="action-label">متابعة الطلب ←</span></button>
+            <div class="lookup-tracker" id="lookupTracker" aria-live="polite" hidden><ol><li data-step="match"><span>✓</span> مطابقة رقم الطلب عبر سلة</li><li data-step="device"><span>⟳</span> فحص بصمة الجهاز وحالة الجلسة...</li><li data-step="gate"><span>○</span> تجهيز بوابة التسليم الآمنة</li></ol><div class="lookup-progress"><i></i></div><p>اتصال مشفّر وآمن • يرجى عدم إغلاق الصفحة</p></div>
             <p id="singleLookupMessage" class="single-message" role="status" aria-live="polite"></p>
+            <a id="lookupSupport" class="lookup-support" href="/support" hidden>تواصل مع الدعم الفني ↗</a>
           </form>
-          <div class="security-note portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
+          <div class="security-note portal-health" data-portal-health data-status="pending" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جارٍ فحص حالة الخدمة…</span></div>
         </div>
         </div>
-        <!--lookup-footer-->
       </div>
     </section>
+    <!--lookup-footer-->
   </main>
   <div hidden aria-hidden="true">
     <form id="lookup"><input id="query"><button type="submit">استعلام</button></form>
