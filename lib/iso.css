@@ -82,6 +82,12 @@ small,.muted{color:#adbfd5;font-size:12px}
 .close:hover{background:#ffffff1c}
 nav{padding-top:0;border-bottom:1px solid #ffffff15}
 nav button{flex:1;font-size:13px}
+.quick-back{align-self:flex-start;flex:none;margin:5px 12px 0;padding:6px 9px;min-height:34px;gap:7px;border-color:transparent;background:transparent;color:#ffba88;font-size:12.5px;font-weight:600}
+.quick-back svg{color:#F47521;width:16px;height:16px}
+.quick-back[aria-expanded="true"] svg{transform:scaleX(-1)}
+.quick-back:hover{background:#f4752112;border-color:#f4752138}
+.quick-back:not([hidden])~.log{padding-top:6px}
+.quick-panel h3{margin-top:0}
 .log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#3d526a transparent;padding:16px;overflow-wrap:anywhere}
 h3{font-size:16px;margin:6px 0 14px}
 .chip{width:100%;justify-content:space-between;padding:13px;text-align:right;margin-bottom:8px;background:#9fcfff0a;border-radius:13px}

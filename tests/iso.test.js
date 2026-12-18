@@ -50,10 +50,11 @@ test('ISO authenticates every operation and commits only complete turns under a 
   const binding=createDeviceBinding({},order.id);
   order.device_bind_token_hash=binding.tokenHash;
   await pg.query('insert into orders values ($1,$2)',[order.id,binding.tokenHash]);
-  let provider=503,requests=0;
+  let provider=503,requests=0,latestMessages;
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     requests++;
     const body=JSON.parse(options.body);
+    latestMessages=body.messages;
     assert.equal(body.model,'deepseek-flash');
     assert.equal(body.thinking.type,'disabled');
     assert.equal(body.max_tokens,400);
@@ -113,7 +114,12 @@ test('ISO authenticates every operation and commits only complete turns under a 
   assert.equal((await pg.query('select escalated_to_support from iso_conversations')).rows[0].escalated_to_support,true);
   for(let i=1;i<10;i++){
     await advance();
-    const reply=await call('send',{message:'مشكلة التفعيل '+i});
+    const reply=await call('send',{message:'مشكلة التفعيل '+i,chip:i===8?3:undefined});
+    if(i===8){
+      assert.equal(latestMessages.length,8);
+      assert.equal(latestMessages.at(-3).content,guide('active_delivered')[3][0]);
+      assert.equal(latestMessages.at(-2).content,guide('active_delivered')[3][1]);
+    }
     assert.equal(reply.status,'saved');
     assert.equal(reply.closed,i===9);
   }
