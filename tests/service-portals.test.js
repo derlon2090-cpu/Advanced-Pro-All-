@@ -155,8 +155,20 @@ test('service and warranty forms wait for submission and verify only after a mat
       location: { hostname: host, pathname: '/', search: '?order=123456' },
       localStorage: { getItem: () => 'browser-anchor' },
       requestAnimationFrame() {},
+      setTimeout(callback, ms) { clock.now+=ms; callback(); },
       setOrderProgress(stage) { if (stage) calls.push(stage); },
-      async openOrderDetails() { calls.push('verify'); return true; },
+      async openOrderDetails(options) {
+        calls.push('verify');
+        if (file === 'crunchyroll') {
+          const tracker = element('crunchyLookupTracker');
+          assert.equal(tracker.hidden, false);
+          assert.equal(tracker.dataset.stage, 'device');
+          await options.onVerified();
+          assert.equal(tracker.dataset.stage, 'gate');
+          assert.equal(tracker.hidden, false);
+        }
+        return true;
+      },
       async fetch(_url, options) {
         calls.push(JSON.parse(options.body).orderNumber);
         const data = status === 404 ? { message: 'رقم الطلب غير مسجل' }
@@ -193,6 +205,7 @@ test('service and warranty forms wait for submission and verify only after a mat
     }
     await submit();
     assert.deepEqual(calls, ['search', '123457', 'search', '123457', 'search', '123457', 'verify'], file);
+    if (file === 'crunchyroll') assert.equal(element(messageId).textContent,'');
   }
 });
 
@@ -363,9 +376,35 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
   assert.equal(field('refreshButton').hidden, true);
 });
 
+test('Crunchyroll finishes the progress bar only after the prepared portal is ready', async () => {
+  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
+  const start = source.indexOf('    let lookupStageStarted');
+  const end = source.indexOf("    $('restockNoticeForm').onsubmit",start);
+  const rows = Array.from({length:3},()=>({querySelector:()=>({})}));
+  const tracker = {dataset:{},querySelector:key=>rows[['match','device','gate'].findIndex(step=>key.includes(step))]};
+  let now=0;
+  const {setLookupStage,completeLookup}=runInNewContext(source.slice(start,end)+'\n({setLookupStage,completeLookup})',{
+    $: id=>id==='crunchyLookupTracker'?tracker:{}, Date:{now:()=>now},
+    setTimeout(fn,ms){now+=ms;fn();}
+  });
+  for(const [index,stage] of ['loading','device','gate'].entries()){
+    setLookupStage(stage);
+    assert.equal(tracker.hidden,false);
+    assert.equal(rows[index].className,'active');
+    assert.equal(rows.filter(row=>row.className==='done').length,index);
+  }
+  now+=1800;
+  assert.equal(tracker.dataset.stage,'gate');
+  await completeLookup();
+  assert.equal(tracker.hidden,false);
+  assert.equal(tracker.dataset.stage,'success');
+  assert.ok(rows.every(row=>row.className==='done'));
+  assert.ok(now>=2100);
+});
+
 test('Crunchyroll resolves step three and its session history before showing an order', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const start = source.indexOf('    async function openPortal()');
+  const start = source.indexOf('    async function openPortal(beforeReveal)');
   const end = source.indexOf('    function renderOrderNumber(', start);
   assert.ok(start > 0 && end > start);
   assert.match(source, /<section id="sessionActivity" aria-label="سجل الجلسة"><\/section>/);
@@ -390,10 +429,10 @@ test('Crunchyroll resolves step three and its session history before showing an 
     syncApprovalWindow: () => {}, setOrderProgress: () => {},
     AbortSignal, Date, Number, encodeURIComponent,
   });
-  const opening = openPortal();
+  const opening = openPortal(() => events.push('lookup complete'));
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(events, ['status request']);
   resolveStatus({ ok: true, json: async () => ({ status: 'arrived', matchedMessageId: 'mail-1', serverNow: new Date().toISOString() }) });
   await opening;
-  assert.deepEqual(events, ['status request', 'message request', 'render', 'apply', 'messages', 'show dashboard']);
+  assert.deepEqual(events, ['status request', 'message request', 'render', 'apply', 'messages', 'lookup complete', 'show dashboard']);
 });

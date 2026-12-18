@@ -661,7 +661,19 @@
     const readLookupCache=orderNumber=>{try{const value=JSON.parse(sessionStorage.getItem(lookupCacheKey)||'null');return value?.orderNumber===orderNumber&&Date.now()-value.at<15000?value:null}catch{return null}};
     const saveLookupCache=(orderNumber,status,message='',code='')=>{try{sessionStorage.setItem(lookupCacheKey,JSON.stringify({orderNumber,status,message,code,at:Date.now()}))}catch{}};
     let lastLookupAt=0;
+    let lookupStageStarted = 0;
+    const waitForLookupStage = async minimum => {
+      const left = minimum - (Date.now() - lookupStageStarted);
+      if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
+    };
+    const completeLookup = async () => {
+      await waitForLookupStage(380);
+      setLookupStage('success');
+      // Leave the completed steps visible through the last bar transition.
+      await waitForLookupStage(480);
+    };
     const setLookupStage=stage=>{
+      lookupStageStarted = Date.now();
       const tracker=$('crunchyLookupTracker'),button=$('accessButton');
       (tracker.dataset ||= {}).stage=stage;
       tracker.hidden=stage==='idle';
@@ -734,17 +746,27 @@
           return;
         }
         message.textContent = '';
+        await waitForLookupStage(300);
         setLookupStage('device');
-        navigating = await openOrderDetails({ token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder,
-          onDeviceVerified:()=>setLookupStage('gate'),onVerified:()=>setLookupStage('success'),
-          onOpenHere: verifiedToken => { token = verifiedToken; return openPortal(); } });
+        navigating = await openOrderDetails({
+          token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder,
+          onVerified: async () => {
+            setOrderProgress();
+            await waitForLookupStage(380);
+            setLookupStage('gate');
+          },
+          onOpenHere: async verifiedToken => {
+            token = verifiedToken;
+            await openPortal(completeLookup);
+          }
+        });
       } catch (error) {
         if (showExpired(error.data)) return;
         message.removeAttribute('data-lookup-pending');
         message.textContent = error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message;
       } finally {
         if (!navigating) setOrderProgress();
-        if (!navigating) setLookupStage('idle');
+        if (!navigating || !$('entry').hidden) setLookupStage('idle');
         button.disabled = false;
         input.readOnly = false;
       }
@@ -781,7 +803,7 @@
       $('credentialFields').append(done);
       show('dashboard');
     }
-    async function openPortal() {
+    async function openPortal(beforeReveal) {
       try {
         const resumed = await resumeOrderDetails(token, '/api/public/track?token=' + encodeURIComponent(token));
         if (!resumed) {
@@ -796,6 +818,7 @@
         }
         const payload = resumed || await revealVerified(fetchOrder);
         if (payload.order?.first_vault_ready && !payload.order.device_verified && isCrunchyrollOrder(payload.order)) {
+          await beforeReveal?.();
           showFirstVault(payload);
           return;
         }
@@ -840,11 +863,13 @@
           [...securityLog.querySelectorAll('.ap-security-grid>div')]
             .find(item=>item.querySelector('small')?.textContent==='فرصة نقل الجهاز')?.remove();
         }
+        await beforeReveal?.();
         show('dashboard');
         void confirmOrderOpened();
         void syncApprovalWindow();
       } catch (error) {
         if (showExpired(error.data)) return;
+        if (beforeReveal) history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');
         show('entry');
         $('accessMessage').textContent = error.message;
       } finally {

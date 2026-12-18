@@ -168,6 +168,7 @@ html.current-track:is([data-order-progress="mismatch"],[data-order-progress="web
 
 .clean-footer { margin-top: 17px; text-align: center; }
 html[data-order-progress="details"] .clean-footer { display: none; }
+html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.crunchy-lookup-tracker:not([hidden])) .crunchy-lookup-footer:not([hidden]) { display: block; }
 
 .support-line {
   display: inline-flex;
@@ -311,8 +312,12 @@ html[data-order-progress="details"] .clean-footer { display: none; }
 .crunchy-lookup-progress { height:4px; margin-top:13px; overflow:hidden; border-radius:5px; background:#ffffff20; }
 .crunchy-lookup-progress i { display:block; width:0; height:100%; background:#f47521; transition:width .3s ease; }
 .crunchy-lookup-tracker[data-stage="device"] .crunchy-lookup-progress i { width:33%; }
-.crunchy-lookup-tracker[data-stage="gate"] .crunchy-lookup-progress i { width:67%; }
+.crunchy-lookup-tracker[data-stage="gate"] .crunchy-lookup-progress i { width:67%; background:#34d399; }
 .crunchy-lookup-tracker[data-stage="success"] .crunchy-lookup-progress i { width:100%; background:#34d399; }
+@media(prefers-reduced-motion:reduce) {
+  .crunchy-lookup-progress i { transition:none; }
+  .crunchy-lookup-tracker li.active span,.anime-page:not(.order-details-open) #entry .primary[data-loading="true"]::before { animation:none; }
+}
 .crunchy-lookup-tracker p { margin:9px 0 0; font-size:.78rem; text-align:center; }
 .anime-page:not(.order-details-open) #entry .message { min-height:0; margin:7px 0 0; }
 .anime-page:not(.order-details-open) #entry .message:empty { display:none; }
