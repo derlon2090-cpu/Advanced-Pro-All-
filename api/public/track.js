@@ -12,7 +12,7 @@ import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
-import { bindingError, createBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
+import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
 import { updatePrivatePassword } from '../../lib/private-password-api.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
@@ -231,10 +231,10 @@ export default async function handler(request, response) {
     let firstClaimVerified = false;
     if (!deviceVerified) {
       const dna = readDna(request);
-      if (!dna || !request.body?.hardware) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'تعذر قراءة بيانات الجهاز. أعد فتح صفحة الطلب.' });
+      if (!dna) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'تعذر قراءة بيانات الجهاز. أعد فتح صفحة الطلب.' });
       const geo = deviceLocation(request);
       if (streaming && !geo.country) return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذر تأكيد دولة الاتصال.' });
-      const binding = createBinding();
+      const binding = createDeviceBinding(request, order.id);
       const claim = await database('rpc/claim_order_first_device', { method:'POST', body:JSON.stringify({
         p_order_id:order.id, p_tracking_token:token, p_phone_last4:phoneLast4,
         p_device:{ token_hash:binding.tokenHash, physical_hash:dna.physicalCoreDna, browser_hash:dna.browserDna,
@@ -246,7 +246,7 @@ export default async function handler(request, response) {
       if (result?.code === 'PHONE_LAST4_LOCKED') return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب. تواصل مع الإدارة.' });
       if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
       if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز. أعد المحاولة.' });
-      setBindingCookie(request, response, order.id, binding.rawToken);
+      setBindingCookie(request, response, binding);
       response.setHeader('x-device-bind-anchor',binding.rawToken);
       order.device_bind_token_hash = binding.tokenHash;
       order.locked_device_fingerprint_hash = dna.physicalCoreDna;

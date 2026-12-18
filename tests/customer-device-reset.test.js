@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import verifyDevice, { resetDevice } from '../lib/verify-device-api.js';
+import verifyDevice, { readDna, resetDevice } from '../lib/verify-device-api.js';
 import lookup from '../api/public/lookup.js';
 import chatgptLookup from '../api/public/chatgpt.js';
 import crunchyrollLookup from '../api/public/crunchyroll.js';
@@ -244,7 +244,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   })));
   assert.deepEqual(attempts.map(item => item.code).sort(), [200, 409]);
   const success = attempts.find(item => item.code === 200);
-  assert.doesNotMatch(success.headers['Set-Cookie'], /Domain=/);
+  assert.match(success.headers['Set-Cookie'], /Domain=\.advpro\.app/);
   assert.match(success.headers['Set-Cookie'], /SameSite=Lax/);
   assert.match(success.data.proof, /^\d+\.[a-f0-9]{64}$/);
   assert.equal(attempts.find(item => item.code === 409).data.code, 'DEVICE_RESET_USED');
@@ -252,7 +252,7 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   assert.equal(order.customer_device_resets_used, 1);
   assert.equal(order.free_resets_remaining, 0);
   assert.equal(order.status, 'pending_assignment');
-  assert.equal(order.locked_device_fingerprint_hash, dna.physicalCoreDna);
+  assert.equal(order.locked_device_fingerprint_hash, readDna({ headers, body:dna }).physicalCoreDna);
   assert.equal(inspectBinding({ headers: { cookie: bindingCookieName(orderId) + '=' + oldToken, 'x-device-bind-anchor': oldToken } }, order).ok, false);
   assert.equal(inspectBinding({ headers: { cookie: success.headers['Set-Cookie'], 'x-device-bind-anchor': success.data.bindAnchor } }, order).ok, true);
   const newCookie = success.headers['Set-Cookie'].split(';')[0];
@@ -272,12 +272,14 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
     browserDna: hash(canonicalDeviceCore(ua, otherHardware)),
   };
   assertMismatch(await verify({}, undefined, otherDna), 1, order.locked_device_name);
+  assert.equal((await verify({}, undefined, otherDna)).data.canRecover, true);
+  assertMismatch(await verify({ 'user-agent':'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Edg/131.0' }), 1);
   const { rows: [audit] } = await db.query('select action, metadata from audit_logs');
   assert.equal(audit.action, 'customer_device_reset');
   assert.equal(audit.metadata.order_number, '80');
   assert.equal(audit.metadata.portal, 'anime');
   assert.equal(audit.metadata.previous_device_fingerprint, hash('old-device'));
-  assert.equal(audit.metadata.new_device_fingerprint, dna.physicalCoreDna);
+  assert.equal(audit.metadata.new_device_fingerprint, readDna({ headers, body:dna }).physicalCoreDna);
   assert.equal(audit.metadata.reset_used, true);
   assert.ok(audit.metadata.reset_at);
   assert.equal((await db.query("select count(*)::int as count from device_access_events where decision='customer_device_reset'")).rows[0].count, 1);
