@@ -29,6 +29,8 @@ test('ISO has eight state guides, no raw markup, stable prefix and a six-message
   assert.doesNotMatch(redact('رمز التفعيل ١٢٣٤٥٦ كلمة المرور: Secret44! test@demo.com sk-example123456'),/Secret|demo|١٢٣|sk-/);
   assert.doesNotMatch(redact('كلمة المرور TestPassword'),/TestPassword/);
   assert.match(cleanAssistantText('خطأ E403'),/E403/);
+  assert.equal(cleanAssistantText('- أ\n- ب\n- ج\n- د\n- هـ\nتواصل مع الدعم الفني'),'1. أ\n2. ب\n3. ج\n4. د\nتواصل مع الدعم الفني');
+  assert.equal(meaningful('اباباباب'),false);
   const a=completion({portal:'inquiry'},Array.from({length:15},(_,i)=>({role:i%2?'user':'assistant',content:String(i)})),'سؤالي');
   assert.equal(a.messages[0].content,completion({},[],'').messages[0].content);
   assert.equal(a.messages.length,8);
@@ -51,17 +53,31 @@ test('ISO authenticates every operation and commits only complete turns under a 
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     requests++;
     const body=JSON.parse(options.body);
-    assert.equal(body.model,'deepseek-chat');
+    assert.equal(body.model,'deepseek-flash');
+    assert.equal(body.thinking.type,'disabled');
+    assert.equal(body.max_tokens,400);
+    assert.ok(body.messages.length<=8);
     assert.equal(body.temperature,0.3);
     assert.equal(JSON.parse(body.messages[1].content).orderState,'active_delivered');
     assert.equal(JSON.parse(body.messages[1].content).portal,'inquiry');
     assert.doesNotMatch(options.body,/987654|private|fixture|example\.com|SecretWord|123456/);
     return Response.json({choices:[{message:{content:'### نص **آمن** ****'}}]},{status:provider});
   });
+  const buckets=new Map();
+  let unavailable=false;
   const db=async(path,options)=>{
     if(path.startsWith('orders?'))return Response.json([order]);
     if(path.startsWith('audit_logs?'))return Response.json([]);
-    if(path==='rpc/take_public_rate_limit')return Response.json(true);
+    if(path==='rpc/take_public_rate_limit'){
+      if(unavailable)return Response.json(null,{status:503});
+      const limit=JSON.parse(options.body);
+      assert.equal(limit.p_limit,20);
+      assert.equal(limit.p_window_seconds,3600);
+      const key=limit.p_scope+limit.p_key_hash;
+      const hits=(buckets.get(key)||0)+1;
+      buckets.set(key,hits);
+      return Response.json(hits<=limit.p_limit);
+    }
     assert.equal(path,'rpc/iso_turn');
     const values=Object.values(JSON.parse(options.body));
     const result=await pg.query('select iso_turn($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as result',values);
@@ -121,4 +137,53 @@ test('ISO authenticates every operation and commits only complete turns under a 
   assert.equal((await call('quick',original)).status,'saved');
   assert.equal((await call('list')).chats.length,3);
   assert.equal(requests,2);
+  async function fresh(){
+    order.id=randomUUID();
+    const next=createDeviceBinding({},order.id);
+    order.device_bind_token_hash=next.tokenHash;
+    headers.cookie='advpro_device_id='+next.cookie;
+    await pg.query('insert into orders values ($1,$2)',[order.id,next.tokenHash]);
+  }
+  await fresh();
+  buckets.clear();
+  unavailable=true;
+  assert.equal((await call('send',{message})).status,'fallback');
+  assert.equal(requests,2);
+  unavailable=false;
+  provider=429;
+  for(let i=1;i<=22;i++){
+    await advance();
+    assert.equal((await call('send',{message,id:randomUUID()},{'x-forwarded-for':'192.0.2.'+i})).status,'fallback');
+  }
+  assert.equal(requests,22,'failed attempts remain bounded even across IP changes');
+  assert.equal((await call('list')).chats.length,0);
+  await advance();buckets.clear();provider=200;
+  for(let c=0;c<3;c++){
+    const thread=randomUUID();
+    for(let i=0;i<10;i++){
+      if(c===2&&i===0)buckets.clear(); // next hourly window
+      await advance();
+      const body={id:thread,message:'استفسار عن تسجيل الدخول '+i,nonce:randomUUID(),max_tokens:9999,model:'untrusted'};
+      const saved=await call('send',body);
+      assert.equal(saved.status,'saved');
+      assert.equal((await call('send',body)).status,'saved');
+      assert.equal(saved.messages.length,2*(i+1));
+    }
+    await advance();
+    assert.equal((await call('send',{id:thread,message})).status,'limit');
+    await call('hide',{id:thread});
+  }
+  assert.equal((await call('send',{id:randomUUID(),message})).status,'limit');
+  assert.equal(requests,52,'only thirty successful calls even after retries and deletions');
+  await fresh();
+  buckets.clear();
+  for(let i=0;i<20;i++){
+    await advance();
+    provider=503;
+    await call('send',{message});
+  }
+  await fresh();
+  provider=200;
+  assert.equal((await call('send',{message})).status,'fallback');
+  assert.equal(requests,72,'one IP stays capped across orders');
 });
