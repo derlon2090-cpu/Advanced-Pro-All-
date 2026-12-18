@@ -82,7 +82,6 @@ test('service subdomain heroes use distinct responsive artwork without the healt
   ]);
   for (const page of [anime, gpt, warranty]) {
     assert.doesNotMatch(page, /النظام يعمل بكفاءة|class="eyebrow"/);
-    assert.match(page, /class="hero-art/);
     assert.match(page, /aria-hidden="true"/);
     assert.match(page, /@media\(max-width:/);
     assert.match(page, /background:#050a18/i);
@@ -92,7 +91,9 @@ test('service subdomain heroes use distinct responsive artwork without the healt
     assert.match(page, /border-radius:0/);
     assert.match(page, /margin:-96px auto/);
   }
-  assert.match(anime, /anime-art/);
+  assert.match(anime, /class="hero-matrix"/);
+  assert.doesNotMatch(anime, /class="hero-art/);
+  for (const page of [gpt, warranty]) assert.match(page, /class="hero-art/);
   assert.match(gpt, /ai-art/);
   assert.match(warranty, /warranty-art/);
   assert.doesNotMatch(homeShell, /النظام يعمل بكفاءة/);
@@ -132,7 +133,11 @@ test('service and warranty forms wait for submission and verify only after a mat
       return elements.get(id);
     };
     let status = 404;
+    const clock = { now: 10000 };
+    const session = new Map();
     runInNewContext(script, {
+      Date: class extends Date { static now() { return clock.now; } },
+      sessionStorage: { getItem: key => session.get(key) || null, setItem: (key, value) => session.set(key, value) },
       cleanOrder: normalizeOrderNumber, isAdministrativeOrderBlock, URLSearchParams, TypeError,
       ServiceIcon: order => order.service_type,
       document: { getElementById: element, querySelector: selector => selector === '.hero-copy h1'
@@ -160,9 +165,22 @@ test('service and warranty forms wait for submission and verify only after a mat
     assert.match(element(messageId).textContent, /غير مسجل/);
     assert.match(input.value, /123457$/, file);
     status = 409;
+    if (file === 'crunchyroll') {
+      await submit();
+      assert.match(element(messageId).textContent, /ثانيتين/);
+      assert.deepEqual(calls, ['search', '123457'], file);
+      clock.now += 2100;
+    }
     await submit();
     assert.match(element(messageId).textContent, /قيد التجهيز/);
     status = 200;
+    clock.now += 2100;
+    if (file === 'crunchyroll') {
+      await submit();
+      assert.match(element(messageId).textContent, /قيد التجهيز/);
+      assert.deepEqual(calls, ['search', '123457', 'search', '123457'], file);
+      clock.now += 15000;
+    }
     await submit();
     assert.deepEqual(calls, ['search', '123457', 'search', '123457', 'search', '123457', 'verify'], file);
   }

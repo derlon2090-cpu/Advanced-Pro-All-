@@ -77,6 +77,8 @@ const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets
 await mkdir(publicDir, { recursive: true });
 await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
+await mkdir(resolve(publicDir, "icons"), { recursive: true });
+await cp(resolve(root, "assets/icons/crunchyroll.svg"), resolve(publicDir, "icons/crunchyroll.svg"));
 const browserModules = [
   'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',

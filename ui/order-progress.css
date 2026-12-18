@@ -240,3 +240,93 @@ html[data-order-progress="details"] .clean-footer { display: none; }
   .service-page [data-order-entry] :is(.field-shell input, .order-input) { font-size: 1.05rem; }
   .service-page [data-order-entry] :is(.primary, .btn.orange) { margin-top: 20px; }
 }
+/* Crunchyroll inquiry: the same visual shell at every search viewport. */
+.anime-page { background:#080e1b!important; }
+.anime-page .service-shell { min-height:100dvh; display:flex; flex-direction:column; overflow:clip; background:#080e1b; }
+.crunchy-header { position:relative; z-index:4; width:100%; background:#080d19; border-bottom:1px solid #ffffff13; }
+.crunchy-header-inner { width:min(1140px,100%); min-height:70px; margin:auto; padding:0 24px; display:flex; align-items:center; justify-content:space-between; gap:22px; }
+.crunchy-brand { display:inline-flex; flex:none; align-items:center; gap:9px; color:#fff; text-decoration:none; white-space:nowrap; }
+.crunchy-brand .advanced-mark { width:34px; height:34px; object-fit:contain; }
+.crunchy-brand .brand-name { font-size:.95rem; font-weight:900; line-height:1.05; }
+.crunchy-brand small { display:block; margin-top:3px; font:600 .55rem Arial,sans-serif; letter-spacing:.04em; }
+.crunchy-brand .brand-divider { width:1px; height:28px; margin-inline:3px; background:#64748b77; }
+.crunchy-brand .crunchy-mark { width:31px; height:31px; object-fit:cover; border-radius:50%; }
+.crunchy-nav { display:flex; justify-content:center; align-items:center; gap:clamp(10px,1.5vw,20px); min-width:0; }
+.crunchy-nav a { color:#e7e9ee; text-decoration:none; white-space:nowrap; font-size:clamp(.7rem,.95vw,.86rem); font-weight:700; }
+.crunchy-nav a:hover,.crunchy-footer-inner a:hover { color:#ffad6b; }
+.crunchy-account { display:inline-flex; flex:none; align-items:center; gap:7px; min-height:39px; padding:5px 10px; border:1px solid #ffffff26; border-radius:10px; background:#ffffff09; color:#f8fafc; font-size:.78rem; font-weight:800; text-decoration:none; white-space:nowrap; }
+.crunchy-account span { border-radius:5px; padding:2px 5px; background:#c3903033; color:#f4c778; font-size:.62rem; }
+.crunchy-mobile-return { display:none; }
+.anime-page:not(.order-details-open) .hero { min-height:290px; padding:67px 24px 95px; background:linear-gradient(118deg,#fa781c 0%,#f47521 55%,#e9650b 100%); }
+.anime-page:not(.order-details-open) .hero::before { background-image:radial-gradient(#ffffff50 1px,transparent 1.3px); background-size:18px 18px; opacity:.5; mask-image:linear-gradient(90deg,#000,transparent 37%,transparent 63%,#000); }
+.anime-page:not(.order-details-open) .hero-copy { width:min(1140px,100%); margin:0 auto; text-align:center; text-shadow:none; }
+.anime-page:not(.order-details-open) .hero h1 { display:block; margin:6px 0 10px; max-width:none; color:#fff; font-size:clamp(1.875rem,3.5vw,3rem); font-weight:900; letter-spacing:.015em; line-height:1.35; }
+.anime-page:not(.order-details-open) .hero p { margin:auto; max-width:720px; color:#fff; font-size:clamp(.9rem,1.3vw,1.05rem); font-weight:700; line-height:1.8; }
+.anime-page:not(.order-details-open) .hero-status,.anime-page:not(.order-details-open) .hero-matrix { display:none; }
+.anime-page:not(.order-details-open) .stage { width:min(1140px,calc(100% - 48px)); margin:-42px auto 52px; padding:0 8px; }
+.anime-page:not(.order-details-open) .stage > [data-order-entry] { width:min(100%,520px); max-width:520px; min-height:0; margin:auto; padding:28px 30px 24px; border:1px solid #33415599; border-radius:20px; background:#0e1422; box-shadow:0 22px 42px #0008; }
+.anime-page:not(.order-details-open) #entry.panel { background:#0e1422; border-color:#33415599; }
+.anime-page:not(.order-details-open) #entry .panel-head { margin:0 0 14px; }
+.anime-page:not(.order-details-open) #entry .panel-head h2 { font-size:1.03rem; }
+.anime-page:not(.order-details-open) #entry .field-shell input { height:52px; padding:0 14px 0 105px; border:1px solid #334155; border-radius:10px; background:#090e1a; font-size:.87rem; font-weight:600; text-align:right; }
+.anime-page:not(.order-details-open) #entry .field-shell input::placeholder { color:#9da8b9; }
+.anime-page:not(.order-details-open) #entry .paste { left:8px; min-width:56px; height:34px; padding:0 7px; border:0; border-radius:7px; background:#202a3d; font-size:.76rem; }
+.clear-order { position:absolute; z-index:2; left:70px; top:50%; transform:translateY(-50%); width:28px; height:32px; padding:0; border:0; background:none; color:#aab7c8; font-size:1.3rem; }
+.anime-page:not(.order-details-open) #entry .primary { min-height:52px; margin-top:18px; border-radius:10px; background:linear-gradient(100deg,#f56611,#fa8424); box-shadow:0 6px 20px #f4752145; font-size:.96rem; }
+.anime-page:not(.order-details-open) #entry .message { min-height:0; margin:7px 0 0; }
+.anime-page:not(.order-details-open) #entry .message:empty { display:none; }
+.crunchy-service-status { display:table; max-width:100%; margin:15px auto 0; padding:5px 12px; border:1px solid #187a5b66; border-radius:999px; background:#0d322c; color:#57d5a1; font-size:.73rem; font-weight:800; text-align:center; line-height:1.55; }
+.status-dot { display:inline-block; width:8px; height:8px; margin-inline-end:5px; border-radius:50%; background:#21d27d; box-shadow:0 0 0 3px #21d27d27; }
+.anime-page .clean-footer,.anime-page .details-footer { width:100%; margin:auto 0 0; padding:0; border-top:1px solid #ffffff20; border-radius:0; background:#0b1220; box-shadow:none; direction:rtl; text-align:initial; }
+.anime-page .crunchy-footer-inner { width:min(1140px,100%); margin:auto; padding:23px 24px 18px; }
+.crunchy-footer-top,.crunchy-footer-bottom { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.crunchy-footer-top { padding-bottom:17px; border-bottom:1px solid #ffffff1b; }
+.crunchy-footer-top .footer-brand { display:inline-flex; align-items:center; gap:10px; color:#fff; text-decoration:none; }
+.crunchy-footer-top .footer-brand img { width:38px; height:38px; object-fit:contain; }
+.crunchy-footer-top .footer-brand strong,.crunchy-footer-top .footer-brand small { display:block; }
+.crunchy-footer-top .footer-brand strong { font-size:1rem; }
+.crunchy-footer-top .footer-brand small { color:#aab5c7; font-size:.72rem; }
+.anime-page .crunchy-footer-top .footer-links { display:flex; flex-wrap:wrap; align-items:center; gap:8px 15px; direction:rtl; white-space:normal; }
+.anime-page .crunchy-footer-top .footer-links a,.anime-page .crunchy-footer-top .footer-links button { width:auto; padding:0!important; border:0!important; background:none!important; color:#d4d9e3; font-size:.78rem; text-decoration:none; }
+.anime-page .crunchy-footer-top .footer-links a { display:inline!important; }
+.crunchy-footer-bottom { padding-top:16px; color:#a6b0c0; font-size:.7rem; }
+.crunchy-footer-bottom > div { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+.crunchy-footer-bottom > div > span { padding:4px 9px; border:1px solid #ffffff26; border-radius:999px; white-space:nowrap; }
+.crunchy-footer-bottom .salla-badge { border-color:#16835c88; background:#073d30; color:#5ee6ac; }
+.crunchy-footer-bottom .security-badge { background:#172133; color:#cbd5e1; }
+.anime-page.order-details-open .crunchy-header { display:block; }
+.anime-page.order-details-open .details-footer>* { width:100%; }
+@media (min-width:744px) and (max-width:1024px) and (orientation:portrait) {
+  .anime-page:not(.order-details-open) .stage { width:min(680px,100%); padding-inline:24px; }
+  .crunchy-header-inner,.anime-page .crunchy-footer-inner { padding-inline:max(1.5rem,env(safe-area-inset-left)) max(1.5rem,env(safe-area-inset-right)); }
+  .crunchy-nav { gap:9px; }
+  .crunchy-nav a { font-size:.68rem; }
+  .crunchy-account { font-size:.68rem; }
+}
+@media (min-width:744px) and (max-width:1024px) {
+  .anime-page:not(.order-details-open) .stage,.anime-page:not(.order-details-open) .hero,.crunchy-header-inner,.anime-page .crunchy-footer-inner { transition:width .3s ease,padding .3s ease,margin .3s ease; }
+  .anime-page:not(.order-details-open) .stage { padding-inline:max(1.5rem,env(safe-area-inset-left)) max(1.5rem,env(safe-area-inset-right)); }
+}
+@media (max-width:900px) {
+  .crunchy-nav { display:none; }
+}
+@media (max-width:743px) {
+  .crunchy-header-inner { min-height:58px; padding: max(12px,env(safe-area-inset-top)) 16px 10px; gap:8px; }
+  .crunchy-brand .advanced-mark { width:28px; height:28px; }
+  .crunchy-brand .brand-name { font-size:.77rem; }
+  .crunchy-brand small { font-size:.45rem; }
+  .crunchy-brand .brand-divider { height:24px; margin:0; }
+  .crunchy-brand .crunchy-mark { width:25px; height:25px; }
+  .crunchy-account { display:none; }
+  .crunchy-mobile-return { display:inline-flex; align-items:center; flex:none; min-height:35px; padding:4px 8px; border:1px solid #ffffff2b; border-radius:8px; background:#ffffff0a; color:#e8ebf0; font-size:.69rem; font-weight:800; }
+  .anime-page:not(.order-details-open) .hero { min-height:280px; padding:61px 18px 83px; }
+  .anime-page:not(.order-details-open) .hero h1 { font-size:1.5rem; }
+  .anime-page:not(.order-details-open) .hero p { font-size:.84rem; }
+  .anime-page:not(.order-details-open) .stage { width:calc(100% - 32px); margin-top:-46px; padding:0; }
+  .anime-page:not(.order-details-open) .stage > [data-order-entry] { padding:21px 16px; border-radius:16px; }
+  .anime-page:not(.order-details-open) #entry .field-shell input { font-size:.78rem; padding-left:101px; }
+  .anime-page .crunchy-footer-inner { padding:19px 16px max(18px,env(safe-area-inset-bottom)); }
+  .crunchy-footer-top,.crunchy-footer-bottom { align-items:flex-start; flex-direction:column; gap:12px; }
+  .crunchy-footer-top .footer-brand { align-self:flex-start; }
+  .crunchy-footer-bottom { font-size:.65rem; }
+}

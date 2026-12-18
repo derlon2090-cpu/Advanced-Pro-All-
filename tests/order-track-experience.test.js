@@ -585,7 +585,7 @@ test('all public portals retain device recovery while removing the old loader', 
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
     assert.equal(html.match(/id="orderProgress"/g)?.length, 1, name);
     assert.doesNotMatch(html, /class="verification-orbit"|جارٍ التحقق من الطلب…|verification-done-label/);
-    assert.match(html, /class="clean-footer"/);
+    assert.match(html, /class="clean-footer(?:\s|\")/);
     assert.match(html, /الدعم الفني/);
     assert.match(html, /© 2026 بوابة أدفانسد برو/);
     assert.doesNotMatch(html, /آراء عملائنا المعتمدة|id="socialProof"|id="proofTrack"/);
