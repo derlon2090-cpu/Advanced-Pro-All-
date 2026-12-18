@@ -265,13 +265,14 @@ test('the shared card offers a transfer only when the verifier reports an unused
   assert.equal(await exhausted, null);
 });
 
-test('pending orders open the details page without a device challenge or vault data', async () => {
+test('main lookup verifies pending orders before opening prepared details', async () => {
   const [home,details,progress] = await Promise.all([
     readFile(new URL('../ui/single-order-home.html', import.meta.url),'utf8'),
     readFile(new URL('../ui/order-track.html', import.meta.url),'utf8'),
     readFile(new URL('../lib/order-progress.js', import.meta.url),'utf8'),
   ]);
-  assert.match(home,/previewOnly:.*awaiting_restock/);
+  assert.match(home,/previewOnly: data\.generalDetails !== true && .*awaiting_restock/);
+  assert.match(progress,/if \(generalDetails && onVerified\) \{[\s\S]*?verifyOrderDevice\([\s\S]*?prepareOrderDetails/);
   assert.match(progress,/if \(previewOnly\) \{[\s\S]*?url\.searchParams\.set\('preview', '1'\);[\s\S]*?location\.assign\(url\)/);
   assert.match(details,/get\('preview'\) === '1'[\s\S]*?await loadVerifiedOrder\(\)/);
   assert.doesNotMatch(details,/order\.acknowledged_at/);
@@ -313,6 +314,63 @@ test('lookup progress starts empty and completes device verification before navi
   assert.match(home, /gate: \['done','done','active'\]/);
   assert.match(home, /onDeviceVerified: \(\) => setLookupStage\('gate'\)/);
   assert.match(progress, /onDeviceVerified\?\.\(\);[\s\S]*?if \(onVerified\) \{[\s\S]*?await onVerified\(\)/);
+});
+
+test('main lookup waits for verified details and session history before opening the order', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const ticket = 'lt_public-summary-ticket';
+  const canonical = 'canonical-order-token-123456';
+  const routes = [], stages = [], requests = [], saved = new Map();
+  let anchor = '', releaseHistory, historyRequested;
+  const historyStarted = new Promise(resolve => { historyRequested = resolve; });
+  const historyResponse = new Promise(resolve => { releaseHistory = resolve; });
+  const { openOrderDetails: open, consumePreparedOrder: consume } = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\n({ openOrderDetails, consumePreparedOrder });',
+    {
+      document: { documentElement: { dataset: {} }, getElementById: () => null },
+      navigator: { userAgent: 'Chrome' }, window: { addEventListener() {} },
+      location: { origin: 'https://advpro.app', hostname: 'advpro.app', host: 'advpro.app', assign: value => routes.push(value) },
+      URL, AbortSignal, setTimeout, clearTimeout, officialHosts: { app: 'advpro.app' }, isInAppBrowser: () => false,
+      collectDeviceDna: async () => ({ deviceName: 'Customer device' }),
+      getBindAnchor: async () => anchor,
+      saveBindAnchor: async (_token, value) => { anchor = value; },
+      sessionStorage: { setItem: (key, value) => saved.set(key, value), getItem: key => saved.get(key), removeItem: key => saved.delete(key) },
+      fetch: async (url, options = {}) => {
+        requests.push([url, options.headers]);
+        if (url === '/api/public/verify-device') {
+          const action = JSON.parse(options.body).action;
+          const data = action === 'challenge' ? { challenge: 'challenge' } :
+            { allowed: true, trackingToken: canonical, bindAnchor: 'device-anchor', proof: '1234567890.' + 'a'.repeat(64) };
+          return { ok: true, status: 200, headers: { get: () => null }, json: async () => data };
+        }
+        if (url.startsWith('/api/public/track?')) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ order: { device_verified: true, order_number: '123' } }) };
+        if (url.includes('/session-logs')) { historyRequested(); return historyResponse; }
+        throw new Error('Unexpected request: ' + url);
+      },
+    },
+  );
+  const opening = open({ token: ticket, destination: '/' + ticket, generalDetails: true,
+    onDeviceVerified: () => stages.push('device'), onVerified: () => stages.push('ready') });
+  await historyStarted;
+  assert.deepEqual(routes, []);
+  assert.deepEqual(stages, ['device']);
+  assert.equal(requests.find(([url]) => url.startsWith('/api/public/track?'))[1]['x-device-bind-anchor'], 'device-anchor');
+  releaseHistory({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ events: [] }) });
+  assert.equal(await opening, true);
+  assert.deepEqual(stages, ['device', 'ready']);
+  assert.deepEqual(routes, ['/' + canonical]);
+  assert.equal(JSON.parse(saved.get('ap_prepared_order:' + canonical)).payload.order.device_verified, true);
+  assert.equal(consume(canonical).sessionEvents.length, 0);
+  assert.equal(consume(canonical), null);
+});
+
+test('order document has a visible branded fallback until prepared details render', async () => {
+  const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
+  assert.match(html, /id="portalLoading"[^>]*role="status"/);
+  assert.match(html, /#portal:has\(> \*\) \+ #portalLoading \{ display:none; \}/);
+  assert.match(source, /const prepared = consumePreparedOrder\(token\);[\s\S]*?await loadVerifiedOrder\(false, prepared\.payload\)/);
+  assert.doesNotMatch(html, /verification-orbit|جارٍ التحقق من الطلب…/);
 });
 
 test('account credentials require the registered phone last four digits and follow the approved session window', async () => {

@@ -250,6 +250,11 @@
     const setLookupStage = stage => {
       if (!tracker) return;
       tracker.dataset.stage = stage;
+      if (lookupState === 'loading' && actionLabel) actionLabel.textContent = {
+        loading: 'جارٍ مطابقة الطلب مع سلة…',
+        device: 'جارٍ فحص الجهاز ومطابقته…',
+        gate: 'جارٍ تجهيز تفاصيل الطلب وسجل الجلسة…',
+      }[stage] || actionLabel.textContent;
       const phases = {
         loading: ['active','waiting','waiting'],
         device: ['done','active','waiting'],
@@ -471,6 +476,9 @@
           return;
         }
         if ((result.ok || data.code === 'DEVICE_MISMATCH') && data.redirectTo) {
+          if (data.trackingToken && /^[0-9]{1,30}$/.test(orderNumber)) {
+            try { sessionStorage.setItem('ap_order_number:' + data.trackingToken, orderNumber); } catch {}
+          }
           setMatched();
           orderProgress = await import('/lib/order-progress.js');
           const { openOrderDetails } = orderProgress;
@@ -478,7 +486,7 @@
           showMessage();
           navigating = await openOrderDetails({
             token: data.trackingToken, destination: data.redirectTo, generalDetails:data.generalDetails === true,
-            previewOnly: ['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(data.order?.status),
+            previewOnly: data.generalDetails !== true && ['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(data.order?.status),
             onOtherOrder: () => { orderInput.value = ''; updateTools(); },
             onDeviceVerified: () => setLookupStage('gate'),
             onVerified: () => { setState('success'); },

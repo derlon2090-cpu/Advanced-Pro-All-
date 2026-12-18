@@ -45,7 +45,7 @@ test('resume uses short service labels and respects order field priority', async
     assert.equal(meta.id, id);
     assert.match(await read('assets/icons/services/' + id + '.svg'), /<path/);
   }
-  assert.equal(serviceMeta({portal_type:'ANIME', product_name:'Gemini'}).name, 'كرانشي رول');
+  assert.equal(serviceMeta({portal_type:'ANIME', product_name:'Gemini'}).name, 'Google Gemini');
   assert.equal(serviceMeta({title:'خدمة خاصة شهرية - عرض'}).name, 'خدمة خاصة');
 });
 

@@ -16,6 +16,7 @@ test('Gemini product title takes precedence over stale Crunchyroll mapping', () 
 
 test('Crunchyroll keeps its portal while DeepSeek has its own service presentation', () => {
   assert.equal(identifiedService({product_name:'اشتراك كرانشي رول'}),'crunchyroll');
+  assert.equal(subscriptionLabel({product_name:'اشتراك كرانشي رول - ملف خاص',account_mode:'shared'}),'ملف خاص');
   const deepseek={product_name:'DeepSeek Pro',service_type:'crunchyroll',portal_type:'crunchyroll',status:'delivered',device_verified:true};
   assert.equal(serviceMeta(deepseek).id,'deepseek');
   assert.equal(subscriptionLabel(deepseek),'على إيميلك - خاص');

@@ -2,6 +2,11 @@
 <style>
   html.current-track body { visibility: visible !important; }
   body.order-track-ready { background: #071a35 !important; }
+  #portalLoading { min-height:100dvh; display:grid; align-content:center; justify-items:center; gap:14px; background:#080f1d; color:#f8fafc; font-weight:700; }
+  #portalLoading img { width:48px; height:48px; object-fit:contain; animation:portalLoadingPulse 1.5s ease-in-out infinite; }
+  #portal:has(> *) + #portalLoading { display:none; }
+  @keyframes portalLoadingPulse { 50% { opacity:.55; transform:scale(.95); } }
+  @media (prefers-reduced-motion:reduce) { #portalLoading img { animation:none; } }
   html.current-track body { background: #071a35 !important; }
   html.current-track .top, html.current-track .shell > .footer { display: none !important; }
   html.current-track .shell { max-width: none; padding: 0; }
@@ -341,8 +346,7 @@
   .order-details .dashboard-brand h1 { margin:0; color:#fff4e5; font-size:clamp(1.9rem,3.6vw,2.75rem); line-height:1.15; white-space:nowrap; text-shadow:0 2px 10px #48190a75; }
   .order-details .dashboard-wordmark { display:flex; align-items:center; gap:8px; color:#fff4e5; font-size:clamp(.84rem,1.5vw,1.2rem); font-weight:800; line-height:1.12; white-space:nowrap; }
   .order-details .dashboard-wordmark small { display:block; margin-top:3px; font-size:.61em; letter-spacing:.05em; }
-  .order-details .brand-symbol { position:relative; width:1.95em; aspect-ratio:1; border-radius:50%; background:linear-gradient(135deg,#ff9e50,#e25e2a); }
-  .order-details .brand-symbol::after { content:""; position:absolute; inset:17% 17% 13% 13%; border-radius:50%; background:#713315; box-shadow:inset -.38em .14em #e97c3e; }
+  .order-details .brand-symbol { width:2em; height:2em; object-fit:contain; flex:none; }
   .order-details .switch-order-button { justify-self:end; width:auto; min-height:38px; padding:7px 12px; border-radius:9px; background:#ffe0ab42; border-color:#ffdf9e70; color:#fff5e8; box-shadow:0 4px 14px #58300852,inset 0 0 9px #ffdea531; }
   .order-details .switch-order-button span { color:inherit; }
   .order-details .dashboard-summary { background:linear-gradient(90deg,#3b241c,#151b26 76%); border-bottom:1px solid #343d49; }
@@ -516,7 +520,6 @@
     padding-right:max(var(--gutter),env(safe-area-inset-right));
   }
   .order-details .portal-mast { margin-block:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding-block:max(12px,env(safe-area-inset-top)) 12px; }
-  .order-details .brand-symbol::after { background:#101725; }
   .order-details .switch-order-button { white-space:nowrap; font-size:12px; padding:6px 14px; background:#222936; border:1px solid #ffffff2b; box-shadow:none; }
   .order-details .track-night { padding-block:clamp(16px,2vw,26px) 10px; }
   .order-details .track-stack { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:stretch; }
@@ -576,7 +579,7 @@
   @media (max-width:430px) {
     .order-details .dashboard-summary .order-wrap { font-size:10px; }
     .order-details .dashboard-summary .order-wrap > span { padding-inline:5px; }
-    .order-details .dashboard-summary .summary-order-number .copy-button,.order-details .dashboard-summary .summary-number-full { display:none; }
+    .order-details .dashboard-summary .summary-number-full { display:none; }
     .order-details .dashboard-summary .summary-number-short { display:inline; }
   }
   .order-details .portal-mast { padding-block:max(5px,env(safe-area-inset-top)) 5px; }
@@ -595,7 +598,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,256})\/?$/);
     if (!directOrderMatch && !location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
-    const { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer } = await import('/lib/order-progress.js');
+    const { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer, consumePreparedOrder } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
     const { expiryError, mountRenewalCard, watchSubscriptionExpiry } = await import('/lib/subscription-renewal-client.js');
     const showExpired = data => {
@@ -618,6 +621,7 @@
     if (!portal) return;
     document.body.classList.add('order-track-ready');
     let token = directOrderMatch?.[1] || location.pathname.split('/').filter(Boolean)[1] || '';
+    let preparedSessionEvents = null;
     let statusRefreshTimer, stopCredentialReveal = () => {};
     let compensationMismatchLogged=false;const logCompensationMismatch=()=>{if(compensationMismatchLogged||!location.pathname.startsWith('/compensate/'))return;compensationMismatchLogged=true;fetch('/api/public/compensate/'+encodeURIComponent(token),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reason:'other'})}).catch(()=>{})};
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -676,7 +680,10 @@
       const state = orderState(order), statusLabel = state.label, statusClass = state.cls;
       const pending = !state.active && !state.expired;
       const verified = order.device_verified === true;
-      const number = String(order.order_number || '').replace(/^#/, '');
+      const savedNumber = (() => { try { return sessionStorage.getItem('ap_order_number:' + token) || ''; } catch { return ''; } })();
+      const storedNumber = String(order.order_number || '').replace(/^#/, '');
+      const number = /^[0-9]{1,30}$/.test(storedNumber) && !/^0+$/.test(storedNumber)
+        ? storedNumber : /^[0-9]{1,30}$/.test(savedNumber) ? savedNumber : '';
       if (general && /^[0-9]{1,30}$/.test(number)) sessionStorage.setItem('ap_summary_order_number:' + token, number);
       const hasNumber = /^[0-9]+$/.test(number) && Number(number) > 0;
       const orderId = number ? '<bdi dir="ltr">#' + escapeHtml(number) + '</bdi>' : '<span aria-label="رقم الطلب غير متاح">غير متاح</span>';
@@ -817,7 +824,7 @@
         ? '<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><h1>بوابة الطلب</h1>'+switchButton+'</div></section><section class="track-night"><div class="order-wrap"><div class="track-stack">'+compensationCards+'</div></div></section></main>'
         : `<main class="order-portal order-details" dir="rtl">
           <div class="portal-mast-bar"><header class="order-wrap portal-mast">
-            <div class="dashboard-wordmark"><span class="brand-symbol" aria-hidden="true"></span><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span></div>
+            <div class="dashboard-wordmark"><img class="brand-symbol" src="/assets/bawaba-favicon.png" alt=""><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span></div>
             ${switchButton}
           </header></div>
           <div class="track-hero"><div class="order-wrap dashboard-heading">
@@ -871,7 +878,8 @@
       mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
       if (verified) mountCustomerSecurityLog(portal.querySelector('#quickActionDock') || portal.querySelector('.track-stack'), token, order);
       stopSessionLog();
-      stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id);
+      stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id, preparedSessionEvents);
+      preparedSessionEvents = null;
       clearTimeout(statusRefreshTimer);
       if (!state.active && !state.expired && !directCompensation) {
         const displayedToken = token;
@@ -1056,6 +1064,12 @@
       await loadVerifiedOrder(true);
     };
     try {
+      const prepared = consumePreparedOrder(token);
+      if (prepared) {
+        preparedSessionEvents = prepared.sessionEvents;
+        await loadVerifiedOrder(false, prepared.payload);
+        return;
+      }
       if (generalView) {
         const summary = await loadOrder();
         enterVerified(summary);
@@ -1070,9 +1084,13 @@
       if (resumed) {
         await loadVerifiedOrder(false, resumed);
       } else {
-        setOrderProgress('search');
-        await previewOrder(token);
-        await showOrder();
+        const returning = await loadOrder().catch(() => null);
+        if (returning?.order?.device_verified) await loadVerifiedOrder(false, returning);
+        else {
+          setOrderProgress('search');
+          await previewOrder(token);
+          await showOrder();
+        }
       }
     } catch (error) {
       if (showExpired(error.data)) return setOrderProgress();
