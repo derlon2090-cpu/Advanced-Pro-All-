@@ -301,6 +301,20 @@ test('home verifies on the lookup page before opening the details document', asy
   assert.match(source, /\.single-card\[data-state="loading"\]/);
 });
 
+test('lookup progress starts empty and completes device verification before navigation', async () => {
+  const [home, progress] = await Promise.all([
+    readFile(new URL('../ui/single-order-home.html', import.meta.url), 'utf8'),
+    readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8'),
+  ]);
+  assert.match(home, /\.lookup-progress i \{[^}]*width: 0;/);
+  assert.match(home, /\.lookup-progress \{[^}]*direction: rtl;/);
+  assert.match(home, /\.lookup-tracker li\.active span \{ animation: lookup-spin/);
+  assert.match(home, /device: \['done','active','waiting'\]/);
+  assert.match(home, /gate: \['done','done','active'\]/);
+  assert.match(home, /onDeviceVerified: \(\) => setLookupStage\('gate'\)/);
+  assert.match(progress, /onDeviceVerified\?\.\(\);[\s\S]*?if \(onVerified\) \{[\s\S]*?await onVerified\(\)/);
+});
+
 test('account credentials require the registered phone last four digits and follow the approved session window', async () => {
   const [trackApi, revealClient, accountPortal, chatgpt, crunchyroll, migration, admin, dashboard] = await Promise.all([
     readFile(new URL('../api/public/track.js', import.meta.url), 'utf8'),
@@ -452,11 +466,11 @@ test('built homepage contains only the current lookup design and disables docume
   assert.ok(config.headers.some(rule => rule.source === '/:path*' && rule.headers.some(header => header.key === 'Cache-Control' && header.value.includes('no-store'))));
 });
 
-test('track routes use a dedicated secure loading document without homepage flashes', async () => {
+test('track routes render order details without the old verification card', async () => {
   const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.match(await headScriptText(html), /dataset\.orderProgress=location\.hash\.startsWith/);
-  assert.match(html, /جارٍ التحقق من الطلب…/);
+  assert.doesNotMatch(html, /جارٍ التحقق من الطلب…|verification-orbit/);
   assert.doesNotMatch(html, /جارِ تجهيز تفاصيل طلبك/);
   assert.doesNotMatch(html, /<form id="singleOrderLookup"/);
   assert.doesNotMatch(html, /id="premiumLookup"/);
@@ -500,7 +514,7 @@ test('device challenge carries the stored anchor for cookie recovery', async () 
   assert.match(source, /const bindAnchor = await getBindAnchor\(token\);\s+const \{ response, data \} = await post\(\{ action: 'challenge', bindAnchor \}\)/);
 });
 
-test('all public portals serve a shared loader and order details open directly', async () => {
+test('all public portals retain device recovery while removing the old loader', async () => {
   const progressCss = await readFile(new URL('../ui/order-progress.css', import.meta.url), 'utf8');
   const homeShell = await readFile(new URL('../ui/single-order-home-shell.html', import.meta.url), 'utf8');
   assert.match(progressCss, /data-order-progress="details"\] \.clean-footer \{ display: none; \}/);
@@ -509,9 +523,7 @@ test('all public portals serve a shared loader and order details open directly',
   for (const name of ['home','track','chatgpt','crunchyroll','compensate']) {
     const html = await readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
     assert.equal(html.match(/id="orderProgress"/g)?.length, 1, name);
-    assert.equal(html.match(/class="verification-orbit"/g)?.length, 1, name);
-    assert.match(html, /جارٍ التحقق من الطلب…/);
-    assert.match(html, /verification-done-label">تم العثور على طلبك/);
+    assert.doesNotMatch(html, /class="verification-orbit"|جارٍ التحقق من الطلب…|verification-done-label/);
     assert.match(html, /class="clean-footer"/);
     assert.match(html, /الدعم الفني/);
     assert.match(html, /© 2026 بوابة أدفانسد برو/);

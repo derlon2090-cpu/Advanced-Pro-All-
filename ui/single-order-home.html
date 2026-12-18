@@ -75,10 +75,12 @@
   .lookup-tracker li span { display: inline-block; width: 24px; }
   .lookup-tracker li.done { color: #10b981; }
   .lookup-tracker li.active { color: #fb923c; }
-  .lookup-progress { height: 4px; overflow: hidden; margin-top: 8px; border-radius: 5px; background: #ffffff1b; }
-  .lookup-progress i { display: block; width: 58%; height: 100%; background: linear-gradient(90deg,#f47521,#fbbf24); transition: width .25s; }
+  .lookup-tracker li.active span { animation: lookup-spin .8s linear infinite; }
+  .lookup-progress { height: 4px; overflow: hidden; margin-top: 8px; border-radius: 5px; background: #ffffff1b; direction: rtl; }
+  .lookup-progress i { display: block; width: 0; height: 100%; background: linear-gradient(90deg,#f47521,#fbbf24); transition: width .3s ease, background-color .3s ease; }
+  .lookup-tracker[data-stage="device"] .lookup-progress i { width: 33%; }
+  .lookup-tracker[data-stage="gate"] .lookup-progress i { width: 67%; background: #10b981; }
   .lookup-tracker[data-stage="success"] .lookup-progress i { width: 100%; background: #10b981; }
-  .lookup-tracker[data-stage="device"] .lookup-progress i { width: 78%; }
   .lookup-tracker p { margin: 6px 0 0; color: #bac5d3; text-align: center; font-size: .76rem; }
   @keyframes lookup-appear { from { opacity: 0; transform: translateY(-5px); } }
   .single-message { min-height: 0; }
@@ -209,7 +211,7 @@
     .info-intro { padding-top: 24px; }
   }
   @media (min-width:651px) { .quick-view-drawer { inset: 50% auto auto 50%; transform: translate(-50%,-50%); height: min(78dvh,720px); border-radius: 22px; border-bottom: 1px solid #f59e0b55; } }
-  @media (prefers-reduced-motion: reduce) { .action-spinner,.lookup-tracker { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .action-spinner,.lookup-tracker,.lookup-tracker li.active span { animation: none !important; } }
 </style>
 <script>
   (() => {
@@ -245,16 +247,31 @@
     };
     let lookupState = 'idle', retryTimer = null;
     const stateLabel = { idle:'متابعة الطلب ←', loading:'جارٍ مطابقة الطلب مع سلة…', success:'✓ تم التحقق — جاري فتح البوابة…', not_found:'متابعة الطلب ←', rejected:'تحقق من الطلب مجددًا' };
+    const setLookupStage = stage => {
+      if (!tracker) return;
+      tracker.dataset.stage = stage;
+      const phases = {
+        loading: ['active','waiting','waiting'],
+        device: ['done','active','waiting'],
+        gate: ['done','done','active'],
+        success: ['done','done','done'],
+      }[stage];
+      if (!phases) return;
+      for (const [index, step] of ['match','device','gate'].entries()) {
+        const row = tracker.querySelector('[data-step="'+step+'"]');
+        if (!row) continue;
+        const phase = phases[index];
+        row.className = phase;
+        const icon = row.querySelector('span');
+        if (icon) icon.textContent = phase === 'done' ? '✓' : phase === 'active' ? '⟳' : '○';
+      }
+    };
     const setState = (state, seconds = 0) => {
       lookupState = state;
       if (card) card.dataset.state = state;
       if (tracker) {
         tracker.hidden = !['loading','success'].includes(state);
-        tracker.dataset.stage = state;
-        for (const [step, phase] of [['match',state === 'success' ? 'done' : 'active'],['device',state === 'success' ? 'done' : 'waiting'],['gate',state === 'success' ? 'done' : 'waiting']]) {
-          const row = tracker.querySelector('[data-step="'+step+'"]');
-          if (row) { row.className = phase; const icon = row.querySelector('span'); if (icon) icon.textContent = phase === 'done' ? '✓' : phase === 'active' ? '⟳' : '○'; }
-        }
+        if (state === 'loading' || state === 'success') setLookupStage(state);
       }
       if (health) health.hidden = lookupUnavailable || !['idle','not_found'].includes(state);
       if (supportLink) supportLink.hidden = state !== 'not_found';
@@ -263,16 +280,7 @@
       orderInput.disabled = state === 'loading' || state === 'success' || state === 'rate_limited';
       for (const tool of [pasteButton, clearButton]) if (tool) tool.disabled = button.disabled;
     };
-    const setMatched = () => {
-      if (!tracker) return;
-      const match = tracker.querySelector('[data-step="match"]');
-      const device = tracker.querySelector('[data-step="device"]');
-      match?.classList.replace('active','done');
-      if (match?.querySelector('span')) match.querySelector('span').textContent = '✓';
-      device?.classList.replace('waiting','active');
-      if (device?.querySelector('span')) device.querySelector('span').textContent = '⟳';
-      tracker.dataset.stage = 'device';
-    };
+    const setMatched = () => setLookupStage('device');
     const startRateLimit = seconds => {
       clearInterval(retryTimer);
       const parsed = /^\d+$/.test(String(seconds || '')) ? Number(seconds) : Math.ceil((Date.parse(seconds) - Date.now()) / 1000);
@@ -472,6 +480,7 @@
             token: data.trackingToken, destination: data.redirectTo, generalDetails:data.generalDetails === true,
             previewOnly: ['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(data.order?.status),
             onOtherOrder: () => { orderInput.value = ''; updateTools(); },
+            onDeviceVerified: () => setLookupStage('gate'),
             onVerified: () => { setState('success'); },
           });
           return;
