@@ -36,6 +36,10 @@ test('customer portals display the verified device and hide pending credentials'
   }
   assert.match(crunchyroll, /id="resetAllowance" dir="ltr"/);
   assert.match(crunchyroll, /id="primaryDeviceDescription"/);
+  assert.doesNotMatch(crunchyroll, /id="returnToOrder"|العودة لتفاصيل الطلب|\$\('returnToOrder'\)/);
+  const name = runInNewContext(crunchyroll.slice(crunchyroll.indexOf('    function currentViewingName('),crunchyroll.indexOf('    let deviceChoice = null;')) + '\ncurrentViewingName;');
+  assert.equal(name({name:'كمبيوتر Windows 11 • Edge'}),'Windows 11');
+  assert.equal(name({os:'Windows 11',browser:'Edge'}),'Windows 11');
   assert.match(crunchyroll, /id="deviceResetShortcut"[^>]+aria-controls="deviceResetControls"/);
   assert.doesNotMatch(crunchyroll, /class="verified-device-card"/);
   assert.match(chatgpt, /1 \/ 1 موثّق/);

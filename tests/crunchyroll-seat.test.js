@@ -44,6 +44,8 @@ test('uses labeled device and location fields, normalizes them and rejects incom
   assert.equal(parse('Windows 11 App').browserBlocked, false);
   assert.ok(parse('Windows 11 App').fingerprint);
   assert.equal(parse('Windows Chrome').browserBlocked, true);
+  assert.equal(parse('Windows 11 • Edge').browserBlocked,true);
+  assert.equal(parse('Windows 11 • Edge').fingerprint,null);
   assert.equal(parse('Ubuntu Linux App').category, 'linux');
   assert.equal(parse('Chromebook ChromeOS App').category, 'chromeos');
   assert.equal(parse('Amazon Fire Tablet').category, 'android');
@@ -256,6 +258,10 @@ test('verified customer selects and permanently retains a streaming screen', asy
   assert.equal((await request('select-device',{...current,order_number:'999'},edge)).body.code,'ORDER_REFERENCE_CHANGED');
   assert.equal((await request('select-device',current,edge)).body.code,'OK');
   assert.equal((await pg.query('select crunchyroll_locked_device_type from orders where id=$1',[orderId])).rows[0].crunchyroll_locked_device_type,'current_device');
+  const savedCurrent = (await pg.query('select bound_stream_device_name,crunchyroll_locked_device_label,bound_stream_device_fingerprint from orders where id=$1',[orderId])).rows[0];
+  assert.equal(savedCurrent.bound_stream_device_name,'Windows 11');
+  assert.equal(savedCurrent.crunchyroll_locked_device_label,'Windows 11');
+  assert.equal(savedCurrent.bound_stream_device_fingerprint,null);
   await sendMail('Windows 11 App\nDevice ID: desktop-0001');
   const approvedCurrent = await request('messages');
   assert.equal(approvedCurrent.body.seat.name,'Windows 11 App');

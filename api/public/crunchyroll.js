@@ -204,7 +204,12 @@ async function handleStartReauth(request, response, selecting) {
     }
   }
   const result = await consumeApproval(order, selecting, selecting ? {
-    mode:body.device_mode, p_category: body.device_category, p_name: cleanText(body.device_label, 100),
+    mode:body.device_mode, p_category:body.device_category,
+    // The portal browser is not the viewing app. The first matched approval
+    // supplies the permanent device name and fingerprint.
+    p_name:body.device_mode === 'current'
+      ? cleanText(order.locked_os_name, 100) || seatCategories[body.device_category]
+      : cleanText(body.device_label, 100),
   } : {});
   if (result.code !== 'OK') return sendSeatError(response, result);
   const isPrivate = accountFor(activeAssignment(order))?.account_mode === 'private';

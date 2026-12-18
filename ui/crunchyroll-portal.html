@@ -12,7 +12,7 @@
 #credentialFields{position:relative}#vaultOrderMark{position:absolute;inset:35% 0 auto;text-align:center;font-size:clamp(2rem,7vw,5rem);font-weight:900;opacity:.04;pointer-events:none;user-select:none}#credentialFields .cred-row{cursor:pointer}
 .device-presets{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}
 .service-shell{min-height:100dvh}.issue-explanation{display:block;margin-top:10px;padding:12px;border:1px solid #ffffff24;border-radius:12px;background:#0e1220eb;color:#e2e8f0;line-height:1.7}.credential-countdown::after{content:"";display:block;height:5px;margin-top:7px;border-radius:8px;background:#fb923c;transform-origin:right;animation:vaultDrain 60s linear forwards}@keyframes vaultDrain{to{transform:scaleX(0)}}
-#dashboard.first-vault > :not(.dashboard-head,.details-columns,.order-back),
+#dashboard.first-vault > :not(.dashboard-head,.details-columns),
     #dashboard.first-vault .details-columns > :not(.vault-card),
     #dashboard.first-vault .dashboard-head > div > :not(.order-ref){display:none!important}
     #dashboard.first-vault .details-columns {display:block;max-width:680px;margin-inline:auto}
@@ -394,8 +394,7 @@
     #dashboard .order-strip .strip-device{min-width:0;overflow:hidden}
     #trustedDevice{overflow:hidden;text-overflow:ellipsis}
     #copyDashboardNumber{font:inherit;font-size:.7rem;line-height:1.25;border:1px solid #ffffff45;border-radius:5px;background:#241918;color:#ffede1;min-height:0;padding:2px 6px}
-    .order-back{justify-self:start;font-size:.78rem;margin-block:-4px}
-    .order-back a,#quickRenewal{color:#e0d5cb}
+    #quickRenewal{color:#e0d5cb}
     .current-device-row:has([aria-pressed=true]),.current-device-row.is-approved-device{border-color:#fa8e53;background:#f9731614}
     #seatModeOptions .seat-mode[aria-pressed=true] .seat-mode-icon{border:2px solid #ff7934;border-radius:50%;background:radial-gradient(circle,#ff7934 0 43%,transparent 47%)}
     #seatModeOptions .current-device-row{padding:0;gap:0}
@@ -454,7 +453,6 @@
           <span class="strip-reset">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span>
           <a id="quickRenewal" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a>
         </div></div>
-        <nav class="order-back"><a id="returnToOrder" href="https://advpro.app/">العودة لتفاصيل الطلب ←</a></nav>
         <ol class="portal-steps" aria-label="خطوات تفعيل الطلب"><li id="stepVault" class="is-current"><span class="step-number">01</span><span class="step-label">بيانات الحساب والملف</span></li><li id="stepDevice"><span class="step-number">02</span><span class="step-label">جهاز المشاهدة المعتمد</span></li><li id="stepApproval"><span class="step-number">03</span><span class="step-label">استقبال موافقة الدخول</span></li></ol>
         <div class="details-columns">
         <section class="card decor-card vault-card">
@@ -722,7 +720,6 @@
       orderData = payload;
       const dashboard = $('dashboard');
       dashboard.classList.add('first-vault');
-      $('returnToOrder').href = 'https://advpro.app/' + encodeURIComponent(token);
       renderOrderNumber(payload.order);
       $('orderLabel').replaceChildren(ServiceIcon(payload.order), serviceMeta(payload.order).name);
       let claimed = false;
@@ -827,6 +824,10 @@
       $('copyDashboardNumber').onclick=()=>copy(number,$('copyDashboardNumber'));
     }
     const seatNames = {tv:'📺 شاشة تلفاز ذكية', apple:'🍎 أجهزة آبل', android:'📱 جوال / تابلت أندرويد', windows:'🖥️ جهاز Windows', linux:'🖥️ جهاز Linux', chromeos:'💻 جهاز ChromeOS', console:'🎮 جهاز ألعاب', other:'🔹 جهاز بنظام آخر'};
+    function currentViewingName(device) {
+      // Older portal snapshots included the browser after the separator.
+      return String(device?.os || device?.name || '').split(/[•·]/)[0].replace(/^كمبيوتر\s+/, '').trim() || 'الجهاز الموثّق';
+    }
     let deviceChoice = null;
     const draftKey = () => 'crunchy-choice:' + orderData.order.trusted_device?.deviceId + ':' + orderData.order.order_number;
     function renderSeat(seat) {
@@ -834,7 +835,7 @@
       if (locked) {
         const current = seat.locked_device?.type === 'current_device' ||
           (!seat.locked_device?.type && deviceChoice?.mode === 'current' && deviceChoice.category === seat.category);
-        deviceChoice={mode:current?'current':'other', category:seat.category, label:seat.name || seatNames[seat.category]};
+        deviceChoice={mode:current?'current':'other', category:seat.category, label:current && !seat.verified ? currentViewingName(orderData.order.trusted_device) : seat.name || seatNames[seat.category]};
         selectedSeatMode='trusted';
         deviceChoiceConfirmed=true;
       }
@@ -856,6 +857,9 @@
       proof.textContent=seat?.verified ? 'معتمد ✓' + (seat.deviceId ? ' · '+seat.deviceId : '') :
         locked ? 'بانتظار أول موافقة مطابقة' : 'تم الاختيار ✓';
       for (const id of ['deviceResetShortcut','deviceResetControls','selfResetStatus']) row.append($(id));
+      if (current && !seat?.verified && orderData.order.trusted_device?.deviceId) {
+        proof.textContent+=' · معرّف الجهاز '+orderData.order.trusted_device.deviceId;
+      }
       $('deviceLockedNote').hidden=!locked;
       $('mailMatchHint').hidden=!locked;
       $('approvalSeatLabel').textContent=selected ? deviceChoice.label : '';
@@ -1164,7 +1168,6 @@
       plainPassword='';
       $('orderLabel').replaceChildren(ServiceIcon(order), serviceMeta(order).name);
       renderOrderNumber(order);
-      $('returnToOrder').href = 'https://advpro.app/' + encodeURIComponent(token);
       $('auditBadge').textContent='طلب #'+order.order_number;
       const days=order.expires_at?Math.max(0,Math.ceil((new Date(order.expires_at)-Date.now())/86400000)):0;
       const renewal = $('quickRenewal');
@@ -1187,7 +1190,7 @@
         try {
           const saved=JSON.parse(sessionStorage.getItem(draftKey()));
           if (saved && ['current','other'].includes(saved.mode) && Object.hasOwn(seatNames,saved.category) && typeof saved.label==='string') {
-            deviceChoice=saved;
+            deviceChoice=saved.mode==='current' ? {...saved,label:currentViewingName(order.trusted_device)} : saved;
             selectedSeatMode=saved.mode;
             deviceChoiceConfirmed=true;
           }
@@ -1204,11 +1207,9 @@
       const pendingTitle = pending?.querySelector('strong'), pendingDetail = pending?.querySelector('small');
       if (pendingTitle) pendingTitle.textContent = cooldown ? 'عرض البيانات معلّق مؤقتًا' : ready ? 'طلبك قيد التجهيز' : 'بيانات الحساب قيد التجهيز';
       if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : ready ? 'تسليم فوري ومباشر ⚡' : order.credentials_issue==='no_assignment' ? 'لم يُخصّص مقعد بعد. أعد الاستعلام بعد قليل ليتحقق النظام من الحسابات المتاحة.' : order.credentials_issue==='account_credentials_missing' ? 'الحساب الأم مخصّص، لكن بيانات دخوله تحتاج تجهيزًا من الدعم.' : 'لم تكتمل جاهزية الحساب لهذا الطلب. تواصل مع الدعم إذا استمرت الحالة.';
-      const device = order.trusted_device || {};
-      const name = device.name || 'الجهاز الموثّق';
-      const displayName = device.browser && !name.includes('•') ? name + ' • ' + device.browser : name;
-      $('trustedDevice').textContent = displayName.replace(/^كمبيوتر\s+/, '');
-      $('primaryDeviceDescription').textContent = $('trustedDevice').textContent;
+      const currentName = currentViewingName(order.trusted_device);
+      $('trustedDevice').textContent = currentName;
+      $('primaryDeviceDescription').textContent = currentName;
       $('daysRemaining').textContent=days+' يوم';
       $('dashboardStatus').textContent=active?'تم التنفيذ':'قيد التجهيز';
       $('dashboardStatus').classList.toggle('is-pending',!active);
@@ -1522,7 +1523,7 @@
         const selecting=!orderData?.order?.streaming_seat?.category;
         const result=await seatRequest(selecting?'select-device':'start-reauth',{
           accepted:true,device_mode:selecting?deviceChoice.mode:'trusted',
-          ...(selecting?{order_number:orderData.order.order_number,device_category:deviceChoice.category,device_label:deviceChoice.label}: {})
+          ...(selecting?{order_number:orderData.order.order_number,device_category:deviceChoice.category,...(deviceChoice.mode==='other'?{device_label:deviceChoice.label}:{})}: {})
         });
         if(!result) return;
         if (result.seat?.category) {
