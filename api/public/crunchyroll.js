@@ -259,9 +259,8 @@ async function handleAccess(request, response) {
     if (!result?.assigned && !result?.email_account_id) {
       const recovered = await recoverActiveCrunchyrollAssignment(db, order);
       if (recovered.unavailable) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر تخصيص الحساب حاليًا. حاول مجددًا بعد قليل.' });
-      if (!recovered.assigned) return response.status(409).json({ code:'ORDER_PREPARING', message:recovered.credentialsMissing
-        ? 'يوجد حساب أم، لكن بيانات دخوله غير جاهزة أو لا تغطي مدة اشتراكك. جارٍ تجهيز حساب مناسب.'
-        : 'اشتراكك مسجّل ومدفوع، لكن لم يتوفر مقعد جاهز على حساب أم مناسب بعد.' });
+      if (!recovered.assigned) return response.status(409).json({ code:'ORDER_PREPARING', inventoryReason:recovered.reason,
+        message:'اشتراكك مسجّل ومدفوع، لكن لم يتوفر مقعد جاهز مطابق لنوع اشتراكك ومدته. يتطلب المخزون مراجعة قبل التسليم.' });
     }
   }
   const ticket = issueLookupTicket(request, order.tracking_token);

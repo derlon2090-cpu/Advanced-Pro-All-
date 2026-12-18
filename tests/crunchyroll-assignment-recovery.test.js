@@ -14,8 +14,8 @@ test('an active paid Crunchyroll order claims a credential-ready parent through 
   const db=async (path,options={})=>{
     calls.push({path,options});
     if(path.startsWith('email_accounts?')) return {ok:true,json:async()=>[
-      {id:'incomplete',encrypted_connection:{},subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
-      {id:'ready',encrypted_connection:{password:encryptPassword('secret')},subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
+      {id:'incomplete',account_mode:'shared',is_active:true,encrypted_connection:{},subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
+      {id:'ready',account_mode:'shared',is_active:true,encrypted_connection:{password:encryptPassword('secret')},subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
     ]};
     return {ok:true,json:async()=>({code:'OK',account_id:'ready'})};
   };
@@ -36,4 +36,16 @@ test('unpaid and expired orders never enter automatic recovery', async () => {
   assert.equal((await recoverActiveCrunchyrollAssignment(db,{...base,payment_status:'pending'})).assigned,false);
   assert.equal((await recoverActiveCrunchyrollAssignment(db,{...base,payment_status:'paid',expires_at:new Date(Date.now()-86400000).toISOString()})).assigned,false);
   assert.equal(calls,0);
+});
+
+test('recovery reports a stock mismatch without claiming an unsuitable account', async () => {
+  const order={id:'id',store_id:'store',order_number:'000',requested_account_mode:'shared',
+    payment_status:'paid',status:'active',expires_at:new Date(Date.now()+30*86400000).toISOString()};
+  let calls=0;
+  const db=async()=>{calls++;return {ok:true,json:async()=>[{
+    id:'private-account',account_mode:'private',is_active:true,
+    subscription_expires_at:new Date(Date.now()+60*86400000).toISOString(),
+  }]}};
+  assert.deepEqual(await recoverActiveCrunchyrollAssignment(db,order),{assigned:false,reason:'mode_mismatch'});
+  assert.equal(calls,1);
 });
