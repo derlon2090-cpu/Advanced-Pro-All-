@@ -10,6 +10,10 @@ import { preauthCookie } from './helpers/preauth-cookie.js';
 const reply = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, setHeader() { return this; }, json(body) { this.body = body; return this; } });
 
 test('every product has a portal decision, with safe defaults and SKU detection', () => {
+  const gemini = {name:'اشتراك جيمني برو شهر | على ايميلك | Gemini Pro (عرض لفترة محدودة)'};
+  assert.deepEqual(productPortal(gemini,null),{portal_type:'main',portal_url:'https://advpro.app'});
+  assert.equal(productPortal(gemini,{portal_type:'none'}).portal_type,'none');
+  assert.equal(detectedPortalType({name:'Google Gemini – رابط تفعيل عرض 18 شهرًا'}),'none');
   assert.equal(detectedPortalType({ name: 'اشتراك عام' }), 'none');
   assert.equal(detectedPortalType({ sku: 'CRUNCHYROLL-30' }), 'crunchyroll');
   assert.equal(detectedPortalType({ name: 'كرانشي رول' }), 'crunchyroll');
@@ -132,7 +136,7 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
     if (path.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
     if (path.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
     if (path.endsWith('/orders')) return Response.json([{ id: 'id-private', portal_type: portalType, service_type: 'crunchyroll',
-      order_number: '303', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
+      order_number: '303', product_name:'Direct', salla_status:'completed', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
     assert.fail(`Unexpected lookup request: ${path}`);
   });
   const search = async () => {
@@ -149,7 +153,10 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
   assert.doesNotMatch(JSON.stringify(wrong.body), /private@example.com|vault-secret|id-private/);
   portalType = 'none';
   const direct = await search();
-  assert.equal(direct.statusCode, 409);
+  assert.equal(direct.statusCode, 200);
+  assert.equal(direct.body.order.salla_status, 'completed');
+  assert.equal(direct.body.order.product_name, 'Direct');
+  assert.doesNotMatch(JSON.stringify(direct.body), /private@example.com|vault-secret|id-private/);
   assert.equal(direct.body.code, 'no_portal_product');
   assert.equal(direct.body.targetPortalUrl, undefined);
   assert.match(direct.body.explanation.message, /مباشرة/);

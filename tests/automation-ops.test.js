@@ -78,6 +78,14 @@ test('poll checks newest and backfill pages, merges address and maps historical 
   assert.ok(released && marked);
 });
 
+test('backfill ignores rotating URLs and relative times but notices actual edits',()=>{
+  const base={id:42,date:'2026-12-15T12:00:00Z',status:{slug:'pending'},items:[{id:4,quantity:1}],shipping_address:{street:'A'}};
+  const rev=extra=>orderRevision({...base,...extra},Date.parse('2026-12-17')).revision;
+  assert.equal(rev({urls:{customer:'one'},time_ago:1}),rev({urls:{customer:'two'},time_ago:2}));
+  for(const change of [{status:{slug:'paid'}},{items:[{id:4,quantity:2}]},{shipping_address:{street:'B'}},{updated_at:'2026-12-16'}])
+    assert.notEqual(rev(change),rev({}));
+});
+
 test('Salla history starts exactly seven days before first poll in Riyadh',()=>{
   const start=Date.parse('2026-12-17T12:00:00+03:00');
   const row={id:42,date:{date:'2026-12-10 11:59:59.000000',timezone:'Asia/Riyadh'}};

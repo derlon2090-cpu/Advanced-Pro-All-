@@ -27,6 +27,8 @@
   .single-action:hover:not(:disabled) { filter: brightness(1.08); }
   .single-message { margin: 8px 0 0; color: #fda4af; text-align: center; font-size: .8rem; }
   .single-message[data-neutral] { color: #cbd5e1; }
+  .single-message .order-fact { display:block; margin:6px 0; line-height:1.65; overflow-wrap:anywhere; }
+  .single-message strong.order-fact { color:inherit; font-size:1rem; }
   .account-vip { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid #ffffff38; color: white; white-space: nowrap; font-weight: 800; }
   .account-vip-soon { padding: 3px 6px; border-radius: 999px; color: #fde68a; background: #fbbf2429; font-size: .7rem; }
   .portal-health[hidden] { display: none !important; }
@@ -289,6 +291,22 @@
       message.toggleAttribute('data-neutral', neutral);
       message.textContent = text;
     };
+    const showOrderSummary = (order, note) => {
+      showMessage('', true);
+      const labels = {completed:'مكتمل',delivered:'تم التسليم',shipped:'تم الشحن',in_progress:'قيد التنفيذ',
+        processing:'قيد التجهيز',under_review:'قيد المراجعة',pending_payment:'بانتظار الدفع',payment_pending:'بانتظار الدفع',
+        canceled:'ملغي',cancelled:'ملغي',refunded:'مسترد',restored:'مرتجع',paid:'مدفوع',active:'نشط',received:'تم الاستلام'};
+      const status = order.salla_status || order.status;
+      const state = Object.hasOwn(labels,status) ? labels[status] : 'مسجّل لدى المتجر';
+      for (const [tag,value] of [['strong','طلب رقم ' + order.order_number],['span',order.product_name],
+        ['span','حالة الطلب في المتجر: ' + state],['span',note]]) {
+        if (!value) continue;
+        const row = document.createElement(tag);
+        row.className = 'order-fact';
+        row.textContent = value;
+        message.append(row);
+      }
+    };
     const setSubmitting = submitting => setState(submitting ? 'loading' : 'idle');
     orderInput.addEventListener('input', () => {
       if (button.disabled) return;
@@ -380,11 +398,11 @@
         const data = await result.json().catch(() => ({}));
         clearTimeout(lookupDeadline);
         if (data.code === 'no_portal_product') {
-          showMessage(data.explanation?.message || data.message, true);
+          showOrderSummary(data.order, 'يتم تسليم هذا المنتج عبر قنوات المتجر.');
           return;
         }
         if (data.code === 'wrong_portal') {
-          showMessage(data.explanation?.message || data.message, true);
+          showOrderSummary(data.order, 'يمكنك متابعة الخدمة من بوابتها المخصصة.');
           if (['https://advpro.app','https://anime.advpro.app'].includes(data.targetPortalUrl)) {
             const link = document.createElement('a');
             link.href = data.targetPortalUrl + '?order=' + encodeURIComponent(orderNumber);
@@ -400,6 +418,10 @@
           const { mountRenewalCard } = await import('/lib/subscription-renewal-client.js');
           showMessage();
           if (!mountRenewalCard(form.parentElement, data)) showMessage(data.message || 'انتهت مدة الاشتراك.');
+          return;
+        }
+        if (result.ok && data.order?.status === 'received' && data.order.salla_status) {
+          showOrderSummary(data.order);
           return;
         }
         if ((result.ok || data.code === 'DEVICE_MISMATCH') && data.redirectTo) {

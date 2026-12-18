@@ -140,7 +140,7 @@ export default async function handler(request, response) {
     const guard = await failureGuard(request,order).catch(error => { error.lookupRateLimit = true; throw error; });
     if (guard.blocked) return lookupRateLimited(guard.retry_after || 60);
     const query = new URLSearchParams({
-      select: 'id,tracking_token,service_type,portal_type,has_warranty,warranty_expires_at,' + expiryFields,
+      select: 'id,tracking_token,service_type,portal_type,has_warranty,warranty_expires_at,salla_status,' + expiryFields,
       or: `(reference_id.eq.${order},salla_order_id.eq.${order},salla_reference_id.eq.${order},order_number.eq.${order},order_number.eq.#${order})`,
       limit: '1',
     });
@@ -170,6 +170,7 @@ export default async function handler(request, response) {
   if (sendAdministrativeOrderBlock(response, found)) return;
   if (isSubscriptionExpired(found)) return sendSubscriptionExpired(response, found, database);
   const orderSummary = {
+    salla_status:found.salla_status || null,
     order_number:found.order_number, product_name:found.product_name, service_type:found.service_type,
     status:found.status, starts_at:found.starts_at, expires_at:found.expires_at,
     days_remaining:found.expires_at ? Math.max(0,Math.ceil((Date.parse(found.expires_at)-Date.now())/86400000)) : null,
@@ -177,7 +178,7 @@ export default async function handler(request, response) {
     portal_url:portalLink(found.portal_type || (found.service_type === 'crunchyroll' ? 'crunchyroll' : 'main'),found.order_number),
   };
   const route = portalRoute(found, 'main');
-  if (route) return response.status(route.code === 'wrong_portal' ? 200 : 409).json({
+  if (route) return response.status(200).json({
     ...route, order:orderSummary, explanation:await staticErrorMessage({ code:route.code === 'no_portal_product' ? 'PORTAL_NONE' : 'WRONG_PORTAL' }),
   });
   if (!found.tracking_token) {

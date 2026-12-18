@@ -331,7 +331,8 @@ test('home accepts the first submit while settings and browser modules are still
     removeAttribute() {},
     focus() {},
   };
-  const message = { toggleAttribute() {} };
+  const summary = [];
+  const message = { toggleAttribute() {}, append(node) { summary.push(node); } };
   const elements = {
     singleOrderLookup: {
       querySelector: () => button,
@@ -349,6 +350,7 @@ test('home accepts the first submit while settings and browser modules are still
   runInNewContext(script.replaceAll('import(', 'loadModule('), {
     document: {
       getElementById: id => elements[id],
+      createElement: tag => ({tag,style:{}}),
       body: { classList: { add() {} } },
     },
     location: { pathname: '/', search: '' },
@@ -372,6 +374,10 @@ test('home accepts the first submit while settings and browser modules are still
     },
     async fetch(url, options) {
       requests.push([url, JSON.parse(options.body)]);
+      if (requests.length > 1) return {ok:true,status:200,json:async()=>({
+        code:[null,null,'no_portal_product','wrong_portal',undefined][requests.length],
+        targetPortalUrl:'https://anime.advpro.app',order:{order_number:'123456',product_name:'<Example>',status:'received',salla_status:'completed'}
+      })};
       return { ok: false, status: 404, json: async () => ({ message: 'رقم الطلب غير مسجل' }) };
     },
   });
@@ -387,6 +393,13 @@ test('home accepts the first submit while settings and browser modules are still
   assert.deepEqual(requests, [['/api/public/lookup', { orderNumber: '123456', referralCode: null, lookupAnchor: 'lookupanchor1234' }]]);
   assert.match(message.textContent, /لم نجد طلبًا بهذا الرقم/);
   assert.equal(button.disabled, false);
+  for (const expectedLinks of [0,1,0]) {
+    summary.length=0;
+    await events.get('submit')({preventDefault() {}});
+    assert.equal(summary[1]?.textContent,'<Example>');
+    assert.match(summary[2]?.textContent,/مكتمل/);
+    assert.equal(summary.filter(node=>node.tag==='a').length,expectedLinks);
+  }
 });
 
 test('tracking page links to the dedicated compensation portal without legacy support UI', async () => {
