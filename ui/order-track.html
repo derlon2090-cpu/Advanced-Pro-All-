@@ -608,6 +608,7 @@
     };
     let stopExpiryWatch = () => {};
     const { ServiceIcon, serviceMeta } = await import('/lib/service-meta.js');
+    const { identifiedService } = await import('/lib/service-product.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { mountCustomerSecurityLog, describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
@@ -695,9 +696,10 @@
           : { cls: 'expired', title: 'انتهت فترة الضمان', text: 'انتهت مدة التغطية المحددة لهذا الطلب.' };
       const points = String(order.acknowledgment_text || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && x !== '-');
       const productName = String(order.product_name || 'اشتراك رقمي');
-      const crunchyOrder = order.service_type === 'crunchyroll' || order.portal_type === 'crunchyroll' || /crunchy[ -]?roll|كرانشي/i.test(productName);
+      const identified = identifiedService(order);
+      const crunchyOrder = identified === 'crunchyroll';
       const publicPortal = crunchyOrder ? 'https://anime.advpro.app' :
-        order.service_type === 'chatgpt' && order.portal_type !== 'none' ? 'https://gpt.advpro.app' : '';
+        identified === 'chatgpt' && order.portal_type !== 'none' ? 'https://gpt.advpro.app' : '';
       const crunchyPortalLink = crunchyOrder && state.active ? publicPortal + (hasNumber ? '/?order=' + encodeURIComponent(number) : '/') : '';
       const servicePortalUrl = general
         ? crunchyPortalLink || (order.service_ready && state.active && publicPortal && hasNumber ? publicPortal + '/?order=' + encodeURIComponent(number) : '')
