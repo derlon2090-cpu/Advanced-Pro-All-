@@ -392,7 +392,7 @@
   <main class="service-shell">
     <header class="crunchy-header" dir="rtl"><div class="crunchy-header-inner">
       <a class="crunchy-brand" href="/" aria-label="أدفانسد برو — الرئيسية"><img class="advanced-mark" src="/assets/bawaba-favicon.png" alt=""><span class="brand-name">أدفانسد برو<small>ADVANCED PRO</small></span><span class="brand-divider" aria-hidden="true"></span><img class="crunchy-mark" src="/icons/crunchyroll.svg" alt="كرانشي رول"></a>
-      <nav class="crunchy-nav" aria-label="روابط كرانشي رول"><a href="/">الرئيسية</a><a href="https://advpro.app/terms-warranty">قوانين كرانشي رول</a><a href="https://advpro.app/status">حالة الخوادم</a><a href="https://advpro.app/privacy-security">الخصوصية والضمان</a><a href="https://advpro.app/support">الدعم الفني</a></nav>
+      <nav class="crunchy-nav" aria-label="روابط كرانشي رول"><a href="/">الرئيسية</a><a href="https://advpro.app/terms-warranty?from=anime">قوانين كرانشي رول</a><a href="https://advpro.app/status?from=anime">حالة الخوادم</a><a href="https://advpro.app/privacy-security?from=anime">الخصوصية والضمان</a><a href="https://advpro.app/support?from=anime">الدعم الفني</a></nav>
       <a class="crunchy-account" href="https://my.advpro.app/">✦ حسابي ونقاطي <span>قريباً</span></a>
       <button class="crunchy-mobile-return" id="mobileSwitchOrder" type="button">استعلام آخر ↩</button>
     </div></header>
@@ -402,7 +402,7 @@
       <div id="entry" class="panel entry" data-order-entry>
         <div class="panel-head"><div><h2><b>#</b> رقم الطلب</h2></div></div>
         <div id="verifiedResumeMount"></div>
-        <form id="accessForm" class="order-form"><div class="field-shell"><input id="orderNumber" inputmode="numeric" pattern="[0-9#]*" enterkeyhint="search" autocomplete="off" required aria-label="رقم الطلب" placeholder="رقم الطلب (مثال: 307071297)"><button id="pasteButton" class="paste" type="button">لصق ▢</button><button id="clearOrder" class="clear-order" type="button" aria-label="مسح رقم الطلب" hidden>×</button></div><button id="accessButton" class="primary" type="submit">متابعة الطلب ←</button></form>
+        <form id="accessForm" class="order-form"><div class="field-shell"><input id="orderNumber" inputmode="numeric" pattern="[0-9#]*" enterkeyhint="search" autocomplete="off" required aria-label="رقم الطلب" placeholder="رقم الطلب (مثال: 307071297)"><button id="pasteButton" class="paste" type="button">لصق ▢</button><button id="clearOrder" class="clear-order" type="button" aria-label="مسح رقم الطلب" hidden>×</button></div><button id="accessButton" class="primary" type="submit">متابعة الطلب ←</button><div id="crunchyLookupTracker" class="crunchy-lookup-tracker" role="status" aria-live="polite" hidden><ol><li data-step="match"><span>○</span> مطابقة رقم الطلب عبر سلة</li><li data-step="device"><span>○</span> فحص بصمة الجهاز وحالة الجلسة</li><li data-step="gate"><span>○</span> تجهيز بوابة التسليم الآمنة</li></ol><div class="crunchy-lookup-progress"><i></i></div><p>اتصال مشفّر وآمن • يرجى عدم إغلاق الصفحة</p></div></form>
         <p id="accessMessage" class="message" role="status"></p><div class="crunchy-service-status"><span class="status-dot" aria-hidden="true"></span> حالة الخدمة: تعمل بكفاءة (تسليم فوري) ⚡</div>
         <section id="restockNotice" class="restock-notice" hidden aria-labelledby="restockTitle">
           <h3 id="restockTitle">طلبك مدفوع وينتظر تجهيز المقعد</h3>
@@ -518,9 +518,9 @@
         <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
     </section>
-    <footer id="detailsFooter" class="details-footer" hidden aria-label="روابط وثقة البوابة"><div class="crunchy-footer-inner"><div class="crunchy-footer-top"><a class="footer-brand" href="https://advpro.app/"><img src="/assets/bawaba-favicon.png" alt=""><span><strong>أدفانسد برو</strong><small>محور تسليم الاشتراكات وحماية الجلسات</small></span></a><nav class="footer-links" aria-label="روابط المعلومات"><a href="https://advpro.app/terms-warranty">قوانين كرانشي</a><a href="https://advpro.app/privacy-security">جمع البيانات والخصوصية</a><a id="footerWarranty" href="#">الشروط والضمان</a><a href="https://advpro.app/support">الدعم الفني</a><a id="footerHelp" href="#crunchyroll-help">المساعدة</a><button id="footerTroubleshoot" type="button">واجهت مشكلة في الدخول؟</button></nav></div><div class="crunchy-footer-bottom"><span>© 2026 بوابة أدفانسد برو | Advanced Pro Portal - جميع الحقوق محفوظة</span><div><span id="auditBadge" class="footer-audit">رقم الطلب —</span><span class="salla-badge">توثيق طلبات سلة ✓</span><span class="security-badge">تشفير الجلسات وحماية الأجهزة 🔒</span></div></div></div></footer>
+    <footer id="detailsFooter" class="details-footer" hidden aria-label="روابط وثقة البوابة"><div class="crunchy-footer-inner"><div class="crunchy-footer-top"><a class="footer-brand" href="https://advpro.app/"><img src="/assets/bawaba-favicon.png" alt=""><span><strong>أدفانسد برو</strong><small>محور تسليم الاشتراكات وحماية الجلسات</small></span></a><nav class="footer-links" aria-label="روابط المعلومات"><a href="https://advpro.app/terms-warranty?from=anime">قوانين كرانشي</a><a href="https://advpro.app/privacy-security?from=anime">جمع البيانات والخصوصية</a><a id="footerWarranty" href="https://advpro.app/terms-warranty?from=anime">الشروط والضمان</a><a href="https://advpro.app/support?from=anime">الدعم الفني</a><a id="footerHelp" href="#crunchyroll-help">المساعدة</a><button id="footerTroubleshoot" type="button">واجهت مشكلة في الدخول؟</button></nav></div><div class="crunchy-footer-bottom"><span>© 2026 بوابة أدفانسد برو | Advanced Pro Portal - جميع الحقوق محفوظة</span><div><span id="auditBadge" class="footer-audit">رقم الطلب —</span><span class="salla-badge">توثيق طلبات سلة ✓</span><span class="security-badge">تشفير الجلسات وحماية الأجهزة 🔒</span></div></div></div></footer>
     <section id="troubleshooter" class="troubleshooter" hidden aria-label="فحص مشاكل الدخول"><h3>فحص مشكلة الدخول</h3><p>فحوص آلية مرتبطة بحالة طلبك والحساب.</p><div class="troubleshooter-actions"><button id="troubleCode" type="button">رمز الموافقة لم يصل</button><button id="troubleCredentials" type="button">بيانات الدخول لا تعمل</button><button id="troubleReplace" class="transfer" type="button" hidden>النقل الآن إلى حساب بديل ↗</button><button id="troubleSupport" type="button">التحويل للدعم بتقرير جاهز ↗</button></div><p id="troubleResult" class="troubleshooter-result" role="status" aria-live="polite"></p></section>
-    <footer class="clean-footer crunchy-lookup-footer" dir="rtl"><div class="crunchy-footer-inner"><div class="crunchy-footer-top"><a class="footer-brand" href="https://advpro.app/"><img src="/assets/bawaba-favicon.png" alt=""><span><strong>أدفانسد برو</strong><small>محور تسليم الاشتراكات وحماية الجلسات</small></span></a><nav class="footer-links" aria-label="روابط المعلومات"><a href="https://advpro.app/terms-warranty">قوانين كرانشي</a><a href="https://advpro.app/privacy-security">جمع البيانات والخصوصية</a><a href="https://advpro.app/terms-warranty">الشروط والضمان</a><a href="https://advpro.app/support">الدعم الفني</a></nav></div><div class="crunchy-footer-bottom"><span>© 2026 بوابة أدفانسد برو | Advanced Pro Portal - جميع الحقوق محفوظة</span><div><span class="salla-badge">توثيق طلبات سلة ✓</span><span class="security-badge">تشفير الجلسات وحماية الأجهزة 🔒</span></div></div></div></footer>
+    <footer class="clean-footer crunchy-lookup-footer" dir="rtl"><div class="crunchy-footer-inner"><div class="crunchy-footer-top"><a class="footer-brand" href="https://advpro.app/"><img src="/assets/bawaba-favicon.png" alt=""><span><strong>أدفانسد برو</strong><small>محور تسليم الاشتراكات وحماية الجلسات</small></span></a><nav class="footer-links" aria-label="روابط المعلومات"><a href="https://advpro.app/terms-warranty?from=anime">قوانين كرانشي</a><a href="https://advpro.app/privacy-security?from=anime">جمع البيانات والخصوصية</a><a href="https://advpro.app/terms-warranty?from=anime">الشروط والضمان</a><a href="https://advpro.app/support?from=anime">الدعم الفني</a></nav></div><div class="crunchy-footer-bottom"><span>© 2026 بوابة أدفانسد برو | Advanced Pro Portal - جميع الحقوق محفوظة</span><div><span class="salla-badge">توثيق طلبات سلة ✓</span><span class="security-badge">تشفير الجلسات وحماية الأجهزة 🔒</span></div></div></div></footer>
   </main>
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
@@ -565,6 +565,22 @@
     const readLookupCache=orderNumber=>{try{const value=JSON.parse(sessionStorage.getItem(lookupCacheKey)||'null');return value?.orderNumber===orderNumber&&Date.now()-value.at<15000?value:null}catch{return null}};
     const saveLookupCache=(orderNumber,status,message='',code='')=>{try{sessionStorage.setItem(lookupCacheKey,JSON.stringify({orderNumber,status,message,code,at:Date.now()}))}catch{}};
     let lastLookupAt=0;
+    const setLookupStage=stage=>{
+      const tracker=$('crunchyLookupTracker'),button=$('accessButton');
+      (tracker.dataset ||= {}).stage=stage;
+      tracker.hidden=stage==='idle';
+      (button.dataset ||= {}).loading=stage==='loading'||stage==='device'||stage==='gate'?'true':'false';
+      $('pasteButton').disabled=stage!=='idle';
+      $('clearOrder').disabled=stage!=='idle';
+      button.textContent={idle:'متابعة الطلب ←',loading:'جارٍ مطابقة الطلب مع سلة…',device:'جارٍ فحص الجهاز ومطابقته…',gate:'جارٍ تجهيز تفاصيل الطلب…',success:'✓ تم التحقق — جارٍ فتح البوابة…'}[stage];
+      const phases={loading:['active','waiting','waiting'],device:['done','active','waiting'],gate:['done','done','active'],success:['done','done','done']}[stage];
+      if(!phases)return;
+      for(const [index,key] of ['match','device','gate'].entries()){
+        const row=tracker.querySelector?.('[data-step="'+key+'"]');if(!row)continue;
+        row.className=phases[index];
+        const icon=row.querySelector('span');if(icon)icon.textContent=phases[index]==='done'?'✓':phases[index]==='active'?'⟳':'○';
+      }
+    };
     $('restockNoticeForm').onsubmit=async event=>{
       event.preventDefault();
       const form=event.currentTarget,button=form.querySelector('button'),status=$('restockNoticeStatus');
@@ -595,8 +611,9 @@
       if(cached?.status==='pending'){message.textContent=cached.message;if(cached.code==='awaiting_restock')$('restockNotice').hidden=false;if(cached.code==='ORDER_PREPARING')message.setAttribute('data-lookup-pending','');return}
       button.disabled = true;
       input.readOnly = true;
+      setLookupStage('loading');
       message.setAttribute('data-lookup-pending','');
-      message.textContent = 'جارٍ مطابقة رقم الطلب…';
+      message.textContent = '';
 
       let navigating = false;
       setOrderProgress('search');
@@ -621,8 +638,9 @@
           return;
         }
         message.textContent = '';
-        saveLookupCache(orderNumber,'verified');
+        setLookupStage('device');
         navigating = await openOrderDetails({ token: result.token, destination: result.redirectTo, onOtherOrder: resetOrder,
+          onDeviceVerified:()=>setLookupStage('gate'),onVerified:()=>setLookupStage('success'),
           onOpenHere: verifiedToken => { token = verifiedToken; return openPortal(); } });
       } catch (error) {
         if (showExpired(error.data)) return;
@@ -630,6 +648,7 @@
         message.textContent = error instanceof TypeError ? 'تعذر الاتصال بالخدمة. حاول بعد قليل.' : error.message;
       } finally {
         if (!navigating) setOrderProgress();
+        if (!navigating) setLookupStage('idle');
         button.disabled = false;
         input.readOnly = false;
       }
@@ -1093,7 +1112,6 @@
       $('dashboardStatus').textContent=active?'سارٍ ✓':'قيد التجهيز';
       $('dashboardStatus').classList.toggle('is-pending',!active);
       $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
-      $('footerWarranty').href=$('helpLink').href;
       renderViolations(order.security_activity?.violations);
       renderSeat(seat);
       $('seatModeOptions').hidden=false;
@@ -1637,7 +1655,7 @@
     $('switchOrder').onclick=() => returnToOrderLookup(location.hostname === 'anime.advpro.app' ? '/' : '/crunchyroll');
     const inApp = typeof detectInAppBrowser === 'function' ? detectInAppBrowser() : null;
     if (inApp) { const notice=document.createElement('p'); notice.className='client-guard'; notice.setAttribute('role','status'); notice.textContent='لثبات اشتراكك، افتح الرابط في Safari أو Chrome قبل ربط جهازك. استخدم قائمة التطبيق ثم «فتح في المتصفح». والخروج الآن يحافظ على فرصة الربط.'; $('accessForm').before(notice); }
-    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder;syncClearOrder();if(readLookupCache(queryOrder)?.status==='verified'){mountResume().then(()=>{if(!$('verifiedResumeMount').querySelector('.verified-resume-pill'))$('accessForm').requestSubmit();else $('accessMessage').textContent='تم التحقق مؤخرًا. يمكنك الدخول السريع إلى طلبك.'})}else requestAnimationFrame(()=>$('accessForm').requestSubmit())}else mountResume()
+    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder;syncClearOrder();requestAnimationFrame(()=>$('accessForm').requestSubmit())}else mountResume()
   </script>
 </body>
 </html>

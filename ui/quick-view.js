@@ -1,4 +1,5 @@
 const labels = { status:'حالة الخوادم', 'privacy-security':'جمع البيانات والخصوصية', 'terms-warranty':'الشروط والضمان', support:'الدعم الفني' };
+const returnPortals = { anime:'https://anime.advpro.app/' };
 let dialog;
 function closeDrawer() { dialog?.close(); }
 function ensureDrawer() {
@@ -66,6 +67,22 @@ function updateSupport() {
 document.addEventListener('input', event => { if (event.target.matches?.('[data-support-order]')) updateSupport(); });
 document.addEventListener('click', event => { if (event.target.closest?.('[data-health-refresh]')) updateHealth(); });
 function initInfoPage() {
+  const source = new URLSearchParams(location.search).get('from');
+  const returnUrl = returnPortals[source];
+  if (document.querySelector('.info-main') && returnUrl) {
+    for (const link of document.querySelectorAll('a[href="/"], a[href="https://advpro.app/"]')) {
+      link.href = returnUrl;
+    }
+    for (const link of document.querySelectorAll('a[href^="/"], a[href^="https://advpro.app/"]')) {
+      const url = new URL(link.href, location.href);
+      if (url.origin === location.origin && labels[url.pathname.slice(1)]) {
+        url.searchParams.set('from', source);
+        link.href = url.href;
+      }
+    }
+    const back = document.querySelector('.info-back');
+    if (back) back.textContent = '→ العودة إلى بوابة كرانشي رول';
+  }
   for (const field of document.querySelectorAll('[data-support-order]')) field.value = new URLSearchParams(location.search).get('order') || '';
   updateSupport();
   updateHealth();
