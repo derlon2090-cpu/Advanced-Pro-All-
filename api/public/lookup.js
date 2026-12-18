@@ -16,7 +16,7 @@ import { crunchyrollNetwork, requiresNetworkProof } from '../../lib/crunchyroll-
 import { isAdminHost, isOfficialHost, requestHost } from '../../lib/host-routing.js';
 import { publicPortalHealth } from '../../lib/system-health.js';
 import { staticErrorMessage } from '../../lib/static-error-messages.js';
-import { portalRoute, portalLink } from '../../lib/portal-routing.js';
+import { portalLink } from '../../lib/portal-routing.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 import { randomUUID } from 'node:crypto';
 
@@ -177,10 +177,6 @@ export default async function handler(request, response) {
     has_warranty:found.has_warranty, warranty_expires_at:found.warranty_expires_at,
     portal_url:portalLink(found.portal_type || (found.service_type === 'crunchyroll' ? 'crunchyroll' : 'main'),found.order_number),
   };
-  const route = portalRoute(found, 'main');
-  if (route) return response.status(200).json({
-    ...route, order:orderSummary, explanation:await staticErrorMessage({ code:route.code === 'no_portal_product' ? 'PORTAL_NONE' : 'WRONG_PORTAL' }),
-  });
   if (!found.tracking_token) {
     const generated = randomBytes(24).toString('base64url');
     const assigned = await database(`orders?id=eq.${encodeURIComponent(found.id)}&tracking_token=is.null`, {
@@ -205,6 +201,7 @@ export default async function handler(request, response) {
   const lookupTicket = issueLookupTicket(request, found.tracking_token);
   return sendDeviceCheckedLookup(request, response, found, {
     order:orderSummary,
+    generalDetails:true,
     trackingToken: lookupTicket,
     redirectTo: `/${encodeURIComponent(lookupTicket)}`,
     verificationRequired: true,

@@ -138,7 +138,7 @@ test('a missing order is synchronized before the public portal decides where it 
       return Response.json('order-id');
     }
     if(path.endsWith('/orders'))return Response.json(saved ? [{
-      id:'order-id',order_number:'307071297',status:'received',product_name:'Crunchyroll',
+      id:'order-id',tracking_token:'private-tracking-token',order_number:'307071297',status:'received',product_name:'Crunchyroll',
       service_type:'crunchyroll',portal_type:'crunchyroll',
     }] : []);
     assert.fail(`Unexpected request: ${path}`);
@@ -148,9 +148,9 @@ test('a missing order is synchronized before the public portal decides where it 
     socket:{remoteAddress:'192.0.2.30'},body:{orderNumber:'307071297'}},response);
   assert.equal(saved,true);
   assert.equal(response.code,200);
-  assert.equal(response.body.code,'wrong_portal');
-  assert.equal(response.body.targetPortalUrl,'https://anime.advpro.app');
-  assert.equal(response.body.trackingToken,undefined);
+  assert.equal(response.body.generalDetails,true);
+  assert.equal(response.body.targetPortalUrl,undefined);
+  assert.match(response.body.redirectTo,/^\/lt_/);
   for (const [handler,host,expected] of [
     [crunchyroll,'anime.advpro.app',403],
     [chatgpt,'gpt.advpro.app',409],

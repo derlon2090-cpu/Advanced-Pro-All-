@@ -117,6 +117,20 @@ export default async function handler(request, response) {
   const token = resolveLookupTicket(request, presentedToken) || presentedToken;
   if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
 
+  if (request.method === 'GET' && request.query?.view === 'summary' && !request.query?._route) {
+    const select = 'order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,duration_days,has_warranty,warranty_expires_at,payment_status';
+    const query = new URLSearchParams({select,tracking_token:'eq.'+token,limit:'1'});
+    const result = await database('orders?' + query);
+    if (!result.ok) return response.status(502).json({message:'تعذر تحميل تفاصيل الطلب.'});
+    const [row] = await result.json();
+    if (!row) return response.status(404).json({message:'لم يتم العثور على الطلب.'});
+    if (sendAdministrativeOrderBlock(response,row)) return;
+    const {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,has_warranty,warranty_expires_at} = row;
+    const order = {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,
+      has_warranty,warranty_expires_at,duration_days:expires_at ? row.duration_days : null};
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({generalDetails:true,order});
+  }
+
   if (request.method === 'GET' && request.query?.view === 'verification') {
     const query = new URLSearchParams({ select: 'id,service_type,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
     const result = await database('orders?' + query);

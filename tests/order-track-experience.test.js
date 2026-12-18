@@ -103,6 +103,20 @@ test('device verification still requires server approval when the progress card 
   assert.deepEqual(requests.map(([, action]) => action), ['challenge', 'verify', 'challenge', 'verify']);
 });
 
+test('general lookup opens the summary locally without a device challenge or automatic portal handoff', async () => {
+  const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
+  const token = 'lt_public-summary-ticket';
+  const routes = [];
+  const open = runInNewContext(
+    source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nopenOrderDetails;',
+    { URL, officialHosts:{}, navigator:{userAgent:'Chrome'}, isInAppBrowser:()=>false,
+      window:{addEventListener() {}}, document:{documentElement:{dataset:{}}},
+      location:{origin:'https://advpro.app',assign:path => routes.push(path)} },
+  );
+  assert.equal(await open({token,destination:'/'+token,generalDetails:true,previewOnly:true}),true);
+  assert.deepEqual(routes,['/'+token+'?view=summary']);
+});
+
 test('service lookup keeps the current document until the verified details render', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
   const token = 'initial-tracking-token';

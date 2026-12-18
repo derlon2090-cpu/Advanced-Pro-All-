@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import { detectedPortalType, portalLink, portalRoute, productPortal } from '../lib/portal-routing.js';
 import { handler as webhook } from '../api/webhooks/salla.js';
 import lookup from '../api/public/lookup.js';
+import track from '../api/public/track.js';
 import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
 import { preauthCookie } from './helpers/preauth-cookie.js';
 
@@ -131,11 +132,12 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
   let portalType = 'crunchyroll';
   context.mock.method(globalThis, 'fetch', async input => {
     const path = new URL(input).pathname;
+    if (path.endsWith('/take_public_rate_limit')) return Response.json(true);
     if (path.endsWith('/system_settings')) return Response.json([]);
     if (path.endsWith('/public_lookup_limits')) return Response.json([{ failed_attempts: 0, blocked_until: null }]);
     if (path.endsWith('/check_order_enumeration_limit')) return Response.json([{ allowed: true }]);
     if (path.endsWith('/check_lookup_failure_guard')) return Response.json({blocked:false});
-    if (path.endsWith('/orders')) return Response.json([{ id: 'id-private', portal_type: portalType, service_type: 'crunchyroll',
+    if (path.endsWith('/orders')) return Response.json([{ id: 'id-private',tracking_token:'saved-private-tracking-token', portal_type: portalType, service_type: 'crunchyroll',
       order_number: '303', product_name:'Direct', salla_status:'completed', customer_email: 'private@example.com', account_password: 'vault-secret', payment_status: 'paid', status: 'active' }]);
     assert.fail(`Unexpected lookup request: ${path}`);
   });
@@ -147,9 +149,10 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
   };
   const wrong = await search();
   assert.equal(wrong.statusCode, 200);
-  assert.equal(wrong.body.code, 'wrong_portal');
-  assert.equal(wrong.body.targetPortalUrl, 'https://anime.advpro.app');
-  assert.deepEqual(Object.keys(wrong.body).sort(), ['code','explanation','message','order','portalName','targetPortalUrl']);
+  assert.equal(wrong.body.generalDetails,true);
+  assert.match(wrong.body.redirectTo,/^\/lt_/);
+  assert.equal(wrong.body.targetPortalUrl,undefined);
+  assert.doesNotMatch(JSON.stringify(wrong.body),/saved-private-tracking-token/);
   assert.doesNotMatch(JSON.stringify(wrong.body), /private@example.com|vault-secret|id-private/);
   portalType = 'none';
   const direct = await search();
@@ -157,9 +160,22 @@ test('cross-portal recognition exposes only routing data, never customer or vaul
   assert.equal(direct.body.order.salla_status, 'completed');
   assert.equal(direct.body.order.product_name, 'Direct');
   assert.doesNotMatch(JSON.stringify(direct.body), /private@example.com|vault-secret|id-private/);
-  assert.equal(direct.body.code, 'no_portal_product');
+  assert.equal(direct.body.generalDetails,true);
+  assert.match(direct.body.redirectTo,/^\/lt_/);
   assert.equal(direct.body.targetPortalUrl, undefined);
-  assert.match(direct.body.explanation.message, /مباشرة/);
+  assert.equal(direct.body.order.portal_url,null);
+  for (const type of ['none','main','crunchyroll']) {
+    portalType = type;
+    const result = await search();
+    const summary = reply();
+    await track({method:'GET', headers:{host:'advpro.app'}, socket:{remoteAddress:'192.0.2.10'},
+      query:{view:'summary', token:result.body.trackingToken}},summary);
+    assert.equal(summary.statusCode,200);
+    assert.equal(summary.body.generalDetails,true);
+    assert.equal(summary.body.order.portal_type,type);
+    assert.equal(summary.body.order.order_number,'303');
+    assert.doesNotMatch(JSON.stringify(summary.body),/private@example.com|vault-secret|id-private|tracking_token|payment_status/);
+  }
 });
 
 test('portal route ignores private order fields', () => {

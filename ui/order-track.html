@@ -597,7 +597,8 @@
     const render = payload => {
       if (!portal.isConnected) return;
       const order = payload.order, actions = payload.actions || {}, review = payload.review || {};
-      if (!order.acknowledged_at && !['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(order.status)) {
+      const general = payload.generalDetails === true;
+      if (!general && !order.acknowledged_at && !['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(order.status)) {
         const consentPoints=String(order.acknowledgment_text||'ألتزم بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط، وعدم مشاركة بيانات الاشتراك.').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         portal.innerHTML='<main class="order-portal"><section class="track-hero"><div class="track-hero-copy"><span class="order-number">ختم موافقة موثّق زمنيًا</span><h1>تأكيد شروط استلام الاشتراك</h1></div></section><section class="track-night"><div class="order-wrap"><article class="digital-order device-card"><div class="device-icon">✓</div><h1>أقرّ بشروط الاستخدام قبل استلام البيانات</h1><ul class="ack-list">'+consentPoints.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul><label class="consent-confirm"><input id="termsConsent" type="checkbox"> <span>أقرّ بالالتزام بالدخول من جهازي الموثّق وعبر التطبيق الرسمي فقط</span></label><button id="confirmTermsConsent" class="ack-button" type="button" disabled>تأكيد واستلام البيانات ←</button><p id="termsConsentStatus" class="message" role="status"></p></article></div></section></main>';
         const checkbox=document.getElementById('termsConsent'),button=document.getElementById('confirmTermsConsent'),status=document.getElementById('termsConsentStatus');
@@ -606,7 +607,7 @@
         button.onclick=async()=>{button.disabled=true;button.textContent='جارِ توثيق موافقتك…';try{const response=await fetch('/api/public/track?token='+encodeURIComponent(token),{method:'POST',headers:await bindingHeaders(token,{'content-type':'application/json'}),body:JSON.stringify({accepted:true})}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||'تعذر توثيق الموافقة.');render(await withDeliveryEstimate(data))}catch(error){status.textContent=error.message;button.disabled=false;button.textContent='تأكيد واستلام البيانات ←'}};
         return;
       }
-      saveVerifiedResume({ order, token });
+      if (!general) saveVerifiedResume({ order, token });
       stopExpiryWatch();
       stopExpiryWatch = watchSubscriptionExpiry(order, showExpired);
       const state = statusInfo(order), statusLabel=state.label, statusClass=state.cls;
@@ -686,7 +687,7 @@
       const policyCard = points.length ? '<details class="policy-details"><summary>شروط المنتج والضمان</summary><div class="policy-body"><ul class="ack-list">'+points.map(point=>'<li>'+escapeHtml(point)+'</li>').join('')+'</ul></div></details>' : '';
       const identityCard = '<section class="glass-card identity-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="identity-top"><div><span class="identity-label">تفاصيل اشتراكك</span><span class="order-number copy-inline">طلب #'+escapeHtml(order.order_number)+' '+copyButton(order.order_number,'نسخ الرقم')+'</span></div><h1>'+escapeHtml(productName)+'</h1><div class="identity-badges"><span class="salla-verified">تم التحقق من متجر سلة ✓</span><span class="state-badge '+statusClass+'"><i></i><span><strong>'+statusLabel+'</strong><small>'+state.detail+'</small></span></span></div></div>'+(servicePortalAction?'<div class="identity-action">'+servicePortalAction+'</div>':'')+'</section>';
       const ringDash = (remainingProgress * 2.01).toFixed(1);
-      const remainingLabel = state.active ? 'متبقي '+remaining+' يوم' : state.expired ? 'انتهت مدة الاشتراك' : 'بانتظار بدء الاشتراك';
+      const remainingLabel = state.active ? ending > started ? 'متبقي '+remaining+' يوم' : 'المدة غير محددة' : state.expired ? 'انتهت مدة الاشتراك' : 'بانتظار بدء الاشتراك';
       const warrantyLabel = `<span aria-hidden="true">✦</span> ${warranty.title}`;
       const warrantyHeading = directCompensation ? warrantyLabel : `<a href="https://warranty.advpro.app/${encodeURIComponent(token)}" aria-label="${escapeHtml(warranty.title)}. فتح بوابة الضمان والتعويض">${warrantyLabel}</a>`;
       const statusCard = `<section class="glass-card status-card ${renewalUrgent && remaining > 0 ? 'expiring' : ''}">
@@ -711,13 +712,21 @@
       </section>`;
       const infoGrid = '<div class="order-info-grid'+(accountCard?'':' without-account')+'">'+accountCard+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+reminderCard+'</div></div>';
       const loyaltyGrid = '<div class="loyalty-grid'+(referralCard?'':' solo')+'">'+referralCard+reviewCard+'</div>';
-      const quickActions = '<div class="quick-action-dock" id="quickActionDock">'+policyCard+'</div>';
+      const quickActions = general ? '' : '<div class="quick-action-dock" id="quickActionDock">'+policyCard+'</div>';
       const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">↶</span></button>';
       const supportMessage = 'مرحبًا، أحتاج مساعدة بشأن الطلب #' + order.order_number;
       const supportNumber = String(actions.supportWhatsapp || '').replace(/\D/g,'');
       const supportHref = supportNumber ? 'https://wa.me/' + supportNumber + '?text=' + encodeURIComponent(supportMessage) : '/support?order=' + encodeURIComponent(order.order_number);
       const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني ↗</a>';
-      const regularCards = renewalCard+infoGrid+deliveryCard+loyaltyGrid+'<section id="orderSessionLog" aria-label="سجل الجلسة"></section>'+supportShortcut+
+      const specialized = order.portal_type === 'crunchyroll' || (!order.portal_type && order.service_type === 'crunchyroll')
+        ? ['https://anime.advpro.app','بوابة كرانشي رول'] : order.service_type === 'chatgpt' && order.portal_type !== 'none'
+        ? ['https://gpt.advpro.app','بوابة ChatGPT'] : null;
+      const serviceButton = specialized ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="'+specialized[0]+'/?order='+encodeURIComponent(order.order_number)+'">فتح '+specialized[1]+' ↗</a>' : '';
+      const detailsButton = order.portal_type !== 'none' && !state.expired
+        ? '<a class="ap-btn primary" href="/'+encodeURIComponent(token)+'">التحقق لفتح بيانات الاشتراك</a>' : '';
+      const publicCards = '<section class="glass-card dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+serviceButton+'</section>'+
+        '<div class="order-info-grid without-account">'+statusCard+'<div class="order-side-stack">'+trustedDeviceCard+detailsButton+'</div></div>'+supportShortcut;
+      const regularCards = general ? publicCards : renewalCard+infoGrid+deliveryCard+loyaltyGrid+'<section id="orderSessionLog" aria-label="سجل الجلسة"></section>'+supportShortcut+
         (servicePortalAction ? '<div class="dashboard-service"><strong>'+escapeHtml(productName)+'</strong>'+servicePortalAction+'</div>' : '')+upsellCard;
       const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.active ? 'سارٍ' : state.expired ? 'منتهي' : 'قيد التجهيز';
@@ -752,6 +761,12 @@
         label.prepend(ServiceIcon(order));
       }
       bindCopyButtons();
+      if (general) {
+        portal.querySelector('.trusted-device-count')?.remove();
+        portal.querySelector('.dashboard-summary .order-wrap > span:last-child')?.remove();
+        mountCustomerSecurityLog(portal.querySelector('.track-stack'),token,order);
+        return;
+      }
       stopCredentialReveal();
       const credentialGate=document.getElementById('credentialGate'),credentialFields=document.getElementById('credentialFields');
       if (credentialGate && credentialFields) {
@@ -876,7 +891,8 @@
       }
     };
     const shell = content => '<main class="order-portal"><section class="track-hero"><header class="order-brand"><button id="switchOrder" class="switch-order-button" type="button"><span aria-hidden="true">⌕</span> استعلام عن طلب آخر ↺</button></header><div class="track-hero-copy"><span class="order-number">تحقق أمني صامت</span><h1>التحقق الأمني من الجهاز</h1></div></section><section class="track-night"><div class="order-wrap">'+content+'</div></section></main>';
-    const orderEndpoint = trackingToken => '/api/public/track?token=' + encodeURIComponent(trackingToken);
+    const generalView = new URLSearchParams(location.search).get('view') === 'summary' && !location.pathname.startsWith('/compensate/');
+    const orderEndpoint = trackingToken => '/api/public/track?token=' + encodeURIComponent(trackingToken) + (generalView ? '&view=summary' : '');
     const withDeliveryEstimate = async data => {
       const settings = await window.apMaintenanceState;
       data.defaultDeliveryEstimate = settings?.defaultDeliveryEstimate || 'فوري خلال 5 – 18 ساعة';
@@ -915,7 +931,7 @@
       await loadVerifiedOrder(true);
     };
     try {
-      if (new URLSearchParams(location.search).get('preview') === '1') {
+      if (generalView || new URLSearchParams(location.search).get('preview') === '1') {
         await loadVerifiedOrder();
         return;
       }

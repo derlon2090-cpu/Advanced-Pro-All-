@@ -446,7 +446,7 @@
           if (!mountRenewalCard(form.parentElement, data)) showMessage(data.message || 'انتهت مدة الاشتراك.');
           return;
         }
-        if (result.ok && data.order?.status === 'received' && data.order.salla_status) {
+        if (result.ok && !data.generalDetails && data.order?.status === 'received' && data.order.salla_status) {
           showOrderSummary(data.order);
           if (/^\/[A-Za-z0-9_-]{16,256}$/.test(data.redirectTo || '') && data.redirectTo === '/' + data.trackingToken) {
             const details = document.createElement('a');
@@ -464,7 +464,7 @@
           localStorage.removeItem('advpro_referral');
           showMessage();
           navigating = await openOrderDetails({
-            token: data.trackingToken, destination: data.redirectTo,
+            token: data.trackingToken, destination: data.redirectTo, generalDetails:data.generalDetails === true,
             previewOnly: ['awaiting_restock','pending_salla_sync','pending','under_review','in_progress','processing','received','preparing'].includes(data.order?.status),
             onOtherOrder: () => { orderInput.value = ''; updateTools(); },
             onVerified: () => { setState('success'); },
