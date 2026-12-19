@@ -34,6 +34,7 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+    if (file === '20261219190000_archive_prelaunch_points.sql') continue;
     if (['20261219170000_five_points_per_item.sql','20261219175102_new_purchase_cutoff.sql'].includes(file)) continue; // Exercise pre-migration balances first.
     if (file==='20261203030000_admin_pgcrypto_search_path.sql') await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     try { await pg.exec(await readFile(new URL(file, directory), 'utf8')); }
@@ -323,6 +324,19 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   await pg.query("update orders set salla_status='delivered' where id=$1",[completed]);
   assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved+15);
   assert.equal(reason, 'platinum_priority');
+  await pg.query("update orders set created_at='2026-12-03' where id=$1",[prior]);
+  await pg.query("insert into customer_points_ledger(customer_phone,order_id,points_delta,reason_type,reason_ar) values ($1,$2,50,'ORDER_PURCHASE','old')",['966500001234',prior]);
+  const archive = await readFile(new URL('20261219190000_archive_prelaunch_points.sql',directory),'utf8');
+  await pg.exec(archive);
+  await pg.exec(archive);
+  await pg.query("insert into customer_points_ledger(customer_phone,order_id,points_delta,reason_type,reason_ar) values ($1,$2,50,'ORDER_REVIEW','old')",['966500001234',prior]);
+  assert.equal(await scalar('loyalty_balance($1)',['966500001234']),0);
+  assert.equal(await scalar("(select count(*) from loyalty_prelaunch_archive where customer_phone='966500001234')"),1);
+  assert.equal(await scalar("(select sum(points_delta) from customer_points_ledger where order_id=$1)",[completed]),15);
+  const fresh = await dated('fresh-after-reset','9199','2026-12-19T14:01:00Z');
+  await pg.query("update orders set created_at='2026-12-19T14:02:00Z',salla_status='completed' where id=$1",[fresh]);
+  await dated('fresh-repeat','9199','2026-12-19T14:01:00Z');
+  assert.equal(await scalar("(select sum(points_delta) from customer_points_ledger where order_id=$1)",[fresh]),15);
 });
 
 test('an active warranty with no strikes qualifies, two violations disqualify and a used transfer requires review', () => {

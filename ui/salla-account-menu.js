@@ -39,7 +39,7 @@
     svg.append(shape);
     return svg;
   }
-  const cacheKey = 'advpro-verified-points-v1';
+  try { sessionStorage.removeItem('advpro-verified-points-v1'); } catch {}
   const format = new Intl.NumberFormat('ar-SA-u-nu-latn');
   let portal, owner, balance, expiry, expiresAt;
   let pending, retry, attempts = 0, retryAfter = 0;
@@ -60,10 +60,6 @@
     balance = Number.isSafeInteger(points) ? points : null;
     expiresAt = until;
     for (const badge of document.querySelectorAll(marker + ' small')) render(badge);
-    try {
-      if (balance == null) sessionStorage.removeItem(cacheKey);
-      else sessionStorage.setItem(cacheKey, JSON.stringify({owner, balance, until}));
-    } catch {}
     if (balance != null) expiry = setTimeout(() => {
       show(null);
       if (!document.hidden) restore();
@@ -151,11 +147,6 @@
       return;
     }
     owner = id;
-    try {
-      const stored = JSON.parse(sessionStorage.getItem(cacheKey));
-      if (stored?.owner === id && Number.isSafeInteger(stored.balance)
-        && stored.until > Date.now() && stored.until <= Date.now() + 300000) return show(stored.balance, stored.until);
-    } catch {}
     load(id);
   }
   function forget() {

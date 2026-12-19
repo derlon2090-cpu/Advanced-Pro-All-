@@ -228,7 +228,7 @@ function reviewCard(order, bonus) {
     stars.append(star);
   }
   card.append(element('h3', '#' + order.order_number + ' · ' + (order.product_name || 'اشتراك')),
-    ...(bonus ? [element('p', '✦ اربح +' + formatNumber(bonus) + ' نقطة عند التقييم', 'gold')] : []),
+    ...(bonus && order.earned_points > 0 ? [element('p', '✦ اربح +' + formatNumber(bonus) + ' نقطة عند التقييم', 'gold')] : []),
     comment, stars, status);
   return card;
 }

@@ -68,11 +68,17 @@ test('Salla menu resolves nested orders and delayed profile before showing the b
   }};
   let restore;
   window.addEventListener = (name,fn)=>{if(name==='pageshow') restore=fn};
-  runInNewContext(menu,{window,document,location:{origin:'https://advanced-pro.com'},
+  let removed;
+  const sessionStorage = {
+    getItem:()=>JSON.stringify({owner:'321',balance:50,until:Date.now()+240000}),
+    removeItem:key=>{removed=key}
+  };
+  runInNewContext(menu,{window,document,sessionStorage,location:{origin:'https://advanced-pro.com'},
     MutationObserver:class {observe(){}},AbortController,setTimeout:noop,clearTimeout:noop,
     fetch:async (_,opts)=>{sent=JSON.parse(opts.body);return Response.json({points:35})}});
   restore();
   await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(removed,'advpro-verified-points-v1');
   assert.deepEqual(sent,{customerId:'321',mobile:'966500000000',orders:['456','987']});
   assert.equal(badge.textContent,'35 نقطة');
 });
