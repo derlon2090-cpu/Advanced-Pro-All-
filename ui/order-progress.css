@@ -292,6 +292,13 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
 .anime-page:not(.order-details-open) .stage { width:min(1140px,calc(100% - 48px)); margin:-80px auto 52px; padding:0 8px; }
 .anime-page:not(.order-details-open) .stage > [data-order-entry] { width:min(100%,520px); max-width:520px; min-height:365px; margin:auto; padding:28px; border:1px solid #33415599; border-radius:24px; background:#0e1422; box-shadow:0 22px 42px #0008; }
 .anime-page:not(.order-details-open) #entry.panel { background:#0e1422; border-color:#33415599; }
+@media (prefers-reduced-motion:no-preference) {
+  .anime-page:not(.order-details-open) #entry.panel { transition:border-color .2s, box-shadow .2s; }
+}
+.anime-page:not(.order-details-open) #entry:is([data-lookup-stage="loading"], [data-lookup-stage="device"], [data-lookup-stage="gate"]) {
+  border-color:#f4752199;
+  box-shadow:0 20px 58px #02081799,0 0 30px #f4752129;
+}
 .anime-page:not(.order-details-open) #entry .panel-head { margin:0 0 14px; }
 .anime-page:not(.order-details-open) #entry .panel-head h2 { font-size:1.03rem; }
 .anime-page:not(.order-details-open) #entry .field-shell input { height:58px; padding:0 14px 0 100px; border:1px solid #3d587c; border-radius:12px; background:#101b33; font-size:1.1rem; font-weight:700; text-align:center; }
