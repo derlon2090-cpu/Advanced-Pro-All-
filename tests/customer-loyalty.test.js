@@ -139,6 +139,20 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   const session = loginResponse.headers['Set-Cookie'].split(';')[0];
   assert.equal(loginResponse.body.session, undefined);
   assert.equal((await call('hub', {}, session)).body.total_points, 330);
+  const menuBalance = (id, cookie = session) => handleCustomerLoyalty({
+    method:'POST', headers:{cookie}, body:{storefrontCustomerId:id},
+  }, response(), async (path, options) => {
+    if (!path.startsWith('orders?')) return db(path, options);
+    const query = new URLSearchParams(path.slice(7));
+    assert.equal(query.get('loyalty_phone'), 'eq.' + phone);
+    assert.equal(query.get('payment_status'), 'in.(paid,completed)');
+    assert.equal(query.get('status'), 'neq.cancelled');
+    return Response.json(query.get('customers.salla_customer_id') === 'eq.2345' ? [{id:order}] : []);
+  }, 'hub');
+  assert.equal((await menuBalance('2345', 'invalid')).statusCode, 401);
+  assert.equal((await menuBalance('2345&select=*')).statusCode, 400);
+  assert.deepEqual((await menuBalance('9876')).body, {points:null});
+  assert.deepEqual((await menuBalance('2345')).body, {points:330});
   const legacy = await handleCustomerLoyalty({ method: 'POST', body: {}, headers: {
     'x-vercel-forwarded-for': '192.0.2.1', authorization: 'Bearer ' + session.split('=')[1],
   } }, response(), db, 'hub');

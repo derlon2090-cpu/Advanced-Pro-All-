@@ -24,8 +24,37 @@ let pendingRequest;
 let redeeming = false;
 let refreshRequestId = 0;
 
+// Only share a verified balance with the storefront window that opened this hub.
+const storefront = 'https://advanced-pro.com';
+const openerWindow = location.origin === 'https://my.advpro.app' && location.hash === '#salla-points' && window.opener;
+let storefrontId, balanceRevision = 0;
+async function shareBalance(verified) {
+  const revision = ++balanceRevision;
+  if (!openerWindow || !storefrontId) return;
+  let points = null;
+  if (verified) {
+    try {
+      const result = await api('hub', { storefrontCustomerId: storefrontId });
+      if (Number.isSafeInteger(result.points)) points = result.points;
+    } catch {}
+  }
+  if (revision === balanceRevision) {
+    openerWindow.postMessage({ type: 'advpro-balance', id: storefrontId, points }, storefront);
+  }
+}
+if (openerWindow) {
+  window.addEventListener('message', event => {
+    if (event.origin !== storefront || event.source !== openerWindow || storefrontId) return;
+    if (event.data?.type !== 'advpro-account' || !/^[1-9]\d{0,19}$/.test(event.data.id)) return;
+    storefrontId = String(event.data.id);
+    if (session === 'cookie') void shareBalance(true);
+  });
+  openerWindow.postMessage({ type: 'advpro-ready' }, storefront);
+}
+
 function setSession(value) {
   session = value;
+  void shareBalance(value === 'cookie');
   try {
     // The server now owns the HttpOnly session cookie. Remove legacy browser tokens
     // after the first successful authenticated request.

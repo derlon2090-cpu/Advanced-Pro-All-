@@ -90,6 +90,7 @@ const browserModules = [
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
 await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));
+await cp(resolve(root, 'ui/salla-account-menu.js'), resolve(publicDir, 'lib/salla-account-menu.js'));
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));

@@ -1,6 +1,12 @@
 (function start(){
  if(document.readyState==="loading")return document.addEventListener("DOMContentLoaded",start,{once:true})
  const d=document,s=window.salla,q=x=>d.querySelector(x),key='advpro-salla-points-root'
+ if(window.location?.origin==='https://advanced-pro.com'&&!d.getElementById('advpro-account-menu')){
+  const menu=d.createElement('script')
+  menu.id='advpro-account-menu'
+  menu.src='https://advpro.app/lib/salla-account-menu.js'
+  d.head.append(menu)
+ }
  const form=q('.product-form'),btn=form?.querySelector('salla-add-product-button')||q('salla-add-product-button')||q('.add-to-cart')
  let page
  try{page=s?.url?.is_page?.('product.single')}catch{}
