@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { isoHandler, completion } from '../lib/iso-api.js';
+import { isoHandler, completion, createCircuit } from '../lib/iso-api.js';
+import { matchGuide, unresolved } from '../lib/iso-guide.js';
 import { guide, labels, redact, meaningful, cleanAssistantText, fallbackGuide } from '../lib/iso-guide.js';
 import { createDeviceBinding } from '../lib/device-binding.js';
 
@@ -37,6 +38,30 @@ test('ISO has eight state guides, no raw markup, stable prefix and a six-message
   assert.equal(a.messages.length,8);
   assert.equal(a.messages.at(-1).role,'user');
   assert.equal(a.max_tokens,400);
+});
+
+test('Arabic direct questions stay local, specific follow-ups go to the provider',()=>{
+  for(const q of ['اِخْتَفَت البيانات!','تأخّر الرمز','نفس جهازي لكن يظهر جهاز مختلف','تنبيه VPN','كيف أعرف الملف المخصص؟']){
+    const topic=matchGuide(q,'active_delivered');
+    assert.ok(guide(topic.state,true)[topic.chip][1]);
+  }
+  assert.equal(matchGuide('اختفت البيانات بعد محاولة التفعيل الثانية','active_delivered'),undefined);
+  assert.ok(['نفس المشكلة','ما ضبط','ما اشتغل'].every(unresolved));
+  assert.equal(unresolved('اشتغل الآن'),false);
+});
+
+test('breaker forgets older or interrupted failures and reopens after three minutes',()=>{
+  let now=0;
+  const c=createCircuit(()=>now);
+  for(let i=0;i<4;i++)c.failure();
+  now=120001;c.failure();
+  assert.equal(c.open(),false);
+  c.success();
+  for(let i=0;i<4;i++)c.failure();
+  assert.equal(c.open(),false);
+  c.failure();now+=179999;
+  assert.ok(c.open());
+  now++;assert.equal(c.open(),false);
 });
 
 test('fallback respects the question and activation timer',()=>{
@@ -94,9 +119,12 @@ test('ISO authenticates every operation and commits only complete turns under a 
   };
   const headers={host:'advpro.app',origin:'https://advpro.app','content-type':'application/json',cookie:'advpro_device_id='+binding.cookie};
   const id=randomUUID();
+  let clock=0;
+  const circuit=createCircuit(()=>clock);
+  delete process.env.ISO_AI_ENABLED;
   async function call(op,body={},overrides={}){
     const res={code:200,setHeader(){},status(n){this.code=n;return this},json(v){return {...v,code:this.code}}};
-    return isoHandler({method:'POST',headers:{...headers,...overrides},body:{id,op,nonce:randomUUID(),token:'abcdefghijklmno1234567',...body}},res,db);
+    return isoHandler({method:'POST',headers:{...headers,...overrides},body:{id,op,nonce:randomUUID(),token:'abcdefghijklmno1234567',...body}},res,db,circuit);
   }
   for(const op of ['list','hide','support','quick','send'])assert.equal((await call(op,{message:'test'},{cookie:'advpro_device_id='+createDeviceBinding({},randomUUID()).cookie})).code,403);
   assert.equal((await call('list',{},{origin:'https://evil.example'})).code,403);
@@ -109,6 +137,12 @@ test('ISO authenticates every operation and commits only complete turns under a 
   const message='أحتاج مساعدة test@example.com كلمة المرور: SecretWord الرمز 123456';
   const turn={message,portal:'crunchyroll',orderState:'expired',nonce:randomUUID()};
   const advance=()=>pg.exec('update iso_order_usage set next_send=null');
+  process.env.ISO_AI_ENABLED='false';
+  assert.equal((await call('send',turn)).status,'local');
+  delete process.env.ISO_AI_ENABLED;
+  assert.equal((await call('send',{message:'اختفت البيانات'})).status,'guide');
+  assert.equal(requests,0);
+  assert.equal(buckets.size,0);
   assert.equal((await call('send',turn)).code,503);
   assert.equal(requests,1);
   assert.equal((await call('list')).chats.length,0);
@@ -182,6 +216,11 @@ test('ISO authenticates every operation and commits only complete turns under a 
   unavailable=false;
   provider=429;
   for(let i=1;i<=22;i++){
+    if(i===6){
+      assert.equal((await call('send',{message})).status,'local');
+      assert.equal(requests,5);
+    }
+    if(circuit.open())clock+=180001;
     await advance();
     assert.equal((await call('send',{message,id:randomUUID()},{'x-forwarded-for':'192.0.2.'+i})).status,'fallback');
   }
@@ -208,6 +247,7 @@ test('ISO authenticates every operation and commits only complete turns under a 
   await fresh();
   buckets.clear();
   for(let i=0;i<20;i++){
+    clock+=31000;
     await advance();
     provider=503;
     await call('send',{message});
