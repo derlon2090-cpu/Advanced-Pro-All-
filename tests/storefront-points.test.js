@@ -34,20 +34,27 @@ async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س'){
     return node;
   }
   const price={...element(),textContent:text};
+  const quantity={value:1,addEventListener(type,fn){state.quantity=v=>{quantity.value=v;fn()}}};
   const button={getAttribute:()=>'123',before:root=>state.root=root};
   runInNewContext(js,{
     window:{salla:{url:{is_page:()=>true},product:{event:{onPriceUpdated:fn=>state.update=fn}}}},
     document:{getElementById:()=>state.root,createElement:element,createElementNS:element,
-      querySelector:q=>q.includes('salla-add-product-button')?button:null,
+      querySelector:q=>q.includes('salla-add-product-button')?button:q.includes("quantity")?quantity:null,
       querySelectorAll:q=>q.includes('.total-price')?[price]:[]},
     getComputedStyle:()=>({backgroundColor:'rgb(0, 0, 0)'}),
-    fetch:async()=>({ok:true,json:async()=>({...config().data,...options})}),
+    fetch:async()=>({ok:true,json:async()=>({...config().data,pointsPerItem:null,...options})}),
     MutationObserver:class{constructor(fn){state.change=v=>{price.textContent=v;fn()}}observe(){}},
     requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),clearTimeout(){},
   });
   await new Promise(resolve=>setImmediate(resolve));
   return state;
 }
+test('fixed points follow quantity without requiring a visible price',async()=>{
+  const w=await mount(config().data,'');
+  assert.equal(+w.number.textContent,5);
+  w.quantity('٣');
+  assert.equal(+w.number.textContent,15);
+});
 test('Arabic decimal price, variant events, sale filter and DOM fallback',async()=>{
   const w=await mount({currencyUnit:2,pointsPerCurrency:3,includeSaleProducts:false});
   assert.equal(+w.number.textContent,1852);

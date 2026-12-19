@@ -1,11 +1,12 @@
-(()=>{
+(function start(){
+ if(document.readyState==="loading")return document.addEventListener("DOMContentLoaded",start,{once:true})
  const d=document,s=window.salla,q=x=>d.querySelector(x),key='advpro-salla-points-root'
  const form=q('.product-form'),btn=form?.querySelector('salla-add-product-button')||q('salla-add-product-button')||q('.add-to-cart')
  let page
  try{page=s?.url?.is_page?.('product.single')}catch{}
  if(d.getElementById(key)||!page&&!form&&!btn?.matches('salla-add-product-button'))return
  const id=String(form?.querySelector('[name=product_id]')?.value||btn?.getAttribute('product-id')||form?.dataset.productId||location.pathname.match(/\/p(\d+)/)?.[1]||s?.config?.get?.('page.id')||'')
- const cache='advpro-points-v1'
+ const cache='advpro-points-v2'
  async function settings(){
   try{
    const a=JSON.parse(sessionStorage.getItem(cache))
@@ -39,21 +40,22 @@
   const [r,g,a]=bg.match(/\d+/g)||[]
   const light=bg==='rgba(0, 0, 0, 0)'||r*.3+g*.59+a*.11>145
   style.textContent=':host{display:block;min-width:0;width:100%}div{display:flex;align-items:center;gap:10px;margin:12px 0;padding:10px 12px;border-radius:14px;border:1px solid rgba(244,117,33,.25);backdrop-filter:blur(10px);font:500 14px/1.7 Tahoma,Arial;overflow-wrap:anywhere;background:'+(light?'#fff7efed;color:#29201d':'#101723db;color:#f4f5f7')+'}svg{box-sizing:border-box;flex:none;width:28px;height:28px;padding:4px;border-radius:9px;background:#f475211a;stroke:#F47521;stroke-width:1.75;stroke-linejoin:round;fill:none}b{font:800 16px Arial;font-variant-numeric:tabular-nums;transition:opacity .2s;color:'+(light?'#a23e08':'#ffab72')+'}'
-  const [pre,post]=c.labelTemplate.split('{points}')
+  const [pre,post]=(c.pointsPerItem?'ستحصل على {points} نقاط ولاء عند الشراء':c.labelTemplate).split('{points}')
   label.textContent=pre
   label.append(b,post)
   bar.append(icon,label)
   root.attachShadow({mode:'open'}).append(style,bar)
-  btn?btn.before(root):box.after(root)
+  const anchor=form?.querySelector('.sticky-product-bar')||btn?.closest?.('.sticky-product-bar__quantity')||btn
+  anchor?anchor.before(root):box.after(root)
   const quantity=q('salla-quantity-input,[name=quantity]')
   let timer,sale,unit
   function draw(){
-   const p=price(),qty=num(quantity?.value)||1
+   const p=price(),qty=num(quantity?.querySelector?.('input')?.value||quantity?.value)||1
    const raw=unit??num(p?.textContent?.trim()||p?.dataset?.productPrice||s?.product?.price)
    const value=unit==null&&p?.matches?.('.total-price')?raw:raw*qty
-   const n=Math.floor(value/c.currencyUnit*c.pointsPerCurrency)
+   const n=c.pointsPerItem?qty*c.pointsPerItem:Math.floor(value/c.currencyUnit*c.pointsPerCurrency)
    const off=sale??(!!active('.before-price,.sale-price,del.product-price')||s?.product?.is_on_sale)
-   root.style.display=value>=c.minProductPrice&&n>=1&&Number.isFinite(n)&&(c.includeSaleProducts||!off)?'block':'none'
+   root.style.display=(c.pointsPerItem||value>=c.minProductPrice)&&n>=1&&Number.isFinite(n)&&(c.includeSaleProducts||!off)?'block':'none'
    if(b.textContent!=n){
     b.textContent=n
     b.style.opacity='.6'
@@ -65,8 +67,10 @@
    clearTimeout(timer)
    timer=setTimeout(draw,120)
   }
+  if(quantity)new MutationObserver(later).observe(quantity,{attributes:true,attributeFilter:['value']})
+  for(const type of ['change','input','changed','quantityChanged','click'])quantity?.addEventListener(type,later)
+  if(c.pointsPerItem&&c.includeSaleProducts)return
   if(box)new MutationObserver(()=>{unit=null;later()}).observe(box,{childList:true,characterData:true,subtree:true,attributes:true})
-  for(const type of ['change','input','changed'])quantity?.addEventListener(type,later)
   function listen(){window.salla?.product?.event?.onPriceUpdated?.(e=>{
    const x=e.data??e
    if(x.product_id&&id&&x.product_id!=id)return

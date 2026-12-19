@@ -34,6 +34,7 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+    if (file==='20261219170000_five_points_per_item.sql') continue; // Exercise pre-migration balances first.
     if (file==='20261203030000_admin_pgcrypto_search_path.sql') await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     try { await pg.exec(await readFile(new URL(file, directory), 'utf8')); }
     catch (error) { throw new Error(file + ': ' + error.message, { cause: error }); }
@@ -228,6 +229,14 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   }
   const vip = await scalar('loyalty_hub_details($1)', [vipPhone]);
   assert.deepEqual(vip.membership, { completed: 6, bonus_percent: 25 });
+  const beforeMigration = await scalar('loyalty_balance($1)', [vipPhone]);
+  await pg.exec(await readFile(new URL('20261219170000_five_points_per_item.sql', directory), 'utf8'));
+  assert.equal(await scalar('loyalty_balance($1)', [vipPhone]), beforeMigration);
+  const fixed = await ingest('fixed','fixed','9099',vipPhone);
+  for (let i=0;i<2;i++) await pg.query("update orders set status='delivered' where id=$1",[fixed]);
+  assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),beforeMigration+15);
+  await pg.query("select * from loyalty_revoke_salla_order('fixed','refunded')");
+  assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),beforeMigration);
   const startingBalance = await scalar('loyalty_balance($1)', [vipPhone]);
   const [{ rewarded: selfReferral }] = (await pg.query(
     'select * from reward_order_referral_secure($1,$2)', [vip.referral.code, vipOrders[5]])).rows;

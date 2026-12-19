@@ -344,7 +344,7 @@ export async function handler(request, response, sync = {}) {
     p_items: items.slice(0, 100).map((entry, index) => ({
       id: String(entry?.product?.id || entry?.product_id || entry?.id || entry?.sku || (index === 0 ? productId : '')) || null,
       title: String(entry?.product?.name || entry?.name || productName).slice(0, 250),
-      quantity: Math.min(100, Math.max(1, Math.trunc(Number(entry?.quantity) || 1))),
+      quantity: Math.max(1, Math.trunc(Number(entry?.quantity) || 1)),
     })),
   };
   if (!args.p_merchant_id || !args.p_order_id) return json(response, 400, { error: 'Missing merchant or order identifier' });

@@ -283,12 +283,11 @@ async function refresh(values) {
   $('account').hidden = false;
   $('account').dataset.store = data.store_url;
   $('greeting').textContent = 'أهلًا، ' + data.customer_name;
-  const { level, bonus_percent, completed } = data.membership;
+  const { level, completed } = data.membership;
   $('membership-level').textContent = { silver: 'عضو فضي', gold: 'عضو ذهبي', platinum: 'عضو بلاتيني' }[level];
   $('membership-card').dataset.level = level;
   $('loyalty-hero').dataset.level = level;
-  $('membership-info').textContent = formatNumber(completed) + ' طلب مكتمل · ' + (bonus_percent
-    ? 'مكافأة شراء +' + formatNumber(bonus_percent) + '٪' : 'نقاط الشراء الأساسية') +
+  $('membership-info').textContent = formatNumber(completed) + ' طلب مكتمل · ' + '5 نقاط لكل قطعة' +
     (level === 'platinum' ? ' · أولوية في التعويض عند الأهلية' : '');
   renderReferral(data.referral);
   $('eligibility').textContent = eligibilityNames[data.eligibility.status];
