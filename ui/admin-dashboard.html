@@ -1261,19 +1261,54 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   async function runHealth(){var r=document.getElementById('apMailResult');try{var data=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test_system_health'})});r.textContent=data.ok?'جميع الأنظمة تعمل بكفاءة.':'يوجد اتصال يحتاج مراجعة.'}catch(e){r.textContent=e.message}}
   async function syncPointsQuick(){var r=document.getElementById('apMailResult'),o=0,n=0;try{do{var d=await api('/api/admin/products/sync-salla-points',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({offset:o})});n+=d.updated;o=d.next}while(o!==null);r.textContent='تمت مزامنة '+n+' شارة نقاط مع سلة.';toast(r.textContent)}catch(e){r.textContent=e.message}}
-  function renderMaintenanceSettings(w,s){var m=s.maintenance_config||{},n=s.service_notices||{},items={home:'البوابة الرئيسية',anime:'بوابة الأنمي',gpt:'بوابة ChatGPT',warranty:'بوابة الضمان',loyalty:'بوابة الولاء'};w.innerHTML='<form id="apMaintenanceForm" class="ap-grid"><div class="ap-card wide"><h3>وضع الصيانة الشامل</h3><label class="ap-check"><input name="global" type="checkbox" '+(s.maintenance_enabled?'checked':'')+'> تفعيل وضع الصيانة الشامل</label><label class="ap-field wide">رسالة الصيانة العامة<textarea name="message" class="ap-textarea">'+esc(s.maintenance_message||'')+'</textarea></label></div><div class="ap-card wide"><h3>صيانة البوابات</h3><div class="ap-grid">'+Object.keys(items).map(function(k){var x=m[k]||{enabled:s.maintenance_enabled,message:s.maintenance_message};return '<div class="ap-mini ap-portal"><label class="ap-check"><input data-maint="'+k+'" type="checkbox" '+(x.enabled?'checked':'')+'> '+items[k]+'</label><textarea data-maint-msg="'+k+'" maxlength="1000" aria-label="رسالة صيانة '+items[k]+'" class="ap-textarea">'+esc(x.message||(k==='loyalty'?'نحدّث خدمات النقاط والمكافآت. يمكنك متابعة رصيدك واستبدال نقاطك بعد انتهاء الصيانة.':'تحديث مجدول — اشتراكك وبياناتك محفوظة بالكامل.'))+'</textarea></div>'}).join('')+'</div></div><div class="ap-card wide"><h3>التنبيهات المؤقتة والشريط العلوي</h3><label class="ap-check"><input name="banner" type="checkbox" '+(s.banner_active?'checked':'')+'> إعلان تنبيهي عام للعملاء</label><textarea name="bannerText" class="ap-textarea">'+esc(s.banner_message||'')+'</textarea><div class="ap-grid"><label class="ap-check"><input data-notice="crunchyroll" type="checkbox" '+(n.crunchyroll?.enabled?'checked':'')+'> تنبيه Crunchyroll</label><label class="ap-check"><input data-notice="chatgpt" type="checkbox" '+(n.chatgpt?.enabled?'checked':'')+'> تنبيه ChatGPT</label></div><button class="ap-btn primary" type="submit">حفظ إعدادات الصيانة والتنبيهات</button></div></form>';document.getElementById('apMaintenanceForm').onsubmit=async function(e){e.preventDefault();var f=e.currentTarget,maintenance={},notices={};Object.keys(items).forEach(function(k){maintenance[k]={enabled:f.querySelector('[data-maint="'+k+'"]').checked,message:f.querySelector('[data-maint-msg="'+k+'" maxlength="1000" aria-label="رسالة صيانة '+items[k]+'"]').value}});['crunchyroll','chatgpt'].forEach(function(k){notices[k]={enabled:f.querySelector('[data-notice="'+k+'"]').checked,message:n[k]?.message||''}});
-      var button=f.querySelector('[type="submit"]');
-      var settings={maintenance_enabled:f.global.checked,maintenance_message:f.message.value,
-        banner_active:f.banner.checked,banner_message:f.bannerText.value,
-        maintenance_config:maintenance,service_notices:notices};
-      setSaving(button,true,'جارِ الحفظ…');
+  function renderMaintenanceSettings(w,s){var m=s.maintenance_config||{},n=s.service_notices||{},items={home:'البوابة الرئيسية',anime:'بوابة الأنمي',gpt:'بوابة ChatGPT',warranty:'بوابة الضمان',loyalty:'بوابة الولاء'};w.innerHTML='<form id="apMaintenanceForm" class="ap-grid"><div class="ap-card wide"><h3>وضع الصيانة الشامل</h3><label class="ap-check"><input name="global" type="checkbox" '+(s.maintenance_enabled?'checked':'')+'> تفعيل وضع الصيانة الشامل</label><label class="ap-field wide">رسالة الصيانة العامة<textarea name="message" class="ap-textarea">'+esc(s.maintenance_message||'')+'</textarea></label></div><div class="ap-card wide"><h3>صيانة البوابات</h3><div class="ap-grid">'+Object.keys(items).map(function(k){var x=m[k]||{enabled:s.maintenance_enabled,message:s.maintenance_message};return '<div class="ap-mini ap-portal"><label class="ap-check"><input data-maint="'+k+'" role="switch" type="checkbox" '+(x.enabled?'checked':'')+'> '+items[k]+'</label><textarea data-maint-msg="'+k+'" maxlength="1000" aria-label="رسالة صيانة '+items[k]+'" class="ap-textarea">'+esc(x.message||(k==='loyalty'?'نحدّث خدمات النقاط والمكافآت. يمكنك متابعة رصيدك واستبدال نقاطك بعد انتهاء الصيانة.':'تحديث مجدول — اشتراكك وبياناتك محفوظة بالكامل.'))+'</textarea></div>'}).join('')+'</div></div><div class="ap-card wide"><h3>التنبيهات المؤقتة والشريط العلوي</h3><label class="ap-check"><input name="banner" type="checkbox" '+(s.banner_active?'checked':'')+'> إعلان تنبيهي عام للعملاء</label><textarea name="bannerText" class="ap-textarea">'+esc(s.banner_message||'')+'</textarea><div class="ap-grid"><label class="ap-check"><input data-notice="crunchyroll" type="checkbox" '+(n.crunchyroll?.enabled?'checked':'')+'> تنبيه Crunchyroll</label><label class="ap-check"><input data-notice="chatgpt" type="checkbox" '+(n.chatgpt?.enabled?'checked':'')+'> تنبيه ChatGPT</label></div></div><div class="ap-maint-actions wide"><span role="status" aria-live="polite">اضغط على اسم البوابة لتغيير حالتها، ثم احفظ التغييرات.</span><button class="ap-btn primary" type="submit">حفظ إعدادات الصيانة والتنبيهات</button></div></form>';
+    var f=w.querySelector('#apMaintenanceForm');
+    var button=f.querySelector('[type="submit"]'), result=f.querySelector('[role="status"]');
+    function feedback(text,kind){
+      result.textContent=text;
+      result.dataset.kind=kind;
+      if(kind!=='editing')toast(text,kind==='error');
+    }
+    f.addEventListener('input',function(event){
+      var input=event.target, key=input.dataset.maint;
+      if(key){
+        feedback((input.checked?'تفعيل':'إيقاف')+' صيانة '+items[key]+' بانتظار الحفظ.','pending');
+      }else{
+        feedback('لديك تغييرات بانتظار الحفظ.','editing');
+      }
+    });
+    f.onsubmit=async function(event){
+      event.preventDefault();
+      if(button.disabled)return;
+      var controls=Array.from(f.querySelectorAll('input,textarea'));
       try {
+        var maintenance={},notices={};
+        Object.keys(items).forEach(function(k){
+          maintenance[k]={
+            enabled:f.querySelector('[data-maint="'+k+'"]').checked,
+            message:f.querySelector('[data-maint-msg="'+k+'"]').value
+          };
+        });
+        ['crunchyroll','chatgpt'].forEach(function(k){
+          notices[k]={enabled:f.querySelector('[data-notice="'+k+'"]').checked,message:n[k]?.message||''};
+        });
+        var settings={maintenance_enabled:f.global.checked,maintenance_message:f.message.value,
+          banner_active:f.banner.checked,banner_message:f.bannerText.value,
+          maintenance_config:maintenance,service_notices:notices};
+        setSaving(button,true,'جارِ الحفظ…');
+        controls.forEach(function(el){el.disabled=true});
+        result.textContent='جارِ تطبيق إعدادات الصيانة…';
+        result.dataset.kind='saving';
         await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({action:'save_operational_settings',settings:settings})});
         Object.assign(s,settings);
-        toast('تم حفظ إعدادات الصيانة والتنبيهات.');
-      } catch(error) { toast(error.message,true); }
-      finally { setSaving(button,false,'حفظ إعدادات الصيانة والتنبيهات'); }
+        feedback('تم حفظ إعدادات الصيانة والتنبيهات.','success');
+      } catch(error) {
+        feedback('لم يتم الحفظ. '+error.message,'error');
+      } finally {
+        controls.forEach(function(el){el.disabled=false});
+        setSaving(button,false,'حفظ إعدادات الصيانة والتنبيهات');
+      }
     };
   }
   function renderOperationSettings(w,s){w.innerHTML='<form id="apOperationForm" class="ap-grid"><div class="ap-card"><h3>التسكين الآلي</h3><label class="ap-check"><input name="paused" type="checkbox" '+(s.auto_assignment_paused?'checked':'')+'> إيقاف التسكين الآلي مؤقتًا</label></div><div class="ap-card"><h3>وقت التسليم والتفعيل</h3><label class="ap-field">الوقت المتوقع<input name="delivery" class="ap-input" value="'+esc(s.default_delivery_estimate||'فوري خلال 5 – 18 ساعة')+'"></label></div><div class="ap-card"><h3>التقارير</h3><label class="ap-field">بريد التقرير اليومي<input name="digest" class="ap-input" type="email" value="'+esc(s.digest_email||'')+'"></label></div><button class="ap-btn primary" type="submit">حفظ إعدادات التشغيل</button></form>';document.getElementById('apOperationForm').onsubmit=async function(e){e.preventDefault();var f=e.currentTarget;await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'save_settings',settings:{auto_assignment_paused:f.paused.checked,default_delivery_estimate:f.delivery.value,digest_email:f.digest.value}})});toast('تم حفظ إعدادات التشغيل.')}}
@@ -1579,6 +1614,27 @@ body.admin-pro-mode #admin{display:block!important;width:100%!important;max-widt
 #apMaintenanceForm .ap-portal label{cursor:pointer;display:flex;align-items:center;font-weight:800;gap:10px;margin-bottom:10px}
 #apMaintenanceForm .ap-portal label:after{content:'متاحة';margin-inline-start:auto;color:#047857;font-size:12px}
 #apMaintenanceForm .ap-portal label:has(input:checked):after{content:'صيانة';color:#b45309}
+
+#apMaintenanceForm .ap-portal label{min-height:46px;transition:transform .12s ease}
+#apMaintenanceForm [data-maint]{appearance:none;position:relative;flex:0 0 44px;width:44px;height:25px;border:0;border-radius:20px;background:#64748b;cursor:pointer;margin:0;transition:background .2s}
+#apMaintenanceForm [data-maint]:before{content:"";position:absolute;top:3px;right:3px;width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 4px #0003;transition:transform .2s ease}
+#apMaintenanceForm [data-maint]:checked{background:#c2410c}
+#apMaintenanceForm [data-maint]:checked:before{transform:translateX(-19px)}
+#apMaintenanceForm [data-maint]:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+.ap-maint-actions{position:sticky;bottom:8px;z-index:4;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;background:white;border:1px solid #e2e8f0;box-shadow:0 6px 24px #0f172a14;border-radius:14px;color:#475569;font-size:.8rem;font-weight:700}
+.ap-maint-actions [data-kind=success]{color:#047857}
+.ap-maint-actions [data-kind=error]{color:#b91c1c}
+.ap-maint-actions [data-kind=pending],.ap-maint-actions [data-kind=editing]{color:#92400e}
+#apToast{pointer-events:none;max-width:calc(100vw - 44px)}
+body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
+@media(prefers-reduced-motion:no-preference){
+  .ap-btn,.ap-settings-tab{transition:transform .13s ease,background-color .18s}
+  .ap-btn:not(:disabled):active,.ap-settings-tab:active,#apMaintenanceForm .ap-portal label:active{transform:scale(.96)}
+  #apMaintenanceForm .ap-portal:has([data-maint]:checked){animation:apMaintTap .25s ease-out}
+  @keyframes apMaintTap{50%{transform:scale(.985)}}
+}
+@media(prefers-reduced-motion:reduce){#apMaintenanceForm [data-maint],#apMaintenanceForm [data-maint]:before{transition:none}}
+@media(max-width:600px){.ap-maint-actions .ap-btn{width:100%}}
 #apMaintenanceForm .ap-portal textarea{width:100%;min-height:90px;resize:vertical}
 .ap-settings-tabs{display:flex;gap:8px;overflow:auto;padding:2px 0 14px;margin-bottom:4px;border-bottom:1px solid #e2e8f0}.ap-settings-tab{white-space:nowrap;border:1px solid #e2e8f0;background:#fff;color:#475569;border-radius:9px;padding:9px 13px;font:700 .72rem inherit;cursor:pointer}.ap-settings-tab.on{background:#0f172a;border-color:#0f172a;color:#fff}.ap-settings-workspace{display:grid;gap:14px}.ap-settings-workspace .ap-card{box-shadow:none}.ap-maintenance-card{grid-column:1/-1;background:linear-gradient(135deg,#fff,#fff7ed);border-color:#fed7aa}.ap-maintenance-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:15px}.ap-maintenance-head h3 small{color:#94a3b8;font-size:.65rem;font-weight:700}.ap-maintenance-head p{margin:5px 0 0;color:#64748b;font-size:.68rem}.ap-live-status{padding:7px 10px;border:1px solid #bbf7d0;border-radius:99px;background:#f0fdf4;color:#15803d;font-size:.65rem;font-weight:900;white-space:nowrap}.ap-live-status.maintenance{border-color:#fed7aa;background:#fff7ed;color:#c2410c}.ap-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin-bottom:12px;border:1px solid #e2e8f0;border-radius:11px;background:#fff}.ap-switch-row strong,.ap-switch-row small{display:block}.ap-switch-row strong{font-size:.72rem}.ap-switch-row small{margin-top:4px;color:#94a3b8;font-size:.62rem}.ap-switch{position:relative;width:46px;height:25px;flex:0 0 46px}.ap-switch input{position:absolute;opacity:0}.ap-switch i{position:absolute;inset:0;border-radius:99px;background:#cbd5e1;transition:.2s}.ap-switch i:after{content:"";position:absolute;width:19px;height:19px;top:3px;right:3px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0003;transition:.2s}.ap-switch input:checked+i{background:#ea580c}.ap-switch input:checked+i:after{transform:translateX(-21px)}
 .ap-review-filters{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}.ap-review-filter{padding:8px 11px;border:1px solid #cbd5e1;border-radius:99px;color:#475569;background:#fff;font:inherit;font-size:.68rem;font-weight:800;cursor:pointer}.ap-review-filter.on{border-color:#ea580c;color:#fff;background:#ea580c}.ap-review-list{display:grid;gap:10px}.ap-review-item{padding:15px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}.ap-review-top,.ap-review-badges{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.ap-review-order{padding:0;border:0;color:#c2410c;background:transparent;font:inherit;font-size:.78rem;font-weight:900;cursor:pointer}.ap-review-stars{direction:ltr;color:#f97316;font-size:1.05rem;white-space:nowrap}.ap-review-stars i{color:#cbd5e1;font-style:normal}.ap-review-badges{justify-content:flex-start;align-items:center;flex-wrap:wrap;margin:10px 0}.ap-review-badges .ap-sub{margin:0 0 0 auto}.ap-review-comment{margin:10px 0;padding:11px;border-right:3px solid #fb923c;border-radius:7px;background:#f8fafc;color:#334155;font-size:.72rem;line-height:1.8;white-space:pre-wrap}.ap-review-suggestion{margin:10px 0;padding:11px;border:1px solid #fed7aa;border-radius:9px;background:#fff7ed}.ap-review-suggestion strong{color:#c2410c;font-size:.7rem}.ap-review-suggestion p{margin:5px 0 0;color:#475569;font-size:.7rem;line-height:1.7;white-space:pre-wrap}

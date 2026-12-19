@@ -78,3 +78,43 @@ test('loyalty maintenance is independent from home and escapes the custom messag
   assert.doesNotMatch(html, /onclick=/);
   assert.equal(normalizeMaintenanceSettings({maintenance_config:{home:{enabled:true}}}).portals.loyalty.enabled,false);
 });
+
+test('maintenance form reads the loyalty message and reports failed saves before retrying', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { runInNewContext } = await import('node:vm');
+  const html = await readFile(new URL('../ui/admin-dashboard.html', import.meta.url), 'utf8');
+  const render = html.slice(html.indexOf('function renderMaintenanceSettings'), html.indexOf('function renderOperationSettings'));
+  const result = {dataset:{}}, button = {}, settings = {};
+  const controls = new Map([['[role="status"]',result], ['[type="submit"]',button]]);
+  for (const key of ['home','anime','gpt','warranty','loyalty']) {
+    controls.set('[data-maint="'+key+'"]',{checked:key==='loyalty'});
+    controls.set('[data-maint-msg="'+key+'"]',{value:key+' message'});
+  }
+  for (const key of ['chatgpt','crunchyroll']) controls.set('[data-notice="'+key+'"]',{checked:false});
+  const form = {
+    global:{checked:false}, message:{value:''}, banner:{checked:false}, bannerText:{value:''},
+    addEventListener(type, handler){ this[type]=handler; },
+    querySelectorAll(){return [];}, querySelector(selector){return controls.get(selector);},
+  };
+  let attempts=0;
+  const workspace = {querySelector:()=>form};
+  runInNewContext(render+';renderMaintenanceSettings(workspace,settings)', {
+    workspace, settings, esc:value=>value, toast(){}, setSaving(target,busy){target.disabled=busy;},
+    async api(url,options){
+      attempts++;
+      if(attempts===1) throw new Error('offline');
+      const payload=JSON.parse(options.body);
+      assert.equal(payload.action,'save_operational_settings');
+      assert.deepEqual(payload.settings.maintenance_config.loyalty,{enabled:true,message:'loyalty message'});
+    },
+  });
+  form.input({target:{dataset:{maint:'loyalty'},checked:true}});
+  assert.match(result.textContent,/بوابة الولاء بانتظار الحفظ/);
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(result.dataset.kind,'error');
+  assert.equal(button.disabled,false);
+  assert.equal(settings.maintenance_config,undefined);
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(result.dataset.kind,'success');
+  assert.equal(settings.maintenance_config.loyalty.enabled,true);
+});
