@@ -52,7 +52,9 @@ test('paid Salla orders store all items and deliver only active portal links onc
     if (path.endsWith('/processed_webhook_events')) return Response.json([]);
     if (path.endsWith('/salla_product_mappings')) return Response.json([]);
     if (path.endsWith('/loyalty_ingest_salla_order')) {
-      const {p_order_id} = JSON.parse(options.body);
+      const {p_order_id,p_items} = JSON.parse(options.body);
+      assert.equal(p_items[0].payment_confirmed,true);
+      assert.equal(p_items[0].ordered_at, '2026-12-19T13:51:03.000Z');
       assert.ok(snapshots.some(snapshot => snapshot.p_order_id === p_order_id), 'save the order before paid processing');
       return Response.json(duplicate ? null : 'stored-order-id');
     }
@@ -103,7 +105,7 @@ test('paid Salla orders store all items and deliver only active portal links onc
   assert.equal(snapshots[1].p_order_id,'4322');
   const send = async (orderId, orderNumber, items) => {
     const raw = JSON.stringify({ event: 'order.payment.updated', merchant: { id: 'merchant' }, data: {
-      id: orderId, reference_id: orderNumber, payment_status: 'paid', customer: { id: 'customer' }, items,
+      id: orderId, reference_id: orderNumber, date:{date:'2026-12-19 16:51:03',timezone:'Asia/Riyadh'}, payment_status: 'paid', customer: { id: 'customer' }, items,
     } });
     const signature = createHmac('sha256', env.SALLA_WEBHOOK_SECRET).update(raw).digest('hex');
     const response = reply();

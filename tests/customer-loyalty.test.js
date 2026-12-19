@@ -34,7 +34,7 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
-    if (file==='20261219170000_five_points_per_item.sql') continue; // Exercise pre-migration balances first.
+    if (['20261219170000_five_points_per_item.sql','20261219175102_new_purchase_cutoff.sql'].includes(file)) continue; // Exercise pre-migration balances first.
     if (file==='20261203030000_admin_pgcrypto_search_path.sql') await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     try { await pg.exec(await readFile(new URL(file, directory), 'utf8')); }
     catch (error) { throw new Error(file + ': ' + error.message, { cause: error }); }
@@ -276,6 +276,52 @@ test('the hub verifies phone and order, awards points and issues a single coupon
     values ($1,'account_not_working','auto_approved','submitted'),($2,'account_not_working','auto_approved','submitted')`, [manual.id,vipOrders[5]]);
   const [{ reason }] = (await pg.query(`select result.* from compensation_requests r
     cross join lateral auto_replace_order_account(r.id) result where r.order_id=$1`, [manual.id])).rows;
+  // Run the cutoff migration against a populated ledger, including an old undelivered order.
+  const prior = await ingest('prior','prior','9190',vipPhone);
+  const saved = await scalar('loyalty_balance($1)', [vipPhone]);
+  await pg.exec(await readFile(new URL('20261219175102_new_purchase_cutoff.sql', directory), 'utf8'));
+  await pg.query("update orders set status='delivered' where id=$1",[prior]);
+  assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),saved);
+  const dated = (event, number, when, paid = true) => scalar(
+    "loyalty_ingest_salla_order($1,'merchant','Fixture',$2,$2,'2345','Test',$3,'Test','crunchyroll',90,true,90,null,$4::jsonb)",
+    [event, number, vipPhone, JSON.stringify([{id:'78',quantity:2,ordered_at:when,payment_confirmed:paid},{id:'90',quantity:1,ordered_at:when}])]);
+  for (const [number, time, expected] of [
+    ['9191','2026-12-19T13:51:01Z',0],
+    ['9192',null,0],
+    ['9193','2026-12-19T16:51:02+03:00',15],
+    ['9194','2026-12-19T13:52:00Z',15],
+  ]) {
+    const id = await dated('first-'+number,number,time);
+    await pg.query("update orders set created_at='2026-12-19T14:00:00Z',status='delivered' where id=$1",[id]);
+    assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),saved, 'payment and internal delivery alone are insufficient');
+    await pg.query("update orders set salla_status='تم التنفيذ' where id=$1",[id]);
+    await dated('repeat-'+number,number,time);
+    await pg.query("update orders set status='delivered' where id=$1",[id]);
+    assert.equal(await scalar('loyalty_balance($1)', [vipPhone]), saved+expected);
+    if (time === null) {
+      await dated('recovered-'+number,number,'2026-12-19T13:52:00Z');
+      assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),saved+15);
+    }
+    await pg.query("select * from loyalty_revoke_salla_order($1,'refunded')",[number]);
+    assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),saved);
+  }
+  const restored = await scalar("record_salla_order_snapshot('merchant','9196','9196','pending',$1,'Test','crunchyroll','crunchyroll')",
+    [{order_created_at:'2026-12-19T13:52:00Z'}]);
+  await pg.query("update orders set created_at='2026-12-19T14:00:00Z' where id=$1",[restored]);
+  await dated('paid-no-date','9196',null);
+  assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved);
+  await scalar("record_salla_order_snapshot('merchant','9196','9196','completed','{}','Test','crunchyroll','crunchyroll')");
+  assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved+15);
+  await pg.query("select * from loyalty_revoke_salla_order('9196','refunded')");
+  assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved);
+  const completed = await dated('complete-first','9195','2026-12-19T13:55:00Z',false);
+  await pg.query("update orders set created_at='2026-12-19T14:00:00Z', salla_status='completed' where id=$1",[completed]);
+  assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved);
+  await pg.query("update orders set salla_status='paid' where id=$1",[completed]);
+  await dated('paid-second','9195',null);
+  assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved+15);
+  await pg.query("update orders set salla_status='delivered' where id=$1",[completed]);
+  assert.equal(await scalar('loyalty_balance($1)',[vipPhone]),saved+15);
   assert.equal(reason, 'platinum_priority');
 });
 

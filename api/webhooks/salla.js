@@ -2,7 +2,7 @@ import { recordRewardUse } from '../../lib/invite-reward.js';
 import { sallaCustomerPhone } from '../../lib/salla-order-phone.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-products.js';
-import { subscriptionDays, termDates } from '../../lib/salla-term.js';
+import { subscriptionDays, termDates, sallaTimestamp } from '../../lib/salla-term.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { exchangeSallaAuthorizationCode, saveSallaTokens } from '../../lib/salla-oauth.js';
@@ -249,12 +249,16 @@ export async function handler(request, response, sync = {}) {
     selectedDays = subscriptionDays(exact || (details.length===1 ? details[0] : undefined));
     if (sync.context && !details.length) sync.context.retryItems=true;
   }
+  // Never substitute a payment/status event timestamp for the original order date.
+  const original = payload.data?.order || order;
+  const orderedAt = sallaTimestamp(sync.context?.orderedAt) ?? sallaTimestamp(original.date) ?? sallaTimestamp(original.created_at);
+  const orderCreated = orderedAt === null ? null : new Date(orderedAt).toISOString();
   const snapshotSaved = await supabase('rpc/record_salla_order_snapshot', {
     method:'POST',
     body:JSON.stringify({
       p_merchant_id:merchantId, p_order_id:String(order.id),
       p_order_number:String(order.reference_id || order.number || order.id), p_status:orderStatus,
-      p_customer:sallaCustomerSnapshot(order), p_product:firstProduct,
+      p_customer:{...sallaCustomerSnapshot(order), ...(orderCreated && {order_created_at:orderCreated})}, p_product:firstProduct,
       p_service:firstMapping?.service_type || serviceFromProduct(firstProduct,firstItem.product?.sku || firstItem.sku),
       p_portal:firstProduct || firstMapping ? productPortal(firstItem,firstMapping).portal_type : 'main',
     }),
@@ -308,7 +312,7 @@ export async function handler(request, response, sync = {}) {
   if (!paid) return json(response, 200, { accepted:true, saved:true, paymentPending:true });
   let items = Array.isArray(order.items) ? order.items : [];
   if (!items.length) items = await loadSallaOrderItems(order.id,sync);
-  if (!items.length && order.product) items = [{ product: order.product }];
+  if (!items.length && order.product) items = [{ product: order.product, quantity: order.quantity }];
   if (!items.length) return retryableFailure('order_items',null,'Order saved; order items unavailable');
   let productAutoAdded = false;
   const routedItems = [];
@@ -335,13 +339,15 @@ export async function handler(request, response, sync = {}) {
     p_merchant_id: merchantId,
     p_store_name: payload.merchant?.name || payload.store?.name || 'Salla', p_order_id: String(order.id),
     p_order_number: String(order.reference_id || order.number || order.id), p_customer_id: String(order.customer?.id || order.customer_id || 'unknown'),
-    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: serviceType === 'crunchyroll' ? sallaCustomerPhone(order.customer) : String(order.customer?.mobile || order.customer?.phone || ''),
+    p_customer_name: order.customer?.name || [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(' '), p_customer_phone: sallaCustomerPhone(order.customer) || String(order.customer_phone || ''),
     p_product_name: productName, p_service_type: serviceType,
     p_duration_days: fallbackDuration,
     p_has_warranty: mapping?.has_warranty !== false,
     p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || fallbackDuration),
     p_acknowledgment_text: mapping?.acknowledgment_text || null,
-    p_items: items.slice(0, 100).map((entry, index) => ({
+    p_items: items.map((entry, index) => ({
+      payment_confirmed: ['paid','completed'].includes(explicitPaymentStatus) || (!explicitPaymentStatus && orderStatus === 'paid'),
+      ordered_at: orderCreated,
       id: String(entry?.product?.id || entry?.product_id || entry?.id || entry?.sku || (index === 0 ? productId : '')) || null,
       title: String(entry?.product?.name || entry?.name || productName).slice(0, 250),
       quantity: Math.max(1, Math.trunc(Number(entry?.quantity) || 1)),
