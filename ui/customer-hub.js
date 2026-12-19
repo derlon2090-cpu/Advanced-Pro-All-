@@ -47,7 +47,7 @@ if (openerWindow) {
     if (event.origin !== storefront || event.source !== openerWindow || storefrontId) return;
     if (event.data?.type !== 'advpro-account' || !/^[1-9]\d{0,19}$/.test(event.data.id)) return;
     storefrontId = String(event.data.id);
-    if (session === 'cookie') void shareBalance(true);
+    void shareBalance(session === 'cookie');
   });
   openerWindow.postMessage({ type: 'advpro-ready' }, storefront);
 }

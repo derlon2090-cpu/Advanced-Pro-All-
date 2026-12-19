@@ -26,9 +26,8 @@
       background:rgba(244,117,33,.10); border:1px solid rgba(244,117,33,.24);
       text-align:center; overflow-wrap:anywhere; max-width:50%;
     }
-    a[data-advpro-loyalty] > small[hidden] { display:none }
-    a[data-advpro-loyalty] > svg:last-child { width:.9rem; height:.9rem; opacity:.55 }
-    a[data-advpro-loyalty] > small:not([hidden]) + svg { display:none }
+    a[data-advpro-loyalty] > small[data-verified=false] { background:none; border:0; padding:0; font-weight:500; opacity:.85 }
+    a[data-advpro-loyalty] > svg:last-child { display:block; flex:0 0 1rem; width:1rem; height:1rem; color:#F47521; stroke-width:2.2 }
   `;
   document.head.append(style);
   function symbol(path) {
@@ -40,19 +39,43 @@
     svg.append(shape);
     return svg;
   }
-  let portal, owner, balance, expiry;
-  const customer = () => {
-    const user = window.salla?.config?.get?.('user');
-    return user?.type !== 'guest' && /^[1-9]\d*$/.test(user?.id) ? String(user.id) : '';
-  };
-  function show(points) {
+  const cacheKey = 'advpro-verified-points-v1';
+  const format = new Intl.NumberFormat('ar-SA-u-nu-latn');
+  let portal, owner, balance, expiry, expiresAt;
+  function customer() {
+    const config = window.salla?.config;
+    const user = config?.get?.('user');
+    const id = user?.id || config?.get?.('user.id');
+    return user?.type !== 'guest' && /^[1-9]\d{0,19}$/.test(id) ? String(id) : '';
+  }
+  function render(badge) {
+    const text = balance == null ? 'عرض الرصيد' : format.format(balance) + ' نقطة';
+    if (badge.textContent !== text) badge.textContent = text;
+    badge.dataset.verified = String(balance != null);
+  }
+  function show(points, until = Date.now() + 300000) {
     clearTimeout(expiry);
     balance = Number.isSafeInteger(points) ? points : null;
-    for (const badge of document.querySelectorAll(marker + ' small')) {
-      badge.hidden = balance == null;
-      badge.textContent = balance == null ? '' : balance + ' نقطة';
-    }
-    if (balance != null) expiry = setTimeout(() => show(null), 300000);
+    expiresAt = until;
+    for (const badge of document.querySelectorAll(marker + ' small')) render(badge);
+    try {
+      if (balance == null) sessionStorage.removeItem(cacheKey);
+      else sessionStorage.setItem(cacheKey, JSON.stringify({owner, balance, until}));
+    } catch {}
+    if (balance != null) expiry = setTimeout(() => show(null), Math.max(0, until - Date.now()));
+  }
+  function restore() {
+    const id = customer();
+    if (owner && owner !== id) return forget();
+    if (balance != null && Date.now() >= expiresAt) return show(null);
+    if (!id || balance != null) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(cacheKey));
+      if (!stored) return;
+      if (stored.owner !== id || !(stored.until > Date.now()) || stored.until > Date.now() + 300000) return forget();
+      owner = id;
+      show(stored.balance, stored.until);
+    } catch {}
   }
   function forget() {
     portal = owner = null;
@@ -60,7 +83,6 @@
   }
   function open(event) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !customer()) return;
-    forget();
     owner = customer();
     portal = window.open(hub + '/#salla-points', '_blank');
     if (portal) event.preventDefault();
@@ -83,16 +105,18 @@
     const row = reference.closest('li') || reference.closest('.s-user-menu-dropdown-item') || reference;
     if (!menu.contains(row)) return;
     const link = document.createElement('a');
-    link.href = hub + '/';
+    link.href = hub + '/#salla-points';
     link.dataset.advproLoyalty = '';
     link.dir = 'rtl';
+    link.title = 'فتح بوابة الولاء';
     const icon = symbol('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6.4l1.7 3.5 3.9.6-2.8 2.7.6 3.9-3.4-1.8-3.4 1.8.6-3.9-2.8-2.7 3.9-.6Z');
     const arrow = symbol('m15 5-7 7 7 7');
     const title = document.createElement('span');
     title.textContent = 'نقاط الولاء';
     const badge = document.createElement('small');
-    badge.hidden = balance == null;
-    if (!badge.hidden) badge.textContent = balance + ' نقطة';
+    restore();
+    badge.setAttribute('aria-live','polite');
+    render(badge);
     link.append(icon, title, badge, arrow);
     link.addEventListener('click', open);
     const item = row.tagName === 'LI' ? document.createElement('li') : link;
@@ -118,5 +142,12 @@
   document.addEventListener('click', e => {
     if (e.target.closest?.('.s-user-menu-dropdown-item-logout,a[href*="/logout"]')) forget();
   }, true);
-  window.addEventListener('pagehide', forget);
+  window.addEventListener('pageshow', restore);
+  window.addEventListener('focus', restore);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) restore();
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('salla-user-menu,.s-user-menu-trigger')) restore();
+  }, true);
 })();
