@@ -11,19 +11,18 @@
 <script type="module" src="/lib/customer-hub.js?v=3"></script>
 <style>
 :root{color-scheme:dark;--bg:#0b132b;--panel:#111f3ce8;--line:#2c4169;--text:#f8fafc;--muted:#c2cbe0;--gold:#ffd166;--orange:#f97316;--green:#22c55e;font:16px/1.65 Tahoma,Arial,sans-serif}
-*{box-sizing:border-box}body{margin:0;color:var(--text);background:#071a35;min-height:100vh}.page-top{position:relative;isolation:isolate;overflow:hidden;background-color:#f97316;background-image:radial-gradient(#fff6 1.1px,transparent 1.55px),radial-gradient(#fff2 1px,transparent 1.45px),linear-gradient(112deg,#d94e08,#ff7a18);background-size:40px 40px,68px 68px,auto;background-position:5px 1px,24px 20px,0 0}.page-body{position:relative;margin-top:-86px;padding:0 0 48px;background:linear-gradient(to bottom,transparent 0 86px,#071a35 86px)}
-[hidden]{display:none!important}main{width:min(1110px,calc(100% - 32px));margin:auto;padding:0 0 45px}.card{border:1px solid var(--line);border-radius:20px;background:linear-gradient(145deg,#101b34,#0c162b);box-shadow:0 16px 40px #0208173b;padding:clamp(16px,3vw,27px)}.login-wrap{width:min(740px,calc(100% - 32px));margin:0 auto;text-align:center}.login{width:100%;max-width:none;margin:0;backdrop-filter:blur(12px);border-color:#29466f;box-shadow:0 24px 58px #02081799;padding:clamp(25px,4vw,40px);text-align:right}.login form{display:grid;gap:16px}.login button{margin-top:12px}.portal-nav{position:absolute;top:20px;left:max(16px,calc((100% - 1110px)/2));z-index:4;display:flex;align-items:center;gap:2px;padding:6px;border:1px solid #ffffff2e;border-radius:14px;background:#071426d9;box-shadow:0 12px 28px #8d310b45;backdrop-filter:blur(14px)}.portal-nav a{display:flex;align-items:center;min-height:34px;padding:6px 11px;border-radius:9px;color:#f8fafc;text-decoration:none;font-size:.82rem;font-weight:800;white-space:nowrap;transition:background .18s ease,color .18s ease,transform .18s ease}.portal-nav a:hover{color:#ffd166;background:#ffffff14;transform:translateY(-1px)}.account-logout{position:absolute;top:20px;right:max(16px,calc((100% - 1110px)/2));z-index:4}.support-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-top:18px;color:#cbd5e1;text-decoration:none;font-size:.94rem;transition:color .18s ease,transform .18s ease}.support-link strong,.support-link svg{color:var(--green)}.support-link strong{font-weight:900}.support-link svg{width:18px;height:18px}.support-link:hover{color:#fff;transform:translateY(-1px)}.support-link:hover strong,.support-link:hover svg{color:#4ade80}.loyalty-brand{margin-top:19px;color:#64748b;font-size:.76rem;text-align:center}
+*{box-sizing:border-box}body{margin:0;color:var(--text);background:#071a35;min-height:100vh}
+[hidden]{display:none!important}main{width:min(1110px,calc(100% - 32px));margin:auto;padding:0 0 45px}.card{border:1px solid var(--line);border-radius:20px;background:linear-gradient(145deg,#101b34,#0c162b);box-shadow:0 16px 40px #0208173b;padding:clamp(16px,3vw,27px)}.portal-nav a{display:flex;align-items:center;min-height:34px;padding:6px 11px;border-radius:9px;color:#f8fafc;text-decoration:none;font-size:.82rem;font-weight:800;white-space:nowrap;transition:background .18s ease,color .18s ease,transform .18s ease}.portal-nav a:hover{color:#ffd166;background:#ffffff14;transform:translateY(-1px)}.support-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-top:18px;color:#cbd5e1;text-decoration:none;font-size:.94rem;transition:color .18s ease,transform .18s ease}.support-link strong,.support-link svg{color:var(--green)}.support-link strong{font-weight:900}.support-link svg{width:18px;height:18px}.support-link:hover{color:#fff;transform:translateY(-1px)}.support-link:hover strong,.support-link:hover svg{color:#4ade80}.loyalty-brand{margin-top:19px;color:#64748b;font-size:.76rem;text-align:center}
 h1,h2,h3,p{margin:0 0 .6em}h1{font-size:clamp(1.45rem,4vw,2.05rem);line-height:1.4}h2{font-size:1.22rem}h3{font-size:1rem}p,small,label{color:var(--muted)}
 input,textarea{display:block;width:100%;font:inherit;padding:11px 12px;color:var(--text);background:#09142b;border:1px solid #45608d;border-radius:11px;margin-top:4px}button,.action{display:inline-flex;align-items:center;justify-content:center;min-height:43px;padding:8px 15px;border-radius:11px;border:1px solid #ffad62;background:linear-gradient(135deg,#ff8c2b,#dd5108);box-shadow:0 7px 16px #7c2d1238;color:#fff;text-decoration:none;font:inherit;font-weight:bold;cursor:pointer;transition:transform .18s ease,filter .18s ease}button:hover,.action:hover{transform:translateY(-1px);filter:brightness(1.08)}button:disabled{cursor:default;opacity:.55}.quiet{background:#152442;border-color:#4a6189;box-shadow:none}:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .summary{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}.gold{color:var(--gold)}.balance{border-color:#84621d;background:linear-gradient(135deg,#332713,#111a30)}.balance strong{display:block;font-size:clamp(1.7rem,5vw,2.25rem);color:var(--gold)}
 .badge{display:inline-flex;padding:3px 10px;border:1px solid currentColor;border-radius:30px;font-size:.8rem;font-weight:bold;margin-bottom:8px}.eligible{color:var(--green)}.review_required{color:#fde68a}.ineligible{color:#fda4af}
 .section{margin-top:23px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.compact{padding:15px}.compact .action,.compact button{margin-top:7px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.status{min-height:1.6em;color:#ffd399}.status:empty{display:none}progress{display:block;width:100%;height:12px;accent-color:var(--gold);margin:8px 0 10px}.ledger{list-style:none;margin:0;padding:0}.ledger li{padding:10px 0;border-bottom:1px solid var(--line)}.ledger li:last-child{border:0}.ledger time{display:block;color:var(--muted);font-size:.8rem}.credit{color:var(--green)}.debit{color:#fda4af}.code{font:700 1rem ui-monospace,monospace;letter-spacing:.035em;overflow-wrap:anywhere;color:var(--gold)}.stars{display:flex;gap:3px}.stars button{background:transparent;border:0;color:var(--muted);font-size:1.4rem;padding:3px 8px}.stars button[data-lit=true]{color:var(--gold)}dialog{color:var(--text);max-width:min(470px,calc(100% - 25px));width:100%}dialog::backdrop{background:#050a18bb;backdrop-filter:blur(7px)}
-@media(max-width:620px){.summary{grid-template-columns:1fr}main{padding-top:3px}}
 
-.hero{position:relative;display:grid;place-items:center;min-height:340px;overflow:hidden;padding:72px 16px 82px;text-align:center}.hero>div{position:relative;z-index:1}.hero h1{font-size:clamp(2.1rem,5vw,4rem);max-width:none;text-shadow:0 2px 0 #a83c0b3}.hero p{max-width:45ch;margin:0 auto;color:#fff9;font-size:clamp(1rem,2vw,1.2rem);font-weight:bold}.hero-art{position:absolute;width:min(24vw,205px);right:7%;bottom:24px;margin:0;color:#fbbf24;opacity:.19;filter:drop-shadow(0 15px 15px #7a260447)}.hero[data-level=silver] .hero-art{filter:hue-rotate(168deg) saturate(.25) brightness(1.18)}.hero[data-level=platinum] .hero-art{filter:hue-rotate(156deg) saturate(.52) brightness(1.27)}.hero-spark{transform-box:fill-box;transform-origin:center;animation:twinkle 3.7s ease-in-out infinite alternate}.hero-spark:last-of-type{animation-delay:1.5s}@keyframes twinkle{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1.13)}}
+
+.hero[data-level=silver] .hero-art{filter:hue-rotate(168deg) saturate(.25) brightness(1.18)}.hero[data-level=platinum] .hero-art{filter:hue-rotate(156deg) saturate(.52) brightness(1.27)}.hero-spark{transform-box:fill-box;transform-origin:center;animation:twinkle 3.7s ease-in-out infinite alternate}.hero-spark:last-of-type{animation-delay:1.5s}@keyframes twinkle{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1.13)}}
 .login h2{font-size:clamp(1.25rem,3vw,1.42rem)}.summary{margin-top:18px}.membership{border-color:#6e788b}.membership[data-level=gold]{border-color:#e6a53e}.membership[data-level=platinum]{border-color:#9ebfdb}.section-title{display:flex;gap:8px;align-items:center}.section-icon{width:22px;height:22px;flex:0 0 22px;color:var(--gold)}.balance-title{display:flex;align-items:center;gap:12px}.reward-ring{width:58px;height:58px;flex-shrink:0;transform:rotate(-90deg);color:#fbbf24}.reward-ring circle{fill:none;stroke-width:5}.reward-ring circle:first-child{stroke:#6a512b}.reward-ring circle:last-child{stroke:currentColor;stroke-linecap:round;transition:stroke-dasharray .4s ease}.referral-actions{margin-top:10px}.referral-stars{display:flex;gap:8px;margin:12px 0}.referral-stars span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid #64789b;color:#64789b;background:#0c1830}.referral-stars span.is-complete{color:#1d1101;border-color:#ffbc4d;background:linear-gradient(135deg,#ffd166,#f97316);box-shadow:0 0 15px #f9731666}.renewal-prompt{border:1px solid #8e642c;border-radius:12px;padding:10px 12px;background:#6d441424;margin-top:10px}.review-celebration{position:relative;overflow:hidden;border-color:#b88427;animation:rewardflash .8s ease-out}.review-celebration::after{content:'✦';position:absolute;inset:0;display:grid;place-items:center;color:#fbbf24;font-size:3em;pointer-events:none;animation:celebrate 1s ease-out both}@keyframes rewardflash{50%{box-shadow:0 0 35px #fbbf2477}}@keyframes celebrate{from{opacity:1;transform:translateY(15px) scale(.55)}to{opacity:0;transform:translateY(-64px) scale(1.25)}}
 @media(max-width:820px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.balance{grid-column:1/-1}}
-@media(max-width:620px){.page-top{background-size:34px 34px,58px 58px,auto}.page-body{margin-top:-62px;background:linear-gradient(to bottom,transparent 0 62px,#071a35 62px)}.login-wrap{width:calc(100% - 24px)}.login{padding:24px 18px}.summary{grid-template-columns:1fr}.hero{min-height:330px;padding:82px 16px 68px}.hero h1{max-width:none;font-size:clamp(1.9rem,9vw,2.6rem)}.hero-art{width:128px;right:-28px;bottom:22px}.portal-nav{top:12px;left:12px;right:12px;justify-content:center;padding:5px}.portal-nav a{min-height:32px;padding:5px 8px;font-size:.72rem}.account-logout{top:62px;right:12px}.support-link{font-size:.88rem}}
 @media(prefers-reduced-motion:reduce){.hero-spark,.review-celebration,.review-celebration::after{animation:none}.review-celebration::after{display:none}.reward-ring circle{transition:none}}
 .portal-health{display:flex;width:100%;min-height:52px;justify-content:center;align-items:center;gap:10px;margin:2px auto 0;padding:10px 16px;border:1px solid #10b98133;border-radius:13px;background:#020617a6;color:#d1fae5;font-size:.84rem;line-height:1.5;text-align:center}
 .portal-health .radar-indicator{position:relative;display:inline-grid;flex:0 0 14px;place-items:center;width:14px;height:14px}.portal-health .radar-indicator:before{content:'';position:absolute;inset:2px;border-radius:50%;background:#34d399;animation:portalRadar 1.8s ease-out infinite}.portal-health .radar-indicator i{position:relative;width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 9px #34d39999}.portal-health .health-copy{min-width:0}.portal-health .latency-badge{display:inline-block;flex:0 0 auto;padding:3px 10px;border:1px solid #10b98140;border-radius:999px;background:#10b9811a;color:#a7f3d0;font-size:.75rem;white-space:nowrap}@keyframes portalRadar{0%{transform:scale(.65);opacity:.7}75%,100%{transform:scale(2.4);opacity:0}}@media(prefers-reduced-motion:reduce){.portal-health .radar-indicator:before{animation:none;opacity:.4}}@media(max-width:520px){.portal-health{flex-wrap:wrap;gap:6px 9px;padding-inline:10px}}
@@ -31,44 +30,136 @@ input,textarea{display:block;width:100%;font:inherit;padding:11px 12px;color:var
 .login-feedback:empty { display: none; }
 .login-feedback[data-state="pending"] { border-color: #344e72; background: #12243c; color: #dbeafe; }
 #login-form input[aria-invalid="true"] { border-color: #fb927b; }
+
+@font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Arabic.woff2') format('woff2');font-weight:400 900;font-display:swap}
+:root{font-family:Cairo,Arial,sans-serif}
+.page-top{
+  padding-bottom:62px;
+  background:radial-gradient(#fff3 1px,transparent 1.4px) 0 0/26px 26px,
+             radial-gradient(ellipse at 22% 48%,#ffae42,transparent 49%),linear-gradient(115deg,#f97316,#ff8423 60%,#f66811);
+  color:#081b39;
+}
+.mast,.page-top main,.login-wrap{width:min(940px,calc(100% - 40px));margin:auto}
+.mast,.portal-nav,.wordmark,.hero{display:flex;align-items:center}
+.mast{padding:20px 0;gap:14px;border-bottom:1px solid #071a3529}
+.wordmark{gap:9px;font:900 17px Arial,sans-serif;letter-spacing:.4px;margin-left:auto}
+.wordmark svg{width:35px}
+.portal-nav{padding:4px;background:#091b37;border-radius:14px}
+.portal-nav a{padding:6px 15px}
+.account-logout{font-size:.85rem}
+.page-top main{padding:0}
+.status:not(:empty){margin:12px 0;padding:10px;background:#12233f;border-radius:10px}
+.hero{justify-content:space-between;padding:14px 0 23px}
+.hero h1{font-weight:900;font-size:clamp(1.8rem,4vw,3.25rem);margin-bottom:8px}
+.hero p{font-weight:700;color:#252039;font-size:clamp(.93rem,1.55vw,1.19rem)}
+.hero-art{width:36%;filter:drop-shadow(0 16px 12px #8d31094d)}
+.page-body{position:relative;margin-top:-62px}
+.login-wrap{width:min(940px,100%);text-align:center}
+.login{text-align:right;padding:clamp(20px,3vw,36px);background:linear-gradient(115deg,#10274a,#0d203e);border-color:#354f73;box-shadow:0 20px 46px #02091866}
+.login h2{font-weight:850;margin-bottom:3px}
+.login>p{font-size:.93rem;margin-bottom:21px}
+.login form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+.login label{grid-row:1;color:white;font-weight:700}
+.field{display:block;position:relative;margin-top:7px}
+.field svg{position:absolute;right:16px;top:16px;width:22px;fill:none;stroke:#ffa54b;stroke-width:1.8;stroke-linecap:round}
+.field input{height:54px;margin:0;background:#071831;border-color:#385376;padding:0 50px 0 16px;text-align:right;font:500 17px Arial,sans-serif;letter-spacing:1px}
+.field input::placeholder{color:#92a5c2}
+.login form>:not(label){grid-column:1/-1}
+.login button{min-height:54px;margin-top:10px;background:linear-gradient(110deg,#ffa13b,#ff7817);color:#071a35;gap:14px;font-weight:900}
+.login button span{font:24px Arial}
+.portal-health{background:none;border:0;padding:6px 0 0;min-height:30px;font-size:.79rem;color:#b0d8d2}
+.loyalty-brand{color:#94a8c8}
+#account{overflow-wrap:anywhere}
+.summary{margin-top:0}
+.summary .card{min-width:0}
+.balance{background:linear-gradient(130deg,#302b26,#10213d);border-color:#b48236}
+#account>.section{margin-top:32px}
+#account>.section>h2{font-weight:800;margin-bottom:16px}
+#account .compact{padding:20px}
+#account button:not(.quiet):not(.stars button),#account .action{color:#071a35;background:#ff922d}
+@media(max-width:620px){.summary{grid-template-columns:1fr}.balance{grid-row:1}.summary p{margin-bottom:0}}
+@media(max-width:760px){
+  .mast{flex-wrap:wrap;gap:10px;padding:14px 0;border:0}
+  .wordmark{font-size:14px}
+  .wordmark svg{width:29px}
+  .portal-nav{order:3;width:100%;justify-content:space-evenly}
+  .portal-nav a{padding:5px 7px;font-size:.77rem}
+  .hero{flex-direction:column-reverse;text-align:center;padding:0 0 24px}
+  .hero-art{width:185px;margin-bottom:6px}
+  .hero h1{font-size:clamp(1.48rem,7vw,2rem)}
+  .hero p{font-size:clamp(.76rem,3.5vw,.95rem);margin:0}
+  .login form{grid-template-columns:100%;gap:12px}
+  .login label{grid-row:auto}
+  .login>p,.login label{font-size:.88rem}
+  .login>p{margin-bottom:14px}
+  .login small{font-size:.76rem}
+  .login button{margin-top:4px;font-size:.93rem}
+  .support-link{font-size:.85rem}
+}
 </style>
 </head>
 <body>
-<div class="page-top"><nav class="portal-nav" aria-label="تنقلات بوابات أدفانسد برو"><a href="https://advpro.app/">الرئيسية</a><a href="https://anime.advpro.app/">الأنمي</a><a href="https://gpt.advpro.app/">GPT</a><a href="https://warranty.advpro.app/">الضمان</a></nav><button id="logout" class="quiet account-logout" type="button" hidden>تسجيل الخروج</button><main>
+<div class="page-top"><header class="mast">
+  <div class="wordmark" dir="ltr"><svg viewBox="0 0 40 36" aria-hidden="true"><path fill="currentColor" d="M0 34 18 2h6L11 34zm15 0 10-24 15 24H29l-4-8-3 8Z"/></svg>ADVANCED PRO</div>
+  <nav class="portal-nav" aria-label="تنقلات بوابات أدفانسد برو"><a href="https://advpro.app/">الرئيسية</a><a href="https://anime.advpro.app/">الأنمي</a><a href="https://gpt.advpro.app/">GPT</a><a href="https://warranty.advpro.app/">الضمان</a></nav><button id="logout" class="quiet account-logout" type="button" hidden>تسجيل الخروج</button></header><main>
   <p id="notice" class="status" role="status" aria-live="polite"></p>
   <section class="hero" id="loyalty-hero" aria-labelledby="hero-title">
-    <div><h1 id="hero-title">نادي ولاء أدفانسد برو</h1><p>اشتراكاتك ونقاطك ومكافآتك في مكان واحد.</p></div>
-    <svg class="hero-art" viewBox="0 0 328 204" fill="none" aria-hidden="true">
+    <div>
+      <h1 id="hero-title">نادي ولاء أدفانسد برو</h1>
+      <p>تابع اشتراكاتك واجمع النقاط واستبدلها بخصومات.</p>
+    </div>
+    <svg class="hero-art" viewBox="0 0 360 208" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="crest-metal" x1="109" y1="29" x2="219" y2="167" gradientUnits="userSpaceOnUse"><stop stop-color="#fff4b8"/><stop offset=".45" stop-color="#fbbf24"/><stop offset="1" stop-color="#ea580c"/></linearGradient>
-        <radialGradient id="crest-glow"><stop stop-color="#ea8c28" stop-opacity=".4"/><stop offset="1" stop-color="#ea8c28" stop-opacity="0"/></radialGradient>
-        <linearGradient id="crest-glass" x1="164" y1="44" x2="164" y2="171" gradientUnits="userSpaceOnUse"><stop stop-color="#785527" stop-opacity=".73"/><stop offset="1" stop-color="#32201c" stop-opacity=".15"/></linearGradient>
+        <linearGradient id="metal" x2=".85" y2="1"><stop stop-color="#fff9ce"/><stop offset=".4" stop-color="#ffc04d"/><stop offset=".7" stop-color="#ffe49a"/><stop offset="1" stop-color="#bd6409"/></linearGradient>
+        <linearGradient id="ink" x2=".9" y2="1"><stop stop-color="#284776"/><stop offset=".52" stop-color="#0a1a38"/><stop offset="1" stop-color="#142f55"/></linearGradient>
+        <clipPath id="edge"><rect width="230" height="136" rx="16"/></clipPath>
+        <path id="spark" d="M0-13Q1 0 12 0Q1 1 0 13Q-1 1-12 0Q-1-1 0-13" fill="#fff3bb"/>
       </defs>
-      <ellipse cx="164" cy="104" rx="158" ry="100" fill="url(#crest-glow)"/>
-      <ellipse cx="164" cy="111" rx="139" ry="55" transform="rotate(-16 164 111)" stroke="#e3a447" stroke-opacity=".27" stroke-dasharray="2 7"/>
-      <ellipse cx="164" cy="111" rx="119" ry="68" transform="rotate(9 164 111)" stroke="#fbbf24" stroke-opacity=".18"/>
-      <path d="M164 25c23 15 46 20 69 21v54c0 42-34 68-69 85-35-17-69-43-69-85V46c23-1 46-6 69-21Z" fill="url(#crest-glass)" stroke="url(#crest-metal)" stroke-width="3"/>
-      <path d="M164 37c19 11 40 16 57 18v45c0 34-26 57-57 73-31-16-57-39-57-73V55c17-2 38-7 57-18Z" stroke="#fbbf24" stroke-opacity=".48"/>
-      <path d="m127 84 20 12 17-24 17 24 20-12-9 42h-56z" fill="url(#crest-metal)" stroke="#ffdf78" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M139 137h50m-37 8h24" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" opacity=".65"/>
-      <path d="m164 73 6-9-6-9-6 9z" fill="#fff1a9"/>
-      <g stroke="#ffca70"><rect x="37" y="87" width="42" height="32" rx="10" fill="#8b5d302e"/><circle cx="58" cy="103" r="8"/><path d="M58 99v8m-4-4h8"/><rect x="247" y="118" width="49" height="34" rx="10" fill="#8b5d303b"/><path d="M263 128h16v4a3 3 0 0 0 0 6v4h-16v-4a3 3 0 0 0 0-6zm9 1v12" stroke-dasharray="18 1"/></g>
-      <path class="hero-spark" d="M64 51c0 11 4 15 15 15-11 0-15 4-15 15 0-11-4-15-15-15 11 0 15-4 15-15Z" fill="#ffda7b"/>
-      <path class="hero-spark" d="M262 51c0 7 3 10 10 10-7 0-10 3-10 10 0-7-3-10-10-10 7 0 10-3 10-10Z" fill="#fff2b4"/>
+      <rect width="228" height="132" rx="16" transform="translate(86 18) rotate(9)" fill="url(#metal)" stroke="#fff3bb"/>
+      <g transform="translate(46 52) rotate(-9)">
+        <rect y="4" width="230" height="136" rx="16" fill="#041024"/>
+        <rect width="230" height="136" rx="16" fill="url(#ink)" stroke="#ffda89"/>
+        <g clip-path="url(#edge)" stroke="#ffcd72" opacity=".29">
+          <circle cx="233" cy="125" r="38"/>
+          <circle cx="233" cy="125" r="44"/>
+          <circle cx="233" cy="125" r="50"/>
+          <circle cx="233" cy="125" r="56"/>
+          <circle cx="233" cy="125" r="62"/>
+          <circle cx="233" cy="125" r="68"/>
+          <circle cx="233" cy="125" r="74"/>
+          <circle cx="233" cy="125" r="80"/>
+          <circle cx="233" cy="125" r="86"/>
+          <circle cx="233" cy="125" r="92"/>
+          <circle cx="233" cy="125" r="98"/>
+          <circle cx="233" cy="125" r="104"/>
+          <circle cx="233" cy="125" r="110"/>
+          <circle cx="233" cy="125" r="116"/>
+        </g>
+        <g fill="url(#metal)">
+          <path d="M20 24l10 7 8-13 8 13 10-7-5 20H25zM26 47h24v3H26z"/>
+          <text x="20" y="78" direction="ltr" font-family="Arial" font-size="16" font-weight="900" letter-spacing="1">ADVANCED PRO</text>
+          <text x="21" y="112" direction="ltr" font-family="Arial" font-size="9" letter-spacing="3">LOYALTY CLUB</text>
+        </g>
+      </g>
+      <circle cx="270" cy="145" r="40" fill="#ab5109"/>
+      <circle cx="270" cy="141" r="40" fill="url(#metal)" stroke="#fff1b2" stroke-width="2"/>
+      <circle cx="270" cy="141" r="32" fill="#f79617" stroke="#bb630d" stroke-width="2"/>
+      <path d="m270 117 7 15 17 2-13 12 4 17-15-9-15 9 4-17-13-12 17-2z" fill="url(#metal)"/>
+      <use href="#spark" x="32" y="49" class="hero-spark"/><use href="#spark" x="329" y="100"/><use href="#spark" x="185" y="186"/>
     </svg>
   </section>
  </main></div>
  <div class="page-body"><main>
   <div id="login" class="login-wrap">
     <section class="card login">
-      <h2>مرحبًا بك في نادي ولاء أدفانسد برو&nbsp;<span class="gold">✦</span></h2>
-      <p>أدخل رقم جوالك المسجل ورقم أحد طلباتك لاستعراض اشتراكاتك، نقاطك، وأهليتك للتعويض الفوري.</p>
+      <h2>الدخول إلى حسابي</h2>
+      <p>أدخل رقم الجوال ورقم أي طلب سابق في المتجر.</p>
       <form id="login-form" novalidate>
-        <label>رقم الجوال المسجّل في المتجر<input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" aria-describedby="login-phone-hint" required></label>
-        <small id="login-phone-hint">أدخل الجوال كاملًا. يمكنك البدء بـ <bdi>05</bdi> أو <bdi>9665</bdi> أو <bdi>+9665</bdi>.</small>
-        <label>رقم أحد طلباتك للتأكيد<input name="order_number" dir="ltr" inputmode="numeric" placeholder="22" autocomplete="off" maxlength="40" required></label>
+        <label>رقم الجوال<span class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg><input name="phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="30" aria-describedby="login-phone-hint" required></span></label>
+        <small id="login-phone-hint">أدخل الجوال كاملًا. يمكنك البدء بـ <bdi dir='ltr'>05</bdi> أو <bdi dir='ltr'>9665</bdi> أو <bdi dir='ltr'>+9665</bdi>.</small>
+        <label>رقم الطلب<span class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16M10 3 7 21M17 3l-3 18"/></svg><input name="order_number" dir="ltr" inputmode="numeric" placeholder="123456" autocomplete="off" maxlength="40" required></span></label>
         <p id="login-feedback" class="login-feedback" role="status" aria-atomic="true"></p>
-        <button type="submit">استعراض حسابي ونقاطي</button>
+        <button type="submit">استعراض حسابي ونقاطي <span aria-hidden="true">←</span></button>
         <div class="portal-health" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جميع الخوادم ورادار الرموز يعملان بكفاءة</span><span class="latency-badge">استجابة خلال 10 ثوانٍ</span></div>
       </form>
     </section>
