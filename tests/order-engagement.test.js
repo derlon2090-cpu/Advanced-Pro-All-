@@ -125,7 +125,7 @@ test('verified order: atomic reviews, claims, cancellation and coupon allocation
   assert.equal((await status()).rewardStatus,'pending_fulfillment');
   const recovered=await claim(async(url,init)=>{
     assert.ok(url.endsWith('?keyword='+lost));assert.equal(init.method,'GET');
-    return Response.json({data:[{id:88,code:lost}]});
+    return Response.json({data:[{id:88,code:lost,type:'percentage',amount:{amount:10,currency:'SAR'},usage_limit:1,usage_limit_per_user:1}]});
   });
   assert.equal(recovered.body.coupon,lost);
   await reset();
@@ -143,5 +143,5 @@ test('verified order: atomic reviews, claims, cancellation and coupon allocation
   }
   await reset();
   await pg.exec("update order_invite_rewards set reward_status='claiming',claim_id=gen_random_uuid(),claimed_at=now()-interval '61 seconds',pending_coupon_code='ADV10-TT234',proposed_at=now()-interval '61 seconds'");
-  assert.equal((await claim(async()=>Response.json({data:[{code:'ADV10-TT234',id:9}]}))).body.coupon,'ADV10-TT234');
+  assert.equal((await claim(async()=>Response.json({data:[{code:'ADV10-TT234',id:9,amount:10}]}))).body.coupon,'ADV10-TT234');
 });
