@@ -5,6 +5,7 @@ import { normalizeOrderNumber, displayOrderNumber } from '../../lib/order-number
 import { adminOrderPreview } from '../../lib/admin-order-preview.js';
 import { handleCustomerLoyalty } from '../../lib/customer-loyalty.js';
 import { handleStorefrontPoints } from '../../lib/salla-loyalty-badge.js';
+import { storefrontConfig } from '../../lib/storefront-config.js';
 import { servePortalPage } from '../../lib/portal-page.js';
 import { sendDeviceCheckedLookup } from '../../lib/device-binding.js';
 import { requireLookupHoneypot } from '../../lib/lookup-honeypot.js';
@@ -39,6 +40,9 @@ const database = (path, options = {}) => {
 const failureGuard=(request,order,record=false)=>lookupFailureGuard({request,db:database,orderNumber:order,record});
 
 export default async function handler(request, response) {
+  if (!request.query?._route && request.query?.action === 'storefront_points_config') {
+    return storefrontConfig(request, response);
+  }
   const requestId = randomUUID();
   const log = lookupDiagnostics(requestId);
   response.setHeader('x-request-id', requestId);

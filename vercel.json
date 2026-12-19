@@ -125,7 +125,7 @@
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=anime" },
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "gpt.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=gpt" },
     { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "warranty.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=warranty" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=home" }
+    { "source": "/:path((?!api/|assets/|lib/|salla-points-widget[.]js$).*)", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=home" }
   ],
   "crons": [
     { "path": "/api/cron/renewal-reminders", "schedule": "0 13 * * *" },

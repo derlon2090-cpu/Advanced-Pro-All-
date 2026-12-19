@@ -75,6 +75,7 @@ const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
 const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#070b14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
+await cp(resolve(root, 'ui/salla-points-widget.js'), resolve(publicDir, 'salla-points-widget.js'));
 await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 await mkdir(resolve(publicDir, "icons"), { recursive: true });

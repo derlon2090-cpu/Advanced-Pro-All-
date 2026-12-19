@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { storefrontConfig } from '../lib/storefront-config.js';
+
+const js = readFileSync(new URL('../ui/salla-points-widget.js', import.meta.url),'utf8');
+function config(env={}, origin='https://advanced-pro.com'){
+  const headers={};
+  const response={
+    setHeader(k,v){headers[k]=v},
+    status(code){this.code=code;return this},
+    end(){return this.code},
+    json(data){return {headers,data}},
+  };
+  return storefrontConfig({method:'GET',headers:{origin}},response,env);
+}
+test('storefront config limits origin, normalizes settings and omits secrets',()=>{
+  const {data,headers}=config({SALLA_POINTS_UNIT:'0',SALLA_POINTS_EXCLUDED_IDS:'123, 24',SECRET:'private'});
+  assert.equal(data.currencyUnit,1);
+  assert.deepEqual(data.excludedProductIds,['123','24']);
+  assert.equal(headers['Access-Control-Allow-Origin'],'https://advanced-pro.com');
+  assert.match(headers['Cache-Control'],/s-maxage=300/);
+  assert.equal(JSON.stringify(data).includes('private'),false);
+  assert.equal(config({},'https://advanced-pro.com.example.org'),403);
+  assert.ok(Buffer.byteLength(js)<6000);
+});
+
+async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س'){
+  const state={};
+  function element(tag){
+    const node={style:{},append(){},setAttribute(){},attachShadow(){return this},getClientRects:()=>[{}]};
+    if(tag==='b')state.number=node;
+    return node;
+  }
+  const price={...element(),textContent:text};
+  const button={getAttribute:()=>'123',before:root=>state.root=root};
+  runInNewContext(js,{
+    window:{salla:{url:{is_page:()=>true},product:{event:{onPriceUpdated:fn=>state.update=fn}}}},
+    document:{getElementById:()=>state.root,createElement:element,createElementNS:element,
+      querySelector:q=>q.includes('salla-add-product-button')?button:null,
+      querySelectorAll:q=>q.includes('.total-price')?[price]:[]},
+    getComputedStyle:()=>({backgroundColor:'rgb(0, 0, 0)'}),
+    fetch:async()=>({ok:true,json:async()=>({...config().data,...options})}),
+    MutationObserver:class{constructor(fn){state.change=v=>{price.textContent=v;fn()}}observe(){}},
+    requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),clearTimeout(){},
+  });
+  await new Promise(resolve=>setImmediate(resolve));
+  return state;
+}
+test('Arabic decimal price, variant events, sale filter and DOM fallback',async()=>{
+  const w=await mount({currencyUnit:2,pointsPerCurrency:3,includeSaleProducts:false});
+  assert.equal(+w.number.textContent,1852);
+  w.update({data:{price:{amount:21.9},regular_price:30}});
+  assert.equal(w.root.style.display,'none');
+  w.update({data:{price:11.9,is_on_sale:false}});
+  assert.equal(w.root.style.display,'block');
+  assert.equal(+w.number.textContent,17);
+  w.change('٤٢٫٥٠');
+  assert.equal(+w.number.textContent,63);
+});
+test('excluded, disabled, below minimum and fractional awards stay hidden',async()=>{
+  assert.equal((await mount({excludedProductIds:[123]})).root,undefined);
+  assert.equal((await mount({enabled:false})).root,undefined);
+  assert.equal((await mount({minProductPrice:10},'9.99')).root.style.display,'none');
+  assert.equal((await mount({currencyUnit:10},'2')).root.style.display,'none');
+});

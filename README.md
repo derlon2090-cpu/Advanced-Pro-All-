@@ -161,3 +161,15 @@ Set `SALLA_ACCESS_TOKEN` with coupon read/write, product read/write, and custome
 Apply `038_inbound_email_webhooks.sql` before deploying this version. Configure `SALLA_CLIENT_ID`, `SALLA_CLIENT_SECRET`, `SALLA_REDIRECT_URI=https://advpro.app/api/salla/callback`, and a stable random `SALLA_OAUTH_STATE`. The callback encrypts the access and single-use refresh tokens with `ENCRYPTION_KEY`; the daily protected cron refreshes them within 48 hours of expiry. `SALLA_ACCESS_TOKEN` remains an optional emergency override.
 
 For Cloudflare Email Routing, set `VERCEL_APP_URL=https://advpro.app` and the same random `INBOUND_EMAIL_WEBHOOK_SECRET` in Cloudflare and Vercel. The Worker posts to `/api/webhooks/inbound-email` with `x-inbound-secret`. The legacy `INBOUND_EMAIL_SECRET` name is still accepted during rollout. Verification codes and Gmail forwarding links are encrypted at rest and expire after 24 hours.
+
+### عرض نقاط سلة في صفحة المنتج
+
+يُنسخ المصدر من `ui/salla-points-widget.js` إلى `public` أثناء البناء. في Salla Partners اختر App Snippets ثم Before `</body>` وأضف هذا السطر مرة واحدة. أوقف سكربت الشارة القديمة إذا كان مفعلاً لتجنب العرض المزدوج.
+
+```html
+<script defer src="https://advpro.app/salla-points-widget.js"></script>
+```
+
+اضبط `SALLA_STORE_ORIGIN` على أصل المتجر الفعلي مع HTTPS. عند تركه فارغًا يُستخدم `PUBLIC_STORE_URL` ثم `https://advanced-pro.com`. راجع القيم الاختيارية في `.env.example`. افصل معرّفات المنتجات المستثناة بفواصل، واحتفظ بالرمز `{points}` في النص. الإعدادات عامة عبر `GET /api/public/lookup?action=storefront_points_config` ويحتفظ المتصفح بها خمس دقائق. قد يعرض كاش الخادم نسخة سابقة أثناء التحديث.
+
+تحتسب الشارة الجزء الصحيح من السعر مقسومًا على الوحدة ومضروبًا في المعدل. تعتبر الشارة عنصر `.total-price` إجمالي الكمية، وسعر الخيار سعر وحدة. تحقّق من تطابقها مع قواعد المنح الفعلية قبل التفعيل، إذ تظل نقاط المنتجات المسجّلة في نظام الولاء مستقلة عن حساب العرض. اختبر منتجًا بخيارين ومنتجًا مخفّضًا على الثيم الفعلي.
