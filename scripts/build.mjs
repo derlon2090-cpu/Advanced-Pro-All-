@@ -46,7 +46,16 @@ const orderProgress = await readFile(resolve(root, "ui/order-progress.html"), "u
 const lookupFooter = await readFile(resolve(root, "ui/lookup-footer.html"), "utf8");
 const orderProgressStyle = `<style>${await readFile(resolve(root, "ui/order-progress.css"), "utf8")}</style>`;
 const trackLoadingStyle = '<style>#portalLoading{min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:14px;background:#080f1d;color:#f8fafc;font-weight:700}#portalLoading img{display:block;width:48px;height:48px;object-fit:contain;animation:portalLoadingPulse 1.5s ease-in-out infinite}#portal:has(> *) + #portalLoading{display:none}@keyframes portalLoadingPulse{50%{opacity:.55;transform:scale(.95)}}@media(prefers-reduced-motion:reduce){#portalLoading img{animation:none}}</style>';
-const crunchyrollPortal = await readFile(resolve(root, "ui/crunchyroll-portal.html"), "utf8");
+// Both entry pages share the same navigation and footer. Keep information page returns on the anime host.
+const animeLinks = html => html.replace(/href="(?:https:\/\/advpro\.app)?\/(status|privacy-security|terms-warranty|support)"/g,
+  'href="https://advpro.app/$1?from=anime"');
+const animeNav = animeLinks(lookupNav)
+  .replace('</span></a>', '</span><img class="crunchy-mark" src="/icons/crunchyroll.svg" alt="كرانشي رول"></a>')
+  .replaceAll('الشروط والضمان', 'قوانين كرانشي رول');
+const crunchyrollPortal = (await readFile(resolve(root, "ui/crunchyroll-portal.html"), "utf8"))
+  .replace('</head>', () => lookupStyle + '</head>')
+  .replace('<!--lookup-nav-->', () => animeNav)
+  .replace('<!--lookup-footer-->', () => animeLinks(lookupFooter));
 const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "utf8");
 const compensatePortal = await readFile(resolve(root, "ui/compensate-portal.html"), "utf8");
 const adminDashboard = await readFile(resolve(root, "ui/admin-dashboard.html"), "utf8");

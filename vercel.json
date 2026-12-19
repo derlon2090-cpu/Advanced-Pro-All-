@@ -43,6 +43,7 @@
   ],
   "rewrites": [
     { "source": "/api/health", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/api/public/lookup?_route=health" },
+    { "source": "/api/health", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/api/public/lookup?_route=health" },
     { "source": "/api/health", "destination": "/api/admin/operations?_route=health" },
     { "source": "/api/salla/callback", "destination": "/api/webhooks/salla?_route=oauth-callback" },
     { "source": "/api/webhooks/inbound-email", "destination": "/api/webhooks/email" },

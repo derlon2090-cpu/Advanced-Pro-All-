@@ -13,7 +13,8 @@ test('public lookup footers remain independent of the order details bar',async()
   const [home,footer,anime,track]=await Promise.all(['single-order-home-shell.html','lookup-footer.html','crunchyroll-portal.html','order-track.html'].map(source));
   assert.doesNotMatch(home+footer,/<iso-bar/);
   assert.match(footer,/<footer class="clean-footer"/);
-  assert.match(anime,/<footer class="clean-footer crunchy-lookup-footer"[^>]*>.*salla-badge/);
+  assert.match(anime, /<!--lookup-footer-->/);
+  assert.match(footer, /class="footer-badges"/);
   assert.match(anime,/<iso-bar id="detailsFooter" hidden>/);
   assert.match(anime,/lookupFooter\.hidden=details;.*\$\('detailsFooter'\)\.hidden=!details/);
   assert.doesNotMatch(anime,/document\.querySelector\('\.clean-footer'\)\.hidden=true/);
