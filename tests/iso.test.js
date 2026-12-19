@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { isoHandler, completion } from '../lib/iso-api.js';
-import { guide, labels, redact, meaningful, cleanAssistantText } from '../lib/iso-guide.js';
+import { guide, labels, redact, meaningful, cleanAssistantText, fallbackGuide } from '../lib/iso-guide.js';
 import { createDeviceBinding } from '../lib/device-binding.js';
 
 test('public lookup footers remain independent of the order details bar',async()=>{
@@ -37,6 +37,12 @@ test('ISO has eight state guides, no raw markup, stable prefix and a six-message
   assert.equal(a.messages.length,8);
   assert.equal(a.messages.at(-1).role,'user');
   assert.equal(a.max_tokens,400);
+});
+
+test('fallback respects the question and activation timer',()=>{
+  assert.match(fallbackGuide('active_delivered',true,'عندي مشكلة بالشبكة'),/VPN/);
+  assert.doesNotMatch(fallbackGuide('active_delivered',false,'لماذا لا يعمل التطبيق؟'),/60 ثانية/);
+  assert.match(fallbackGuide('awaiting_otp_approval',true,'لم يصل الرمز',true),/انتهت نافذة/);
 });
 
 test('ISO authenticates every operation and commits only complete turns under a database lease',async t=>{
@@ -104,12 +110,16 @@ test('ISO authenticates every operation and commits only complete turns under a 
   const turn={message,portal:'crunchyroll',orderState:'expired',nonce:randomUUID()};
   const advance=()=>pg.exec('update iso_order_usage set next_send=null');
   assert.equal((await call('send',turn)).code,503);
+  assert.equal(requests,1);
   assert.equal((await call('list')).chats.length,0);
   assert.equal((await pg.query('select conversations_used,lease from iso_order_usage')).rows[0].lease,null);
   await advance();provider=200;
-  order.account_assignments=[order.account_assignments];
   const replies=await Promise.all(Array.from({length:5},()=>call('send',{...turn,nonce:randomUUID()})));
   assert.equal(replies.filter(r=>r.status==='saved').length,1);
+  const restored=(await call('list')).chats[0];
+  assert.equal(restored.id,id);
+  assert.deepEqual(restored.messages,replies.find(r=>r.status==='saved').messages);
+  order.account_assignments=[order.account_assignments];
   assert.equal(requests,2);
   assert.equal((await call('send',turn)).status,'duplicate');
   await call('support');
