@@ -24,7 +24,7 @@
       font:inherit; font-size:.78rem; font-weight:700; line-height:1.65;
       font-variant-numeric:tabular-nums; padding:1px .55rem; border-radius:999px;
       background:rgba(244,117,33,.10); border:1px solid rgba(244,117,33,.24);
-      text-align:center; overflow-wrap:anywhere; max-width:50%;
+      text-align:center; overflow-wrap:anywhere; max-width:50%; cursor:default;
     }
     a[data-advpro-loyalty] > small[data-verified=false] { background:none; border:0; padding:0; font-weight:500; opacity:.85 }
     a[data-advpro-loyalty] > svg:last-child { display:block; flex:0 0 1rem; width:1rem; height:1rem; color:#F47521; stroke-width:2.2 }
@@ -42,6 +42,7 @@
   const cacheKey = 'advpro-verified-points-v1';
   const format = new Intl.NumberFormat('ar-SA-u-nu-latn');
   let portal, owner, balance, expiry, expiresAt;
+  let pending, retryAfter = 0;
   function customer() {
     const config = window.salla?.config;
     const user = config?.get?.('user');
@@ -49,7 +50,8 @@
     return user?.type !== 'guest' && /^[1-9]\d{0,19}$/.test(id) ? String(id) : '';
   }
   function render(badge) {
-    const text = balance == null ? 'عرض الرصيد' : format.format(balance) + ' نقطة';
+    const text = balance == null ? (pending ? '…' : '—') : format.format(balance) + ' نقطة';
+    badge.title = balance != null ? 'رصيدك الحالي' : pending ? 'جارٍ تحميل الرصيد' : 'تعذّر التحقق من الرصيد';
     if (badge.textContent !== text) badge.textContent = text;
     badge.dataset.verified = String(balance != null);
   }
@@ -62,26 +64,80 @@
       if (balance == null) sessionStorage.removeItem(cacheKey);
       else sessionStorage.setItem(cacheKey, JSON.stringify({owner, balance, until}));
     } catch {}
-    if (balance != null) expiry = setTimeout(() => show(null), Math.max(0, until - Date.now()));
+    if (balance != null) expiry = setTimeout(() => {
+      show(null);
+      if (!document.hidden) restore();
+    }, Math.max(0, until - Date.now()));
+  }
+  async function load(id) {
+    const task = pending = new AbortController();
+    const timer = setTimeout(() => task.abort(), 12000);
+    let points = null;
+    show(null);
+    try {
+      const s = window.salla;
+      const user = s.config.get('user');
+      const mobile = user?.mobile || s.config.get('user.mobile');
+      const result = await Promise.race([
+        s.order.fetch({page:1}),
+        new Promise((_, reject) => task.signal.addEventListener('abort', reject, {once:true}))
+      ]);
+      if (task !== pending || customer() !== id || result?.success === false || result?.data?.success === false) return;
+      const data = result?.data?.data ?? result?.data ?? result;
+      const rows = data?.orders ?? data;
+      if (!Array.isArray(rows)) return;
+      if (!rows.length) {
+        points = 0;
+        return;
+      }
+      const orders = rows.map(o => o.id || o.reference_id || o.order_number || o.number)
+        .filter(n => /^[0-9]{1,30}$/.test(n)).slice(0,5);
+      if (!mobile || !orders.length) return;
+      const res = await fetch('https://advpro.app/api/public/lookup?action=storefront_balance', {
+        method:'POST', credentials:'omit', signal:task.signal, headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({customerId:id, mobile, orders})
+      });
+      if (res.ok) points = (await res.json()).points;
+    } catch {
+      // A failed verification is distinct from a verified zero.
+    } finally {
+      clearTimeout(timer);
+      if (pending === task) {
+        pending = null;
+        if (customer() !== id) forget();
+        else {
+          retryAfter = Number.isSafeInteger(points) ? 0 : Date.now() + 10000;
+          show(points);
+        }
+      }
+    }
   }
   function restore() {
     const id = customer();
-    if (owner && owner !== id) return forget();
-    if (balance != null && Date.now() >= expiresAt) return show(null);
-    if (!id || balance != null) return;
+    if (owner && owner !== id) forget();
+    if (balance != null && Date.now() >= expiresAt) show(null);
+    if (!id || balance != null || pending || retryAfter > Date.now() || !document.querySelector(marker)) return;
+    owner = id;
     try {
       const stored = JSON.parse(sessionStorage.getItem(cacheKey));
-      if (!stored) return;
-      if (stored.owner !== id || !(stored.until > Date.now()) || stored.until > Date.now() + 300000) return forget();
-      owner = id;
-      show(stored.balance, stored.until);
+      if (stored?.owner === id && Number.isSafeInteger(stored.balance)
+        && stored.until > Date.now() && stored.until <= Date.now() + 300000) return show(stored.balance, stored.until);
     } catch {}
+    if (window.salla?.order?.fetch) load(id);
   }
   function forget() {
+    pending?.abort();
+    pending = null;
+    retryAfter = 0;
     portal = owner = null;
     show(null);
   }
   function open(event) {
+    if (event.target.closest('small')) {
+      event.preventDefault();
+      restore();
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !customer()) return;
     owner = customer();
     portal = window.open(hub + '/#salla-points', '_blank');
@@ -93,7 +149,11 @@
     if (event.data.type === 'advpro-ready') {
       portal.postMessage({type:'advpro-account', id:owner}, hub);
     } else if (event.data.type === 'advpro-balance' && event.data.id === owner) {
-      show(event.data.points);
+      if (Number.isSafeInteger(event.data.points)) {
+        pending?.abort();
+        pending = null;
+        show(event.data.points);
+      }
     }
   });
   function mount(menu) {
@@ -114,7 +174,6 @@
     const title = document.createElement('span');
     title.textContent = 'نقاط الولاء';
     const badge = document.createElement('small');
-    restore();
     badge.setAttribute('aria-live','polite');
     render(badge);
     link.append(icon, title, badge, arrow);
@@ -124,6 +183,7 @@
     if (item !== link) item.append(link);
     if (!wallet && logout) row.before(item);
     else row.after(item);
+    restore();
   }
   function scan(node) {
     if (node.nodeType !== 1 || node.closest(marker)) return;
@@ -143,6 +203,7 @@
     if (e.target.closest?.('.s-user-menu-dropdown-item-logout,a[href*="/logout"]')) forget();
   }, true);
   window.addEventListener('pageshow', restore);
+  document.addEventListener('salla::ready', restore);
   window.addEventListener('focus', restore);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) restore();

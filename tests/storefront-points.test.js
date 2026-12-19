@@ -3,6 +3,48 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { storefrontConfig } from '../lib/storefront-config.js';
+import { storefrontBalance } from '../lib/storefront-balance.js';
+
+test('menu checks the account, mobile and recent order before returning only the balance', async t => {
+  const secret = process.env.DEVICE_BINDING_SECRET;
+  process.env.DEVICE_BINDING_SECRET = 'fixture';
+  t.after(() => {
+    if (secret == null) delete process.env.DEVICE_BINDING_SECRET;
+    else process.env.DEVICE_BINDING_SECRET = secret;
+  });
+  const request = {method:'POST', headers:{origin:'https://advanced-pro.com','content-type':'application/json',
+    'x-vercel-forwarded-for':'127.0.0.1'},body:{customerId:'123',mobile:'0500000000',orders:[456]}};
+  const headers = {};
+  const response = {setHeader(k,v){headers[k]=v},status(code){this.code=code;return this},json(data){return data}};
+  let points = 0, matched = true, reads = 0;
+  const db = async path => {
+    if (path === 'rpc/take_public_rate_limit') return Response.json(true);
+    if (path.startsWith('orders?')) {
+      assert.ok(path.includes('loyalty_phone=eq.966500000000'));
+      assert.ok(path.includes('customers.salla_customer_id=eq.123'));
+      assert.ok(path.includes('salla_order_id.in.(456)'));
+      return Response.json(matched ? [{id:1}] : []);
+    }
+    assert.equal(path,'rpc/loyalty_balance');
+    reads++;
+    return Response.json(points);
+  };
+  const run = () => storefrontBalance(request,response,db);
+  assert.deepEqual(await run(),{points:0});
+  assert.equal(headers['Cache-Control'],'private, no-store');
+  points = 25;
+  assert.deepEqual(await run(),{points:25});
+  matched = false;
+  assert.deepEqual(await run(),{points:null});
+  assert.equal(response.code,403);
+  request.body.orders = [];
+  await run();
+  assert.equal(response.code,400);
+  request.headers.origin = 'https://other.example';
+  await run();
+  assert.equal(response.code,403);
+  assert.equal(reads,2);
+});
 
 const js = readFileSync(new URL('../ui/salla-points-widget.js', import.meta.url),'utf8');
 function config(env={}, origin='https://advanced-pro.com'){
