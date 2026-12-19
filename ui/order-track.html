@@ -1,4 +1,5 @@
 <link rel="stylesheet" href="/assets/session-log.css">
+<link rel="stylesheet" href="/assets/order-cards.css">
 <style>
   html.current-track body { visibility: visible !important; }
   body.order-track-ready { background: #071a35 !important; }
@@ -536,7 +537,7 @@
   .order-details .summary-session-card p,.order-details .trusted-device-card p { margin:0 0 12px; color:#c5c7cc; font-size:.82rem; }
   @media (min-width:1024px) and (orientation:landscape), (min-width:1100px) {
     .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,1.4vw,20px); }
-    .order-details .track-stack > :is(.review-card:has(+ #orderSessionLog),#orderSessionLog),
+    .order-details .track-stack > :is(#verifiedReview,#orderSessionLog),
     .order-details .track-stack > :last-child:nth-child(odd) { grid-column:1/-1; }
   }
   @media (min-width:744px) and (max-width:1099px) and (orientation:portrait),
@@ -606,6 +607,7 @@
     const { identifiedService } = await import('/lib/service-product.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
+    const { mountCards } = await import('/lib/order-cards.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
     const { mountIso } = await import('/lib/iso-bar.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
@@ -753,14 +755,8 @@
       const upsellCard = offer?.url && offer?.expiresAt
         ? '<section class="upsell-card"><span class="card-watermark" aria-hidden="true">✧</span><h2>'+escapeHtml(offer.title || 'عرض خاص لعملائنا المميزين')+'</h2><p>'+escapeHtml(offer.description || 'أضف منتجًا مكملًا بخصم حصري الآن')+'</p><strong id="offerCountdown" class="offer-countdown" data-expires="'+escapeHtml(offer.expiresAt)+'">--:--</strong><a target="_blank" rel="noopener" href="'+escapeHtml(offer.url)+'">استفد من العرض الآن ↗</a></section>'
         : '';
-      const referral = actions.referralProgram || (actions.referralUrl ? { url:actions.referralUrl, count:0, target:5, enabled:true } : null);
-      const referralCount = Math.max(0, Number(referral?.count)||0), referralTarget = Math.max(1, Number(referral?.target)||5), referralPercent = Math.min(100, referralCount/referralTarget*100);
-      const couponBox = referral?.coupon ? '<div class="coupon-unlocked"><span>تهانينا! اكتملت '+referralTarget+' دعوات بنجاح ✓</span><strong>'+escapeHtml(referral.coupon)+'</strong><small>'+escapeHtml(referral.discountLabel||'كود خصم خاص لعملائنا السفراء')+'</small><div class="coupon-actions"><button type="button" data-copy="'+escapeHtml(referral.coupon)+'" data-copy-label="كود الخصم">نسخ الكود ✓</button>'+(referral.storeUrl?'<a target="_blank" rel="noopener" href="'+escapeHtml(referral.storeUrl)+'">استخدام الكود في المتجر</a>':'')+'</div></div>' : '';
-      const referralCard=referral&&referral.enabled?'<section class="referral-card"><span class="card-watermark" aria-hidden="true">✦</span><div class="referral-title-row"><h2>ادعُ '+referralTarget+' أصدقاء واحصل على كود خصم خاص</h2><strong>مكتمل <bdi dir="ltr">'+referralCount+'/'+referralTarget+'</bdi></strong></div><div class="referral-dots" aria-label="اكتملت '+referralCount+' دعوات من '+referralTarget+'">'+Array.from({length:referralTarget},(_,i)=>'<span class="'+(i<referralCount?'done':'')+'">'+(i<referralCount?'●':'○')+'</span>').join('')+'</div><div class="referral-meter"><div class="referral-progress"><i style="width:'+referralPercent.toFixed(0)+'%"></i></div></div><div class="referral-url"><span>رابط الدعوة</span><bdi dir="ltr">'+escapeHtml(referral.url)+'</bdi></div><div class="referral-actions"><button id="copyReferral" type="button" data-url="'+escapeHtml(referral.url)+'">نسخ رابط الدعوة</button><button id="shareReferral" type="button" data-url="'+escapeHtml(referral.url)+'">مشاركة عبر واتساب</button></div>'+couponBox+'</section>':'';
-      const stars = [1,2,3,4,5].map(n => '<button class="review-star" type="button" role="radio" aria-checked="false" data-rating="'+n+'" aria-label="'+n+' نجوم">★</button>').join('');
-      const reviewCard = review.submitted
-        ? '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك واقتراحات التطوير</h2><div class="review-existing">✓ وصلنا تقييمك وهو الآن ' + (review.status === 'published' ? 'منشور بعد الاعتماد.' : review.status === 'hidden' ? 'محفوظ لدى فريق الجودة.' : 'بانتظار مراجعة فريق الجودة.') + '</div></section>'
-        : '<section class="review-card"><span class="card-watermark" aria-hidden="true">☆</span><h2>تقييم تجربتك</h2><form id="reviewForm"><div class="review-stars" role="radiogroup" aria-label="تقييم الخدمة">'+stars+'</div><p id="reviewRatingLabel" class="review-rating-label" aria-live="polite" hidden></p><div id="reviewExtra" class="review-extra" hidden><label>ملاحظة اختيارية<textarea id="reviewComment" maxlength="2000" placeholder="اكتب تجربتك هنا (اختياري)"></textarea></label><details class="review-suggestion"><summary>أضف اقتراحًا لتطوير البوابة ▾</summary><div><label>تصنيف الاقتراح<select id="suggestionCategory"><option value="">اختر التصنيف</option><option value="activation_speed">سرعة التفعيل</option><option value="portal_ux">سهولة البوابة</option><option value="new_feature">إضافة ميزة جديدة</option><option value="support">الدعم الفني</option><option value="other">أخرى</option></select></label><label>تفاصيل الاقتراح<textarea id="suggestionText" maxlength="2000" placeholder="ما الذي تحب أن نطوره؟"></textarea></label></div></details><button class="review-submit" type="submit">إرسال التقييم بأمان</button></div><p id="reviewMessage" class="review-message" role="status"></p></form><div id="reviewResult" hidden></div></section>';
+      const referralCard = verified && (actions.referralProgram?.enabled || actions.inviteRecovery)
+        ? '<section class="engagement" id="verifiedInvite"></section>' : '';
       const deliveryEstimate = state.instant ? 'تسليم فوري ومباشر ⚡' : 'من دقيقة إلى 18 ساعة كحد أقصى';
       const deliveryCard = !state.active && !state.expired && !state.instant
         ? '<div class="delivery-notice"><strong>جارٍ تجهيز طلبك — مدة التسليم ' + deliveryEstimate + '.</strong><small>سيصلك إشعار عبر الرسائل النصية أو البريد الإلكتروني المسجل في سلة فور اكتمال الطلب.</small></div>' : '';
@@ -799,16 +795,15 @@
         ${state.instant && !state.expired ? '<span class="instant-chip">تسليم فوري ومباشر ⚡</span>' : deliveryCard}
         ${servicePortalAction}${detailsButton}
       </section>`;
-      const rating = review.submitted || review.eligible === true ? reviewCard :
-        '<section class="review-card"><h2>تقييم تجربتك</h2><small>يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.</small></section>';
+      const rating = '<section class="engagement" id="verifiedReview"></section>';
       const switchButton = '<button id="switchOrder" class="switch-order-button" type="button">استعلام عن طلب آخر <span aria-hidden="true">←</span></button>';
       const supportMessage = 'مرحبًا، أحتاج مساعدة بشأن الطلب #' + order.order_number;
       const supportNumber = String(actions.supportWhatsapp || '').replace(/\D/g,'');
       const supportHref = supportNumber ? 'https://wa.me/' + supportNumber + '?text=' + encodeURIComponent(supportMessage) : '/support?order=' + encodeURIComponent(order.order_number);
       const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>';
       const regularCards = packageCard + statusCard + (trustedDeviceCard || summaryDeviceCard) +
-        (verified ? reminderCard + rating + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : summaryReminderCard + summaryRatingCard + summarySessionCard) +
-        renewalCard + (servicePortalAction ? '' : accountCard) + referralCard + upsellCard;
+        (verified ? reminderCard + rating + referralCard + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : summaryReminderCard + summaryRatingCard + summarySessionCard) +
+        renewalCard + (servicePortalAction ? '' : accountCard) + upsellCard;
       const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.label;
       portal.innerHTML = directCompensation
@@ -894,25 +889,6 @@
         }, 30000);
       }
       const countdown=document.getElementById('offerCountdown');if(countdown){const tick=()=>{const left=Math.max(0,new Date(countdown.dataset.expires)-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);countdown.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');if(!left)countdown.closest('.upsell-card').hidden=true};tick();const timer=setInterval(()=>{if(!countdown.isConnected){clearInterval(timer);return}tick()},1000)}
-      const copyReferral = document.getElementById('copyReferral');
-      if (copyReferral) copyReferral.onclick = async () => {
-        try {
-          await copyToClipboard(copyReferral.dataset.url);
-          copyReferral.classList.add('copied');
-          copyReferral.textContent = 'تم النسخ ✓';
-          setTimeout(() => { copyReferral.classList.remove('copied'); copyReferral.textContent = 'نسخ رابط الدعوة'; }, 2000);
-        } catch { copyReferral.textContent = 'تعذر النسخ — انسخ الرابط يدويًا'; }
-      };
-      const shareReferral = document.getElementById('shareReferral');
-      if (shareReferral) shareReferral.onclick = async () => {
-        const url = shareReferral.dataset.url;
-        const text = 'أدعوك للشراء من أدفانسد برو عبر رابط دعوتي: ' + url;
-        if (navigator.share) {
-          try { await navigator.share({ title:'دعوة أدفانسد برو', text, url }); return; }
-          catch (error) { if (error?.name === 'AbortError') return; }
-        }
-        window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
-      };
       const reminderForm = document.getElementById('reminderEmailForm');
       const reminderEnabled = document.getElementById('reminderEnabled');
       document.getElementById('changeReminder')?.addEventListener('click', () => { reminderEnabled.hidden = true; reminderForm.hidden = false; reminderForm.querySelector('input')?.focus(); });
@@ -937,39 +913,7 @@
         try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok && !result.saved) throw new Error(result.message || 'تعذر تفعيل التذكير.'); const email = input.value.trim(); const masked = email.replace(/^(.).*(@.*)$/, '$1***$2'); reminderEnabled.querySelector('bdi').textContent = masked; reminderEnabled.hidden = false; reminderForm.hidden = true; status.textContent = result.saved ? result.message : ''; input.value = ''; button.disabled = false; button.textContent = 'تفعيل التذكير'; }
         catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير'; }
       };
-      const reviewForm = document.getElementById('reviewForm');
-      if (reviewForm) {
-        let selectedRating = 0;
-        const labels = ['', 'يحتاج تحسينًا كبيرًا', 'دون التوقعات', 'جيد ويحتاج تحسين', 'جيد جدًا', 'ممتاز جدًا'];
-        const starButtons = Array.from(reviewForm.querySelectorAll('[data-rating]'));
-        starButtons.forEach(button => {
-          button.onmouseenter = () => { const preview = Number(button.dataset.rating); starButtons.forEach(star => star.classList.toggle('is-preview', Number(star.dataset.rating) <= preview)); };
-          button.onmouseleave = () => starButtons.forEach(star => star.classList.remove('is-preview'));
-          button.onclick = () => { selectedRating = Number(button.dataset.rating); starButtons.forEach(star => { star.classList.toggle('on', Number(star.dataset.rating) <= selectedRating); star.setAttribute('aria-checked', String(Number(star.dataset.rating) === selectedRating)); }); document.getElementById('reviewRatingLabel').textContent = labels[selectedRating]; document.getElementById('reviewRatingLabel').hidden = false; document.getElementById('reviewExtra').hidden = false;
-            document.getElementById('reviewComment').parentElement.hidden = selectedRating > 3;
-            reviewForm.querySelector('.review-suggestion').hidden = selectedRating > 3; };
-        });
-        reviewForm.onsubmit = async event => {
-          event.preventDefault(); const message = document.getElementById('reviewMessage'), submit = reviewForm.querySelector('[type="submit"]');
-          if (!message || !submit) return;
-          const suggestionCategory = selectedRating > 3 ? '' : document.getElementById('suggestionCategory').value, suggestionText = selectedRating > 3 ? '' : document.getElementById('suggestionText').value.trim(), comment = selectedRating > 3 ? '' : document.getElementById('reviewComment').value.trim();
-          if (!selectedRating) { message.textContent = 'اختر عدد النجوم أولًا.'; return; }
-          if (Boolean(suggestionCategory) !== Boolean(suggestionText)) { message.textContent = 'أكمل تصنيف الاقتراح ونصه معًا.'; return; }
-          submit.disabled = true; submit.textContent = 'جارِ إرسال تقييمك…'; message.textContent = '';
-          try {
-            const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/review', { method:'POST', headers:await bindingHeaders(token,{'content-type':'application/json'}), body:JSON.stringify({ rating:selectedRating, comment, suggestionCategory, suggestionText }) });
-            const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر إرسال التقييم.');
-            const box = document.getElementById('reviewResult'); reviewForm.hidden = true; box.hidden = false;
-            if (result.positive) {
-              box.className = 'review-result'; box.innerHTML = '<h3>شكرًا لك، أسعدنا رضاك عن التجربة ✦</h3><p>تم حفظ تقييمك بأمان وسيظهر بعد اعتماده من فريقنا.</p>' + (result.sallaReviewUrl ? '<button id="shareSallaReview" type="button">شارك تقييمك في متجرنا على سلة ↗</button>' : '');
-              const share = document.getElementById('shareSallaReview'); if (share) share.onclick = async () => { try { await navigator.clipboard.writeText(comment || labels[selectedRating]); } catch {} fetch('/api/public/track/'+encodeURIComponent(token)+'/review-share',{method:'POST',headers:await bindingHeaders(token)}).catch(()=>{});window.open(result.sallaReviewUrl, '_blank', 'noopener'); share.textContent = 'تم نسخ رأيك — جارِ فتح سلة ↗'; };
-            } else {
-              const whatsappText = encodeURIComponent('مرحبًا، لدي ملاحظة على الطلب #' + order.order_number + ': ' + (comment || labels[selectedRating]));
-              box.className = 'review-result negative'; box.innerHTML = '<h3>نعتذر عن أي تقصير!</h3><p>تم رفع ملاحظتك لإدارة الجودة برقم طلبك وسنتواصل معك فورًا لحلها.</p>' + (result.supportWhatsapp || actions.supportWhatsapp ? '<a target="_blank" rel="noopener" href="https://wa.me/'+escapeHtml(result.supportWhatsapp || actions.supportWhatsapp)+'?text='+whatsappText+'">تواصل مباشر مع الدعم لحل ملاحظتك الآن (واتساب)</a>' : supportShortcut);
-            }
-          } catch (error) { message.textContent = error.message; submit.disabled = false; submit.textContent = 'إرسال التقييم بأمان'; }
-        };
-      }
+      mountCards({token,review,actions,supportHref,copyToClipboard});
       const compensationOpen = document.getElementById('compensationOpen'), compensationForm = document.getElementById('compensationForm');
       if (compensationOpen && compensationForm) {
         compensationOpen.onclick = () => { compensationOpen.hidden = true; compensationForm.hidden = false; };

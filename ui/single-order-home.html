@@ -297,7 +297,17 @@
         else setState('rate_limited', remaining);
       }, 1000);
     };
-    const incomingRef=new URLSearchParams(location.search).get('ref');if(/^[A-Z0-9]{8,32}$/i.test(incomingRef||''))localStorage.setItem('advpro_referral',incomingRef.toUpperCase());
+    if(new URLSearchParams(location.search).get('invited')==='1'){
+      fetch('/api/public/track?_route=invite-store').then(r=>r.json()).then(({store})=>{
+        if(!store || !store.startsWith('https://'))return;
+        const dialog=document.createElement('dialog');
+        dialog.dir='rtl';
+        dialog.style.cssText='width:min(90%,390px);background:#16202f;color:white;text-align:center;border:1px solid #536073;border-radius:18px;padding:24px';
+        dialog.innerHTML='<h2>أهلًا بك في أدفانسد برو</h2><p>وصلتك دعوة من صديق. تسوّق الآن ثم ارجع إلى هذه البوابة من نفس المتصفح لاستلام طلبك.</p><a style="display:block;background:#b74a09;color:white;border-radius:10px;padding:12px">الانتقال إلى المتجر</a><form method="dialog"><button style="margin-top:14px;color:#ddd;background:none;border:0">لديّ طلب بالفعل</button></form>';
+        dialog.querySelector('a').href=store;
+        document.body.append(dialog);dialog.showModal();
+      }).catch(()=>{});
+    }
     let normalizeOrderNumber, orderProgress;
     const orderNumberModule = import('/lib/order-number.js').then(module => {
       normalizeOrderNumber = module.normalizeOrderNumber;
@@ -412,7 +422,7 @@
         }
         orderInput.removeAttribute('aria-invalid');
         orderProgress = await import('/lib/order-progress.js');
-        const lookupBody = JSON.stringify({ orderNumber, referralCode:localStorage.getItem('advpro_referral') || null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() });
+        const lookupBody = JSON.stringify({ orderNumber, referralCode:null, lookupAnchor:(()=>{let value=localStorage.getItem('ap_lookup_anchor');if(!value){value=crypto.randomUUID().replace(/-/g,'');localStorage.setItem('ap_lookup_anchor',value)}return value})() });
         let result;
         for (let attempt = 0; attempt < 2; attempt++) {
           result = await fetch('/api/public/lookup', { method:'POST', signal:lookupController.signal,

@@ -64,6 +64,6 @@ test('Vercel Hobby deployment stays within the 12 serverless function limit',asy
 test('customer pages expose referral progress, coupon sharing and compensation evidence',async()=>{
   const track=await readFile(new URL('../ui/order-track.html',import.meta.url),'utf8');
   const home=await readFile(new URL('../ui/single-order-home.html',import.meta.url),'utf8');
-  assert.match(track,/offerCountdown/);assert.match(track,/referral-progress/);assert.match(track,/copyReferral/);assert.match(track,/coupon-unlocked/);assert.match(track,/compensationEvidence/);
+  assert.match(track,/offerCountdown/);assert.match(track,/referral-progress/);const cards=await readFile(new URL('../lib/order-cards.js',import.meta.url),'utf8');assert.match(cards,/copyReferral/);assert.match(cards,/coupon-unlocked/);assert.match(track,/compensationEvidence/);
   assert.doesNotMatch(home,/api\/public\/reviews/);assert.match(home,/advpro_referral/);
 });

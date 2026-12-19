@@ -1,0 +1,53 @@
+.order-details .track-stack>.engagement{
+  grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;
+  padding:clamp(14px,2vw,24px);border:1px solid #53607388;border-radius:16px;
+  background:linear-gradient(125deg,#202b3a,#131b26 85%);color:#f6f8fb;
+  --accent:#f47521;--size:32px;--star:28px;
+}
+.order-details .engagement,.order-details .engagement *{box-shadow:none!important;text-shadow:none!important;filter:none!important}
+.engagement [hidden]{display:none!important}
+.engagement :is(button,a,input,textarea){font:inherit;color:inherit;box-sizing:border-box;border-radius:10px}
+.engagement :is(button,a,summary){cursor:pointer}
+.engagement a{color:#ffc496}
+.ec-heading,.ec-heading>span,.ec-stars,.ec-tags,.ec-path,.ec-path>*{display:flex;align-items:center;justify-content:center}
+.ec-heading{gap:10px;padding-bottom:12px;border-bottom:1px solid #ffffff10}
+.ec-heading>span,.ec-heading>b,.ec-path strong{background:#f475211a;border:1px solid #f4752138;border-radius:9px;color:#ffbc8c}
+.ec-heading>span{width:var(--size);height:var(--size);flex:none;color:var(--accent)}
+.ec-heading>span svg{width:calc(var(--size) / 2)}
+.order-details .ec-heading h2{margin:0;flex:1;font-size:clamp(.92rem,1.7vw,1.28rem);line-height:1.55}
+.ec-heading>b,.ec-path strong{font-size:.76rem;padding:4px 8px;position:relative;flex:none}
+.ec-ready:after{content:"";position:absolute;top:-2px;left:-2px;background:var(--accent);width:7px;height:7px;border-radius:50%}
+.ec-stars{gap:clamp(0px,1vw,10px);direction:ltr}
+.ec-stars button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:#8591a3}
+.ec-stars svg{width:var(--star);height:var(--star)}
+.ec-stars .filled svg{color:var(--accent);fill:currentColor}
+.ec-locked{opacity:.35;pointer-events:none}
+.ec-message,#reviewResult{text-align:center;white-space:pre-wrap;color:#d8dfe9;font-size:.92rem}
+.engagement form p{margin:0;padding:10px 12px;background:#f475210d;border-radius:10px;font-size:.84rem}
+.engagement form{display:grid;gap:10px}
+.ec-tags{flex-wrap:wrap;gap:8px}
+.ec-tags button,.engagement :is(input,textarea,bdi){padding:8px 12px;background:#101a29;border:1px solid #46556b;font-size:.86rem}
+.ec-tags button[aria-pressed=true]{border-color:var(--accent);color:#ffbb84;background:#f475211c}
+.engagement :is(input,textarea){width:100%;resize:vertical}
+.engagement bdi{display:block;text-align:left;user-select:all;border-radius:9px;overflow-wrap:anywhere}
+.engagement small,.engagement summary{color:#bac5d5;font-size:.8rem}
+.engagement .ec-primary,.ec-actions a{padding:8px;min-height:44px;display:flex;align-items:center;justify-content:center;background:#ad4709;border:1px solid #f47521;color:white;font-size:.88rem;font-weight:800;text-decoration:none}
+.engagement button:disabled{cursor:default}
+.engagement .ec-primary:disabled{opacity:.55}
+.ec-actions{display:grid;gap:10px}
+.ec-actions a{background:#12643e;border-color:#25d366}
+.ec-path{direction:ltr}
+.ec-path>*+*{margin-left:auto}
+.ec-path span{position:relative;background:#ffffff0c;border:1px solid #ffffff30;color:#c5cfde;border-radius:50%;width:var(--size);height:var(--size);font-weight:700}
+.ec-path span.complete{background:var(--accent);color:#211205}
+.ec-path span.pending{border:2px dashed var(--accent)}
+.ec-path strong{gap:5px}
+.ec-path{background:linear-gradient(#415064,#415064) center/96% 2px no-repeat}
+.ec-path span,.ec-path strong{background-color:#263242}
+.engagement progress{direction:ltr;width:100%;height:6px;accent-color:var(--accent);border:none;border-radius:9px;overflow:hidden}
+.engagement progress::-webkit-progress-bar{background:#364355}
+.engagement progress::-webkit-progress-value{background:var(--accent)}
+@media(max-width:743px){.ec-path strong{display:none}.ec-heading>b{font-size:.68rem;max-width:82px;text-align:center}}
+@media(min-width:640px){.ec-actions{grid-template-columns:1fr 1fr}}
+@media(min-width:744px){.order-details .track-stack>.engagement{--size:34px;--star:32px}}
+@media(min-width:1024px){.order-details .track-stack>.engagement{--size:36px;--star:34px}}

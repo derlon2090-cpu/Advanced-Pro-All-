@@ -1,3 +1,4 @@
+import { createDeviceBinding } from '../lib/device-binding.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
@@ -146,8 +147,15 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   const loggedOut = await call('hub', { logout: true }, session);
   assert.equal(loggedOut.statusCode, 200);
   assert.match(loggedOut.headers['Set-Cookie'], /Max-Age=0/);
-  assert.equal((await call('rate-order', { order_id: order, rating: 5 }, session)).statusCode, 200);
-  assert.equal((await call('rate-order', { order_id: order, rating: 3 }, session)).statusCode, 409);
+  const oldBindingSecret=process.env.DEVICE_BINDING_SECRET;
+  process.env.DEVICE_BINDING_SECRET='test-device-secret';
+  context.after(()=>{if(oldBindingSecret)process.env.DEVICE_BINDING_SECRET=oldBindingSecret;else delete process.env.DEVICE_BINDING_SECRET;});
+  const binding=createDeviceBinding({headers:{}},order);
+  const reviewSession=session+'; advpro_device_id='+binding.cookie;
+  assert.equal((await call('rate-order',{order_id:order,rating:5},session)).statusCode,403);
+  await pg.query("update orders set device_bind_token_hash=$2,first_vault_unlock_at=now()-interval '25 hours' where id=$1",[order,binding.tokenHash]);
+  assert.equal((await call('rate-order', { order_id: order, rating: 5 }, reviewSession)).statusCode, 200);
+  assert.equal((await call('rate-order', { order_id: order, rating: 3 }, reviewSession)).statusCode, 409);
   assert.equal((await call('hub', {}, session)).body.total_points, 355);
 
   let writes = 0, releaseCoupon, enterCoupon, sallaMode = 'success', providerCoupon;

@@ -1,3 +1,5 @@
+import { engagement, reviewInput } from '../../lib/order-engagement.js';
+import { inspectBinding } from '../../lib/device-binding.js';
 import { isoHandler } from '../../lib/iso-api.js';
 import { sallaOrderPhoneCountry } from '../../lib/salla-order-phone.js';
 import { crunchyrollCountryStatus, crunchyrollNetwork } from '../../lib/crunchyroll-network.js';
@@ -122,6 +124,11 @@ export default async function handler(request, response) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return response.status(503).json({ message: 'خدمة الطلبات غير متاحة مؤقتًا.' });
+  if (request.method==='GET' && request.query?._route==='invite-store') {
+    const settings=await database('system_settings?select=renewal_store_url&singleton=eq.true&limit=1');
+    const store=publicUrl(process.env.PUBLIC_STORE_URL || (settings.ok && (await settings.json())[0]?.renewal_store_url)) || 'https://advanced-pro.com/';
+    return response.status(200).json({store});
+  }
   const presentedToken = String(request.query?.token || request.body?.token || '');
   const ticket = presentedToken.startsWith('lt_');
   const token = ticket ? resolveLookupTicket(request, presentedToken) : cleanToken(presentedToken);
@@ -291,6 +298,7 @@ export default async function handler(request, response) {
       const audit = await recordOrderSessionEvent(database, request, order, 'customer_credential_reveal').catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
     }
+    await engagement(database,request,response,order,{unlock:true}).catch(()=>null);
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(60, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
     return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...revealed, expiresIn:sessionSeconds });
   }
@@ -298,33 +306,26 @@ export default async function handler(request, response) {
   let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
   if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
   const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
-  async function reviewEligible() {
-    if (!deviceVerified || !state.active) return false;
-    const first = await database('audit_logs?select=created_at&entity_type=eq.order&entity_id=eq.' +
-      encodeURIComponent(order.id) + '&action=in.(crunchyroll_vault_consent,customer_credential_reveal)&order=created_at.asc&limit=1').catch(() => null);
-    const [event] = first?.ok ? await first.json() : [];
-    return Date.parse(event?.created_at) <= Date.now() - 86400000;
-  }
-  if (request.method === 'POST' && request.query?._route === 'review') {
-    if (!await reviewEligible()) return response.status(403).json({message:'يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.'});
-    const rating = Number(request.body?.rating);
-    const comment = String(request.body?.comment || '').trim().slice(0, 2000) || null;
-    const suggestionCategory = String(request.body?.suggestionCategory || '').trim() || null;
-    const suggestionText = String(request.body?.suggestionText || '').trim().slice(0, 2000) || null;
-    const categories = new Set(['activation_speed', 'portal_ux', 'new_feature', 'support', 'other']);
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return response.status(400).json({ message: 'اختر تقييمًا من نجمة إلى خمس نجوم.' });
-    if ((suggestionCategory && !categories.has(suggestionCategory)) || Boolean(suggestionCategory) !== Boolean(suggestionText)) return response.status(400).json({ message: 'اختر تصنيف الاقتراح واكتب تفاصيله.' });
-    const existingResponse = await database(`order_reviews?select=id,status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`);
-    if (!existingResponse.ok) return response.status(502).json({ message: 'تعذر التحقق من التقييم الحالي.' });
-    const [existing] = await existingResponse.json();
-    if (existing) return response.status(409).json({ message: 'سبق أن استلمنا تقييم هذا الطلب.' });
-    const customer = Array.isArray(order.customers) ? order.customers[0] : order.customers;
-    const review = { order_id: order.id, order_number: order.order_number, customer_name: customer?.name || null, product_name: order.product_name || 'منتج رقمي', rating, comment, suggestion_category: suggestionCategory, suggestion_text: suggestionText, status: 'pending' };
-    const saved = await database('order_reviews', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(review) });
-    if (!saved.ok) return response.status(502).json({ message: 'تعذر حفظ تقييمك حاليًا. حاول مرة أخرى.' });
-    const sallaReviewUrl = publicUrl(process.env.PUBLIC_SALLA_REVIEW_URL || portalSettings.salla_review_url);
-    const supportWhatsapp = String(process.env.PUBLIC_SUPPORT_WHATSAPP || portalSettings.support_whatsapp || '').replace(/\D/g, '').slice(0, 20) || null;
-    return response.status(201).setHeader('Cache-Control', 'private, no-store').json({ ok: true, rating, positive: rating >= 4, sallaReviewUrl: rating >= 4 ? sallaReviewUrl : null, supportWhatsapp: rating <= 3 ? supportWhatsapp : null });
+  if (request.method==='POST' && ['review','invite-claim'].includes(request.query?._route)) {
+    if (!inspectBinding(request,order).signed) return response.status(403).json({message:'افتح الطلب من جهازك الموثّق.'});
+    if (request.query._route==='invite-claim') {
+      const claim=await engagement(database,request,response,order,{manual:true}).catch(()=>null);
+      if (!claim || claim.reason==='salla_unavailable') return response.status(422).json({message:'تعذّر التحقق من الدعوة الآن.'});
+      return response.status(200).json({message:'تمت مراجعة الدعوة. تُحتسب الدعوات المستوفية للشروط تلقائيًا.'});
+    }
+    const input=reviewInput(request.body);
+    if (!input) return response.status(400).json({message:'اختر عدد النجوم واكتب تعليقًا نصيًا لا يتجاوز 240 حرفًا.'});
+    if (!state.active) return response.status(403).json({message:'الطلب غير متاح للتقييم.'});
+    const saved=await database('rpc/submit_verified_review',{method:'POST',body:JSON.stringify({
+      p_order:order.id,p_binding:order.device_bind_token_hash,...input
+    })});
+    const result=saved.ok ? await saved.json() : null;
+    if (result==='duplicate') return response.status(409).json({message:'سبق أن استلمنا تقييم هذا الطلب.'});
+    if (result==='locked') return response.status(403).json({message:'يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.'});
+    if (result!=='saved') return response.status(503).json({message:'تعذر حفظ تقييمك حاليًا. حاول مرة أخرى.'});
+    return response.status(201).setHeader('Cache-Control','private, no-store').json({
+      submitted:true,rating:input.p_rating,comment:input.p_comment,quick_tags:input.p_tags
+    });
   }
   if(request.method==='POST'&&request.query?._route==='review-share'){
     const sharedAt=new Date().toISOString(),saved=await database(`order_reviews?order_id=eq.${encodeURIComponent(order.id)}&rating=gte.4`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({salla_shared_at:sharedAt})});
@@ -355,13 +356,15 @@ export default async function handler(request, response) {
   if (request.method === 'POST') return response.status(405).json({ message: 'طلب غير مدعوم.' });
 
   const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
-  const [reviewResponse, referralResponse, violations, eligible] = await Promise.all([
-    deviceVerified ? database(`order_reviews?select=status&order_id=eq.${encodeURIComponent(order.id)}&limit=1`) : null,
-    deviceVerified ? database(`referral_rewards?select=id&referrer_order_id=eq.${encodeURIComponent(order.id)}&limit=100`) : null,
-    readCrunchyrollViolations(order, deviceVerified), reviewEligible(),
+  const [reviewResponse, growth, violations] = await Promise.all([
+    deviceVerified ? database('order_reviews?select=status,rating,comment&order_id=eq.'+encodeURIComponent(order.id)+'&limit=1') : null,
+    deviceVerified ? engagement(database,request,response,order).catch(()=>null) : null,
+    readCrunchyrollViolations(order, deviceVerified),
   ]);
   const [existingReview] = reviewResponse?.ok ? await reviewResponse.json() : [];
-  const referralCount = referralResponse?.ok ? (await referralResponse.json()).length : 0;
+  const referralCount=growth?.program?.count || 0;
+  const remainingMs=growth?.firstUnlock && state.active ? Math.max(0,Date.parse(growth.firstUnlock)+86400000-Date.parse(growth.serverNow)) : null;
+  const eligible=remainingMs===0;
   const deviceTransferRemaining = order.customer_device_resets_used === 0 ? 1 : 0;
   if (accountEmail) await database('portal_activity_events', { method: 'POST', body: JSON.stringify({ order_id: order.id, activity_type: 'account_details_viewed', physical_core_hash: verifiedSession.physicalHash }) });
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
@@ -467,11 +470,10 @@ export default async function handler(request, response) {
   order.trusted_device = trustedDevice;
   const compensationAvailable = Boolean(deviceVerified && order.has_warranty && order.warranty_expires_at && new Date(order.warranty_expires_at) > new Date());
   const compensationEligible = compensationAvailable && Number(order.security_strikes || 0) === 0;
-  const appBase=(process.env.APP_BASE_URL||process.env.PUBLIC_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'https://advpro.app').replace(/\/$/,'');
-  const referralUrl=deviceVerified&&order.referral_code?`${appBase}/?ref=${encodeURIComponent(order.referral_code)}`:null;
-  const referralTarget=Math.min(Math.max(Number(portalSettings.referral_coupon_target)||5,1),100);
-  const referralCycleCount=referralCount%referralTarget;
-  const referralProgram=referralUrl?{url:referralUrl,count:referralCycleCount,totalCount:referralCount,cycle:Math.floor(referralCount/referralTarget)+1,target:referralTarget,enabled:portalSettings.referral_coupon_enabled!==false,discountLabel:portalSettings.referral_coupon_discount_label||'خصم خاص 25% لعملائنا السفراء',coupon:order.referral_coupon_unlocked_at&&order.referral_assigned_coupon?order.referral_assigned_coupon:null,storeUrl:publicUrl(portalSettings.renewal_store_url)}:null;
+  const referralUrl=growth?.program ? 'https://advpro.app/?ref='+growth.program.code : null;
+  const referralProgram=referralUrl ? {...growth.program,url:referralUrl,target:5,enabled:true} : null;
+  delete order.referral_assigned_coupon;
+  delete order.referral_coupon_unlocked_at;
   const offerStart = order.acknowledged_at || order.starts_at;
   const offerMinutes=Math.min(Math.max(Number(portalSettings.upsell_duration_minutes)||30,1),1440),offerExpiresAt=offerStart?new Date(new Date(offerStart).getTime()+offerMinutes*60000):null;
   const upsellOffer=deviceVerified&&portalSettings.upsell_enabled&&offerExpiresAt>Date.now()&&publicUrl(portalSettings.upsell_url)?{title:portalSettings.upsell_title||'عرض خاص لعملائنا المميزين',description:portalSettings.upsell_description||'أضف منتجًا مكملًا بخصم حصري الآن',url:publicUrl(portalSettings.upsell_url),expiresAt:offerExpiresAt.toISOString()}:null;
@@ -489,9 +491,10 @@ export default async function handler(request, response) {
       compensationManualAvailable: compensationAvailable && !compensationEligible,
       referralUrl,
       referralProgram,
+      inviteRecovery:growth?.recovery===true,
       upsellOffer,
     },
-    review: existingReview ? { submitted: true, status: existingReview.status } : { submitted: false, eligible },
+    review: existingReview ? { submitted: true, ...existingReview } : { submitted: false, eligible, remainingMs },
   });
 }
 

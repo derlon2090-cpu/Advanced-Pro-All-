@@ -414,8 +414,8 @@ export async function handler(request, response, sync = {}) {
     const onboarding=await supabase(`orders?id=eq.${encodeURIComponent(orderId)}&onboarding_sent_at=is.null`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({onboarding_sent_at:now})});
     const [fresh]=onboarding.ok?await onboarding.json():[];
     if(fresh){
-      whatsappSent=await sendWhatsApp({phone:args.p_customer_phone,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
-      emailSent=await sendOnboardingEmail({email:fresh.reminder_email || customerEmail,name:args.p_customer_name,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.referral_code}).catch(()=>false);
+      whatsappSent=await sendWhatsApp({phone:args.p_customer_phone,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.ref_code}).catch(()=>false);
+      emailSent=await sendOnboardingEmail({email:fresh.reminder_email || customerEmail,name:args.p_customer_name,orderNumber:args.p_order_number,portalLinks,referralCode:fresh.ref_code}).catch(()=>false);
     }
   }
   return json(response, 200, { accepted: true, assigned: wasAssigned, pendingAssignment: !wasAssigned, awaitingRestock:Boolean(result?.awaitingRestock), isRenewal:Boolean(result?.isRenewal), productMappingUsed: Boolean(mapping), productAutoAdded, whatsappSent, emailSent, portalUrl:wasAssigned?servicePortalUrl(args.p_service_type,result?.tracking_token):null });

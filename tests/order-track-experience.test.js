@@ -40,7 +40,7 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.doesNotMatch(source, /class="support-action"/);
   assert.doesNotMatch(source, /class="dashboard-footer"|id="quickActionDock"/);
   assert.match(source, /progress-ring/);
-  assert.match(source, /reviewExtra.*hidden/);
+  assert.match(await readFile(new URL('../lib/order-cards.js', import.meta.url),'utf8'), /reviewExtra.*hidden/);
   assert.match(source, /نسخ الرقم'\)/);
   assert.match(source, /تم النسخ ✓/);
   assert.doesNotMatch(source, /نسخ الرقم ⧉'\)/);

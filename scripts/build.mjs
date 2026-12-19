@@ -84,7 +84,7 @@ const browserModules = [
   'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-state.js', 'order-progress.js',
-  'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js',
+  'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js', 'review-tags.js', 'order-cards.js',
   'subscription-renewal-client.js', 'verified-resume.js', 'service-meta.js', 'quick-ops.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
@@ -92,7 +92,12 @@ await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), reso
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));
-const currentPage = page("استعلام الطلب | أدفانسد برو", singleOrderHomeShell);
+const currentPage = page("استعلام الطلب | أدفانسد برو", singleOrderHomeShell).replace('</head>', [
+  '<meta property="og:title" content="دعوة خاصة من أدفانسد برو">',
+  '<meta property="og:description" content="اكتشف الاشتراكات الرقمية في متجر أدفانسد برو واستلم بيانات طلبك عبر بوابتك الآمنة.">',
+  '<meta property="og:image" content="https://advpro.app/assets/bawaba-logo.jpeg">',
+  '<meta property="og:type" content="website"></head>'
+].join(''));
 const trackPage = page("متابعة الطلب | أدفانسد برو", orderTrackShell.replace("<!--lookup-nav-->", () => lookupNav).replace("<!--lookup-hero-->", () => lookupHero));
 const customerBanner = `<style>.maintenance-banner{margin:16px auto;padding:13px 16px;border:1px solid #c2410c;border-radius:12px;background:#9a341233;color:#fed7aa;max-width:760px}</style>
 <script>fetch('/api/public/system-settings').then(response=>response.ok?response.json():null).then(settings=>{
