@@ -119,7 +119,7 @@ const finishPage = (source, boot, injected, headStyle = '') => withHoneypot(sour
   .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + lookupBehavior, lookupStyle)), "utf8");
-await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions), "utf8");
+await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions + "<style>" + await readFile(resolve(root, "ui/admin.css"), "utf8") + "</style>"), "utf8");
 await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle + trackLoadingStyle), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
