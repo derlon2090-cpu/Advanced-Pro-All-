@@ -42,7 +42,7 @@
   const cacheKey = 'advpro-verified-points-v1';
   const format = new Intl.NumberFormat('ar-SA-u-nu-latn');
   let portal, owner, balance, expiry, expiresAt;
-  let pending, retryAfter = 0;
+  let pending, retry, attempts = 0, retryAfter = 0;
   function customer() {
     const config = window.salla?.config;
     const user = config?.get?.('user');
@@ -50,7 +50,7 @@
     return user?.type !== 'guest' && /^[1-9]\d{0,19}$/.test(id) ? String(id) : '';
   }
   function render(badge) {
-    const text = balance == null ? (pending ? '…' : '—') : format.format(balance) + ' نقطة';
+    const text = balance == null ? (pending || attempts < 3 ? '…' : 'إعادة المحاولة') : format.format(balance) + ' نقطة';
     badge.title = balance != null ? 'رصيدك الحالي' : pending ? 'جارٍ تحميل الرصيد' : 'تعذّر التحقق من الرصيد';
     if (badge.textContent !== text) badge.textContent = text;
     badge.dataset.verified = String(balance != null);
@@ -69,6 +69,27 @@
       if (!document.hidden) restore();
     }, Math.max(0, until - Date.now()));
   }
+  function orderRows(data) {
+    for (let depth = 0; data && depth < 6; depth++) {
+      if (Array.isArray(data)) return data;
+      if (data.success === false || Number(data.status) >= 400) return;
+      data = data.orders ?? data.data ?? data.items ?? data.results;
+    }
+  }
+  function phoneOf(...profiles) {
+    for (const profile of profiles) {
+      const raw = profile?.mobile ?? profile?.phone ?? profile;
+      const digits = String(raw?.number ?? raw?.value ?? raw ?? '').replace(/[\s()+.-]/g,'')
+        .replace(/[٠-٩]/g, n => n.charCodeAt(0) - 1632);
+      if (/^(?:(?:00966|966)0?|0)?5\d{8}$/.test(digits)) return digits;
+    }
+  }
+  function scheduleRetry() {
+    clearTimeout(retry);
+    if (++attempts >= 3) return;
+    retryAfter = Date.now() + attempts * 1500;
+    retry = setTimeout(restore, attempts * 1500 + 20);
+  }
   async function load(id) {
     const task = pending = new AbortController();
     const timer = setTimeout(() => task.abort(), 12000);
@@ -76,22 +97,28 @@
     show(null);
     try {
       const s = window.salla;
-      const user = s.config.get('user');
-      const mobile = user?.mobile || s.config.get('user.mobile');
-      const result = await Promise.race([
-        s.order.fetch({page:1}),
-        new Promise((_, reject) => task.signal.addEventListener('abort', reject, {once:true}))
-      ]);
-      if (task !== pending || customer() !== id || result?.success === false || result?.data?.success === false) return;
-      const data = result?.data?.data ?? result?.data ?? result;
-      const rows = data?.orders ?? data;
+      const aborted = new Promise((_, reject) => task.signal.addEventListener('abort', reject, {once:true}));
+      const result = await Promise.race([s.order.fetch({page:1}), aborted]);
+      if (task !== pending || customer() !== id) return;
+      const rows = orderRows(result);
       if (!Array.isArray(rows)) return;
       if (!rows.length) {
         points = 0;
         return;
       }
-      const orders = rows.map(o => o.id || o.reference_id || o.order_number || o.number)
-        .filter(n => /^[0-9]{1,30}$/.test(n)).slice(0,5);
+      const orders = [...new Set(rows.flatMap(row => {
+        const o = row?.order ?? row;
+        return [o?.id, o?.order_id, o?.reference_id, o?.order_number, o?.number];
+      }).map(n => String(n ?? '').replace(/^#/, '')).filter(n => /^[0-9]{1,30}$/.test(n)))].slice(0,5);
+      const currentPhone = () => phoneOf(s.config.get('user'), s.config.get('user.mobile'));
+      const purchaser = rows[0]?.customer ?? rows[0]?.order?.customer;
+      let mobile = currentPhone() || (String(purchaser?.id) === id && phoneOf(purchaser));
+      if (!mobile && s.profile?.info) {
+        const info = await Promise.race([s.profile.info(), aborted]);
+        const profile = info?.data?.data ?? info?.data ?? info;
+        if (task !== pending || customer() !== id || (profile?.id && String(profile.id) !== id)) return;
+        mobile = currentPhone() || phoneOf(profile?.user, profile);
+      }
       if (!mobile || !orders.length) return;
       const res = await fetch('https://advpro.app/api/public/lookup?action=storefront_balance', {
         method:'POST', credentials:'omit', signal:task.signal, headers:{'Content-Type':'application/json'},
@@ -106,7 +133,8 @@
         pending = null;
         if (customer() !== id) forget();
         else {
-          retryAfter = Number.isSafeInteger(points) ? 0 : Date.now() + 10000;
+          if (Number.isSafeInteger(points)) attempts = retryAfter = 0;
+          else scheduleRetry();
           show(points);
         }
       }
@@ -116,25 +144,32 @@
     const id = customer();
     if (owner && owner !== id) forget();
     if (balance != null && Date.now() >= expiresAt) show(null);
-    if (!id || balance != null || pending || retryAfter > Date.now() || !document.querySelector(marker)) return;
+    if (balance != null || pending || retryAfter > Date.now() || !document.querySelector(marker)) return;
+    if (!id || !window.salla?.order?.fetch) {
+      if (attempts < 3) scheduleRetry();
+      if (attempts >= 3) show(null);
+      return;
+    }
     owner = id;
     try {
       const stored = JSON.parse(sessionStorage.getItem(cacheKey));
       if (stored?.owner === id && Number.isSafeInteger(stored.balance)
         && stored.until > Date.now() && stored.until <= Date.now() + 300000) return show(stored.balance, stored.until);
     } catch {}
-    if (window.salla?.order?.fetch) load(id);
+    load(id);
   }
   function forget() {
     pending?.abort();
     pending = null;
-    retryAfter = 0;
+    clearTimeout(retry);
+    attempts = retryAfter = 0;
     portal = owner = null;
     show(null);
   }
   function open(event) {
     if (event.target.closest('small')) {
       event.preventDefault();
+      attempts = retryAfter = 0;
       restore();
       return;
     }

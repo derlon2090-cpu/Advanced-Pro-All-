@@ -29,7 +29,9 @@ test('menu checks the account, mobile and recent order before returning only the
     reads++;
     return Response.json(points);
   };
-  const run = () => storefrontBalance(request,response,db);
+  let remote = false;
+  const run = () => storefrontBalance(request,response,db,async (order,id,phone) =>
+    remote && order === '456' && id === '123' && phone === '966500000000');
   assert.deepEqual(await run(),{points:0});
   assert.equal(headers['Cache-Control'],'private, no-store');
   points = 25;
@@ -37,16 +39,43 @@ test('menu checks the account, mobile and recent order before returning only the
   matched = false;
   assert.deepEqual(await run(),{points:null});
   assert.equal(response.code,403);
+  remote = true;
+  points = 0;
+  assert.deepEqual(await run(),{points:0});
   request.body.orders = [];
   await run();
   assert.equal(response.code,400);
   request.headers.origin = 'https://other.example';
   await run();
   assert.equal(response.code,403);
-  assert.equal(reads,2);
+  assert.equal(reads,3);
 });
 
 const js = readFileSync(new URL('../ui/salla-points-widget.js', import.meta.url),'utf8');
+test('Salla menu resolves nested orders and delayed profile before showing the balance', async () => {
+  const menu = readFileSync(new URL('../ui/salla-account-menu.js',import.meta.url),'utf8');
+  const badge = {dataset:{}};
+  const noop = () => {};
+  const document = {
+    body:{nodeType:1,closest:noop,querySelectorAll:()=>[]},head:{append:noop},
+    createElement:()=>({}),addEventListener:noop,querySelector:()=>true,querySelectorAll:()=>[badge]
+  };
+  let sent;
+  const window = {addEventListener:noop,salla:{
+    config:{get:key=>key==='user'?{id:321,type:'user',mobile:'05***'}:null},
+    order:{fetch:async()=>({data:{orders:{data:[{order:{id:456,reference_id:'#987'}}]}}})},
+    profile:{info:async()=>({data:{data:{id:321,mobile:{number:'+966 50 000 0000'}}}})}
+  }};
+  let restore;
+  window.addEventListener = (name,fn)=>{if(name==='pageshow') restore=fn};
+  runInNewContext(menu,{window,document,location:{origin:'https://advanced-pro.com'},
+    MutationObserver:class {observe(){}},AbortController,setTimeout:noop,clearTimeout:noop,
+    fetch:async (_,opts)=>{sent=JSON.parse(opts.body);return Response.json({points:35})}});
+  restore();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(sent,{customerId:'321',mobile:'966500000000',orders:['456','987']});
+  assert.equal(badge.textContent,'35 نقطة');
+});
 function config(env={}, origin='https://advanced-pro.com'){
   const headers={};
   const response={
