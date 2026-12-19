@@ -659,12 +659,13 @@
       await waitForLookupStage(380);
       setLookupStage('success');
       // Leave the completed steps visible through the last bar transition.
-      await waitForLookupStage(480);
+      await waitForLookupStage(800);
     };
     const setLookupStage=stage=>{
       lookupStageStarted = Date.now();
       const tracker=$('crunchyLookupTracker'),button=$('accessButton');
       (tracker.dataset ||= {}).stage=stage;
+      ($('entry').dataset ||= {}).lookupStage=stage;
       tracker.hidden=stage==='idle';
       (button.dataset ||= {}).loading=stage==='loading'||stage==='device'||stage==='gate'?'true':'false';
       $('pasteButton').disabled=stage!=='idle';
@@ -1843,6 +1844,7 @@
       history.replaceState({},'',location.hostname==='anime.advpro.app'?'/':'/crunchyroll');
       $('orderNumber').value='';
       $('accessMessage').textContent='';
+      setLookupStage('idle');
       show('entry'); mountResume(); $('orderNumber').focus();
     };
     $('securityLogLink')?.addEventListener('click',event=>{event.preventDefault();const log=$('securityLog');if(log){log.open=!log.open;event.currentTarget.setAttribute('aria-expanded',String(log.open));if(log.open)log.scrollIntoView({behavior:'smooth',block:'start'})}});

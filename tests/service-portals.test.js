@@ -382,24 +382,31 @@ test('Crunchyroll finishes the progress bar only after the prepared portal is re
   const end = source.indexOf("    $('restockNoticeForm').onsubmit",start);
   const rows = Array.from({length:3},()=>({querySelector:()=>({})}));
   const tracker = {dataset:{},querySelector:key=>rows[['match','device','gate'].findIndex(step=>key.includes(step))]};
+  const entry = {dataset:{}};
   let now=0;
   const {setLookupStage,completeLookup}=runInNewContext(source.slice(start,end)+'\n({setLookupStage,completeLookup})',{
-    $: id=>id==='crunchyLookupTracker'?tracker:{}, Date:{now:()=>now},
+    $: id=>id==='crunchyLookupTracker'?tracker:id==='entry'?entry:{}, Date:{now:()=>now},
     setTimeout(fn,ms){now+=ms;fn();}
   });
   for(const [index,stage] of ['loading','device','gate'].entries()){
     setLookupStage(stage);
+    assert.equal(entry.dataset.lookupStage,stage);
     assert.equal(tracker.hidden,false);
     assert.equal(rows[index].className,'active');
     assert.equal(rows.filter(row=>row.className==='done').length,index);
   }
   now+=1800;
   assert.equal(tracker.dataset.stage,'gate');
+  const readyAt=now;
   await completeLookup();
   assert.equal(tracker.hidden,false);
   assert.equal(tracker.dataset.stage,'success');
+  assert.equal(entry.dataset.lookupStage,'success');
   assert.ok(rows.every(row=>row.className==='done'));
-  assert.ok(now>=2100);
+  assert.ok(now-readyAt>=800);
+  setLookupStage('idle');
+  assert.equal(entry.dataset.lookupStage,'idle');
+  assert.equal(tracker.hidden,true);
 });
 
 test('Crunchyroll resolves step three and its session history before showing an order', async () => {
