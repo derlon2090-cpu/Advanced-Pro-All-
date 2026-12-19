@@ -4,6 +4,42 @@
   window.advproMenuLoaded = true;
   const selector = '.s-user-menu-dropdown-list, salla-user-menu ul, .s-user-menu-dropdown';
   const marker = '[data-advpro-loyalty]';
+  const style = document.createElement('style');
+  style.textContent = `
+    a[data-advpro-loyalty] {
+      display:flex; align-items:center; box-sizing:border-box; min-height:44px;
+      text-decoration:none; text-align:start; gap:.625rem; line-height:1.5;
+    }
+    a[data-advpro-loyalty]:hover, a[data-advpro-loyalty]:focus-visible {
+      background-color:rgba(244,117,33,.08);
+    }
+    a[data-advpro-loyalty]:focus-visible { outline:2px solid #f47521; outline-offset:-3px }
+    a[data-advpro-loyalty] > svg {
+      display:block; flex:none; width:1.125rem; height:1.125rem;
+      fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round;
+    }
+    a[data-advpro-loyalty] > svg:first-child { color:#f47521 }
+    a[data-advpro-loyalty] > span { flex:1; font-weight:600; min-width:3em }
+    a[data-advpro-loyalty] > small {
+      font:inherit; font-size:.78rem; font-weight:700; line-height:1.65;
+      font-variant-numeric:tabular-nums; padding:1px .55rem; border-radius:999px;
+      background:rgba(244,117,33,.10); border:1px solid rgba(244,117,33,.24);
+      text-align:center; overflow-wrap:anywhere; max-width:50%;
+    }
+    a[data-advpro-loyalty] > small[hidden] { display:none }
+    a[data-advpro-loyalty] > svg:last-child { width:.9rem; height:.9rem; opacity:.55 }
+    a[data-advpro-loyalty] > small:not([hidden]) + svg { display:none }
+  `;
+  document.head.append(style);
+  function symbol(path) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const shape = document.createElementNS(svg.namespaceURI, 'path');
+    shape.setAttribute('d', path);
+    svg.append(shape);
+    return svg;
+  }
   let portal, owner, balance, expiry;
   const customer = () => {
     const user = window.salla?.config?.get?.('user');
@@ -48,23 +84,19 @@
     if (!menu.contains(row)) return;
     const link = document.createElement('a');
     link.href = hub + '/';
-    link.className = 's-user-menu-dropdown-item';
     link.dataset.advproLoyalty = '';
     link.dir = 'rtl';
-    link.style.cssText = 'display:flex;align-items:center;gap:10px;text-decoration:none;min-height:44px';
-    const icon = document.createElement('span');
-    icon.textContent = '☆';
-    icon.setAttribute('aria-hidden','true');
-    icon.style.cssText = 'color:#F47521;font:24px/1 Arial';
+    const icon = symbol('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6.4l1.7 3.5 3.9.6-2.8 2.7.6 3.9-3.4-1.8-3.4 1.8.6-3.9-2.8-2.7 3.9-.6Z');
+    const arrow = symbol('m15 5-7 7 7 7');
     const title = document.createElement('span');
     title.textContent = 'نقاط الولاء';
     const badge = document.createElement('small');
-    badge.style.cssText = 'margin-inline-start:auto;font-weight:bold;font-variant-numeric:tabular-nums;white-space:nowrap';
     badge.hidden = balance == null;
     if (!badge.hidden) badge.textContent = balance + ' نقطة';
-    link.append(icon, title, badge);
+    link.append(icon, title, badge, arrow);
     link.addEventListener('click', open);
     const item = row.tagName === 'LI' ? document.createElement('li') : link;
+    item.className = 's-user-menu-dropdown-item';
     if (item !== link) item.append(link);
     if (!wallet && logout) row.before(item);
     else row.after(item);
