@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
+    "esbuild": "0.28.2",
     "wrangler": "4.173.1"
   },
   "dependencies": {

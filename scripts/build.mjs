@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { infoPages } from '../ui/info-pages.mjs';
+import { transform } from 'esbuild';
+import { publicPointsConfig } from '../lib/storefront-config.js';
 
 await validateMigrations();
 
@@ -75,7 +77,14 @@ const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
 const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#070b14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
-await cp(resolve(root, 'ui/salla-points-widget.js'), resolve(publicDir, 'salla-points-widget.js'));
+// Keep a minimal copy of the public policy in the loader for network failures.
+const {enabled, pointsPerItem, includeSaleProducts, excludedProductIds} = publicPointsConfig(process.env);
+const widget = await transform(await readFile(resolve(root, 'ui/salla-points-widget.js'), 'utf8'), {
+  minify: true, charset: 'utf8', target: 'es2020',
+  define: { __ADVPRO_POINTS__: JSON.stringify({enabled, pointsPerItem, includeSaleProducts, excludedProductIds}) }
+});
+if (Buffer.byteLength(widget.code) >= 6000) throw Error('Storefront widget exceeds 6 KB');
+await writeFile(resolve(publicDir, 'salla-points-widget.js'), widget.code);
 await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 await mkdir(resolve(publicDir, "icons"), { recursive: true });

@@ -51,7 +51,7 @@ test('menu checks the account, mobile and recent order before returning only the
   assert.equal(reads,3);
 });
 
-const js = readFileSync(new URL('../ui/salla-points-widget.js', import.meta.url),'utf8');
+const js = readFileSync(new URL('../public/salla-points-widget.js', import.meta.url),'utf8');
 test('Salla menu resolves nested orders and delayed profile before showing the balance', async () => {
   const menu = readFileSync(new URL('../ui/salla-account-menu.js',import.meta.url),'utf8');
   const badge = {dataset:{}};
@@ -103,7 +103,7 @@ test('storefront config limits origin, normalizes settings and omits secrets',()
   assert.ok(Buffer.byteLength(js)<6000);
 });
 
-async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س'){
+async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س',failure){
   const state={};
   function element(tag){
     const node={style:{},append(){},setAttribute(){},attachShadow(){return this},getClientRects:()=>[{}]};
@@ -112,20 +112,59 @@ async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س'){
   }
   const price={...element(),textContent:text};
   const quantity={value:1,addEventListener(type,fn){state.quantity=v=>{quantity.value=v;fn()}}};
-  const button={getAttribute:()=>'123',before:root=>state.root=root};
+  const button={getAttribute:()=>'123',before:root=>{state.root=root;root.isConnected=true}};
+  const form={querySelector:q=>q==='salla-add-product-button'||q==='.sticky-product-bar'?button:null};
+  const description={before:root=>{state.aboveDescription=true;button.before(root)}};
+  const body={};
+  let ready=failure!=='delayed';
+  state.redraw=()=>{ready=true;state.mutate()};
   runInNewContext(js,{
+    AbortController,
     window:{salla:{url:{is_page:()=>true},product:{event:{onPriceUpdated:fn=>state.update=fn}}}},
-    document:{getElementById:()=>state.root,createElement:element,createElementNS:element,
-      querySelector:q=>q.includes('salla-add-product-button')?button:q.includes("quantity")?quantity:null,
-      querySelectorAll:q=>q.includes('.total-price')?[price]:[]},
+    document:{body,getElementById:()=>state.root,createElement:element,createElementNS:element,
+      querySelector:q=>!ready?null:failure==='sticky'&&q==='.product-form'?form:
+        q==='.product__description'?description:q.includes('salla-add-product-button')?button:q.includes("quantity")?quantity:null,
+      querySelectorAll:q=>ready&&q.includes('.total-price')?[price]:[]},
     getComputedStyle:()=>({backgroundColor:'rgb(0, 0, 0)'}),
-    fetch:async()=>({ok:true,json:async()=>({...config().data,pointsPerItem:null,...options})}),
-    MutationObserver:class{constructor(fn){state.change=v=>{price.textContent=v;fn()}}observe(){}},
-    requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),clearTimeout(){},
+    fetch:async()=>{
+      if(failure==='offline')throw Error('offline');
+      if(failure==='timeout')return new Promise(()=>{});
+      if(failure==='malformed')return Response.json({});
+      return {ok:true,json:async()=>({...config().data,pointsPerItem:null,...options})};
+    },
+    MutationObserver:class{
+      constructor(fn){this.fn=fn}
+      observe(target){
+        if(target===body)state.mutate=this.fn;
+        if(target===price)state.change=v=>{price.textContent=v;this.fn()};
+      }
+      disconnect(){}
+    },
+    requestAnimationFrame:fn=>fn(),setTimeout:(fn,ms)=>{if(ms<1000||failure==='timeout')fn()},clearTimeout(){},
   });
   await new Promise(resolve=>setImmediate(resolve));
   return state;
 }
+test('built widget survives unavailable config and missing or replaced product controls', async()=>{
+  assert.equal((await mount(config().data,'','sticky')).aboveDescription,true);
+  for(const failure of ['offline','timeout','malformed']){
+    const widget=await mount({},'',failure);
+    assert.equal(+widget.number.textContent,5);
+    widget.quantity('٢');
+    assert.equal(+widget.number.textContent,10);
+  }
+  const widget=await mount(config().data,'','delayed');
+  assert.equal(widget.root,undefined);
+  widget.redraw();
+  const first=widget.root;
+  widget.redraw();
+  assert.equal(widget.root,first);
+  first.isConnected=false;
+  first.remove=()=>{};
+  widget.redraw();
+  assert.notEqual(widget.root,first);
+  assert.equal(+widget.number.textContent,5);
+});
 test('fixed points follow quantity without requiring a visible price',async()=>{
   const w=await mount(config().data,'');
   assert.equal(+w.number.textContent,5);

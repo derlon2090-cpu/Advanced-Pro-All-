@@ -7,20 +7,23 @@
   menu.src='https://advpro.app/lib/salla-account-menu.js'
   d.head.append(menu)
  }
- const form=q('.product-form'),btn=form?.querySelector('salla-add-product-button')||q('salla-add-product-button')||q('.add-to-cart')
+ const path=window.location?.pathname?.match(/\/p(\d+)\/?$/)
+ const button='salla-add-product-button', formSelector='.product-form'
  let page
  try{page=s?.url?.is_page?.('product.single')}catch{}
- if(d.getElementById(key)||!page&&!form&&!btn?.matches('salla-add-product-button'))return
- const id=String(form?.querySelector('[name=product_id]')?.value||btn?.getAttribute('product-id')||form?.dataset.productId||location.pathname.match(/\/p(\d+)/)?.[1]||s?.config?.get?.('page.id')||'')
- const cache='advpro-points-v2'
+ if(window[key]||!page&&!path&&!q(formSelector)&&!q(button))return
+ window[key]=true
+ const cache='advpro-points-v3'
  async function settings(){
+  const valid=x=>typeof x?.enabled==='boolean'&&Array.isArray(x.excludedProductIds)&&(x.pointsPerItem>0||x.currencyUnit>0&&x.labelTemplate)
   try{
    const a=JSON.parse(sessionStorage.getItem(cache))
-   if(a?.until>Date.now())return a.data
+   if(a?.until>Date.now()&&valid(a.data))return a.data
   }catch{}
   const r=await fetch('https://advpro.app/api/public/lookup?action=storefront_points_config',{credentials:'omit'})
   if(!r.ok)return
   const data=await r.json()
+  if(!valid(data))return
   try{sessionStorage.setItem(cache,JSON.stringify({data,until:Date.now()+300000}))}catch{}
   return data
  }
@@ -28,11 +31,33 @@
  const visible=x=>x.getClientRects().length&&getComputedStyle(x).visibility!='hidden'
  const active=x=>[...d.querySelectorAll(x)].find(visible)
  const price=()=>active('.total-price')||active('.sale-price,[data-product-price]')||active('.product-single__price,.product-price,.price-wrapper')
- settings().then(c=>{
-  if(!c?.enabled||c.excludedProductIds.map(String).includes(id)||d.getElementById(key))return
-  const box=price()?.closest?.('.price-wrapper')||q('.price-wrapper')||price()
-  if(!btn&&!box)return
-  const el=t=>d.createElement(t),root=el('div'),bar=el('div'),style=el('style'),b=el('b'),label=el('span')
+ const fallback=__ADVPRO_POINTS__
+ let root,quantity,anchor,box,id,c,unit,sale,timer,listener,watched
+ function mount(){
+  const form=q(formSelector),btn=form?.querySelector(button)||q(button)||q('.add-to-cart')
+  // Raed's sticky checkout can cover everything immediately before the form footer.
+  const sticky=form?.querySelector('.sticky-product-bar')
+  const next=(sticky&&q('.product__description'))||sticky||btn?.closest?.('.sticky-product-bar__quantity')||btn
+  const input='salla-quantity-input,[name=quantity]'
+  const amount=form?.querySelector(input)||q(input)
+  const stable=root?.isConnected&&next===anchor&&amount===quantity
+  if(stable&&anchor&&c.pointsPerItem&&c.includeSaleProducts)return
+  const holder=price()?.closest?.('.price-wrapper')||q('.price-wrapper')||price()
+  if(stable&&holder===box)return
+  clearTimeout(timer)
+  root?.remove()
+  root=null
+  watched?.abort()
+  anchor=next
+  box=holder
+  quantity=amount
+  if(!anchor&&!box)return
+  id=String(form?.querySelector('[name=product_id]')?.value||btn?.getAttribute('product-id')||form?.dataset.productId||path?.[1]||s?.config?.get?.('page.id')||'')
+  if(c.excludedProductIds.map(String).includes(id))return
+  watched=new AbortController()
+  unit=sale=undefined
+  const el=t=>d.createElement(t),bar=el('div'),style=el('style'),b=el('b'),label=el('span')
+  root=el('div')
   root.id=key
   bar.dir='rtl'
   bar.setAttribute('role','status')
@@ -51,10 +76,7 @@
   label.append(b,post)
   bar.append(icon,label)
   root.attachShadow({mode:'open'}).append(style,bar)
-  const anchor=form?.querySelector('.sticky-product-bar')||btn?.closest?.('.sticky-product-bar__quantity')||btn
   anchor?anchor.before(root):box.after(root)
-  const quantity=q('salla-quantity-input,[name=quantity]')
-  let timer,sale,unit
   function draw(){
    const p=price(),qty=num(quantity?.querySelector?.('input')?.value||quantity?.value)||1
    const raw=unit??num(p?.textContent?.trim()||p?.dataset?.productPrice||s?.product?.price)
@@ -73,19 +95,36 @@
    clearTimeout(timer)
    timer=setTimeout(draw,120)
   }
-  if(quantity)new MutationObserver(later).observe(quantity,{attributes:true,attributeFilter:['value']})
-  for(const type of ['change','input','changed','quantityChanged','click'])quantity?.addEventListener(type,later)
+  listener=draw
+  function observe(target,fn,opts){
+   const observer=new MutationObserver(fn)
+   observer.observe(target,opts)
+   watched.signal.addEventListener('abort',()=>observer.disconnect())
+  }
+  if(quantity)observe(quantity,later,{attributes:true,attributeFilter:['value']})
+  for(const type of ['change','input','changed','quantityChanged','click'])quantity?.addEventListener(type,later,{signal:watched.signal})
   if(c.pointsPerItem&&c.includeSaleProducts)return
-  if(box)new MutationObserver(()=>{unit=null;later()}).observe(box,{childList:true,characterData:true,subtree:true,attributes:true})
+  if(box)observe(box,()=>{unit=null;later()},{childList:true,characterData:true,subtree:true,attributes:true})
+ }
+ function init(config){
+  c=config||fallback
+  if(!c.enabled)return
+  let retry
+  if(d.body)new MutationObserver(()=>{
+   if(!retry)retry=setTimeout(()=>{retry=null;mount()},80)
+  }).observe(d.body,{childList:true,subtree:true})
+  mount()
+  if(c.pointsPerItem&&c.includeSaleProducts)return
   function listen(){window.salla?.product?.event?.onPriceUpdated?.(e=>{
    const x=e.data??e
    if(x.product_id&&id&&x.product_id!=id)return
    const v=num(x.price??x)
    if(Number.isFinite(v))unit=v
    sale=x.is_on_sale??(x.regular_price!=null?num(x.regular_price)>v:undefined)
-   draw()
+   listener?.()
   })}
   if(s?.product?.event?.onPriceUpdated)listen()
   else d.addEventListener('salla::ready',listen,{once:true})
- }).catch(()=>{})
+ }
+ Promise.race([settings().catch(()=>null),new Promise(resolve=>setTimeout(resolve,2000))]).then(init)
 })()
