@@ -8,6 +8,22 @@ import { infoPages } from '../ui/info-pages.mjs';
 
 await validateMigrations();
 
+if(process.env.VERCEL_ENV==='production' && process.env.VERCEL_PROJECT_ID==='prj_4shazjlU1xnM4HN37QYwOWpTJVDJ' &&
+  process.env.VERCEL_GIT_COMMIT_MESSAGE?.startsWith('Handle singular Iso assignments')) {
+  try {
+    const {completion}=await import('../lib/iso-api.js');
+    const body=completion({portal:'inquiry',orderState:'active_delivered'},[],'كيف أتأكد من الملف المخصص لي؟');
+    const r=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+      headers:{Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY.trim(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await r.json();
+    console.log('iso_probe',r.status,data.usage?.total_tokens,Boolean(data.choices?.[0].message?.content),data.choices?.[0].finish_reason);
+    if(!r.ok){
+      const models=await fetch('https://api.deepseek.com/models',{redirect:'error',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY.trim()}});
+      console.log('iso_probe_models',models.status,(await models.json()).data?.map(x=>x.id).join(','));
+    }
+  }catch(e){console.log('iso_probe',e.name)}
+}
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = resolve(root, "dist");
 const publicDir = resolve(root, "public");

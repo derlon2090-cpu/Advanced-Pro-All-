@@ -46,7 +46,7 @@ test('ISO authenticates every operation and commits only complete turns under a 
   await pg.exec(await readFile(new URL('../supabase/migrations/20261218210000_iso_conversations.sql',import.meta.url),'utf8'));
   process.env.DEVICE_BINDING_SECRET='test-iso-binding';
   process.env.DEEPSEEK_API_KEY='fixture';
-  const order={id:randomUUID(),status:'delivered',locked_os_name:'Windows',account_assignments:[],password:'private',otp:'987654'};
+  const order={id:randomUUID(),status:'delivered',locked_os_name:'Windows',account_assignments:{profile_number:3},password:'private',otp:'987654'};
   const binding=createDeviceBinding({},order.id);
   order.device_bind_token_hash=binding.tokenHash;
   await pg.query('insert into orders values ($1,$2)',[order.id,binding.tokenHash]);
@@ -62,6 +62,7 @@ test('ISO authenticates every operation and commits only complete turns under a 
     assert.equal(body.temperature,0.3);
     assert.equal(JSON.parse(body.messages[1].content).orderState,'active_delivered');
     assert.equal(JSON.parse(body.messages[1].content).portal,'inquiry');
+    assert.equal(JSON.parse(body.messages[1].content).assignedProfileNumber,3);
     assert.doesNotMatch(options.body,/987654|private|fixture|example\.com|SecretWord|123456/);
     return Response.json({choices:[{message:{content:'### نص **آمن** ****'}}]},{status:provider});
   });
@@ -106,6 +107,7 @@ test('ISO authenticates every operation and commits only complete turns under a 
   assert.equal((await call('list')).chats.length,0);
   assert.equal((await pg.query('select conversations_used,lease from iso_order_usage')).rows[0].lease,null);
   await advance();provider=200;
+  order.account_assignments=[order.account_assignments];
   const replies=await Promise.all(Array.from({length:5},()=>call('send',{...turn,nonce:randomUUID()})));
   assert.equal(replies.filter(r=>r.status==='saved').length,1);
   assert.equal(requests,2);
