@@ -1,3 +1,4 @@
+import { DEFAULT_MAINTENANCE_MESSAGE } from '../../lib/maintenance-mode.js';
 import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation.js';
 import { dossierTimeline, loadDossierHistory } from '../../lib/customer-evidence-timeline.js';
 import { handleCustomerDossiers } from '../../lib/customer-dossier-api.js';
@@ -816,9 +817,16 @@ export default async function handler(request, response) {
       result=await db('system_settings?singleton=eq.true',{method:'PATCH',body:JSON.stringify({referral_coupon_type:type,referral_coupon_amount:amount,referral_coupon_expiry_days:expiryDays,updated_at:new Date().toISOString()})});
     } else if (action === 'save_operational_settings') {
       const cleanToggle=(entry,fallback)=>({enabled:Boolean(entry?.enabled),message:String(entry?.message||fallback).trim().slice(0,1000)});
-      const maintenance_config={home:cleanToggle(settings?.maintenance_config?.home,'تحديث مجدول للبوابة الرئيسية.'),anime:cleanToggle(settings?.maintenance_config?.anime,'تحديث مجدول لبوابة الأنمي.'),gpt:cleanToggle(settings?.maintenance_config?.gpt,'تحديث مجدول لبوابة ChatGPT.'),warranty:cleanToggle(settings?.maintenance_config?.warranty,'تحديث مجدول لبوابة الضمان.')};
+      const maintenance_config={home:cleanToggle(settings?.maintenance_config?.home,'تحديث مجدول للبوابة الرئيسية.'),anime:cleanToggle(settings?.maintenance_config?.anime,'تحديث مجدول لبوابة الأنمي.'),gpt:cleanToggle(settings?.maintenance_config?.gpt,'تحديث مجدول لبوابة ChatGPT.'),warranty:cleanToggle(settings?.maintenance_config?.warranty,'تحديث مجدول لبوابة الضمان.'),loyalty:cleanToggle(settings?.maintenance_config?.loyalty,'نحدّث خدمات النقاط والمكافآت. يمكنك متابعة رصيدك واستبدال نقاطك بعد انتهاء الصيانة.')};
       const service_notices={crunchyroll:cleanToggle(settings?.service_notices?.crunchyroll,'تحديث تقني جارٍ — قد يتأخر رمز التحقق دقيقتين، اشتراكك سارٍ ومضمون.'),chatgpt:cleanToggle(settings?.service_notices?.chatgpt,'تحديث تقني جارٍ — قد يتأخر رمز التحقق دقيقتين، اشتراكك سارٍ ومضمون.')};
-      result=await db('system_settings?singleton=eq.true',{method:'PATCH',body:JSON.stringify({maintenance_config,service_notices,updated_at:new Date().toISOString()})});
+      const update = { maintenance_config, service_notices, updated_at: new Date().toISOString() };
+      for (const key of ['maintenance_enabled', 'banner_active']) {
+        if (typeof settings?.[key] === 'boolean') update[key] = settings[key];
+      }
+      for (const key of ['maintenance_message', 'banner_message']) {
+        if (typeof settings?.[key] === 'string') update[key] = settings[key].trim().slice(0, key === 'banner_message' ? 500 : 1000) || (key === 'banner_message' ? null : DEFAULT_MAINTENANCE_MESSAGE);
+      }
+      result = await db('system_settings?singleton=eq.true', {method:'PATCH', body:JSON.stringify(update)});
     } else if (action === 'save_settings') {
       const optionalHttps = (value, label) => {
         const clean = String(value || '').trim();

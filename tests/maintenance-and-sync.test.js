@@ -59,3 +59,22 @@ test('manual Salla sync refreshes title and URL without overwriting warranty pol
   assert.equal('has_warranty' in body, false);assert.equal('warranty_days' in body, false);
 });
 
+
+test('loyalty maintenance is independent from home and escapes the custom message', async () => {
+  const { portalFromRequest, maintenancePage } = await import('../lib/maintenance-mode.js');
+  const portal = portalFromRequest({headers:{host:'my.advpro.app'}});
+  assert.equal(portal, 'loyalty');
+  const { portals } = normalizeMaintenanceSettings({maintenance_config:{
+    home:{enabled:false}, anime:{enabled:true}, loyalty:{enabled:true,message:'نقاطك <test>'},
+  }});
+  assert.equal(portals.home.enabled, false);
+  assert.equal(portals[portal].enabled, true);
+  const html = maintenancePage({portal,portals,message:portals[portal].message});
+  assert.match(html, /بوابة الولاء قيد الصيانة/);
+  assert.match(html, /نقاطك &lt;test&gt;/);
+  assert.match(html, /href="https:\/\/advpro.app"/);
+  assert.doesNotMatch(html, /href="https:\/\/(my|anime)\.advpro.app"/);
+  assert.match(html, /src="\/lib\/maintenance-status.js"/);
+  assert.doesNotMatch(html, /onclick=/);
+  assert.equal(normalizeMaintenanceSettings({maintenance_config:{home:{enabled:true}}}).portals.loyalty.enabled,false);
+});

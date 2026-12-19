@@ -6,7 +6,7 @@
 <script>
   (function(){
     var state;
-    function portal(){var h=location.hostname.toLowerCase();return h.startsWith('anime.')?'anime':h.startsWith('gpt.')?'gpt':h.startsWith('warranty.')?'warranty':'home'}
+    function portal(){var h=location.hostname.toLowerCase();return h==='my.advpro.app'?'loyalty':h.startsWith('anime.')?'anime':h.startsWith('gpt.')?'gpt':h.startsWith('warranty.')?'warranty':'home'}
     function load(){return state||(state=fetch('/api/public/portal-status',{headers:{accept:'application/json'},cache:'no-store'}).then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}))}
     window.apMaintenanceGate=async function(){await load();return false};
     document.addEventListener('DOMContentLoaded',async function(){
