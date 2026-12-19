@@ -6,6 +6,38 @@ import {runInNewContext} from 'node:vm';
 const operations=await readFile(new URL('../api/admin/operations.js',import.meta.url),'utf8');
 const branch=operations.split("action === 'save_settings') {")[1].split("} else if (action === 'save_imap_settings'")[0];
 
+test('settings keep one navigation strip and render only the selected workspace',async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const code=html.slice(html.indexOf('function renderSettingsV2()'),html.indexOf('function radarRelativeTime'));
+  const tabs=['mail','maintenance','operations','loyalty','links'];
+  const buttons=tabs.map(settingsTab=>{
+    const classes=new Set();
+    return {dataset:{settingsTab},parentElement:{scrollWidth:800,clientWidth:800},
+      classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name),contains:name=>classes.has(name)},
+      setAttribute(name,value){this[name]=value}};
+  });
+  let builds=0,workspace;
+  function createElement(){
+    return {setAttribute(){},replaceWith(next){workspace=next}};
+  }
+  const panel={
+    set innerHTML(markup){builds++;workspace=createElement();assert.equal(markup.match(/data-settings-tab=/g).length,5)},
+    querySelectorAll:()=>buttons,querySelector:()=>workspace
+  };
+  const calls=[];
+  const context={document:{getElementById:()=>panel,createElement},state:{data:{settings:{}}},icon:()=>'',clearInterval};
+  ['Mail','Maintenance','Operation','Loyalty','Links'].forEach((name,i)=>{
+    context['render'+name+'Settings']=target=>{assert.equal(target,workspace);calls.push(tabs[i])};
+  });
+  runInNewContext(code+';renderSettingsV2()',context);
+  for(const button of buttons){
+    button.onclick();
+    assert.deepEqual(buttons.filter(b=>b['aria-pressed']==='true'),[button]);
+  }
+  assert.deepEqual(calls,tabs);
+  assert.equal(builds,1);
+});
+
 test('settings tabs only update their own submitted fields',async()=>{
   for(const settings of [
     {auto_assignment_paused:false,digest_email:'ops@example.com'},

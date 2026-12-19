@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import login from '../api/admin/login.js';
+import operations from '../api/admin/operations.js';
 import session from '../api/admin/session.js';
 import { generateTotp } from '../lib/totp.js';
 
@@ -46,6 +47,7 @@ test('owner Windows device receives one-year trust and signs in again without an
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
+    if (url.pathname.endsWith('/email_accounts')) return Response.json([{crunchyroll_profiles:[]}]);
     if (url.pathname.endsWith('/admin_trusted_devices')) return Response.json(owner ? [{ platform_hash: owner.platform }] : []);
     if (url.pathname.endsWith('/check_admin_owner_device')) {
       if (!owner) return Response.json(body.p_is_windows && body.p_device_hash ? 'unclaimed' : 'denied');
@@ -95,6 +97,18 @@ test('owner Windows device receives one-year trust and signs in again without an
   assert.equal(dashboard.headers.get('cache-control'), 'private, no-store');
 
   const trustedOnly = cookieParts(first).find(value => value.startsWith('admin_trusted_device='));
+  const profileQuery = { _route:'profile-pins', accountId:'00000000-0000-4000-8000-000000000001' };
+  const profiles = responseStub();
+  await operations({method:'GET', headers:requestHeaders(windows,cookies), query:profileQuery},profiles);
+  assert.equal(profiles.statusCode,200);
+  assert.deepEqual(profiles.body,{profiles:[]});
+  assert.equal(profiles.getHeader('cache-control'),'private, no-store');
+  const unauthorized = responseStub();
+  await operations({method:'GET', headers:requestHeaders(windows,trustedOnly), query:profileQuery},unauthorized);
+  assert.equal(unauthorized.statusCode,401);
+  const crossSite = responseStub();
+  await operations({method:'POST', headers:{...requestHeaders(windows,cookies),origin:'https://example.com'}, query:{}, body:{action:'save_mapping'}},crossSite);
+  assert.equal(crossSite.statusCode,403);
   const signedOut = responseStub();
   await session({method:'POST',headers:requestHeaders(windows,cookies),query:{_route:'logout'}},signedOut);
   assert.equal(signedOut.statusCode,200);

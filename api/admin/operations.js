@@ -6,8 +6,6 @@ import { handleAdminOrderAction } from '../../lib/admin-order-actions.js';
 import { loyaltyRpc } from '../../lib/customer-loyalty.js';
 import { syncProductLoyaltyPointsToSalla } from '../../lib/salla-loyalty-badge.js';
 import { handleAdminLoyalty, handleSallaPointsSync } from '../../lib/admin-loyalty.js';
-import { validMfaCode, needsAdminCode } from '../../lib/admin-step-up.js';
-import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { authenticatedAdmin, clearSession, appendCookie, adminSessionAge } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
@@ -220,14 +218,6 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
-  if (needsAdminCode(request)) {
-    const code = request.headers?.['x-admin-mfa'];
-    if (!code) return response.status(428).json({code:'ADMIN_STEP_UP',message:'أدخل رمز المصادقة لإتمام هذه العملية.'});
-    const allowed = await takePublicRateLimit({request,db,scope:'admin_step_up',subject:identity.p_device_hash,limit:5,windowSeconds:60});
-    if (allowed === null) return adminSecurityUnavailable(response);
-    if (!allowed) return response.status(429).json({message:'انتظر دقيقة قبل محاولة التحقق مجددًا.'});
-    if (!validMfaCode(code)) return response.status(403).json({message:'رمز المصادقة غير صحيح أو انتهت صلاحيته.'});
-  }
   if (request.query?._route === 'trusted-devices' && request.method === 'GET') {
     const result = await db('admin_trusted_devices?select=trusted_at,last_seen_at&singleton=eq.true');
     if (!result.ok) return adminSecurityUnavailable(response);

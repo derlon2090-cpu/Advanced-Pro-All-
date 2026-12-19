@@ -225,17 +225,13 @@ html:has(.admin-pro-mode),body.admin-pro-mode{background:#070d16!important;color
 .ap-trusted button{display:flex;margin:.8em 0 0}
 #dashboard .ap-settings-tabs{display:flex;background:var(--tile);border:1px solid var(--line);border-radius:.68em;padding:.25em}
 #dashboard .ap-settings-tab{flex:1}
-#apSettingsWorkspace,#apRelatedSettings{display:grid;gap:var(--pad);grid-template-columns:minmax(0,1fr)}
+#apSettingsWorkspace{display:grid;gap:var(--pad);grid-template-columns:minmax(0,1fr)}
 #apSettingsWorkspace:has(#apRadarRows){grid-template-columns:minmax(0,1.87fr) minmax(0,1fr)}
 #apSettingsWorkspace:has(#apRadarRows)>:nth-child(n+3){grid-column:1/-1}
 #apSettingsWorkspace:has(#apRadarRows) .ap-section-head{flex-wrap:wrap}
 #apSettingsWorkspace:has(#apRadarRows) .ap-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
 #dashboard #apRadarSearch{width:auto;flex:1;min-width:9em}
 #apSettingsWorkspace .ap-card:has(#apSallaHealth) :is(.ap-btn,.ap-row-actions){width:100%;margin-top:.6em}
-#apSettingsWorkspace:has(#apMaintenanceColumn){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-#apRelatedSettings{align-content:start}
-#dashboard #apMaintenanceForm{background:var(--tile);padding:var(--pad);border-radius:.8em;border:1px solid var(--line)}
-#dashboard :is(#apMaintenanceForm,#apRelatedSettings) .ap-card:not(:is(#apRewardsColumn,#apOperationsColumn)){padding:0;background:none;border:none;box-shadow:none}
 #dashboard #apMaintenanceForm .ap-grid{grid-template-columns:1fr;gap:.35em}
 #dashboard #apMaintenanceForm .ap-portal{display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:.6em;padding:.45em .7em}
 #dashboard #apMaintenanceForm .ap-portal label{margin:0;min-height:2em;font-size:.85em}
@@ -244,10 +240,6 @@ html:has(.admin-pro-mode),body.admin-pro-mode{background:#070d16!important;color
 #dashboard #apMaintenanceForm .ap-portal textarea{min-height:2.8em;height:3.4em;font-size:.82em}
 #dashboard .ap-maint-actions{background:#172231;border:1px solid var(--line);color:var(--ink)}
 #dashboard .ap-maint-actions [role=status]{color:#ffbc64}
-#dashboard #apRelatedSettings #apOperationForm{grid-template-columns:1fr}
-#dashboard #apRelatedSettings .ap-mini{padding:.6em;font-size:.84em}
-#dashboard #apRelatedSettings .ap-mini strong{margin:0;font-size:1em}
-#apRelatedSettings #apReferralForm{margin-top:1.3em;padding-top:1.2em!important;border-top:1px solid var(--line)!important}
 #apLoyaltyForm button{margin-top:1em}
 .ap-grid>button{align-self:end}
 
@@ -374,22 +366,12 @@ html:has(.admin-pro-mode),body.admin-pro-mode{background:#070d16!important;color
 #dashboard #apCrunchyrollProfiles .ap-section-head{align-items:center}
 #dashboard #apCrunchyrollProfiles .ap-field{flex:1}
 #dashboard #apCrunchyrollProfiles .ap-section-head h3{margin:0}
-#dashboard #apOperationsColumn .ap-card{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
-#dashboard #apOperationsColumn h3{font-size:1em;margin:0}
-#dashboard #apOperationsColumn .ap-field{flex:1;display:flex;align-items:center;white-space:nowrap}
-#dashboard #apOperationsColumn button{justify-self:end}
-#dashboard #apRewardsColumn .ap-mini label{display:flex;align-items:center;justify-content:space-between;gap:.25em;margin-top:.4em}
-#dashboard #apRewardsColumn .ap-mini input{width:48%;padding:.2em}
-#dashboard #apRewardsColumn .ap-mini [data-amount]{color:var(--orange)}
 #dashboard #apMaintenanceForm .ap-portal textarea{height:4.55em;padding:.4em}
 #dashboard #apMaintenanceForm .ap-maint-actions{position:static}
 #dashboard #apMaintenanceForm .ap-portal [data-maint]{background:#546378}
 #dashboard #apMaintenanceForm .ap-portal [data-maint]:checked{background:var(--orange)}
 #dashboard #apMaintenanceForm .ap-portal [data-maint]:before{left:3px;right:auto}
 #dashboard #apMaintenanceForm .ap-portal [data-maint]:checked:before{transform:translateX(19px)}
-#dashboard .ap-settings-tabs:has([data-settings-tab=maintenance].on){padding:.2em 0 .65em;gap:.9em;background:none;border:0;border-radius:0;border-bottom:1px solid var(--line)}
-#dashboard .ap-settings-tabs:has([data-settings-tab=maintenance].on) button{border-radius:.55em;border:1px solid #3b485a;background:#1a2330;flex:none;padding:.46em .8em}
-#dashboard .ap-settings-tabs:has([data-settings-tab=maintenance].on) .on{border-color:var(--orange);background:#37261d}
 #dashboard #apRadarRows th{font-size:.88em}
 #dashboard #apSettingsWorkspace:has(#apRadarRows) .ap-card:has(#apSallaHealth) .ap-btn{min-height:3.1em}
 #dashboard #apSallaHealth{border-color:#b06432;background:#32261e}
@@ -416,9 +398,6 @@ html:has(.admin-pro-mode),body.admin-pro-mode{background:#070d16!important;color
  #dashboard .ap-orders td:nth-child(5):before{content:"الإقرار والنزاهة  ";color:var(--soft)}
  #dashboard .ap-orders .ap-table .ap-row-actions{justify-content:space-between;flex-wrap:wrap}
  #dashboard .ap-orders td .ap-btn{flex:1;padding:.55em .35em}
- #dashboard #apRelatedSettings .ap-cards{grid-template-columns:1fr}
- #dashboard #apRelatedSettings .ap-mini{font-size:1em}
- #dashboard #apOperationsColumn .ap-field{flex-basis:100%}
  .ap-section-head{flex-wrap:wrap}
 }
 @media(max-width:620px){
@@ -459,7 +438,6 @@ html:has(.admin-pro-mode),body.admin-pro-mode{background:#070d16!important;color
 #dashboard .ap-panel .ap-settings-tabs button{font-weight:700}
 #dashboard .ap-panel .ap-section-head:has(#apArchive){margin-bottom:calc(-1 * var(--pad))!important}
 #dashboard .ap-panel .ap-section-head #apArchive{margin:0}
-#dashboard #apMaintenanceForm .ap-portal textarea:focus{height:7em}
 @media(max-width:800px){
  #dashboard .ap-orders .ap-table tr td:nth-child(n){width:auto;min-width:0;padding:0}
  #dashboard .ap-orders .ap-table .ap-row-actions{width:100%}
@@ -481,3 +459,74 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 #admin #login button:disabled{opacity:.6;cursor:wait}
 #dashboard .ap-health[aria-busy=true]{background:#202936;color:#b7c5d3}
 @media(max-width:650px){body:has(#admin) .top .nav,body:has(#admin) .logo .sub{display:none}}
+/* A single strip for every settings page. */
+#dashboard .ap-settings-tabs{
+  display:grid;grid-template-columns:repeat(5,minmax(max-content,1fr));gap:.25em;
+  overflow-x:auto;scrollbar-width:thin;scrollbar-color:#3c4a5c transparent;
+}
+#dashboard .ap-settings-tabs .ap-settings-tab{font-weight:700;padding:.72em .9em;cursor:pointer}
+#dashboard .ap-settings-tabs .ap-settings-tab:not(.on):hover{color:var(--ink);background:#1a2431}
+#dashboard .ap-settings-tabs .ap-settings-tab:focus-visible{outline-offset:-3px}
+#dashboard #apSettingsWorkspace form{margin:0;min-width:0;gap:var(--pad)}
+#dashboard #apSettingsWorkspace form>.ap-card{margin:0;min-width:0}
+#dashboard #apSettingsWorkspace form h3{font-size:1.13em;font-weight:750}
+#dashboard #apSettingsWorkspace :is(.ap-field,.ap-check){font-size:1em}
+#dashboard #apSettingsWorkspace form button[type=submit]{justify-self:end;align-self:end;min-height:2.85em}
+#dashboard #apSettingsWorkspace form .ap-check{min-height:2.8em}
+#dashboard #apSettingsWorkspace form .ap-textarea{line-height:1.7}
+#dashboard #apSettingsWorkspace form .ap-input[dir=ltr]{text-align:left}
+#dashboard #apMaintenanceForm{grid-template-columns:1fr 1.12fr}
+#dashboard #apMaintenanceForm>.ap-card{grid-column:auto;display:flex;flex-direction:column;gap:.82em}
+#dashboard #apMaintenanceForm>.ap-card:nth-child(2){grid-column:2;grid-row:1/3}
+#dashboard #apMaintenanceForm>.ap-card>h3{margin:0}
+#dashboard #apMaintenanceForm>.ap-card:nth-child(2) .ap-grid{gap:.65em;flex:1}
+#dashboard #apMaintenanceForm .ap-portal{grid-template-columns:minmax(0,1fr);gap:.4em;padding:.65em .9em}
+#dashboard #apMaintenanceForm .ap-portal label{min-height:2em;font-size:.95em}
+#dashboard #apMaintenanceForm .ap-portal textarea{font-size:.9em;min-height:3.85em;height:3.85em;padding:.35em .6em;background:#141e2a}
+#dashboard #apMaintenanceForm .ap-portal:focus-within{border-color:var(--orange)}
+#dashboard #apMaintenanceForm .ap-portal:has(:checked){border-color:#ad5d25;background:#2c241f}
+#dashboard #apMaintenanceForm .ap-portal textarea:focus{height:6em}
+#dashboard #apMaintenanceForm .ap-textarea[name=message]{min-height:9em}
+#dashboard #apMaintenanceForm .ap-textarea[name=bannerText]{min-height:7em}
+#dashboard #apMaintenanceForm .ap-maint-actions{grid-column:1/-1;padding:1em;border-radius:.7em}
+#dashboard #apMaintenanceForm [data-kind=success]{color:#47df97}
+#dashboard #apMaintenanceForm [data-kind=error]{color:#ff9087}
+#dashboard #apOperationForm{grid-template-columns:repeat(3,minmax(0,1fr))}
+#dashboard #apOperationForm .ap-card{display:flex;flex-direction:column;justify-content:space-between;gap:1.15em}
+#dashboard #apOperationForm .ap-check{background:var(--field);padding:.6em .85em;border:1px solid #384657;border-radius:.58em}
+#dashboard #apOperationForm button{grid-column:1/-1}
+#dashboard #apSettingsWorkspace:has(#apLoyaltyForm){grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+#dashboard #apLoyaltyForm>.ap-card{display:grid;grid-template-columns:minmax(0,1fr);gap:1.2em}
+#dashboard #apLoyaltyForm h3,#dashboard #apReferralForm h3{margin:0}
+#dashboard #apLoyaltyForm .ap-cards{margin:0;gap:.7em}
+#dashboard #apLoyaltyForm .ap-mini{min-width:0;display:grid;align-content:start;gap:.75em;padding:1em}
+#dashboard #apLoyaltyForm .ap-mini strong{margin:0;color:var(--orange);font-size:1em}
+#dashboard #apLoyaltyForm .ap-mini label{display:grid;gap:.4em;color:var(--soft);font-size:.94em}
+#dashboard #apLoyaltyForm .ap-mini input{background:#121d29;padding:.55em;color:var(--ink)}
+#dashboard #apLoyaltyForm>.ap-card>.ap-field{align-content:start}
+#dashboard #apReferralForm{align-content:space-between}
+#dashboard #apReferralForm>.ap-check{align-self:end}
+#dashboard #apReferralForm button{grid-column:1/-1}
+#dashboard #apLinksForm{align-items:stretch}
+#dashboard #apLinksForm>.ap-card{grid-column:auto;display:flex;flex-direction:column;gap:1em}
+#dashboard #apLinksForm>.ap-card:first-child>.ap-grid{grid-template-columns:1fr}
+#dashboard #apLinksForm>.ap-card:first-child input{direction:ltr;text-align:left}
+#dashboard #apLinksForm button{margin-top:auto}
+#dashboard #apToggleProfilePins{margin:1em 0}
+@media(max-width:1240px){
+ #dashboard #apSettingsWorkspace:has(#apLoyaltyForm){grid-template-columns:1fr}
+ #dashboard #apOperationForm{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard #apOperationForm>.ap-card:first-child{grid-column:1/-1;gap:.35em}
+}
+@media(max-width:900px){
+ #dashboard #apMaintenanceForm,#dashboard #apLinksForm{grid-template-columns:1fr}
+ #dashboard #apMaintenanceForm>.ap-card:nth-child(2){grid-column:1;grid-row:auto}
+}
+@media(max-width:650px){
+ #dashboard .ap-settings-tabs{grid-template-columns:repeat(5,max-content)}
+ #dashboard #apSettingsWorkspace form.ap-grid,#dashboard #apSettingsWorkspace form .ap-grid,#dashboard #apLoyaltyForm .ap-cards{grid-template-columns:minmax(0,1fr)}
+ #dashboard #apLoyaltyForm .ap-mini{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard #apLoyaltyForm .ap-mini strong{grid-column:1/-1}
+ #dashboard #apSettingsWorkspace form button[type=submit]{width:100%}
+ #dashboard #apMaintenanceForm .ap-maint-actions{flex-direction:column;align-items:stretch}
+}
