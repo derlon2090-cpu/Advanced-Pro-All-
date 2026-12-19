@@ -51,3 +51,15 @@
 @media(min-width:640px){.ec-actions{grid-template-columns:1fr 1fr}}
 @media(min-width:744px){.order-details .track-stack>.engagement{--size:34px;--star:32px}}
 @media(min-width:1024px){.order-details .track-stack>.engagement{--size:36px;--star:34px}}
+
+.engagement .ec-reward{display:grid;gap:10px;align-items:center;text-align:center;padding:16px;background:#09111d66;border:1px solid #ffffff16;border-radius:14px}
+.engagement .ec-reward .ec-primary{background:#f47521;color:#1e1309;font-weight:800;min-height:46px}
+.engagement .ec-claim:disabled{cursor:wait;opacity:.8}
+.engagement .ec-reward .ec-ticket{display:flex;align-items:center;justify-content:center;gap:12px;margin:0;padding:0;border:0;background:none;flex-wrap:wrap}
+.engagement .ec-ticket bdi{font:700 clamp(1.12rem,2.3vw,1.44rem) ui-monospace,monospace;letter-spacing:.09em;font-variant-numeric:tabular-nums;color:#ffe1c6;border:1px dashed #f4752180;background:#f4752110}
+.engagement .ec-reward output:empty{display:none}
+.engagement .ec-reward output{font-size:.85rem;color:#ffcd9f}
+.engagement .ec-used{color:#93e2b7}
+.engagement .ec-time{color:#e0e7f2;font-size:.9rem;font-variant-numeric:tabular-nums}
+.engagement .ec-reward>:is(button,a){width:min(100%,520px);justify-self:center}
+@media(max-width:480px){.engagement .ec-reward{padding:12px}.engagement .ec-ticket>*{width:100%;text-align:center}}

@@ -1,3 +1,5 @@
+import { claimReward, invitePayload, recordRewardUse } from '../lib/invite-reward.js';
+import { createDeviceBinding } from '../lib/device-binding.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile,readdir } from 'node:fs/promises';
@@ -61,12 +63,85 @@ test('verified order: atomic reviews, claims, cancellation and coupon allocation
   assert.equal((await run(2,code,{manual:true})).reason,'qualified');
   assert.equal((await run(2,code,{manual:true})).reason,'duplicate_claim');
   for(let i=3;i<=5;i++) assert.equal((await run(i,code)).reason,'qualified');
-  assert.equal((await run(0)).program.rewardStatus,'pending_fulfillment');
+  assert.equal((await run(0)).program.rewardStatus,'eligible');
   await pg.query("update orders set payment_status='refunded' where id=$1",[ids[5]]);
   assert.equal((await run(0)).program.count,4);
   await pg.exec("insert into unused_coupons(code) values ('UNIQUE-1'),('UNIQUE-2')");
+
+  const previous=process.env.DEVICE_BINDING_SECRET;
+  process.env.DEVICE_BINDING_SECRET='coupon-fixture';
+  t.after(()=>{if(previous)process.env.DEVICE_BINDING_SECRET=previous;else delete process.env.DEVICE_BINDING_SECRET;});
+  const binding=createDeviceBinding({headers:{}},ids[0]);
+  const order={id:ids[0],device_bind_token_hash:binding.tokenHash,reminder_email:'test@example.invalid'};
+  await pg.query('update orders set device_bind_token_hash=$2 where id=$1',[order.id,binding.tokenHash]);
+  const request={headers:{cookie:'advpro_device_id='+binding.cookie}};
+  const db=async(path,options)=>{
+    assert.equal(path,'rpc/claim_invite');
+    const params=JSON.parse(options.body);
+    return Response.json(await sql('claim_invite($1,$2,$3,$4,$5,$6)',...Object.values(params)));
+  };
+  const claim=async (fetcher,req=request,options={})=>{
+    const response={setHeader(){},status(n){this.statusCode=n;return this;},json(body){this.body=body;return this;}};
+    return claimReward(db,req,response,order,{access:async()=>'fixture',fetcher,defer:p=>void p,send:async()=>{},...options});
+  };
+  assert.equal((await claim(()=>assert.fail())).statusCode,403);
   assert.equal((await run(6,code)).reason,'qualified');
-  assert.equal((await run(0)).program.coupon,'UNIQUE-1');
-  assert.equal((await run(0)).program.coupon,'UNIQUE-1');
-  assert.equal(await sql('(select count(*)::int from unused_coupons where assigned_to is not null)'),1);
+  assert.equal((await claim(()=>assert.fail(),{headers:{cookie:'advpro_device_id=wrong'}})).statusCode,403);
+  assert.equal(await sql('(select count(*)::int from unused_coupons where assigned_to is not null)'),0);
+  const status=()=>sql('invite_progress($1)',ids[0]);
+  const reset=async()=>{await pg.query('delete from order_invite_rewards where referrer_order_id=$1',[ids[0]]);await status();};
+  const payload=invitePayload('ADV10-ABCDE',Date.parse('2026-12-30T21:01:00Z'));
+  assert.deepEqual(payload,{code:'ADV10-ABCDE',type:'percentage',amount:10,usage_limit:1,usage_limit_per_user:1,
+    free_shipping:false,start_date:'2026-12-31',expiry_date:'2027-01-03',exclude_sale_products:false,
+    applied_in:'all',status:'active',is_apply_with_offer:false});
+  let writes=0,mails=0;
+  const create=async(url,init)=>{
+    assert.equal(url,'https://api.salla.dev/admin/v2/coupons');
+    assert.equal(init.method,'POST');
+    const body=JSON.parse(init.body);
+    assert.match(body.code,/^ADV10-[A-HJ-NP-Z2-9]{5}$/);
+    assert.deepEqual(body,invitePayload(body.code));
+    writes++;
+    await new Promise(resolve=>setTimeout(resolve,90));
+    return Response.json({data:{id:47,code:body.code}});
+  };
+  const results=await Promise.all([1,2,3].map(()=>claim(create,request,{send:async()=>{mails++}})));
+  assert.deepEqual(results.map(r=>r.statusCode),[200,200,200]);
+  assert.equal(writes,1);assert.equal(mails,1);
+  const issued=results[0].body;
+  assert.ok(results.every(r=>r.body.coupon===issued.coupon && r.body.coupon_expires_at===issued.coupon_expires_at));
+  assert.equal((await claim(create)).body.coupon,issued.coupon);assert.equal(writes,1);
+  assert.equal(await sql("(select coupon_expires_at-coupon_issued_at=interval '72 hours' from order_invite_rewards)"),true);
+  await recordRewardUse(async(path,opts)=>{
+    assert.ok(path.includes(issued.coupon));
+    await pg.query('update order_invite_rewards set used_at=$1 where pending_coupon_code=$2',[JSON.parse(opts.body).used_at,issued.coupon]);
+    return Response.json({});
+  },{coupon:{code:issued.coupon}});
+  assert.equal((await status()).rewardStatus,'used');
+  await reset();
+  let lost;
+  const failure=await claim(async(url,init)=>{lost=JSON.parse(init.body).code;throw Error('timeout');});
+  assert.equal(failure.statusCode,503);assert.doesNotMatch(failure.body.message,/timeout/);
+  assert.equal((await status()).rewardStatus,'pending_fulfillment');
+  const recovered=await claim(async(url,init)=>{
+    assert.ok(url.endsWith('?keyword='+lost));assert.equal(init.method,'GET');
+    return Response.json({data:[{id:88,code:lost}]});
+  });
+  assert.equal(recovered.body.coupon,lost);
+  await reset();
+  let refreshes=0,collisions=0;
+  const recoveredAuth=await claim(async(url,init)=>{
+    if(init.headers.authorization==='Bearer fixture')return Response.json({},{status:401});
+    if(collisions++<3)return Response.json({error:{fields:{code:['duplicate']}}},{status:422});
+    return create(url,init);
+  },request,{refresh:async({force})=>{assert.ok(force);refreshes++;return 'fresh';}});
+  assert.equal(refreshes,1);assert.equal(recoveredAuth.statusCode,200);
+  for(const error of [403,500]){
+    await reset();
+    assert.equal((await claim(async()=>Response.json({},{status:error}))).statusCode,503);
+    assert.equal((await status()).rewardStatus,'pending_fulfillment');
+  }
+  await reset();
+  await pg.exec("update order_invite_rewards set reward_status='claiming',claim_id=gen_random_uuid(),claimed_at=now()-interval '61 seconds',pending_coupon_code='ADV10-TT234',proposed_at=now()-interval '61 seconds'");
+  assert.equal((await claim(async()=>Response.json({data:[{code:'ADV10-TT234',id:9}]}))).body.coupon,'ADV10-TT234');
 });

@@ -1,3 +1,4 @@
+import { recordRewardUse } from '../../lib/invite-reward.js';
 import { sallaCustomerPhone } from '../../lib/salla-order-phone.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { insertUnknownSallaProduct, serviceFromProduct } from '../../lib/salla-products.js';
@@ -215,6 +216,7 @@ export async function handler(request, response, sync = {}) {
   const revokedStatus = event === 'order.refunded' || [orderStatus, paymentStatus].includes('refunded') ? 'refunded'
     : event === 'order.cancelled' || [orderStatus, paymentStatus].some(status => ['cancelled','canceled'].includes(status)) ? 'cancelled' : null;
   const paid = acceptsSallaOrder(orderStatus, explicitPaymentStatus);
+  if(paid && !revokedStatus) await recordRewardUse(supabase,order);
   let loadedItems = false;
   if (sync.context?.poll && !order.items?.length && !order.product && !revokedStatus) {
     loadedItems = true;

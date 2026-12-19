@@ -1,3 +1,4 @@
+import { claimReward } from '../../lib/invite-reward.js';
 import { engagement, reviewInput } from '../../lib/order-engagement.js';
 import { inspectBinding } from '../../lib/device-binding.js';
 import { isoHandler } from '../../lib/iso-api.js';
@@ -190,6 +191,8 @@ export default async function handler(request, response) {
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') return bindingError(response, order, strictBinding.code);
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
+  if (request.method==='POST' && ['claim_reward','reward_status'].includes(request.body?.action) && (!request.query?._route || request.query._route==='invite-claim'))
+    return claimReward(database,request,response,order);
   if (request.query?._route === 'session-logs' || request.query?._route === 'session-log-flag') {
     if (!deviceVerified) return bindingError(response, order, strictBinding.code);
     if (request.query?.orderId && request.query.orderId !== order.id) return response.status(404).json({ message: 'الطلب غير موجود.' });
@@ -471,7 +474,7 @@ export default async function handler(request, response) {
   const compensationAvailable = Boolean(deviceVerified && order.has_warranty && order.warranty_expires_at && new Date(order.warranty_expires_at) > new Date());
   const compensationEligible = compensationAvailable && Number(order.security_strikes || 0) === 0;
   const referralUrl=growth?.program ? 'https://advpro.app/?ref='+growth.program.code : null;
-  const referralProgram=referralUrl ? {...growth.program,url:referralUrl,target:5,enabled:true} : null;
+  const referralProgram=referralUrl ? {...growth.program,storeUrl:publicUrl(process.env.PUBLIC_STORE_URL || portalSettings.renewal_store_url) || 'https://advanced-pro.com/',url:referralUrl,target:5,enabled:true} : null;
   delete order.referral_assigned_coupon;
   delete order.referral_coupon_unlocked_at;
   const offerStart = order.acknowledged_at || order.starts_at;
