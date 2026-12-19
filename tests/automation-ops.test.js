@@ -108,7 +108,7 @@ test('poll checks newest and backfill pages, merges address and maps historical 
   assert.deepEqual(pages,[1,2]);
   assert.deepEqual(unexpected,[]);
   assert.equal(snapshots[0].p_portal,'crunchyroll');
-  assert.deepEqual(snapshots[0].p_customer,{city:'Riyadh',street:'Fixture'});
+  assert.deepEqual(snapshots[0].p_customer,{city:'Riyadh',street:'Fixture',order_created_at:'2026-12-14T12:00:00.000Z'});
   assert.equal(term.starts_at,'2026-12-14T12:00:00.000Z');
   assert.equal(term.duration_days,90);
   assert.equal(term.warranty_expires_at,term.expires_at);
