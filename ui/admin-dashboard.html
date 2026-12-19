@@ -48,7 +48,16 @@ document.addEventListener('DOMContentLoaded',function(){
   var reputationBadge=function(o){var r=o&&o.customer_reputation||{},labels={trusted:['trusted','✓ عميل موثوق'],repeat_flag:['repeat','! تكرار مع مخالفات'],high_risk_repeat:['high','⚠ عالي الخطورة'],name_match:['name','≈ تشابه اسم']},x=labels[r.badge];if(!x)return '';var title=r.badge==='name_match'?'تشابه اسم فقط دون تطابق جوال أو بريد أو جهاز — لا يسبب حظرًا':Number(r.total_orders||1)+' طلبات • '+Number(r.cumulative_strikes||0)+' مخالفات تراكمية • '+Number(r.cumulative_compensations||0)+' تعويضات';return '<span class="ap-reputation '+x[0]+'" title="'+esc(title)+'">'+x[1]+'</span>'};
   var toast=function(message,error){var t=document.getElementById('apToast');if(!t)return;t.textContent=message;t.className='ap-toast show'+(error?' error':'');clearTimeout(toast.timer);toast.timer=setTimeout(function(){t.className='ap-toast'},3000)};
   var api=async function(url,options){
-    var r=await fetch(url,options),d=await r.json().catch(function(){return {}});
+    const write=options?.method&&options.method!=='GET';
+    if(write){live.writes++;live.epoch++}
+    let r,d;
+    try{
+      r=await fetch(url,options);
+      d=await r.json().catch(function(){return {}});
+      if(write&&r.ok)updates?.postMessage('changed');
+    }finally{
+      if(write){live.writes--;queueDashboardSync()}
+    }
     if(r.status===401&&host()&&url==='/api/admin/operations'&&!options?.method){location.replace('/');throw new Error('انتهت الجلسة. سجّل الدخول مجددًا.')}
     if(!r.ok){
       if(d.code==='ADMIN_DEVICE_BANNED')location.replace('/');
@@ -59,14 +68,15 @@ document.addEventListener('DOMContentLoaded',function(){
     return d;
   };
   var host=function(){return document.querySelector('#admin[data-admin-view="dashboard"] #dashboard')};
-  async function readDashboard(){
-    const data=await api('/api/admin/operations',{cache:'no-store'});
+  async function readDashboard(signal){
+    const data=await api('/api/admin/operations',{cache:'no-store',signal});
     if(!Array.isArray(data.orders)||!Array.isArray(data.accounts)||!data.settings){
       throw new Error('استجابة لوحة الإدارة غير مكتملة. أعد تحميل البيانات.');
     }
     return data;
   }
   async function load(){
+    live.epoch++;
     var h=host();if(!h)return false;
     clearTimeout(state.securityTimer);state.securityRefresh++;
     document.body.classList.add('admin-pro-mode');h.className='dash show admin-pro-dashboard';
@@ -120,10 +130,10 @@ document.addEventListener('DOMContentLoaded',function(){
     h.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>b.dataset.section==='banned'?navigateTab('security','banned'):navigateTab(b.dataset.section));
   }
   function renderShell(h){
-    var d=state.data,orders=d.orders||[],accounts=d.accounts||[],k=d.kpis||{},today=new Date().toISOString().slice(0,10);
-    var alerts=(d.mailSecurityEvents||[]).filter(function(x){return String(x.received_at||'').slice(0,10)===today}).length+orders.filter(function(o){return Number(o.security_strikes)>0}).length;
-    var expiring=orders.filter(function(o){var n=o.expires_at?Math.ceil((new Date(o.expires_at)-Date.now())/86400000):999;return n<=7&&n>=-30}).length,pendingReviews=(d.reviews||[]).filter(function(r){return r.status==='pending'}).length,pendingCompensations=(d.compensations||[]).filter(function(r){return r.review_mode!=='auto_approved'&&r.status==='submitted'}).length;
-    h.innerHTML='<section class="ap-shell"><nav class="ap-tabs" aria-label="أقسام لوحة الإدارة"><div class="ap-side-brand"><div class="ap-brand-mark">AP</div><div><strong>بوابة أدفانسد برو</strong><small>مركز الإدارة والتشغيل</small></div></div><div class="ap-nav-group"><span class="ap-nav-label">العمليات اليومية</span><button class="ap-tab on" data-tab="overview" data-title="نظرة عامة"><i>⌂</i>نظرة عامة</button><button class="ap-tab" data-tab="orders" data-title="الطلبات والعملاء"><i>▣</i>الطلبات والعملاء <span class="ap-count">'+orders.length+'</span></button><button class="ap-tab" data-tab="renewals" data-title="قرب الانتهاء والتجديدات"><i>↻</i>قرب الانتهاء والتجديدات <span class="ap-count hot">'+expiring+'</span></button><button class="ap-tab" data-tab="compensations" data-title="طلبات التعويض"><i>↺</i>طلبات التعويض <span class="ap-count danger">'+pendingCompensations+'</span></button></div><div class="ap-nav-group"><span class="ap-nav-label">المتجر والجمهور</span><button class="ap-tab" data-tab="reviews" data-title="التقييمات والاقتراحات"><i>★</i>التقييمات والاقتراحات <span class="ap-count hot">'+pendingReviews+'</span></button><button class="ap-tab" data-tab="accounts" data-title="الحسابات والمخزون"><i>◫</i>الحسابات والمخزون <span class="ap-count">'+accounts.length+'</span></button><button class="ap-tab" data-tab="products" data-title="المنتجات والضمان"><i>◆</i>المنتجات والضمان</button></div><div class="ap-nav-group"><span class="ap-nav-label">الحماية والنظام</span><button class="ap-tab" data-tab="dossiers" data-title="ملفات التوثيق والأدلة"><i>▤</i>ملفات التوثيق والأدلة</button><button class="ap-tab" data-tab="security" data-title="الأمان والنزاعات"><i>◉</i>الأمان والنزاعات <span class="ap-count danger">'+alerts+'</span></button><button class="ap-tab" data-tab="settings" data-title="الإعدادات والصيانة"><i>⚙</i>الإعدادات والصيانة</button></div><div class="ap-side-footer"><small>Advanced Pro Portal • v2.1</small><button class="ap-logout" id="apLogout">⇥ تسجيل الخروج</button></div></nav><div class="ap-workspace"><header class="ap-head"><button id="apMenuToggle" class="ap-menu-toggle" aria-label="فتح القائمة">☰</button><div><span class="ap-head-kicker">مساحة العمل</span><h1 id="apSectionTitle">نظرة عامة</h1></div><div class="ap-actions"><button id="apCommandSearch" type="button" class="ap-btn" aria-keyshortcuts="Control+k">بحث سريع <kbd dir="ltr">Ctrl+K</kbd></button><a class="ap-client-link" href="https://my.advpro.app" target="_blank" rel="noopener">فتح بوابة العملاء ↗</a><span class="ap-health" aria-live="polite" aria-busy="true"><i></i> جارٍ فحص النظام</span><button class="ap-btn" id="apRefresh">↻ تحديث البيانات</button></div></header><div class="ap-content"><div id="apTabKpis" class="ap-kpis" role="region" aria-label="مؤشرات القسم" aria-live="polite" hidden></div><main id="apPanel" class="ap-panel"></main></div></div></section><div id="apSideBackdrop" class="ap-side-backdrop"></div><div id="apModal" class="ap-modal-back"><div class="ap-modal"><div class="ap-modal-head"><h3 id="apModalTitle"></h3><button class="ap-x" id="apModalClose">×</button></div><div id="apModalBody"></div></div></div><div id="apToast" class="ap-toast"></div>';
+    live.pending=null;live.lastRead=Date.now();
+    const d=state.data,k=d.kpis||{};
+    const {orders,accounts,renewals:expiring,reviews:pendingReviews,compensations:pendingCompensations,security:alerts}=navCounts(d);
+    h.innerHTML='<section class="ap-shell"><nav class="ap-tabs" aria-label="أقسام لوحة الإدارة"><div class="ap-side-brand"><div class="ap-brand-mark">AP</div><div><strong>بوابة أدفانسد برو</strong><small>مركز الإدارة والتشغيل</small></div></div><div class="ap-nav-group"><span class="ap-nav-label">العمليات اليومية</span><button class="ap-tab on" data-tab="overview" data-title="نظرة عامة"><i>⌂</i>نظرة عامة</button><button class="ap-tab" data-tab="orders" data-title="الطلبات والعملاء"><i>▣</i>الطلبات والعملاء <span class="ap-count">'+orders+'</span></button><button class="ap-tab" data-tab="renewals" data-title="قرب الانتهاء والتجديدات"><i>↻</i>قرب الانتهاء والتجديدات <span class="ap-count hot">'+expiring+'</span></button><button class="ap-tab" data-tab="compensations" data-title="طلبات التعويض"><i>↺</i>طلبات التعويض <span class="ap-count danger">'+pendingCompensations+'</span></button></div><div class="ap-nav-group"><span class="ap-nav-label">المتجر والجمهور</span><button class="ap-tab" data-tab="reviews" data-title="التقييمات والاقتراحات"><i>★</i>التقييمات والاقتراحات <span class="ap-count hot">'+pendingReviews+'</span></button><button class="ap-tab" data-tab="accounts" data-title="الحسابات والمخزون"><i>◫</i>الحسابات والمخزون <span class="ap-count">'+accounts+'</span></button><button class="ap-tab" data-tab="products" data-title="المنتجات والضمان"><i>◆</i>المنتجات والضمان</button></div><div class="ap-nav-group"><span class="ap-nav-label">الحماية والنظام</span><button class="ap-tab" data-tab="dossiers" data-title="ملفات التوثيق والأدلة"><i>▤</i>ملفات التوثيق والأدلة</button><button class="ap-tab" data-tab="security" data-title="الأمان والنزاعات"><i>◉</i>الأمان والنزاعات <span class="ap-count danger">'+alerts+'</span></button><button class="ap-tab" data-tab="settings" data-title="الإعدادات والصيانة"><i>⚙</i>الإعدادات والصيانة</button></div><div class="ap-side-footer"><small>Advanced Pro Portal • v2.1</small><button class="ap-logout" id="apLogout">⇥ تسجيل الخروج</button></div></nav><div class="ap-workspace"><header class="ap-head"><button id="apMenuToggle" class="ap-menu-toggle" aria-label="فتح القائمة">☰</button><div><span class="ap-head-kicker">مساحة العمل</span><h1 id="apSectionTitle">نظرة عامة</h1></div><div class="ap-actions"><button id="apCommandSearch" type="button" class="ap-btn" aria-keyshortcuts="Control+k">بحث سريع <kbd dir="ltr">Ctrl+K</kbd></button><a class="ap-client-link" href="https://my.advpro.app" target="_blank" rel="noopener">فتح بوابة العملاء ↗</a><span class="ap-health" aria-live="polite" aria-busy="true"><i></i> جارٍ فحص النظام</span><button class="ap-btn" id="apRefresh">↻ تحديث البيانات</button></div></header><div class="ap-content"><div id="apTabKpis" class="ap-kpis" role="region" aria-label="مؤشرات القسم" aria-live="polite" hidden></div><main id="apPanel" class="ap-panel"></main></div></div></section><div id="apSideBackdrop" class="ap-side-backdrop"></div><div id="apModal" class="ap-modal-back"><div class="ap-modal"><div class="ap-modal-head"><h3 id="apModalTitle"></h3><button class="ap-x" id="apModalClose">×</button></div><div id="apModalBody"></div></div></div><div id="apToast" class="ap-toast"></div>';
     var actions=h.querySelector('.ap-actions'),unread=Number(d.unreadNotifications||0);if(actions)actions.insertAdjacentHTML('afterbegin','<button class="ap-btn ap-notification-bell" id="apNotificationBell" type="button" aria-label="فتح التنبيهات" title="التنبيهات">🔔<span class="ap-notification-count" id="apNotificationCount">'+(unread?unread:'')+'</span></button>');
     var accountsTab=h.querySelector('[data-tab="accounts"]');if(accountsTab&&!h.querySelector('[data-tab="referrals"]'))accountsTab.insertAdjacentHTML('beforebegin','<button class="ap-tab" data-tab="referrals" data-title="الدعوات والأكواد"><i>%</i>الدعوات والأكواد <span class="ap-count">'+Number(k.referral_coupons_issued||0)+'</span></button>');
     h.querySelector('.ap-nav-label').textContent='العمليات والمتابعة';
@@ -185,14 +195,16 @@ document.addEventListener('DOMContentLoaded',function(){
     var revision=++state.securityRefresh,stop=false;
     try{
       if(!document.hidden){
-        var result=await api('/api/admin/operations?_route=security-alerts',{cache:'no-store'});
+        const tab=state.tab;
+        var result=await api('/api/admin/operations?_route=security-alerts&watch='+encodeURIComponent(tab),{cache:'no-store'});
         if(revision!==state.securityRefresh)return;
         updateSecurityBanner(result.unread);
+        noticeChanges(tab,result);
       }
     }catch(error){stop=error.status===401||error.status===403}
-    finally{if(!stop&&revision===state.securityRefresh)state.securityTimer=setTimeout(refreshSecurityAlerts,document.hidden?10000:5000)}
+    finally{if(!stop&&revision===state.securityRefresh)state.securityTimer=setTimeout(refreshSecurityAlerts,document.hidden?10000:3000)}
   }
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){refreshSecurityAlerts();refreshNotificationCenter()}});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){queueDashboardSync();refreshSecurityAlerts();refreshNotificationCenter()}});
   async function refreshNotificationCenter(){
     clearTimeout(state.notificationTimer);
     var bell=document.getElementById('apNotificationBell');
@@ -212,6 +224,7 @@ document.addEventListener('DOMContentLoaded',function(){
       if(badge){badge.textContent=data.unread_count||'';badge.classList.toggle('critical',Boolean(data.critical_unread))}
       if(data.unread_count>previous){bell.classList.remove('shake');void bell.offsetWidth;bell.classList.add('shake')}
       var drawer=document.querySelector('#apModal.open [data-active-notification-filter]');
+      if(changed&&oldestSeen!==null)queueDashboardSync();
       if(changed&&drawer)renderNotificationDrawer(drawer.dataset.activeNotificationFilter);
     }catch(error){if(error.status===401||error.status===403){state.notificationRefresh++;return}}
     finally{if(revision===state.notificationRefresh)state.notificationTimer=setTimeout(refreshNotificationCenter,5000)}
@@ -234,7 +247,7 @@ document.addEventListener('DOMContentLoaded',function(){
         button.onclick=async function(){
           if(!confirm('رفع الحظر عن هذا المتصفح وعنوان الاتصال المرتبط به؟'))return;
           button.disabled=true;
-          try{await postSecurityAction('unban_admin_login',button.dataset.liftBan);toast('تم رفع الحظر.');renderBannedDevices(section,offset);if(state.tab==='security')refreshTabKpis(false)}
+          try{await postSecurityAction('unban_admin_login',button.dataset.liftBan);toast('تم رفع الحظر.');renderBannedDevices(section,offset);if(state.tab==='security')refreshTabKpis()}
           catch(error){toast(error.message,true);button.disabled=false}
         };
       });
@@ -609,9 +622,9 @@ document.addEventListener('DOMContentLoaded',function(){
     return '';
   }
 
-  async function refreshTabKpis(refreshOperations){
+  async function refreshTabKpis(){
     const tab=state.tab, revision=++state.kpiRevision, url=tabMetricsUrl(tab);
-    if(tab==='settings'||(refreshOperations&&document.hidden))return;
+    if(tab==='settings')return;
     try{
       if(url){
         const data=await api(url);
@@ -620,20 +633,6 @@ document.addEventListener('DOMContentLoaded',function(){
         renderTabKpis(tab,state);
         if(tab==='referrals'&&selectedKpi(tab)&&selectedKpi(tab)!=='issued')drawReferralProgress();
         if(tab==='security'&&selectedKpi(tab)==='shield')drawSecurity();
-      }else if(refreshOperations){
-        const data=await readDashboard();
-        if(revision===state.kpiRevision){
-          renderTabKpis(tab,{data});
-          const safeToRefresh=!state.manualOrderSuccess&&!document.querySelector('#apModal.open')&&!document.activeElement?.closest('#apPanel');
-          if(safeToRefresh&&['orders','reviews'].includes(tab)){
-            Object.assign(state.data,{orders:data.orders,reviews:data.reviews,compensations:data.compensations,kpis:data.kpis});
-            const count=document.querySelector('[data-tab="orders"] .ap-count');
-            if(count){count.textContent=data.orders.length;count.hidden=!data.orders.length}
-            const at=document.querySelector('.ap-time bdi');
-            if(at)at.textContent=new Date().toLocaleTimeString('ar-SA-u-nu-latn',{hour:'2-digit',minute:'2-digit'});
-            drawTab();
-          }
-        }
       }
     }catch(error){
       if(revision!==state.kpiRevision)return;
@@ -648,7 +647,7 @@ document.addEventListener('DOMContentLoaded',function(){
     try{
       renderTabKpis(state.tab,state);
       if(state.tab==='dossiers')state.kpiRevision++;
-      else refreshTabKpis(false);
+      else refreshTabKpis();
       if(state.tab==='renewals')state.renewalCopies=null;
       drawTab();
       if(state.tab==='renewals')loadRenewalCopies();
@@ -747,7 +746,7 @@ document.addEventListener('DOMContentLoaded',function(){
     }catch(error){if(state.tab==='renewals')renderRenewalRows();toast(error.message,true)}
   }
   async function sendRenewal(id,b){var old=b.textContent;b.disabled=true;b.textContent='جارِ الإرسال…';try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'send_renewal_reminder',orderId:id})});toast('تم إرسال إشعار التجديد.');await reloadData()}catch(e){toast(e.message,true);b.disabled=false;b.textContent=old}}
-  async function saveRenewalSettings(){var days=[],r=document.getElementById('apRenewalMessage'),b=document.getElementById('apSaveRenewalSettings');if(document.getElementById('apDay3').checked)days.push(3);if(document.getElementById('apDay1').checked)days.push(1);setSaving(b,true,'جارِ حفظ السياسة…');r.textContent='';try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'save_renewal_settings',settings:{renewal_reminders_enabled:document.getElementById('apAutoRenewal').checked,renewal_reminder_days:days}})});r.textContent='تم حفظ سياسة التنبيهات.';setSaving(b,false,'تم الحفظ ✓');toast('تم تحديث سياسة التجديدات.')}catch(e){r.textContent=e.message;setSaving(b,false,'حفظ السياسة',true)}}
+  async function saveRenewalSettings(){var days=[],r=document.getElementById('apRenewalMessage'),b=document.getElementById('apSaveRenewalSettings');if(document.getElementById('apDay3').checked)days.push(3);if(document.getElementById('apDay1').checked)days.push(1);setSaving(b,true,'جارِ حفظ السياسة…');r.textContent='';try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'save_renewal_settings',settings:{renewal_reminders_enabled:document.getElementById('apAutoRenewal').checked,renewal_reminder_days:days}})});delete b.closest('.ap-auto-card').dataset.unsaved;r.textContent='تم حفظ سياسة التنبيهات.';setSaving(b,false,'تم الحفظ ✓');toast('تم تحديث سياسة التجديدات.')}catch(e){r.textContent=e.message;setSaving(b,false,'حفظ السياسة',true)}}
   function renderOrders(){
     var now=Date.now(),filter=selectedKpi('orders'),claimed=new Set((state.data.compensations||[]).map(ticket=>ticket.order_id));
     var p=document.getElementById('apPanel'),rows=(state.data.orders||[]).filter(function(o){if(filter==='expired')return orderExpired(o,now);if(filter==='active')return orderActive(o,now);if(filter==='shared'||filter==='private')return orderActive(o,now)&&orderMode(o)===filter;if(filter==='instant')return ['active','delivered'].includes(o.status)&&o.auto_provisioned_at;if(filter==='unclaimed')return orderActive(o,now)&&!claimed.has(o.id);var statusMatch=!state.orderStatus||o.status===state.orderStatus||(state.orderStatus==='delivered'&&o.status==='active')||(state.orderStatus==='repeat_risk'&&['repeat_flag','high_risk_repeat'].includes(o.customer_reputation&&o.customer_reputation.badge));return statusMatch&&JSON.stringify(o).toLowerCase().includes(state.query.toLowerCase())});
@@ -1296,11 +1295,11 @@ document.addEventListener('DOMContentLoaded',function(){
 
   function radarRelativeTime(value){var seconds=Math.max(0,Math.round((Date.now()-new Date(value))/1000));if(seconds<60)return 'منذ لحظات';if(seconds<3600)return 'منذ '+Math.floor(seconds/60)+' دقيقة';if(seconds<86400)return 'منذ '+Math.floor(seconds/3600)+' ساعة';return 'منذ '+Math.floor(seconds/86400)+' يوم'}
 
-  function renderMailSettings(w){clearInterval(state.settingsRadarTimer);state.radarInteraction=false;var conn=state.data.sallaConnection||{},accounts=radarAccounts(),confirmed=accounts.filter(function(a){return a.confirmed}).length,pending=accounts.filter(function(a){return !a.confirmed&&a.messages.some(function(m){return m.message_type==='forwarding_confirmation'})}).length,active=accounts.filter(function(a){return a.activeToday}).length;w.innerHTML='<div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('mail')+' مركز إدارة Gmail والرسائل</h3><p><span class="ap-badge">حسابات Gmail المؤكدة · '+confirmed+'</span> <span id="apRadarSyncTime" class="ap-sub">'+(state.radarSyncTime?'آخر مزامنة · '+esc(new Date(state.radarSyncTime).toLocaleTimeString('ar-SA-u-nu-latn')):'جارِ مزامنة الحسابات…')+'</span></p></div><button id="apRefreshRadar" class="ap-btn primary">تحديث ومزامنة الرسائل ↻</button></div><div class="ap-cards"><div class="ap-mini"><span>إجمالي الحسابات</span><strong>'+accounts.length+'</strong></div><div class="ap-mini"><span>مؤكدة ومفعّلة </span><strong>'+confirmed+'</strong></div><div class="ap-mini"><span>بانتظار التأكيد </span><strong>'+pending+'</strong></div><div class="ap-mini"><span>نشطة اليوم </span><strong>'+active+'</strong></div></div><div class="ap-row-actions" style="margin-top:12px"><input id="apRadarSearch" class="ap-input" placeholder="ابحث باسم الإيميل…" value="'+esc(state.radarSearch||'')+'"><button class="ap-btn '+((state.radarFilter||'all')==='all'?'primary':'')+'" data-radar-filter="all">الكل</button><button class="ap-btn '+(state.radarFilter==='confirmed'?'primary':'')+'" data-radar-filter="confirmed">المؤكدة</button><button class="ap-btn '+(state.radarFilter==='pending'?'primary':'')+'" data-radar-filter="pending">بانتظار التأكيد</button><button id="apWorkerSettings" class="ap-btn">إعدادات ربط Worker ⚙</button></div><div id="apRadarRows" class="ap-scroll" style="margin-top:12px"></div></div><div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('inbox')+' ربط سلة والتشغيل</h3><p>OAuth: '+(conn.connected?'متصل ':'غير متصل ')+'</p></div><div class="ap-row-actions"><p class="ap-note">مزامنة المنتجات والطلبات وشارات النقاط مع متجر سلة</p><button id="apSallaHealth" class="ap-btn">فحص اتصال سلة الآن</button><button id="apSallaPointSync" class="ap-btn">مزامنة شارات النقاط مع منتجات سلة ↻</button></div></div><p id="apMailResult" class="ap-result"></p>';w.children[1].append(w.querySelector('#apWorkerSettings'));renderRadarRows(accounts);bindRadar();state.settingsRadarTimer=setInterval(function(){refreshRadar(true)},15000);if(!state.data.inboundVerificationAccounts)void refreshRadar(true)}
+  function renderMailSettings(w){clearInterval(state.settingsRadarTimer);state.radarInteraction=false;var conn=state.data.sallaConnection||{},accounts=radarAccounts(),confirmed=accounts.filter(function(a){return a.confirmed}).length,pending=accounts.filter(function(a){return !a.confirmed&&a.messages.some(function(m){return m.message_type==='forwarding_confirmation'})}).length,active=accounts.filter(function(a){return a.activeToday}).length;w.innerHTML='<div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('mail')+' مركز إدارة Gmail والرسائل</h3><p><span class="ap-badge">حسابات Gmail المؤكدة · '+confirmed+'</span> <span id="apRadarSyncTime" class="ap-sub">'+(state.radarSyncTime?'آخر مزامنة · '+esc(new Date(state.radarSyncTime).toLocaleTimeString('ar-SA-u-nu-latn')):'جارِ مزامنة الحسابات…')+'</span></p></div><button id="apRefreshRadar" class="ap-btn primary">تحديث ومزامنة الرسائل ↻</button></div><div class="ap-cards"><div class="ap-mini"><span>إجمالي الحسابات</span><strong>'+accounts.length+'</strong></div><div class="ap-mini"><span>مؤكدة ومفعّلة </span><strong>'+confirmed+'</strong></div><div class="ap-mini"><span>بانتظار التأكيد </span><strong>'+pending+'</strong></div><div class="ap-mini"><span>نشطة اليوم </span><strong>'+active+'</strong></div></div><div class="ap-row-actions" style="margin-top:12px"><input id="apRadarSearch" class="ap-input" placeholder="ابحث باسم الإيميل…" value="'+esc(state.radarSearch||'')+'"><button class="ap-btn '+((state.radarFilter||'all')==='all'?'primary':'')+'" data-radar-filter="all">الكل</button><button class="ap-btn '+(state.radarFilter==='confirmed'?'primary':'')+'" data-radar-filter="confirmed">المؤكدة</button><button class="ap-btn '+(state.radarFilter==='pending'?'primary':'')+'" data-radar-filter="pending">بانتظار التأكيد</button><button id="apWorkerSettings" class="ap-btn">إعدادات ربط Worker ⚙</button></div><div id="apRadarRows" class="ap-scroll" style="margin-top:12px"></div></div><div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('inbox')+' ربط سلة والتشغيل</h3><p>OAuth: '+(conn.connected?'متصل ':'غير متصل ')+'</p></div><div class="ap-row-actions"><p class="ap-note">مزامنة المنتجات والطلبات وشارات النقاط مع متجر سلة</p><button id="apSallaHealth" class="ap-btn">فحص اتصال سلة الآن</button><button id="apSallaPointSync" class="ap-btn">مزامنة شارات النقاط مع منتجات سلة ↻</button></div></div><p id="apMailResult" class="ap-result"></p>';w.children[1].append(w.querySelector('#apWorkerSettings'));renderRadarRows(accounts);bindRadar();state.settingsRadarTimer=setInterval(function(){refreshRadar(true)},5000);if(!state.data.inboundVerificationAccounts)void refreshRadar(true)}
 
   async function refreshRadar(silent) {
     var workspace=document.getElementById('apSettingsWorkspace'),button=document.getElementById('apRefreshRadar');
-    if(!workspace||!button||(silent&&state.radarInteraction))return;
+    if(!workspace||!button||(silent&&(document.hidden||state.radarInteraction||workspace.contains(document.activeElement))))return;
     if(state.radarRequest){if(silent)return;await state.radarRequest.catch(function(){return null});if(!workspace.isConnected||!document.getElementById('apRefreshRadar'))return;}
     if(!silent)setSaving(button,true,'جارِ التحديث…');
     var request=api('/api/admin/inbound-emails',{cache:'no-store'});
@@ -1312,7 +1311,7 @@ document.addEventListener('DOMContentLoaded',function(){
       state.data.inboundVerificationAccounts=data.accounts;
       if(Array.isArray(data.confirmations))state.data.inboundVerificationConfirmations=data.confirmations;
       state.radarSyncTime=data.syncedAt;
-      if(workspace.isConnected&&document.getElementById('apRefreshRadar')&&(!silent||!state.radarInteraction))renderMailSettings(workspace);
+      if(workspace.isConnected&&document.getElementById('apRefreshRadar')&&(!silent||(!state.radarInteraction&&!workspace.contains(document.activeElement))))renderMailSettings(workspace);
     } catch(error) {
       var at=document.getElementById('apRadarSyncTime');
       if(at)at.textContent='تعذر التحديث · آخر بيانات متاحة';
@@ -1441,6 +1440,7 @@ document.addEventListener('DOMContentLoaded',function(){
         await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({action:'save_operational_settings',settings:settings})});
         Object.assign(s,settings);
+        if(f.dataset)delete f.dataset.unsaved;
         feedback('تم حفظ إعدادات الصيانة والتنبيهات.','success');
       } catch(error) {
         feedback('لم يتم الحفظ. '+error.message,'error');
@@ -1457,6 +1457,7 @@ document.addEventListener('DOMContentLoaded',function(){
     try{
       await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,settings})});
       Object.assign(state.data.settings??={},settings);
+      delete form.dataset.unsaved;
       if(form.id==='apReferralForm')form.querySelector('h3').textContent='مكافأة دعوة '+settings.referral_coupon_target+' أصدقاء (كوبون سلة)';
       toast(success);
     }catch(error){toast(error.message,true)}
@@ -1716,6 +1717,7 @@ document.addEventListener('DOMContentLoaded',function(){
   function closeModal(){document.getElementById('apModal')&&document.getElementById('apModal').classList.remove('open')}
   async function reloadData(options={}){
     if(document.getElementById('apCopyDelivery'))return;
+    live.epoch++;clearTimeout(live.timer);
     const data=await readDashboard();
     const dashboard=host();
     if(!dashboard)return;
@@ -1732,7 +1734,122 @@ document.addEventListener('DOMContentLoaded',function(){
     }
     renderShell(dashboard);
   }
-  setInterval(()=>{if(host()&&state.data)refreshTabKpis(true)},30000);
+  // The change channel carries no store data. Every tab reads through its own session.
+  const live={epoch:0,writes:0,dirty:false,lastRead:0,retry:0};
+  const updates=typeof BroadcastChannel==='function'?new BroadcastChannel('ap-admin-changes'):null;
+  if(updates)updates.onmessage=()=>queueDashboardSync();
+  function queueDashboardSync(){
+    live.epoch++;
+    live.dirty=true;
+    clearTimeout(live.timer);
+    live.timer=setTimeout(syncDashboard,250);
+  }
+  function noticeChanges(tab,result){
+    if(state.tab!==tab)return;
+    const marker=[tab,result.revision,result.unread].join('|');
+    if(live.marker!==marker){
+      if(tab==='security'||tab==='dossiers')live.forcePanel=true;
+      live.marker=marker;
+      queueDashboardSync();
+    }else syncDashboard();
+  }
+  function navCounts(d){
+    const today=new Date().toISOString().slice(0,10);
+    return {
+      orders:d.orders.length, accounts:d.accounts.length,
+      renewals:d.orders.filter(o=>{
+        const n=o.expires_at?Math.ceil((new Date(o.expires_at)-Date.now())/86400000):999;
+        return n<=7&&n>=-30;
+      }).length,
+      reviews:(d.reviews||[]).filter(r=>r.status==='pending').length,
+      compensations:(d.compensations||[]).filter(r=>r.review_mode!=='auto_approved'&&r.status==='submitted').length,
+      referrals:Number(d.kpis?.referral_coupons_issued||0),
+      security:(d.mailSecurityEvents||[]).filter(x=>String(x.received_at||'').slice(0,10)===today).length+d.orders.filter(o=>Number(o.security_strikes)>0).length
+    };
+  }
+  function updateNavCounts(d){
+    for(const [tab,count] of Object.entries(navCounts(d))){
+      const badge=document.querySelector('[data-tab="'+tab+'"] .ap-count');
+      if(badge){badge.hidden=!count;if(badge.textContent!==String(count))badge.textContent=count}
+    }
+  }
+  function markDraft(event){
+    const field=event.target;
+    if(!field.closest?.('#apPanel')||!field.matches('input,textarea,select'))return;
+    const container=field.closest('form,.ap-auto-card,.ap-form,.ap-quick-reply-card');
+    if(container)container.dataset.unsaved='true';
+  }
+  document.addEventListener('input',markDraft);
+  document.addEventListener('change',markDraft);
+  function panelBusy(){
+    return live.writes||document.querySelector('#apModal.open,#apCopyDelivery,#apMappingEditor:not([hidden]),#apProfileGrid:not([hidden]),#apPanel [data-unsaved],#apPanel :is(input,textarea,select):focus')||
+      (state.tab==='settings'&&state.settingsSubtab==='mail'&&state.radarInteraction);
+  }
+  function updateLivePanel(){
+    if(!live.pending)return;
+    if(!live.pending.isConnected){live.pending=null;return}
+    if(panelBusy()||document.hidden||!host())return;
+    live.pending=null;
+    const scroll=window.scrollY;
+    renderPanel();
+    window.scrollTo(0,scroll);
+  }
+  const panelFields={
+    overview:['orders','accounts','capacity','rotations','mailSecurityEvents','lastSallaWebhook','migrationStatus','compensations','kpis','sallaConnection'],
+    orders:['orders','accounts','compensations'],reviews:['reviews','orders'],compensations:['compensations','orders'],
+    accounts:['accounts','capacity','rotations','inboundVerificationConfirmations','orders'],
+    renewals:['orders','settings'],products:['mappings','settings','orders'],referrals:['referralCoupons','settings','orders'],
+    security:['orders','mailSecurityEvents'],dossiers:['orders','compensations','mailSecurityEvents'],settings:['settings','sallaConnection']
+  };
+  async function syncDashboard(){
+    if(!host()||!state.data||document.hidden||!navigator.onLine||live.reading||live.writes||!document.getElementById('apPanel'))return;
+    updateLivePanel();
+    if(Date.now()<live.retry||(!live.dirty&&Date.now()-live.lastRead<25000))return;
+    const epoch=live.epoch,previous=state.data;
+    live.reading=true;
+    live.dirty=false;
+    try{
+      const data=await readDashboard(AbortSignal.timeout(20000));
+      if(epoch!==live.epoch||previous!==state.data||!host()||live.writes||document.hidden){live.dirty=true;return}
+      if(state.accountFocusId&&!data.accounts.some(a=>a.id===state.accountFocusId)){
+        const selected=previous.accounts.find(a=>a.id===state.accountFocusId);
+        if(selected)data.accounts.push(selected);
+      }
+      // Notifications and inbox rows have their own, more specific requests.
+      delete data.notifications;
+      delete data.unreadNotifications;
+      if(previous.inboundVerificationAccounts)delete data.inboundVerificationMessages;
+
+      const changed=key=>JSON.stringify(previous[key])!==JSON.stringify(data[key]);
+      const redraw=live.forcePanel||(panelFields[state.tab]||[]).some(changed);
+      const stock=changed('accounts')||changed('capacity');
+      // Open forms keep a reference to this object until the user saves or changes tabs.
+      Object.assign(previous.settings,data.settings);
+      delete data.settings;
+      Object.assign(previous,data);
+      live.lastRead=Date.now();
+      live.retry=0;
+      live.forcePanel=false;
+      updateNavCounts(previous);
+      const at=document.querySelector('.ap-time bdi');
+      if(at)at.textContent=new Date().toLocaleTimeString('ar-SA-u-nu-latn',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      if(stock)document.dispatchEvent(new Event('admin-stock-changed'));
+      if(redraw)live.pending=document.getElementById('apSettingsWorkspace')||document.querySelector('#apPanel')?.firstElementChild;
+      renderTabKpis(state.tab,state);
+      if(!redraw&&tabMetricsUrl(state.tab)&&!panelBusy())refreshTabKpis();
+      updateLivePanel();
+    }catch(error){
+      live.dirty=true;
+      live.retry=Date.now()+8000;
+    }finally{
+      live.reading=false;
+    }
+  }
+  window.addEventListener('online',queueDashboardSync);
+  window.addEventListener('pageshow',e=>{if(e.persisted)queueDashboardSync()});
+  document.addEventListener('focusout',()=>{if(live.pending)setTimeout(updateLivePanel,200)});
+  // Also reconcile time-driven state and changes that don't produce notifications.
+  setInterval(syncDashboard,5000);
   if(host())load();
 });
 </script>

@@ -41,6 +41,32 @@ async function dashboardList(path) {
   }
 }
 
+// Reuse the authenticated alert poll. Only send a change marker to the browser.
+async function dashboardRevision(tab) {
+  const queries = [
+    'orders?select=id,updated_at&order=updated_at.desc,id.desc',
+    'order_reviews?select=id,created_at&status=eq.pending&order=created_at.desc,id.desc',
+    'compensation_requests?select=id,created_at&status=eq.submitted&order=created_at.desc,id.desc',
+  ];
+  const extra = {
+    settings:'system_settings?select=updated_at&singleton=eq.true',
+    renewals:'system_settings?select=updated_at&singleton=eq.true',
+    products:'salla_product_mappings?select=id,updated_at&order=updated_at.desc,id.desc',
+    referrals:'referral_coupons?select=id,status,created_at&order=created_at.desc,id.desc',
+    accounts:'email_accounts?select=id,created_at&archived_at=is.null&order=created_at.desc,id.desc',
+    overview:'email_accounts?select=id,created_at&archived_at=is.null&order=created_at.desc,id.desc',
+    security:'mail_security_events?select=id,received_at&order=received_at.desc,id.desc',
+    dossiers:'device_access_events?select=occurred_at&order=occurred_at.desc',
+  };
+  if (Object.hasOwn(extra,tab)) queries.push(extra[tab]);
+  const changes = await Promise.all(queries.map(async path => {
+    const result = await db(path+'&limit=1', {headers:{Prefer:'count=exact'}});
+    if (!result.ok) return null;
+    return [result.headers.get('content-range'),await result.json()];
+  }));
+  return createHash('sha256').update(JSON.stringify(changes)).digest('hex');
+}
+
 async function db(path, options = {}) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   return fetch(`${url}/rest/v1/${path}`, {
@@ -365,13 +391,14 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'security-alerts' && request.method === 'GET') {
     try {
-      const [alerts, notifications] = await Promise.all([
+      const [alerts, notifications, revision] = await Promise.all([
         db('admin_security_alerts?select=id&is_read=eq.false&limit=1', { headers: { Prefer: 'count=exact' } }),
         db('admin_notifications?select=id,severity,title,message,source,read_at,created_at&source=eq.admin_security&order=created_at.desc&limit=100'),
+        request.query.watch ? dashboardRevision(request.query.watch).catch(() => undefined) : undefined,
       ]);
       if (!alerts.ok || !notifications.ok) return adminSecurityUnavailable(response);
       const rows = await notifications.json();
-      return response.status(200).json({ unread: Number(alerts.headers.get('content-range')?.split('/')[1]) || 0, notifications: rows });
+      return response.status(200).json({ unread: Number(alerts.headers.get('content-range')?.split('/')[1]) || 0, notifications: rows, revision });
     } catch {
       return adminSecurityUnavailable(response);
     }

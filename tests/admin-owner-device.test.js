@@ -41,13 +41,19 @@ test('owner Windows device receives one-year trust and signs in again without an
     process.env[key] = value;
   }
 
-  let owner = null, denied = 0, userLookups = 0;
+  let owner = null, denied = 0, userLookups = 0, orderVersion = 1;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
     if (url.pathname.endsWith('/email_accounts')) return Response.json([{crunchyroll_profiles:[]}]);
+    if (url.pathname.endsWith('/orders')) {
+      assert.equal(url.searchParams.get('limit'),'1');
+      assert.equal(url.searchParams.get('select'),'id,updated_at');
+      return Response.json([{id:'private-order-id',updated_at:orderVersion}]);
+    }
+    if (['order_reviews','compensation_requests','admin_security_alerts','admin_notifications'].includes(url.pathname.split('/').at(-1))) return Response.json([]);
     if (url.pathname.endsWith('/admin_trusted_devices')) return Response.json(owner ? [{ platform_hash: owner.platform }] : []);
     if (url.pathname.endsWith('/check_admin_owner_device')) {
       if (!owner) return Response.json(body.p_is_windows && body.p_device_hash ? 'unclaimed' : 'denied');
@@ -97,6 +103,18 @@ test('owner Windows device receives one-year trust and signs in again without an
   assert.equal(dashboard.headers.get('cache-control'), 'private, no-store');
 
   const trustedOnly = cookieParts(first).find(value => value.startsWith('admin_trusted_device='));
+  async function pollDashboard(){
+    const result=responseStub();
+    await operations({method:'GET',headers:requestHeaders(windows,cookies),query:{_route:'security-alerts',watch:'orders'}},result);
+    assert.equal(result.statusCode,200);
+    assert.match(result.body.revision,/^[a-f0-9]{64}$/);
+    assert.doesNotMatch(JSON.stringify(result.body),/private-order-id/);
+    return result.body.revision;
+  }
+  const before=await pollDashboard();
+  assert.equal(await pollDashboard(),before);
+  orderVersion++;
+  assert.notEqual(await pollDashboard(),before);
   const profileQuery = { _route:'profile-pins', accountId:'00000000-0000-4000-8000-000000000001' };
   const profiles = responseStub();
   await operations({method:'GET', headers:requestHeaders(windows,cookies), query:profileQuery},profiles);
