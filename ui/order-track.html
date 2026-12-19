@@ -262,7 +262,7 @@
     .reminder-form button{width:100%}
   }
   /* Premium navy cards and lightweight micro-interactions */
-  .glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{
+  .glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card{
     position:relative;overflow:hidden;border-color:rgba(51,65,85,.8)!important;background:linear-gradient(145deg,#0d1322,#0a1120)!important;
     transition:transform .3s ease,border-color .3s ease,box-shadow .3s ease;
   }
@@ -273,7 +273,7 @@
     content:"";position:absolute;z-index:0;width:150px;height:150px;inset:auto -76px -84px auto;border:1px solid rgba(249,115,22,.08);border-radius:50%;box-shadow:0 0 0 28px rgba(249,115,22,.025);pointer-events:none;
   }
   .glass-card>*,.trusted-device-card>*,.reminder-card>*,.review-card>*,.referral-card>*,.upsell-card>*{position:relative;z-index:1}
-  .glass-card:hover,.trusted-device-card:hover,.reminder-card:hover,.review-card:hover,.referral-card:hover,.upsell-card:hover,.ap-security-log:hover{
+  .glass-card:hover,.trusted-device-card:hover,.reminder-card:hover,.review-card:hover,.referral-card:hover,.upsell-card:hover{
     transform:translateY(-2px);border-color:rgba(249,115,22,.4)!important;box-shadow:0 20px 52px rgba(2,6,23,.46),0 0 28px rgba(234,88,12,.08);
   }
   .track-stack>*{animation:fadeInUp .3s cubic-bezier(.16,1,.3,1) both}
@@ -296,12 +296,12 @@
   .review-star{transition:color .16s ease,transform .16s ease,text-shadow .16s ease}
   .review-star:hover,.review-star.is-preview,.review-star.on{color:#fbbf24!important;transform:scale(1.1);text-shadow:0 0 16px rgba(251,191,36,.42)}
   .review-star:nth-child(2){transition-delay:25ms}.review-star:nth-child(3){transition-delay:50ms}.review-star:nth-child(4){transition-delay:75ms}.review-star:nth-child(5){transition-delay:100ms}
-  .review-suggestion[open]>div,.policy-details[open]>.policy-body,.ap-security-log[open]>.ap-security-grid{animation:accordionIn .24s ease both}
+  .review-suggestion[open]>div,.policy-details[open]>.policy-body{animation:accordionIn .24s ease both}
   @keyframes accordionIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   .compensation-link-line a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:52px;padding:13px 18px;border:1px solid rgba(249,115,22,.34);border-radius:14px;color:#fed7aa;background:#0d1322;text-decoration:none;font-weight:900;transition:.25s}
   .compensation-link-line a:hover{border-color:rgba(249,115,22,.66);background:#7c2d122e;color:#fff}
   @media(max-width:650px){.loyalty-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-grid{grid-template-columns:1fr}.order-info-grid .status-card .time-cell:last-child{grid-column:auto}}
-  @media(prefers-reduced-motion:reduce){.track-stack>*,.order-info-grid>*,.loyalty-grid>*,.state-badge i,.crunchy-action::after{animation:none!important}.glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card,.ap-security-log{transition:none}}
+  @media(prefers-reduced-motion:reduce){.track-stack>*,.order-info-grid>*,.loyalty-grid>*,.state-badge i,.crunchy-action::after{animation:none!important}.glass-card,.trusted-device-card,.reminder-card,.review-card,.referral-card,.upsell-card{transition:none}}
   /* Verified order dashboard */
   .order-details {
     min-height:100vh;
@@ -536,6 +536,7 @@
   .order-details .summary-session-card p,.order-details .trusted-device-card p { margin:0 0 12px; color:#c5c7cc; font-size:.82rem; }
   @media (min-width:1024px) and (orientation:landscape), (min-width:1100px) {
     .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,1.4vw,20px); }
+    .order-details .track-stack > :is(.review-card:has(+ #orderSessionLog),#orderSessionLog),
     .order-details .track-stack > :last-child:nth-child(odd) { grid-column:1/-1; }
   }
   @media (min-width:744px) and (max-width:1099px) and (orientation:portrait),
@@ -604,7 +605,7 @@
     const { ServiceIcon, serviceMeta } = await import('/lib/service-meta.js');
     const { identifiedService } = await import('/lib/service-product.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
-    const { mountCustomerSecurityLog, describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
+    const { describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
     const { mountIso } = await import('/lib/iso-bar.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
@@ -865,7 +866,6 @@
         });
       }
       mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
-      if (verified) mountCustomerSecurityLog(portal.querySelector('.track-stack'), token, order);
       stopSessionLog();
       stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id, preparedSessionEvents);
       preparedSessionEvents = null;
