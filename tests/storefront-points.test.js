@@ -55,17 +55,22 @@ const boot = readFileSync(new URL('../public/salla-points-widget.js', import.met
 const js = readFileSync(new URL('../public/lib/salla-product-points.js', import.meta.url),'utf8');
 test('store chrome is ready before the menu download and product points load on demand',()=>{
   assert.ok(Buffer.byteLength(boot)<6000);
-  for(const pathname of ['/','/about/page-123','/blog','/product/p123']){
+  for(const pathname of ['/','/about/page-123','/blog','/product/p123','/products','/snap/c123','/search']){
     const nodes=[], scripts=[], menu={before:x=>{menu.previousElementSibling=x}};
     const header={before:x=>{header.previousElementSibling=x},querySelector:()=>menu};
     const document={
       head:{append:x=>{nodes.push(x);if(x.src)scripts.push(x)}},
       getElementById:id=>nodes.find(x=>x.id===id),
-      createElement:()=>({children:[],append(x){this.children.push(x)},remove(){},setAttribute(){},removeAttribute(){}}),
+      createElement:()=>({children:[],append(x){this.children.push(x)},remove(){},
+        set href(value){this.url=new URL(value,'https://advanced-pro.com').href},get href(){return this.url},
+        setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]}}),
       querySelector:s=>s==='.site-header'?header:null
     };
-    const window={location:{origin:'https://advanced-pro.com',pathname}};
-    runInNewContext(boot,{document,window});
+    const events={};
+    const window={innerWidth:1280,location:{origin:'https://advanced-pro.com',pathname},
+      navigation:{addEventListener:(name,fn)=>{events[name]=fn}},
+      addEventListener:(name,fn)=>{events[name]=fn}};
+    runInNewContext(boot,{document,window,URLSearchParams});
     assert.equal(scripts[0].id,'advpro-account-menu');
     assert.match(nodes.find(x=>x.textContent)?.textContent,/\.store-footer\{background:#081e3b/);
     if(pathname.endsWith('/p123'))assert.equal(scripts.length,2);
@@ -73,6 +78,19 @@ test('store chrome is ready before the menu download and product points load on 
       assert.equal(scripts.length,1);
       assert.equal(header.previousElementSibling.id,'ap-notice');
       assert.equal(menu.previousElementSibling.children.length,5);
+    }
+    const links=menu.previousElementSibling;
+    for(const [path,search,title] of [
+      ['/products','?source=latest','المنتجات'],
+      ['/products','?sort=desc&source=sales','الأكثر مبيعًا'],
+      ['/snap/c123/','','المنتجات'],['/search','?q=test','المنتجات'],
+      ['/product/p123','','المنتجات'],['/','','الرئيسية']
+    ]){
+      Object.assign(window.location,{pathname:path,search});
+      if(path==='/')events.popstate();
+      else events.currententrychange();
+      assert.equal(menu.previousElementSibling,links);
+      assert.deepEqual(links.children.filter(a=>a['aria-current']).map(a=>a.textContent),[title]);
     }
     window.location.pathname='/product/p123';
     window.advproProductReady();

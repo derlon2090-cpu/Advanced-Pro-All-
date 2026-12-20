@@ -35,18 +35,21 @@
   function mount(){
     const header=d.querySelector('.site-header');
     if(!header)return;
-    const path=w.location.pathname;
-    const show=path==='/' || /\/page-\d+\/?$|^\/blog\/?$/.test(path) ||
-      (/\/p\d+\/?$/.test(path) && w.innerWidth>=1024);
-    if(!show){
+    const path=w.location.pathname.replace(/\/$/,'')||'/';
+    // Only the mobile product gallery has its own overlay navigation.
+    if(/\/p\d+$/.test(path) && w.innerWidth<1024){
       notice.remove();
       links.remove();
       return;
     }
-    if(last!==path){
-      last=path;
+    const active=path==='/products' && new URLSearchParams(w.location.search).get('source')==='sales'
+      ? '/products?source=sales'
+      : /\/(?:[pc]\d+|search)$/.test(path) ? '/products'
+      : path.startsWith('/blog/') ? '/blog' : path;
+    if(last!==active){
+      last=active;
       for(const a of links.children){
-        if(a.pathname===path || (a.href.endsWith('/products') && /\/p\d+\/?$/.test(path)))a.setAttribute('aria-current','page');
+        if(a.href===w.location.origin+active)a.setAttribute('aria-current','page');
         else a.removeAttribute('aria-current');
       }
     }
@@ -55,6 +58,8 @@
     if(menu && menu.previousElementSibling!==links)menu.before(links);
   }
   w.advproHeader=mount;
+  w.addEventListener?.('popstate',mount);
+  w.navigation?.addEventListener('currententrychange',mount);
   w.matchMedia?.('(min-width:1024px)').addEventListener?.('change',mount);
   mount();
   if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',mount,{once:true});
