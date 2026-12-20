@@ -182,7 +182,7 @@ html.current-track:is([data-order-progress="mismatch"],[data-order-progress="web
 
 .clean-footer { margin-top: 17px; text-align: center; }
 html[data-order-progress="details"] .clean-footer { display: none; }
-html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.crunchy-lookup-tracker:not([hidden])) .clean-footer:not([hidden]) { display: block; }
+html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.crunchy-lookup-tracker:not([hidden])) .clean-footer:not([hidden]) { display:var(--lookup-footer-display,block); }
 
 .support-line {
   display: inline-flex;
@@ -304,6 +304,76 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
 @media (max-width:650px) {
   .single-home .clean-footer .footer-row { justify-content:center; }
   .single-home .clean-footer { padding-inline:clamp(8px,calc(5vw - 8px),16px); }
+}
+
+/* Match the wide navigation breakpoint. Keep compact screens on the original layout. */
+@media (min-width:1051px) {
+  .single-home > .portal-nav, .single-home > .clean-footer {
+    padding-inline:max(5vw,calc((100vw - 1440px)/2));
+    background:#0c111c;
+  }
+  .single-home > .portal-nav {
+    grid-template-columns:1fr auto auto; gap:14px;
+    min-height:60px; padding-block:10px;
+  }
+  .single-home .portal-links, .single-home .portal-compact, .single-home .footer-brand span { display:none; }
+  .single-home .portal-brand { gap:8px; }
+  .single-home .portal-brand img { width:38px; height:38px; }
+  .single-home .portal-brand strong { font-size:1.05rem; font-weight:800; }
+  .single-home .portal-brand small { font-size:.62rem; letter-spacing:.09em; }
+  .single-home .portal-nav :is(.account-vip,.portal-store) {
+    display:inline-flex; align-items:center; justify-content:center;
+    gap:8px; min-height:36px; padding:5px 13px; border-radius:8px;
+    font-size:.86rem; font-weight:600; line-height:1.5; white-space:nowrap;
+  }
+  .single-home .portal-nav .account-vip {
+    color:#ffe6cf; border-color:#f475216b; background:linear-gradient(110deg,#f475211c,#f4752110);
+  }
+  .single-home .vip-star { color:#ff903f; font-size:1.1rem; line-height:1; }
+  .single-home .account-vip-soon {
+    margin-inline-start:4px; padding:2px 7px; border-radius:6px;
+    background:#f4752126; color:#ffab68; font-weight:700;
+  }
+  .single-home .portal-store { border:1px solid #ffffff26; color:#e2e8f0; background:#ffffff0c; text-decoration:none; }
+  .single-home .portal-store:is(:hover,:focus-visible) { border-color:#fb923c; background:#f475211a; }
+  .single-home :is(.portal-store,.footer-badges) svg {
+    display:block; width:16px; height:16px; fill:none; stroke:currentColor;
+    stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+  }
+  .single-home > .clean-footer {
+    --lookup-footer-display:grid;
+    display:grid; grid-template-columns:auto 1fr auto; align-items:center;
+    gap:12px; padding-block:8px; text-align:right; border-top:1px solid #ffffff24;
+  }
+  .single-home .clean-footer::before { content:none; }
+  .single-home .footer-row { display:contents; }
+  .single-home .footer-brand { grid-column:1; grid-row:1; }
+  .single-home .footer-brand img { width:34px; height:34px; }
+  .single-home .footer-end {
+    grid-column:2; grid-row:1; flex-direction:column-reverse; align-items:flex-start;
+    gap:4px; margin:0; padding:0; border:0;
+  }
+  .single-home .footer-end .copyright { color:#a3adbe; font-size:.71rem; line-height:1.5; }
+  .single-home .footer-badges.portal-wide { display:flex; gap:7px; }
+  .single-home .footer-badges:not(.portal-wide) { display:none; }
+  .single-home .footer-badges span {
+    display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border:0;
+    background:#ffffff0b; color:#b8c4d6; font-size:.69rem; line-height:1.5;
+  }
+  .single-home .footer-badges svg { width:12px; height:12px; }
+  .single-home .footer-badges span:first-child svg { color:#52d399; stroke-width:2.5; }
+  .single-home .clean-footer .footer-links { grid-column:3; grid-row:1; flex-direction:row-reverse; }
+  .single-home .footer-links .portal-wide { display:inline; }
+  .single-home .clean-footer .footer-links a { font-size:.82rem; font-weight:600; }
+  .single-home .clean-footer .footer-links a + a::before {
+    inset-inline-start:auto; inset-inline-end:-13px; transform:translateX(-50%);
+  }
+  .single-home .footer-links a[data-quick-view="status"]::before {
+    content:""; width:7px; height:7px; margin-inline-end:7px; border-radius:50%; background:#94a3b8;
+  }
+  .single-home .clean-footer .footer-links a[data-quick-view="status"]::after { inset-inline-start:14px; }
+  .single-home:has([data-portal-health][data-status="operational"]) .footer-links a[data-quick-view="status"]::before { background:#42cf83; }
+  .single-home:has([data-portal-health][data-status="degraded"]) .footer-links a[data-quick-view="status"]::before { background:#fbbf24; }
 }
 
 /* The Crunchyroll entry uses the lookup shell. The dashboard keeps its own mast and layout. */
