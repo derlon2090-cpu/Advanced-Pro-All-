@@ -50,8 +50,8 @@ test('credentials and approval endpoints are guarded by strict binding and re-au
   ]);
   assert.match(track, /detailsBinding/);
   assert.match(track, /x-reauth-window/);
-  assert.match(crunchy, /handleStartReauth/);
-  assert.match(crunchy, /service_reauth_sessions/);
+  assert.match(crunchy, /OTP_ONLY/);
+  assert.match(track, /'request-otp','poll-otp'/);
   assert.match(chatgpt, /inspectBinding/);
   assert.match(migration, /device_bind_token_hash/);
   assert.match(migration, /strict_browser_device_reset/);

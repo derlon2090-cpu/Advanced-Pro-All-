@@ -209,6 +209,7 @@ test('scheduled radar alert and executive digest are saved only in the admin das
   globalThis.fetch = async (url, options = {}) => {
     assert.match(String(url), /^https:\/\/example\.supabase\.co\/rest\/v1\//);
     if (options.method === 'POST') {
+      if(String(url).endsWith('/rpc/purge_expired_otp'))return new Response(null,{status:204});
       writes.push(JSON.parse(options.body));
       return new Response(null, { status: 201 });
     }

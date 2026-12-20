@@ -23,8 +23,8 @@ test('browser signal wins and protected APIs never expose approval or TOTP autom
     readFile(new URL('../api/public/chatgpt.js', import.meta.url), 'utf8'),
     readFile(new URL('../ui/chatgpt-portal.html', import.meta.url), 'utf8'),
   ]);
-  assert.match(crunchyroll, /browserLoginBlockedResponse/);
-  assert.match(crunchyroll, /browserBlocked \? null : safeApprovalUrl/);
+  assert.match(crunchyroll, /OTP_ONLY/);
+  assert.doesNotMatch(crunchyroll, /safeApprovalUrl|decryptSensitivePayload|response.redirect/);
   assert.match(chatgpt, /officialAppConfirmed !== true/);
   assert.match(chatgpt, /app_only_browser_login_detected/);
   assert.match(gptUi, /أؤكد الدخول من جهازي الموثّق وتطبيق ChatGPT الرسمي — أظهر الرمز/);

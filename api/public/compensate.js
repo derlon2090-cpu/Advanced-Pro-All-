@@ -39,7 +39,7 @@ export default async function handler(request, response) {
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token || !(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
-  const orderResult = await db(`orders?select=id,store_id,order_number,product_name,service_type,bound_stream_device_type,reminder_email,security_strikes,has_warranty,expires_at,starts_at,warranty_expires_at,renewal_url,referral_code,status,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,cooldown_until,${resetFields}&tracking_token=eq.${encodeURIComponent(token)}&limit=1`);
+  const orderResult = await db(`orders?select=id,store_id,order_number,product_name,product_auth_mode,service_type,bound_stream_device_type,reminder_email,security_strikes,has_warranty,expires_at,starts_at,warranty_expires_at,renewal_url,referral_code,status,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,cooldown_until,${resetFields}&tracking_token=eq.${encodeURIComponent(token)}&limit=1`);
   if (!orderResult.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب.' });
   const [order] = await orderResult.json();
   if (!order) return response.status(404).json({ message: 'الطلب غير موجود.' });
@@ -127,11 +127,11 @@ export default async function handler(request, response) {
   const [decision] = await replacement.json();
   if(decision?.approved){const to=String(request.body?.email||order.reminder_email||order.customer_email||'').trim();if(to){const portal=`${process.env.APP_BASE_URL||process.env.PUBLIC_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'https://advpro.app'}/track/${encodeURIComponent(token)}`;await sendOperationalEmail({to,subject:`تم اعتماد تعويضك وتفعيل الحساب البديل — الطلب #${order.order_number}`,html:`<div dir="rtl"><h2>تم التعويض بنجاح ✓</h2><p>تم تفعيل حساب بديل لطلبك. افتح بطاقة الاشتراك من جهازك المعتمد لعرض البيانات الجديدة.</p><a href="${portal}">فتح بطاقة الاشتراك</a></div>`,text:`تم تفعيل حساب بديل للطلب #${order.order_number}. افتح بطاقتك: ${portal}`}).catch(()=>null)}}
   let credentials = null;
-  if (decision?.approved && (!isCrunchyrollOrder(order) || order.bound_stream_device_type)) {
-    const assignmentResult = await db(`account_assignments?select=status,customer_expires_at,email_accounts(mailbox_alias,encrypted_connection)&order_id=eq.${encodeURIComponent(order.id)}&released_at=is.null&limit=1`);
+  if (decision?.approved && !isCrunchyrollOrder(order) && order.service_type!=='crunchyroll' && order.product_auth_mode!=='otp' && order.auth_mode!=='otp') {
+    const assignmentResult = await db(`account_assignments?select=status,customer_expires_at,email_accounts(mailbox_alias,auth_mode,service_type,encrypted_connection)&order_id=eq.${encodeURIComponent(order.id)}&released_at=is.null&limit=1`);
     const [assignment] = assignmentResult.ok ? await assignmentResult.json() : [];
     const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
-    credentials = account && assignment.status === 'active' && assignment.customer_expires_at && Date.parse(assignment.customer_expires_at) > Date.now()
+    credentials = account && account.auth_mode!=='otp' && account.service_type!=='crunchyroll' && assignment.status === 'active' && assignment.customer_expires_at && Date.parse(assignment.customer_expires_at) > Date.now()
       ? { email: account.mailbox_alias || null, password: decryptPassword(account.encrypted_connection?.password || account.encrypted_connection) } : null;
   }
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);

@@ -409,7 +409,7 @@ test('Crunchyroll finishes the progress bar only after the prepared portal is re
   assert.equal(tracker.hidden,true);
 });
 
-test('Crunchyroll resolves step three and its session history before showing an order', async () => {
+test('Crunchyroll opens without polling a legacy mailbox before consent', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
   const start = source.indexOf('    async function openPortal(beforeReveal)');
   const end = source.indexOf('    function renderOrderNumber(', start);
@@ -438,8 +438,6 @@ test('Crunchyroll resolves step three and its session history before showing an 
   });
   const opening = openPortal(() => events.push('lookup complete'));
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(events, ['status request']);
-  resolveStatus({ ok: true, json: async () => ({ status: 'arrived', matchedMessageId: 'mail-1', serverNow: new Date().toISOString() }) });
   await opening;
-  assert.deepEqual(events, ['status request', 'message request', 'render', 'apply', 'messages', 'lookup complete', 'show dashboard']);
+  assert.deepEqual(events, ['render', 'lookup complete', 'show dashboard']);
 });

@@ -102,7 +102,7 @@ await mkdir(resolve(publicDir, "icons"), { recursive: true });
 await cp(resolve(root, "assets/icons/crunchyroll.svg"), resolve(publicDir, "icons/crunchyroll.svg"));
 const browserModules = [
   'iso.css', 'iso-bar.js', 'iso-guide.js',
-  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'customer-security-log.js',
+  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'otp-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js', 'maintenance-status.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-state.js', 'order-progress.js',
   'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js', 'review-tags.js', 'order-cards.js',

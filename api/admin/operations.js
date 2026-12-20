@@ -6,7 +6,8 @@ import { handleAdminOrderAction } from '../../lib/admin-order-actions.js';
 import { loyaltyRpc } from '../../lib/customer-loyalty.js';
 import { syncProductLoyaltyPointsToSalla } from '../../lib/salla-loyalty-badge.js';
 import { handleAdminLoyalty, handleSallaPointsSync } from '../../lib/admin-loyalty.js';
-import { authenticatedAdmin, clearSession, appendCookie, adminSessionAge } from '../../lib/admin-auth.js';
+import { gate } from '../../lib/otp-gate.js';
+import { primaryAdminEmail, authenticatedAdmin, clearSession, appendCookie, adminSessionAge } from '../../lib/admin-auth.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
 import { sendRenewalEmail } from '../../lib/renewal-email.js';
@@ -14,7 +15,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { buildCustomerReputations } from '../../lib/customer-reputation.js';
 import { decryptPassword, encryptPassword } from '../../lib/account-credentials.js';
 import { decryptTotpSecret, encryptTotpSecret } from '../../lib/credential-secrets.js';
-import { createCrunchyrollProfiles, profileForAssignment } from '../../lib/crunchyroll-seat.js';
+import { crunchyrollInventoryRow, createCrunchyrollProfiles, profileForAssignment } from '../../lib/crunchyroll-seat.js';
 import { generateTotp, normalizeTotpSecret } from '../../lib/totp.js';
 import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js';
 import { enforceAdminHost } from '../../lib/host-routing.js';
@@ -237,6 +238,7 @@ async function handleTabKpis(request, response) {
   return response.status(400).json({ message: 'قسم غير صالح.' });
 }
 
+
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   if (['POST','PUT','PATCH','DELETE'].includes(request.method) && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
@@ -244,6 +246,30 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if (request.query?._route==='otp-admin') {
+    const owner=admin.email===primaryAdminEmail();
+    const id=request.query.orderId;
+    if(id && !uuid(id))return response.status(400).json({message:'رقم غير صالح'});
+    if(request.method==='GET'){
+      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,forbidden_email_action,otp_unfreeze,otp_reset_quota)&order=created_at.desc&limit=100':
+        request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
+      const result=await db(path);
+      if(!result.ok)return response.status(503).json({message:'تعذّر تحميل سجل الأكواد.'});
+      return response.status(200).setHeader('Cache-Control','private, no-store').json({owner,rows:await result.json()});
+    }
+    if(!owner||request.method!=='POST')return response.status(403).json({message:'للمالك فقط'});
+    const {action,account_mode,allow_browser_login,quota}=request.body||{};
+    if(action==='policy'&&['private','shared'].includes(account_mode)&&typeof allow_browser_login==='boolean'&&Number.isInteger(quota)&&quota>=1&&quota<=100){
+      const saved=await db('otp_policy?account_mode=eq.'+account_mode,{method:'PATCH',body:JSON.stringify({allow_browser_login,quota})});
+      return response.status(saved.ok?200:503).json({ok:saved.ok});
+    }
+    if(!id||!['reset_quota','unfreeze'].includes(action))return response.status(400).json({message:'إجراء غير صالح'});
+    const link=await db('account_assignments?select=email_account_id&order_id=eq.'+id+'&released_at=is.null&limit=1');
+    const [seat]=link.ok?await link.json():[];
+    if(!seat)return response.status(404).json({message:'لا يوجد حساب مرتبط'});
+    const result=await gate(db,action,seat.email_account_id,id,{admin:admin.email});
+    return response.status(result.status==='ok'?200:409).json(result);
+  }
   if (request.query?._route === 'trusted-devices' && request.method === 'GET') {
     const result = await db('admin_trusted_devices?select=trusted_at,last_seen_at&singleton=eq.true');
     if (!result.ok) return adminSecurityUnavailable(response);
@@ -816,7 +842,7 @@ export default async function handler(request, response) {
       }
       const points = mapping.loyalty_points;
       if (points !== undefined && (!Number.isInteger(points) || points < 0 || points > 1000000)) return response.status(400).json({ message: 'نقاط المنتج يجب أن تكون عددًا صحيحًا بين صفر ومليون.' });
-      result = await db('salla_product_mappings?on_conflict=salla_product_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify({ loyalty_points: 5, salla_product_id: String(mapping.salla_product_id), product_title: mapping.product_title || null, service_type: mapping.service_type, portal_type: mapping.portal_type, portal_url: mapping.portal_type === 'main' ? 'https://advpro.app' : mapping.portal_type === 'crunchyroll' ? 'https://anime.advpro.app' : null, tier_type: mapping.tier_type, duration_days: Math.min(Math.max(Number(mapping.duration_days) || 30, 1), 3660), has_warranty: hasWarranty, warranty_days: warrantyDays, acknowledgment_text: String(mapping.acknowledgment_text || defaultAcknowledgment).trim().slice(0, 4000), renewal_url: renewalUrl, renewal_discount_code: String(mapping.renewal_discount_code || '').trim().slice(0, 80) || null, updated_at: new Date().toISOString() }) });
+      result = await db('salla_product_mappings?on_conflict=salla_product_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify({ loyalty_points: 5, salla_product_id: String(mapping.salla_product_id), product_title: mapping.product_title || null, service_type: mapping.service_type, auth_mode: mapping.service_type==='crunchyroll'||mapping.auth_mode==='otp'?'otp':'password', portal_type: mapping.portal_type, portal_url: mapping.portal_type === 'main' ? 'https://advpro.app' : mapping.portal_type === 'crunchyroll' ? 'https://anime.advpro.app' : null, tier_type: mapping.tier_type, duration_days: Math.min(Math.max(Number(mapping.duration_days) || 30, 1), 3660), has_warranty: hasWarranty, warranty_days: warrantyDays, acknowledgment_text: String(mapping.acknowledgment_text || defaultAcknowledgment).trim().slice(0, 4000), renewal_url: renewalUrl, renewal_discount_code: String(mapping.renewal_discount_code || '').trim().slice(0, 80) || null, updated_at: new Date().toISOString() }) });
       if (result.ok) {
         const [saved] = await result.json();
         if (!/^\d+$/.test(saved.salla_product_id)) return response.status(200).json({ ok: true, sync: 'sku' });
@@ -1004,11 +1030,7 @@ export default async function handler(request, response) {
       if (bulk.serviceType === 'crunchyroll') {
         let accounts;
         try {
-          accounts = entries.map(entry => ({
-            ...accountSettings, store_id:bulk.storeId, mailbox_alias:entry.email, service_type:'crunchyroll',
-            is_active:true, crunchyroll_profiles:createCrunchyrollProfiles(),
-            ...(entry.password ? {encrypted_connection:{password:encryptPassword(entry.password)},password_updated_at:new Date().toISOString()} : {}),
-          }));
+          accounts = entries.map(entry=>crunchyrollInventoryRow(entry,accountSettings,bulk.storeId));
         } catch { return response.status(503).json({ message:'تشفير ملفات Crunchyroll غير متاح.' }); }
         result = await db('email_accounts?on_conflict=mailbox_alias&select=id', {
           method:'POST', headers:{Prefer:'resolution=ignore-duplicates,return=representation'}, body:JSON.stringify(accounts),

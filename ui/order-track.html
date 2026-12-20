@@ -712,7 +712,7 @@
       const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
       const phoneInput = '<input id="accountPhoneLast4" data-phone-last4 type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" aria-label="آخر أربعة أرقام من الجوال" required>';
       const phoneField = directCompensation ? phoneInput : `<div class="credential-otp" dir="ltr">${phoneInput}${'<span aria-hidden="true">–</span>'.repeat(4)}</div>`;
-      const accountCard = state.active && order.credentials_available && (directCompensation || !state.instant) ? `<section class="account-card">
+      const accountCard = !order.otp_consent && state.active && order.credentials_available && (directCompensation || !state.instant) ? `<section class="account-card">
         <h2>بيانات الحساب <span aria-hidden="true">🔒</span></h2>
         <div class="account-package">${escapeHtml(serviceMeta(order).name)}</div>
         <div id="credentialGate" class="credential-unlock">

@@ -426,7 +426,18 @@
     @media(max-width:460px){#dashboard .order-strip{font-size:10px}#dashboard .order-strip .order-ref bdi{max-width:76px;text-overflow:ellipsis;overflow:hidden}#copyDashboardNumber{font-size:10px}#seatSelector{padding:14px}#dashboard .order-strip:has(#quickRenewal:not([hidden])){flex-wrap:wrap}}
   </style>
   <link rel="stylesheet" href="/assets/session-log.css">
-</head>
+<style>
+#dashboard .details-columns{display:block!important;max-width:680px;margin:auto}
+#dashboard .device-card,#approvalCard,#refreshButton,#dashboard .portal-steps,#troubleshooter,.strip-reset{display:none!important}
+#dashboard .vault-card{width:100%;box-sizing:border-box}
+#credentialFields .cred-row{padding:15px;border-radius:16px;backdrop-filter:blur(14px);line-height:1.8}
+[data-otp-panel]>*{margin:6px 0}
+[data-otp-panel] button.primary,[data-otp-panel] progress{width:100%;accent-color:#ff853c}
+[data-value]{font:bold 1.8rem monospace;letter-spacing:.13em}
+[data-warning],.otp-denied{border:1px solid #fb923c50;background:#fb923c12;color:#fed7aa;padding:10px;border-radius:12px;font-size:.88rem}
+.otp-step{position:relative;grid-column:1/-1;max-width:560px;width:100%;margin:18px auto 4px;padding:24px 16px 16px;border:1px solid #ffffff14;border-radius:16px;background:#ffffff08;backdrop-filter:blur(12px);text-align:right;display:grid;gap:9px;box-shadow:none}.otp-step h2{margin:4px 0 0;font-size:1.12rem}.otp-step h2 em{font-style:normal;color:#f47521}.otp-step p,.otp-step small{margin:0;color:#aab4c3;font-size:.78rem;line-height:1.65}.otp-step .otp-badge{position:absolute;top:-14px;right:18px;padding:4px 12px;border:1px solid #ffffff21;border-radius:99px;background:#263140;color:#cbd5e1;font-size:.72rem}.otp-step[data-state="waiting"] .otp-badge,.otp-step[data-state="expired_retryable"] .otp-badge{color:#fdba74;background:#5b321f}.otp-step[data-state^="login_confirmed"] .otp-badge,.otp-step[data-state="revealed"] .otp-badge{color:#86efac;background:#174132}.otp-step .otp-device,.otp-step .otp-inner{padding:10px 12px;border:1px solid #ffffff14;border-radius:11px;background:#ffffff0a}.otp-step .otp-device strong{color:#e2e8f0}.otp-step .otp-inner{min-height:72px}.otp-step [data-result] bdi{font-size:1.8rem;font-weight:800;letter-spacing:.16em;color:#fff;font-variant-numeric:tabular-nums}.otp-step [data-result] small{display:block}.otp-step button{min-height:39px;border:1px solid #ffffff20;border-radius:9px;background:#f47521;color:white;font:700 .82rem Tahoma,Arial;cursor:pointer}.otp-step>[data-request]{width:100%}.otp-step button:disabled{cursor:default;background:#ffffff12;color:#aab4c3}.otp-step[data-state="waiting"]>[data-request],.otp-step[data-state="login_confirmed_reset_available"]>[data-request]{background:#ffffff12;color:#e2e8f0}.otp-step progress{width:100%;height:5px;accent-color:#f47521}.otp-step [data-reset-confirm]{display:block;margin:8px 0;color:#e2e8f0;font-size:.74rem}.otp-step [hidden]{display:none!important}
+.otp-denied{border-color:#fb718555;background:#be123c24;color:#fecdd3}
+</style></head>
 <body class="service-page anime-page">
   <main class="service-shell">
     <div id="detailsMast" class="details-mast" dir="rtl" hidden><header class="details-mast-inner"><div class="details-wordmark"><img src="/assets/bawaba-favicon.png" alt=""><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span></div><button id="detailsSwitchOrder" type="button">استعلام عن طلب آخر <span aria-hidden="true">←</span></button></header></div>
@@ -486,10 +497,13 @@
           <div class="vault-head"><div><h2>خزنة بيانات حساب Crunchyroll</h2><p id="orderLabel">بيانات الدخول محمية ولا تظهر إلا بعد مطابقة رقم الجوال.</p></div><span class="vault-lock-badge">🔒 محمي برقم الواتساب المسجل</span></div>
           <div class="expired-vault-copy" aria-hidden="true"><i></i><b>تم إخفاء البيانات لانتهاء الاشتراك</b><i></i></div><div id="deliveryPending" class="delivery-pending" hidden><strong>طلبك قيد التجهيز</strong><small>تسليم فوري ومباشر ⚡</small></div>
           <div id="credentialGate" class="credential-unlock" hidden><strong>🔑 أدخل آخر 4 أرقام من رقم الواتساب المسجّل</strong><p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة. تُطابَق قبل عرض بيانات الحساب، ولديك 3 محاولات قبل القفل الأمني.</p><form class="credential-unlock-form" data-credential-unlock><label for="crunchyPhoneLast4">آخر 4 أرقام من الجوال</label><div class="otp-display" dir="ltr"><input id="crunchyPhoneLast4" data-phone-last4 inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="آخر أربعة أرقام من رقم الجوال" required><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span></div>
-            <label class="strict-consent"><input type="checkbox" data-vault-consent required><span>أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.</span></label>
-            <button type="submit" disabled>فتح بيانات الحساب</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div>
-          <div id="credentialFields" class="cred" hidden><span id="vaultOrderMark" aria-hidden="true"></span><div class="credential-countdown"><span data-credential-countdown role="timer"></span><span class="vault-time-track" aria-hidden="true"><span class="vault-time-fill" data-vault-progress></span></span></div><div class="watermark" id="credentialWatermark"></div><div class="client-guard"><strong>الملف المخصص لك: <span id="assignedProfileName">—</span></strong>التزم بهذا الملف ولا تغيّر كلمة المرور.</div><div class="cred-row"><label>البريد الإلكتروني</label><div class="cred-value"><code id="accountEmail">—</code><button class="mini" data-copy="accountEmail">نسخ</button></div></div><div class="cred-row"><label>كلمة المرور</label><div class="cred-value"><code id="accountPassword">••••••••</code><button id="togglePassword" class="mini">إظهار</button><button class="mini" data-copy-secret>نسخ</button></div></div><div class="cred-row"><label>اسم الملف في كرانشي رول</label><div class="cred-value"><code id="profileName">—</code><button class="mini" data-copy="profileName">نسخ</button></div></div><div class="cred-row"><label>الرقم السري للملف (PIN)</label><div class="cred-value"><code id="profilePin">—</code><button class="mini" data-copy="profilePin">نسخ</button></div></div><div class="credential-quick-actions"><button class="primary" id="copyCredentials" type="button">نسخ جميع البيانات 📋</button><button class="mini" id="openOfficialApp" type="button">افتح تطبيق Crunchyroll الرسمي ↗</button></div></div>
+            <label class="strict-consent"><input type="checkbox" data-vault-consent required><span style="white-space:pre-line"></span></label>
+            <button type="submit" disabled>أوافق وأفتح الخزنة</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div>
+          <div id="credentialFields" class="cred" hidden><span id="vaultOrderMark" aria-hidden="true"></span><div class="credential-countdown"><span data-credential-countdown role="timer"></span><span class="vault-time-track" aria-hidden="true"><span class="vault-time-fill" data-vault-progress></span></span></div><div class="watermark" id="credentialWatermark"></div><div class="cred-row"><label>انسخ البريد وأدخله في Crunchyroll</label><div class="cred-value"><code id="accountEmail">—</code><button class="mini" data-copy="accountEmail">نسخ البريد</button></div></div>
+          <div class="cred-row"><label>ملفك الخاص</label><div class="cred-value">الملف <code id="profileName">—</code> PIN <code id="profilePin">—</code><button class="mini" data-copy="profilePin">نسخ PIN</button></div><small>الدخول يتم عبر الكود بدون كلمة مرور لحماية ملفات جميع المشتركين</small></div>
+          </div>
         </section>
+        <section class="otp-step" data-otp-panel data-state="locked" aria-label="الخطوة 03 استلام كود الدخول"><span data-badge class="otp-badge">بانتظار فتح الخزنة</span><h2><em>03</em> استلام كود الدخول المباشر</h2><p>تُسجّل الموافقة في سجل التحقق وتُستخدم مرة واحدة.</p><p class="otp-device">جهاز المشاهدة المعتمد: <strong data-device>—</strong></p><div class="otp-inner"><p data-warning hidden>الدخول عبر تطبيق Crunchyroll الرسمي فقط — المتصفح محجوب تلقائياً.</p><p data-notice role="status">تُفتح هذه الخطوة تلقائياً فور فتح الخزنة واعتماد جهازك في الخطوة السابقة</p><div data-result hidden><bdi dir="ltr" data-value></bdi><button type="button" data-copy-code>نسخ الكود</button><small data-metadata></small></div><label data-reset-confirm hidden><input type="checkbox"> أؤكد أن التطبيق سجّل خروجي على نفس جهازي المعتمد وأنها محاولة التصفير الوحيدة والأخيرة بدون مقاعد إضافية</label><progress max="300" data-progress hidden></progress></div><button type="button" data-request disabled>مقفل لحين اعتماد الجهاز</button><small data-quota></small></section>
 
         <section class="card decor-card device-card">
           <div class="activation-head"><div><h2>جهاز المشاهدة المعتمد 📺</h2><p>اختر الجهاز الذي ستستخدمه في تطبيق Crunchyroll الرسمي.</p></div></div>
@@ -588,7 +602,7 @@
 <p id="approvalFeedback" class="message" role="status"></p>
 <div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. تبدأ نافذة المراقبة عند الضغط وتستمر 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>أدخلت البيانات في التطبيق — ابدأ مراقبة الموافقة الآن</button><small class="approval-explain">أدخل بياناتك في التطبيق الرسمي أولًا، ثم افتح المراقبة واضغط تسجيل الدخول في التطبيق لإرسال طلب الموافقة.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="approvalDelay" class="approval-delay" hidden><strong>⚠ مرّت 5 دقائق ولم تصل رسالة مطابقة</strong><p>تحقق من إيقاف VPN، واستخدم التطبيق الرسمي على جهاز المشاهدة المعتمد.</p><button id="dismissApprovalDelay" type="button">أنا على نفس الجهاز وبدون VPN ✓</button></div>
 <div id="approvalRecovery" class="approval-recovery" hidden>
-  <div class="approval-recovery-note"><strong id="recoveryTitle"></strong><p id="recoveryCopy"></p><ol id="recoverySteps" hidden><li>تحقق من البريد وكلمة المرور في التطبيق الرسمي.</li><li>اضغط تسجيل الدخول على جهاز المشاهدة المعتمد.</li><li>أوقف VPN أو أي تغيير لموقع الاتصال.</li></ol></div>
+  <div class="approval-recovery-note"><strong id="recoveryTitle"></strong><p id="recoveryCopy"></p><ol id="recoverySteps" hidden><li>تحقق من البريد في التطبيق الرسمي.</li><li>اضغط تسجيل الدخول على جهاز المشاهدة المعتمد.</li><li>أوقف VPN أو أي تغيير لموقع الاتصال.</li></ol></div>
   <button id="reopenApprovalWindow" type="button" hidden></button>
   <small id="reopenSingleUse" hidden>محاولة إضافية لاستقبال الرسالة فقط — التفعيل متاح لمرة واحدة</small>
   <a id="approvalSupport" class="approval-support" target="_blank" rel="noopener noreferrer" hidden>طلب تمديد نافذة من الدعم (واتساب)</a>
@@ -615,7 +629,7 @@
             </div>
           </section>
         </div>
-        <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. ستظهر رسالة الموافقة المطابقة خلال نافذة التفعيل.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
+        <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. اضغط «استلام كود الدخول» قبل طلب الكود من الخدمة بدقيقتين كحد أقصى.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
     </section>
     </div></div>
@@ -627,7 +641,7 @@
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
-    import { watchPortalCredentials } from '/lib/portal-credentials.js';
+    import { mountOtp } from '/lib/otp-client.js';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -642,7 +656,7 @@
     import { mountCredentialReveal } from '/lib/credential-reveal-client.js';
     import { mountSessionLog } from '/lib/session-log-client.js';
     const $=id=>document.getElementById(id);
-    let token='',orderData=null,plainPassword='',autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,passwordMaskTimer=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{},stopSessionLog=()=>{},sessionLogToken='';
+    let token='',orderData=null,autoTimer=null,autoStopsAt=0,approvalCountdownTimer=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,approvalArrived=false,approvalSubmitting=false,stopCredentialReveal=()=>{},stopSessionLog=()=>{},sessionLogToken='';
     const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;$('detailsMast').hidden=!details;$('detailsFooter').hidden=!details;if(!details)$('troubleshooter').hidden=true;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=true};
     const copy=async(value,button,success='تم النسخ ✓')=>{try{if(navigator.clipboard?.writeText&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const field=document.createElement('textarea');field.value=value;field.style.cssText='position:fixed;opacity:0';document.body.append(field);field.select();try{if(!document.execCommand('copy'))throw new Error('copy');}finally{field.remove()}}navigator.vibrate?.(15);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};
     function showBlockedToast(alert) {
@@ -785,16 +799,15 @@
       dashboard.classList.add('first-vault');
       renderOrderNumber(payload.order);
       $('orderLabel').replaceChildren(ServiceIcon(payload.order), serviceMeta(payload.order).name);
-      let claimed = false;
+      prepareOtp(payload.order); let claimed = false;
       stopCredentialReveal();
       stopCredentialReveal = mountCredentialReveal({
         gate:$('credentialGate'), fields:$('credentialFields'), token, onValueChange:updateOtpDisplay,
         onReveal(details) { claimed = true; vaultConfirmedAt = Date.now(); updateCredentials(details); },
         onHide() {
-          plainPassword = '';
-          payload.order.account_email = payload.order.account_password = null;
-          for (const id of ['accountEmail','profileName','profilePin','assignedProfileName']) $(id).textContent = '—';
-          maskPassword();
+          stopOtp();
+          for (const id of ['accountEmail','profileName','profilePin']) $(id).textContent = '—';
+
           if (claimed) {
             done.remove();
             claimed = false;
@@ -805,7 +818,7 @@
         }
       });
       const done = document.createElement('button');
-      done.type = 'button'; done.className = 'primary'; done.textContent = 'قفل الخزنة ومتابعة تفعيل الجهاز ←';
+      done.type = 'button'; done.className = 'primary'; done.textContent = 'قفل الخزنة';
       done.onclick = () => { done.remove(); stopCredentialReveal(); };
       $('credentialFields').append(done);
       mountAnimeBar(payload.order);
@@ -835,34 +848,7 @@
         void saveVerifiedResume({ order: payload.order, token });
         expiredView = false;
         // Resolve the authoritative window state before the dashboard becomes visible.
-        // The order snapshot can lag behind a completed or reopened approval window.
-        let initialWindow = null, initialMessages = null;
-        try {
-          const headers = await bindingHeaders(token);
-          const response = await fetchOrderRequest('/api/public/crunchyroll/window-status?token=' + encodeURIComponent(token),
-            { headers, cache:'no-store', signal:AbortSignal.timeout(8000) });
-          if (response.ok) {
-            initialWindow = await response.json();
-            if (initialWindow.status === 'arrived' && initialWindow.matchedMessageId) {
-              const messageResponse = await fetchOrderRequest('/api/public/crunchyroll/messages?token=' + encodeURIComponent(token) +
-                '&messageId=' + encodeURIComponent(initialWindow.matchedMessageId),
-                { headers, cache:'no-store', signal:AbortSignal.timeout(8000) });
-              if (messageResponse.ok) initialMessages = await messageResponse.json();
-            }
-          }
-        } catch {}
-        // On a failed status request, keep the action locked until the normal retry succeeds.
-        initialWindow ||= { status:'sync_pending', expiresAt:null };
-        approvalWindowState = initialWindow;
-        const server = Date.parse(initialWindow.serverNow);
-        if (Number.isFinite(server)) approvalClockOffset = server - Date.now();
-        renderDashboard(payload, false);
-        applyApprovalWindow(initialWindow);
-        if (initialMessages?.featured) {
-          renderMessages(initialMessages);
-          approvalArrived = !$('featured').hidden;
-          updatePortalSteps();
-        }
+        renderDashboard(payload,false);
         mountCustomerSecurityLog(document.querySelector('#dashboard .wrap')||$('dashboard'),token,payload.order);
         const securityLog=$('dashboard').querySelector('.ap-security-log');
         if(securityLog){
@@ -982,6 +968,7 @@
     const isWindowLive = state => state?.status === 'waiting' || state?.status === 'arrived';
     const expiredWindow = state => ['expired_empty','expired_locked','exhausted','review_required'].includes(state?.status);
     function paintApprovalWindow() {
+      if (orderData?.order?.auth_mode==='otp') return;
       if (!orderData || expiredView) return;
       $('detailsFooter').syncIso?.();
       const state = approvalWindowState;
@@ -1062,7 +1049,6 @@
       orderData.order.approval_once = { ...orderData.order.approval_once, consumed: !ready, expiresAt: state.expiresAt || null };
       if (state.status === 'link_opened') {
         stopCredentialReveal();
-        plainPassword = ''; orderData.order.account_password = ''; maskPassword();
         stopCredentialWatch();
       }
       if (!live) {
@@ -1079,6 +1065,7 @@
           (!autoTimer || from !== state.expiresAt)) watchSeatWindow(state);
     }
     function syncApprovalWindow() {
+      if (orderData?.order?.auth_mode==='otp') return;
       if (!token || expiredView) return;
       const activeToken = token;
       const previousState = approvalWindowState;
@@ -1246,7 +1233,7 @@
       renderNetworkCountry(order);
       stopExpiryWatch();
       stopExpiryWatch=watchSubscriptionExpiry(order,showExpired);
-      plainPassword='';
+
       $('orderLabel').replaceChildren(ServiceIcon(order), serviceMeta(order).name);
       renderOrderNumber(order);
       mountAnimeBar(order);
@@ -1284,7 +1271,7 @@
       $('accountEmail').textContent='—';
       updateApprovalButton();
       $('refreshButton').disabled=true;
-      maskPassword();
+
       const pendingTitle = pending?.querySelector('strong'), pendingDetail = pending?.querySelector('small');
       if (pendingTitle) pendingTitle.textContent = cooldown ? 'عرض البيانات معلّق مؤقتًا' : ready ? 'طلبك قيد التجهيز' : 'بيانات الحساب قيد التجهيز';
       if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : ready ? 'تسليم فوري ومباشر ⚡' : order.credentials_issue==='no_assignment' ? 'لم يُخصّص مقعد بعد. أعد الاستعلام بعد قليل ليتحقق النظام من الحسابات المتاحة.' : order.credentials_issue==='account_credentials_missing' ? 'الحساب الأم مخصّص، لكن بيانات دخوله تحتاج تجهيزًا من الدعم.' : 'لم تكتمل جاهزية الحساب لهذا الطلب. تواصل مع الدعم إذا استمرت الحالة.';
@@ -1306,31 +1293,38 @@
       updatePortalSteps();
       if (sessionLogToken !== token) { stopSessionLog(); stopSessionLog = mountSessionLog($('sessionActivity'), token, order.id); sessionLogToken = token; }
       stopCredentialReveal();
-      if(active&&ready&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();try{const key='advpro_vault_opened_'+orderData?.order?.order_number;if(!localStorage.getItem(key))localStorage.setItem(key,String(vaultConfirmedAt))}catch{}updateCredentials(details);updateApprovalButton();updatePortalSteps();window.dispatchEvent(new Event('session-log-refresh'))},onHide:()=>{plainPassword='';if(orderData?.order){orderData.order.account_email=null;orderData.order.account_password=null}$('accountEmail').textContent='—';$('accountPassword').textContent='••••••••';$('profileName').textContent='—';$('assignedProfileName').textContent='—';$('profilePin').textContent='—';stopCredentialWatch()}});
+      prepareOtp(order);
+      if(order.vault_frozen)freezeVault(order.vault_message);
+      else if(active&&ready&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details)},onHide:()=>{vaultConfirmedAt=0;otpDetails=null;stopOtp();$('dashboard').querySelector('[data-otp-panel]').dataset.state='locked';$('dashboard').querySelector('[data-badge]').textContent='بانتظار فتح الخزنة';$('dashboard').querySelector('[data-request]').disabled=true;for(const id of ['accountEmail','profileName','profilePin'])$(id).textContent='—'}});
       else $('credentialGate').hidden=true;
       if (reveal) show('dashboard');
     }
 
-    const maskPassword=()=>{clearTimeout(passwordMaskTimer);$('accountPassword').textContent='••••••••';$('togglePassword').textContent='إظهار 15 ثانية'};
-    $('togglePassword').textContent='إظهار 15 ثانية';$('togglePassword').onclick=()=>{const hidden=$('accountPassword').textContent.includes('•');if(hidden&&plainPassword){$('accountPassword').textContent=plainPassword;$('togglePassword').textContent='إخفاء';clearTimeout(passwordMaskTimer);passwordMaskTimer=setTimeout(maskPassword,15000)}else maskPassword()};
-    document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener('click',e=>{const value=$(button.dataset.copy)?.textContent;if(value&&value!=='—')copy(value,e.currentTarget)}));document.querySelector('[data-copy-secret]')?.addEventListener('click',e=>plainPassword&&copy(plainPassword,e.currentTarget));
-    $('credentialFields').addEventListener('click',event=>{
-      if (event.target.closest('button')) return;
-      event.target.closest('.cred-row')?.querySelector('[data-copy],[data-copy-secret]')?.click();
-    });
-    function updateCredentials(details) {
-      if (!orderData) return;
-      const order = orderData.order, email = details.account_email || '', password = details.account_password || '';
-      if (order.account_email === email && plainPassword === password && $('profileName').textContent === (details.profile_name || '—') && $('profilePin').textContent === (details.profile_pin || '—')) return;
-      $('vaultOrderMark').textContent = order.order_number ? '#' + String(order.order_number).replace(/^#/, '') : '';
-      order.account_email = email; order.account_password = password; plainPassword = password;
-      $('accountEmail').textContent = email;
-      $('profileName').textContent = details.profile_name || '—';
-      $('assignedProfileName').textContent = details.profile_name || '—';
-      $('profilePin').textContent = details.profile_pin || '—';
-      $('credentialFields').hidden = !password;
-      if (!password) stopCredentialWatch();
-      maskPassword();
+    document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>copy($(button.dataset.copy).textContent,button));
+    let stopOtp=()=>{},otpDetails=null;
+    function prepareOtp(order){
+      const box=document.querySelector('[data-vault-consent]'),policy=order.otp_consent;
+      if(!policy)return;
+      box.dataset.version=policy.consent_version;
+      box.dataset.hash=policy.consent_text_hash;
+      box.nextElementSibling.textContent=policy.consent_text;
+    }
+    function freezeVault(message){
+      stopCredentialReveal();
+      $('credentialGate').hidden=$('credentialFields').hidden=true;
+      $('deliveryPending').hidden=false;
+      $('deliveryPending').classList.add('otp-denied');
+      $('deliveryPending').querySelector('strong').textContent='تم تجميد الاشتراك';
+      $('deliveryPending').querySelector('small').textContent=message;
+    }
+    function updateCredentials(details){
+      if(!orderData)return;
+      otpDetails=details;
+      $('accountEmail').textContent=details.account_email;
+      $('profileName').textContent=details.profile_name||'—';
+      $('profilePin').textContent=details.profile_pin||'—';
+      stopOtp();
+      stopOtp=mountOtp(document,token,details,copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category);
     }
     async function openApprovedLink(messageId) {
       if (approvalSubmitting) return;
@@ -1528,7 +1522,6 @@
       $('refreshButton').disabled=false;
       tick();
       stopCredentialWatch();
-      if (plainPassword) stopCredentialWatch=watchPortalCredentials(token,{reauth:true,onExpired:showExpired,onCredentials:updateCredentials});
     }
     function chooseDevice(mode,category,label) {
       if (!category || orderData?.order?.streaming_seat?.category || approvalSubmitting) return;
@@ -1585,6 +1578,7 @@
     $('confirmDevice').onclick=()=>{
       if ($('confirmDevice').disabled || !deviceChoice) return;
       deviceChoiceConfirmed=true;
+      if(otpDetails)updateCredentials(otpDetails);
       if(orderData.order.trusted_device?.deviceId) {
         try { sessionStorage.setItem(draftKey(),JSON.stringify(deviceChoice)); } catch {}
       }
@@ -1798,11 +1792,11 @@
       stopExpiryWatch();
       stopCredentialWatch(); stopCredentialReveal();
       clearTimeout(autoTimer); autoTimer=null;
-      clearInterval(approvalCountdownTimer); approvalCountdownTimer=null; clearTimeout(passwordMaskTimer);
+      clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
       approvalWindowSync=inboxRequest=null;
-      orderData = null; plainPassword = '';
+      orderData = null;
       clearApproval();
-      for (const field of ['accountEmail','accountPassword','profileName','profilePin','vaultOrderMark','credentialWatermark','featureCode']) $(field).textContent='';
+      for (const field of ['accountEmail','profileName','profilePin','vaultOrderMark','credentialWatermark','featureCode']) $(field).textContent='';
       $('crunchyPhoneLast4').value='';
       $('refreshButton').disabled=true;
       if (blocked) {
@@ -1824,14 +1818,7 @@
       }
       return true;
     }
-    $('copyCredentials').onclick = event => {
-      const email = $('accountEmail').textContent;
-      const password = plainPassword;
-      const profile = $('profileName').textContent, pin = $('profilePin').textContent;
-      if (email && password && profile && pin && profile!=='—' && pin!=='—')
-        copy(`البريد الإلكتروني: ${email}\nكلمة المرور: ${password}\nاسم الملف: ${profile}\nرقم الملف (PIN): ${pin}`,event.currentTarget,'تم نسخ جميع البيانات ✓');
-    };
-    $('openOfficialApp').onclick = () => openOfficialApp('crunchyroll');
+
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
     const resetOrder=()=>{
       $('detailsFooter').dispose?.();$('detailsFooter').orderToken=null;
@@ -1845,14 +1832,14 @@
       approvalWindowState=approvalWindowSync=inboxRequest=null;
       approvalClockOffset=lastInboxCheck=0;
       dismissedDelayFor=auditedDelayFor='';
-      token=''; orderData=null; plainPassword='';
+      token=''; orderData=null;
       deviceChoice=null; selectedSeatMode=null; deviceChoiceConfirmed=false; vaultConfirmedAt=0; approvalSubmitting=false;
       lastBlockedEventId=null;
       clearTimeout(toastTimer);
       $('blockedMismatchToast').hidden=true;
       clearTimeout(autoTimer); autoTimer=null;
       clearInterval(approvalCountdownTimer); approvalCountdownTimer=null;
-      clearTimeout(passwordMaskTimer);
+
       clearApproval();
       stopSessionLog(); stopSessionLog=()=>{}; sessionLogToken='';
       $('screenAlert').hidden=true;

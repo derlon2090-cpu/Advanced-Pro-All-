@@ -1,8 +1,7 @@
+import { gate, mailEvidence } from '../../lib/otp-gate.js';
+import { trustedSender } from '../../lib/otp-mail.js';
 import { createHash } from "node:crypto";
-import PostalMime from "postal-mime";
-import { encryptSensitivePayload } from "../../lib/account-credentials.js";
 import { classifyOfficialAppClient } from "../../lib/official-app-policy.js";
-import { parseCrunchyrollScreen } from "../../lib/crunchyroll-seat.js";
 import { inboundCandidates, storeInboundVerification } from "../../lib/inbound-verification.js";
 
 const databaseUrl = () => process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,28 +26,6 @@ async function logDelivery({ messageId, recipient, accountId, senderDomain, cate
   await fetch(`${url}/rest/v1/mail_delivery_logs`, { method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ provider_message_id: messageId, recipient_address: recipient, email_account_id: accountId || null, sender_domain: senderDomain, category }) });
 }
 
-function extractCrunchyrollPayload(subject, textBody, screen) {
-  const source = `${String(subject || '')}\n${String(textBody || '')}`.slice(0, 40000)
-    .replace(/=\r?\n/g, '').replace(/=3D/gi, '=').replace(/&amp;/gi, '&');
-  const visibleText = source.replace(/<[^>]*>/g, ' ');
-  const codeMatch = visibleText.match(/(?:verification|security|one[- ]time|رمز(?: التحقق| التأكيد)?)[^\d]{0,60}(\d{4,8})/i)
-    || visibleText.match(/\bcode\s*[:：]\s*(\d{4,8})\b/i);
-  const urls = source.match(/https:\/\/[^\s<>"']+/gi) || [];
-  const approvalUrl = urls.find(value => {
-    try {
-      const url = new URL(value);
-      return /(^|\.)crunchyroll\.com$/i.test(url.hostname) && !url.username && !url.password
-        && /(?:approve|confirm|verify|activation|activate)/i.test(url.pathname)
-        && !/(?:reset|revoke|deny|reject|cancel|logout|unsubscribe|not[-_]me)/i.test(url.pathname + url.search);
-    } catch { return false; }
-  });
-  return {
-    screen,
-    code: screen.login ? codeMatch?.[1] || null : null,
-    approvalUrl: screen.login && approvalUrl ? approvalUrl.replace(/[),.;]+$/, '') : null,
-  };
-}
-
 async function recordAppOnlyBrowserSignal({ accountId, serviceType, messageId, subject, textBody }) {
   const url = databaseUrl(), key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key || !accountId || !['crunchyroll', 'chatgpt'].includes(serviceType)) return false;
@@ -60,46 +37,6 @@ async function recordAppOnlyBrowserSignal({ accountId, serviceType, messageId, s
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
     body: JSON.stringify({ actor_type: 'system', action: 'app_only_browser_login_detected', entity_type: 'email_account', entity_id: accountId, metadata }),
   });
-  return true;
-}
-
-async function storeCrunchyrollMessage({ messageId, accountId, subject, textBody }) {
-  const url = databaseUrl(), key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key || !accountId) return false;
-  let content = String(textBody || '').slice(0, 40000);
-  if (/^(?:from|subject|content-type|mime-version):/im.test(content) && /\r?\n\r?\n/.test(content)) {
-    const mail = await PostalMime.parse(content);
-    subject = mail.subject || subject;
-    content = [mail.text, mail.html].filter(Boolean).join('\n') || content;
-  }
-  const screen = parseCrunchyrollScreen(subject, content);
-  if (!screen.login) return false;
-  const mailPayload = extractCrunchyrollPayload(subject, content, screen);
-  const encryptedPayload = encryptSensitivePayload(mailPayload);
-  const headers = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
-  const message = { provider_message_id: messageId, email_account_id: accountId,
-    screen_category: screen.category, screen_fingerprint: screen.fingerprint,
-    has_approval_action: Boolean(!screen.browserBlocked && screen.approval && (mailPayload.approvalUrl || mailPayload.code)),
-    encrypted_payload: encryptedPayload };
-  const store = body => fetch(`${url}/rest/v1/crunchyroll_mailbox_messages`, {
-    method: 'POST',
-    headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' },
-    body: JSON.stringify(body),
-  });
-  let stored = await store({ ...message, screen_country_code: screen.countryCode || null });
-  if (!stored.ok) {
-    const error = await stored.json().catch(() => ({}));
-    if (error.code === 'PGRST204') stored = await store(message);
-  }
-  if (!stored.ok) throw new Error('Crunchyroll mailbox write failed');
-  if (screen.fingerprint) {
-    const alert = await fetch(`${url}/rest/v1/rpc/detect_unknown_crunchyroll_screen`, {
-      method: 'POST', headers,
-      body: JSON.stringify({ p_account_id: accountId, p_fingerprint: screen.fingerprint, p_name: screen.name,
-        p_message_id: createHash('sha256').update(String(messageId)).digest('hex') }),
-    });
-    if (!alert.ok) throw new Error('Crunchyroll screen check failed');
-  }
   return true;
 }
 
@@ -129,6 +66,17 @@ export async function recordConfirmedCrunchyrollLogin({ messageId, accountId, su
 export default async function handler(request, response) {
   if (request.method !== "POST") return response.status(405).json({ error: "Method not allowed" });
   const expected = process.env.INBOUND_EMAIL_WEBHOOK_SECRET || process.env.INBOUND_EMAIL_SECRET;
+  if (request.body?.kind) {
+    if (!expected || request.headers['x-worker-secret']!==expected) return response.status(401).json({error:'Unauthorized'});
+    const mail=request.body;
+    if (!trustedSender(mail.from,mail.from) || !/^[^@\s,]+@[^@\s,]+$/.test(mail.target_account_email)) return response.status(400).json({ok:false});
+    const evidence=mailEvidence(mail);
+    if (!evidence) return response.status(400).json({ok:false});
+    const account=await resolveAccount([mail.target_account_email]);
+    if (!account) return response.status(202).json({ok:false});
+    const result=await gate(db,'mail',account.id,null,evidence);
+    return response.status(result.status==='unavailable'?503:200).json({ok:result.status!=='unavailable'});
+  }
   const auth = request.headers.authorization || "";
   const inboundHeader = request.headers['x-inbound-secret'] || '';
   if (!expected || (auth !== `Bearer ${expected}` && inboundHeader !== expected)) return response.status(401).json({ error: "Unauthorized" });
@@ -147,17 +95,14 @@ export default async function handler(request, response) {
   const unusualSignin = /unusual (?:login|sign.in)|new (?:login|device)|دخول غير معتاد|جهاز جديد/.test(inspected);
   const blocked = passwordChanged || emailChanged || logoutAll || accountDisabled;
   const serviceType = /crunchyroll/.test(inspected + ' ' + normalizeAddress(from)) ? "crunchyroll" : /chatgpt|openai/.test(inspected) ? "chatgpt" : "general_subscription";
+  if (serviceType==='crunchyroll') return response.status(202).json({ok:true,customerVisible:false});
   const isVerification = /verification code|security code|one.time code|رمز التحقق|رمز التأكيد/.test(inspected);
   const isLogin = /new (login|device)|login verification|verify|sign-in|تأكيد دخول|جهاز جديد/.test(inspected);
   const candidates = inboundCandidates({ xForwardedFor, to, deliveredTo, envelopeTo, forwardedTo });
   const account = await resolveAccount(candidates);
   const recipient = account?.mailbox_alias || candidates[0] || normalizeAddress(to);
   const senderDomain = normalizeAddress(from).split("@").pop()?.toLowerCase() || null;
-  const trustedCrunchyrollSender = /(^|\.)crunchyroll\.com$/i.test(senderDomain || '');
-  const officialLoginFailure = serviceType === 'crunchyroll' && trustedCrunchyrollSender &&
-    /failed (?:login|sign.in)|(?:login|sign.in) (?:attempt )?failed|فشل تسجيل الدخول/i.test(String(subject || ''));
-  const category = blocked ? 'critical_blocked' : officialLoginFailure ? 'crunchyroll_login_failed' :
-    isVerification ? 'verification_code' : isLogin ? 'approved_login' : 'unmatched_email';
+  const category=blocked?'critical_blocked':isVerification?'verification_code':isLogin?'approved_login':'unmatched_email';
   await logDelivery({ messageId, recipient, accountId: account?.id, senderDomain, category });
   let inboundVerification = null;
   try {
@@ -166,32 +111,14 @@ export default async function handler(request, response) {
     console.error('Inbound verification processing failed', String(error.message || error));
   }
   const trustedChatgptSender = /(^|\.)(openai\.com|chatgpt\.com)$/i.test(senderDomain || '');
-  if (account?.id && (isLogin || isVerification || unusualSignin) && ((serviceType === 'crunchyroll' && trustedCrunchyrollSender) || (serviceType === 'chatgpt' && trustedChatgptSender))) {
+  if (account?.id && (isLogin || isVerification || unusualSignin) && serviceType === 'chatgpt' && trustedChatgptSender) {
     await recordAppOnlyBrowserSignal({ accountId: account.id, serviceType, messageId, subject, textBody });
   }
-  let customerVisible = false;
-  if (account?.id && serviceType === 'crunchyroll' && trustedCrunchyrollSender && !blocked && !officialLoginFailure) {
-    if (isConfirmedCrunchyrollLogin(subject, textBody)) {
-      try { await recordConfirmedCrunchyrollLogin({ messageId, accountId:account.id, subject, textBody }); }
-      catch { return response.status(502).json({ error:'Crunchyroll login confirmation processing failed' }); }
-    } else {
-      try { customerVisible = await storeCrunchyrollMessage({ messageId, accountId: account.id, subject, textBody }); }
-      catch { return response.status(502).json({ error: 'Crunchyroll mail processing failed' }); }
-    }
-  }
-  let repeatedFailure = false;
-  if (officialLoginFailure && account?.id) {
-    const failures = await db('mail_delivery_logs?' + new URLSearchParams({
-      select:'provider_message_id', email_account_id:'eq.' + account.id, category:'eq.crunchyroll_login_failed',
-      received_at:'gte.' + new Date(Date.now()-1800000).toISOString(), limit:'3',
-    })).catch(() => null);
-    repeatedFailure = Boolean(failures?.ok && (await failures.json().catch(()=>[])).length >= 3);
-  }
+  const customerVisible = false;
   let securityEvent = null;
-  const healthSignin = serviceType === 'crunchyroll' ? explicitUnusualSignin : unusualSignin;
   const eventType = passwordChanged ? 'password_changed' : emailChanged ? 'email_changed' :
-    logoutAll ? 'logout_all' : accountDisabled ? 'account_disabled' : healthSignin ? 'unusual_signin' : repeatedFailure ? 'repeated_login_failure' : null;
-  if (eventType && account?.id && (serviceType !== 'crunchyroll' || trustedCrunchyrollSender) && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    logoutAll ? 'logout_all' : accountDisabled ? 'account_disabled' : unusualSignin ? 'unusual_signin' : null;
+  if (eventType && account?.id && databaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     // Correlate only metadata and timing. A recent portal visit is a review
     // lead, not proof that the customer caused the external account change.
     const subjectHash = createHash("sha256").update(String(subject || "")).digest("hex");
@@ -201,16 +128,6 @@ export default async function handler(request, response) {
       body: JSON.stringify({ p_provider_message_id: messageId, p_email_account_id: account.id, p_event_type: eventType, p_sender_domain: senderDomain, p_subject_hash: subjectHash }),
     });
     if (result.ok) securityEvent = (await result.json())[0] || null;
-    if (securityEvent?.event_id && serviceType === 'crunchyroll') {
-      const source = repeatedFailure ? account.id + ':' + new Date().toISOString().slice(0,10) : createHash('sha256').update(String(messageId)).digest('hex');
-      await db('admin_notifications?on_conflict=dedupe_key', { method:'POST', headers:{ Prefer:'resolution=ignore-duplicates' },
-        body:JSON.stringify({ dedupe_key:'crunchyroll-health:' + source, category:'security',
-          severity:blocked ? 'critical' : 'warning', title:'حساب Crunchyroll يحتاج مراجعة',
-          message:'استقبل الحساب رسالة أمان رسمية. راجع حالة الحساب في لوحة الإدارة.',
-          source:'crunchyroll-account-health', entity_type:'email_account', entity_id:account.id,
-          action_tab:'email-accounts', action_ref_id:account.id }),
-      }).catch(() => null);
-    }
   }
   const payload = {
     accepted: true,

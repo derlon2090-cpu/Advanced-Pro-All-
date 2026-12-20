@@ -17,7 +17,7 @@ import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
-import { updatePrivatePassword } from '../../lib/private-password-api.js';
+import { gate, otpConsent, sendOtp, vaultPassword, publicOtp } from '../../lib/otp-gate.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
@@ -117,7 +117,7 @@ export default async function handler(request, response) {
     return verifyDeviceHandler(request, response);
   }
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
-  if (request.query?._route === 'update-private-password') return updatePrivatePassword(request, response, database);
+  if (request.query?._route === 'update-private-password') return response.status(403).json({code:'OTP_ONLY'});
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const rate = await allowed(request);
   if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
@@ -168,8 +168,8 @@ export default async function handler(request, response) {
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ order: { order_number:displayOrderNumber(order), product_name, service_type } });
   }
 
-  const legacySelect = 'id,order_number,reference_id,salla_reference_id,product_name,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,account_mode,credential_scope,encrypted_connection))';
-  const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
+  const legacySelect = 'id,order_number,reference_id,salla_reference_id,product_name,product_auth_mode,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,auth_mode,service_type,account_mode,credential_scope,encrypted_connection))';
+  const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,vault_frozen,otp_reason,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
   const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
   const choiceFields = ',crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_device_permanently_locked';
@@ -204,7 +204,22 @@ export default async function handler(request, response) {
   const assignedAccountRaw=assignment?.email_accounts;
   const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
   const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
-  const streaming = isCrunchyrollOrder(order);
+  const streaming = isCrunchyrollOrder(order) || order.service_type==='crunchyroll' || assignedAccount?.service_type==='crunchyroll';
+  const otp = streaming || assignedAccount?.auth_mode==='otp' || order.auth_mode==='otp' || order.product_auth_mode==='otp';
+  delete order.product_auth_mode;
+  if(otp){delete order.password;delete order.account_password;}
+  const action=request.query?._route;
+  let consent;
+  if (streaming && request.query?.view!=='banner-location') {
+    const policy=await database('otp_policy?select=allow_browser_login&account_mode=eq.'+accountMode);
+    const [tier]=policy.ok?await policy.json():[];
+    if (!tier) return sendOtp(response,{status:'unavailable'});
+    consent=otpConsent(tier.allow_browser_login);
+    order.otp_consent=consent;
+    if(order.vault_frozen) order.vault_message=publicOtp({status:'frozen',reason:order.otp_reason}).message;
+  }
+  delete order.otp_reason;
+  order.auth_mode=otp?'otp':'password';
   if (request.method === 'GET' && request.query?.view === 'banner-location') {
     if (!streaming || !deviceVerified) return bindingError(response, order, strictBinding.code);
     return response.status(200).setHeader('Cache-Control','private, no-store')
@@ -219,7 +234,15 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
-  const credentialsPrepared = () => Boolean(state.active && assignedAccount &&
+  if (['request-otp','poll-otp'].includes(action)) {
+    if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
+      !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
+      return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (!order.bound_stream_device_type && !['tv','apple','android','windows','linux','chromeos','console'].includes(request.body?.device_category)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    return sendOtp(response,await gate(database,action==='request-otp'?'request':'poll',assignment.email_account_id,order.id,
+      {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category,reset_confirmed:request.body?.reset_confirmed===true}));
+  }
+  const credentialsPrepared = () => Boolean(!order.vault_frozen && state.active && assignedAccount &&
     !['expired','revoked'].includes(assignment?.status) &&
     Date.parse(assignment?.customer_expires_at || order.expires_at) > Date.now() && !cooldownActive &&
     (!streaming || (order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status))));
@@ -230,10 +253,10 @@ export default async function handler(request, response) {
   const profile = streaming ? profileForAssignment(assignment, assignedAccount) : null;
   const credentials = () => canRevealCredentials() ? {
     account_email: assignedAccount?.mailbox_alias || null,
-    account_password: decryptPassword(connection.password),
+    ...vaultPassword(otp,connection),
     profile_name: profile ? String(profile.name) : streaming ? null : profileNameValue(connection.profile_name || connection.profileName),
     profile_pin: profile ? String(profile.pin) : streaming ? null : decryptPassword(connection.profile_pin || connection.profilePin),
-  } : { account_email: null, account_password: null, profile_name: null, profile_pin: null };
+  } : { account_email: null, ...(!otp && {account_password:null}), profile_name: null, profile_pin: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
     if (!deviceVerified) return bindingError(response, order);
     return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل لعرض بيانات الدخول.' });
@@ -242,7 +265,9 @@ export default async function handler(request, response) {
     if (streaming && process.env.VERCEL_ENV === 'production' && requestHost(request) !== 'anime.advpro.app')
       return response.status(403).json({ code:'PORTAL_HOST_MISMATCH' });
     if (!deviceVerified && order.device_bind_token_hash) return bindingError(response, order);
-    if (streaming && request.body?.accepted !== true) return response.status(400).json({ code:'VAULT_CONSENT_REQUIRED', message:'أكّد الإقرار قبل فتح بيانات الحساب.' });
+    if (streaming && (request.body?.accepted!==true || request.body.consent_version!==consent.consent_version ||
+      request.body.consent_text_hash!==consent.consent_text_hash)) return sendOtp(response,{status:'consent_required'});
+    if (order.vault_frozen) return response.status(403).json({message:order.vault_message});
     const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
     if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
     let firstClaimVerified = false;
@@ -293,17 +318,22 @@ export default async function handler(request, response) {
       message: assignedAccount ? 'الحساب المخصص لهذا الطلب يحتاج تجهيز بيانات الدخول. حاول بعد قليل أو تواصل مع الدعم.' : 'لم يُخصّص مقعد لهذا الطلب بعد. أعد الاستعلام ليحاول النظام تخصيص حساب أم متاح.',
     });
     const revealed = credentials();
-    if (!revealed.account_email || !revealed.account_password) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'الحساب الأم المخصص لا يحتوي بيانات دخول جاهزة. تواصل مع الدعم لتجهيزها.'});
+    if (!revealed.account_email || (!otp && !revealed.account_password)) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'الحساب الأم المخصص لا يحتوي بيانات دخول جاهزة. تواصل مع الدعم لتجهيزها.'});
     if (streaming) {
-      const audit = await database('audit_logs', { method:'POST', body:JSON.stringify({ actor_type:'customer', action:'crunchyroll_vault_consent', entity_type:'order', entity_id:order.id, metadata:{ ...requestSessionDetails(request), consent_type:'vault', order_number:order.order_number, consent_text:'أقرّ بالتزامي بالملف المخصص لي فقط، وأعلم أن العبث بملفات الحساب أو تغيير أسمائها أو إعداداتها يؤدي إلى سحب الحساب فورًا دون استرداد مالي.', device_binding_hash:order.device_bind_token_hash, occurred_at:new Date().toISOString() } }) }).catch(() => null);
-      if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل الإقرار. حاول مجددًا.' });
+      const audit=await gate(database,'consent',assignment.email_account_id,order.id,{
+        ...consent, binding:order.device_bind_token_hash,device_binding_hash:order.device_bind_token_hash,
+        device_fingerprint:order.locked_device_fingerprint_hash,consent_ip:clientIp(request),consent_type:'vault',
+        order_number:order.order_number
+      });
+      if(audit.status!=='ok') return sendOtp(response,audit);
+      Object.assign(revealed,{quota:audit.quota,remaining:audit.remaining,allow_browser_login:audit.allow_browser_login});
     } else {
       const audit = await recordOrderSessionEvent(database, request, order, 'customer_credential_reveal').catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
     }
     await engagement(database,request,response,order,{unlock:true}).catch(()=>null);
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(60, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
-    return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...revealed, expiresIn:sessionSeconds });
+    return response.status(200).setHeader('Cache-Control','no-store, no-cache, must-revalidate, private').json({ ...revealed, auth_mode:order.auth_mode, expiresIn:streaming?300:sessionSeconds });
   }
   const settingsSelect = 'renewal_store_url,salla_review_url,support_whatsapp,crunchyroll_portal_url,chatgpt_portal_url,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes,referral_coupon_enabled,referral_coupon_target,referral_coupon_code,referral_coupon_discount_label';
   let portalSettingsResponse = await database(`system_settings?select=${settingsSelect}&singleton=eq.true&limit=1`);
@@ -432,7 +462,7 @@ export default async function handler(request, response) {
   delete order.salla_order_id;
   delete order.reference_id;
   delete order.salla_reference_id;
-  const credentialsAvailable = Boolean(credentialsPrepared() && assignedAccount?.mailbox_alias && decryptPassword(connection.password));
+  const credentialsAvailable = Boolean(credentialsPrepared() && assignedAccount?.mailbox_alias && (otp || decryptPassword(connection.password)));
   delete order.payment_status;
   delete order.customer_device_resets_used;
   delete order.reset_has_contact;
@@ -447,16 +477,16 @@ export default async function handler(request, response) {
   delete order.locked_os_name;
   delete order.registered_country_code;
   order.account_email = accountEmail;
-  order.account_password = accountPassword;
+  if (!otp) order.account_password = accountPassword;
   order.profile_name = profileName;
   order.profile_pin = profilePin;
   order.account_mode = accountMode;
   order.credentials_available = credentialsAvailable;
   order.credentials_issue = credentialsAvailable ? null : !assignedAccount ? 'no_assignment'
-    : !assignedAccount.mailbox_alias || !decryptPassword(connection.password) ? 'account_credentials_missing'
+    : !assignedAccount.mailbox_alias || (!otp && !decryptPassword(connection.password)) ? 'account_credentials_missing'
       : Date.parse(assignment?.customer_expires_at || order.expires_at) <= Date.now() ? 'seat_expired' : 'order_not_ready';
   order.first_vault_ready = firstVault && order.credentials_available;
-  order.password_change_allowed = accountMode==='private' && order.service_type==='crunchyroll' && assignedAccount?.credential_scope==='crunchyroll_native';
+  if (!otp) order.password_change_allowed = false;
   order.security_activity = {
     activatedAt: state.active ? order.starts_at : null,
     expiresAt: order.expires_at,

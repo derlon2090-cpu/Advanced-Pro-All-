@@ -15,7 +15,7 @@ test('an active paid Crunchyroll order claims a credential-ready parent through 
     calls.push({path,options});
     if(path.startsWith('email_accounts?')) return {ok:true,json:async()=>[
       {id:'incomplete',account_mode:'shared',is_active:true,encrypted_connection:{},subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
-      {id:'ready',account_mode:'shared',is_active:true,encrypted_connection:{password:encryptPassword('secret')},subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
+      {id:'ready',account_mode:'shared',is_active:true,mailbox_alias:'parent@example.test',crunchyroll_profiles:[1,2,3,4],subscription_expires_at:new Date(Date.now()+40*86400000).toISOString()},
     ]};
     return {ok:true,json:async()=>({code:'OK',account_id:'ready'})};
   };
@@ -61,7 +61,7 @@ test('recovery uses a healthy renewable parent even when its recorded term passe
     calls.push({path,options});
     if(path.startsWith('email_accounts?')) return {ok:true,json:async()=>[{
       id:'renewable',account_mode:'shared',is_active:true,operational_status:'available',
-      encrypted_connection:{password:encryptPassword('secret')},
+      mailbox_alias:'parent@example.test',crunchyroll_profiles:[1,2,3,4],
       subscription_expires_at:new Date(Date.now()-10*86400000).toISOString(),
     }]};
     return {ok:true,json:async()=>({code:'OK',account_id:'renewable'})};
