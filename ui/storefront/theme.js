@@ -7,7 +7,7 @@
   style.textContent = __NATIVE_CSS__;
   document.head.append(style);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const homeBlocks = '.s-block--products-slider,.s-block--custom-testimonials,.s-block--photos-slider';
+  const homeBlocks = '.s-block--products-slider,.s-block--custom-testimonials,.s-block--photos-slider,.s-block--fixed-banner';
   const services = {
     gemini:'/p688666046', chatgpt:'/اشتراكات-الذكاء-الاصطناعي/c1079559716',
     discord:'/إشتراكات-ديسكورد/c1167741861', snap:'/اشتراكات-سناب-بلس/c964390468',

@@ -2,6 +2,8 @@
 @font-face{font-family:APCairo;src:url(https://advpro.app/assets/fonts/Cairo-Latin.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF}
 body[data-ap-home]:not(.color-mode-dark){background:white;color:#081e3b}
 body[data-ap-home] :is(.site-header__topnav,.s-block--photos-slider,.s-block--main-links,.s-block--store-features){display:none!important}
+/* Keep Salla's initial banner visible until the interactive hero is mounted. */
+body[data-ap-home] #main-content>#ap-home~.s-block--fixed-banner:not(.s-block--fixed-banner~.s-block--fixed-banner){display:none!important}
 body[data-ap-home] .site-header__bar{box-shadow:0 1px 0 #10234112}
 body[data-ap-home] .site-header__brand img{width:78px!important;height:40px!important;object-fit:cover}
 body[data-ap-home] .site-header__bar-inner,body[data-ap-home] .s-testimonials.container{width:min(1170px,92%);padding-inline:0;max-width:none}
