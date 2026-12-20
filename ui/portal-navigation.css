@@ -36,17 +36,22 @@
 @media (min-width:651px) and (max-width:800px) {
   .single-home .footer-brand small { display:none; }
 }
-@media (max-width:650px) {
+/* Keep phone controls clear of the home indicator and landscape cutouts. */
+@media (max-width:650px), (max-width:960px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse) and (hover:none) {
   .single-home .clean-footer {
-    padding-inline:clamp(8px,calc(5vw - 8px),16px);
-    padding-block:12px max(14px,env(safe-area-inset-bottom,0px));
+    --footer-gutter:clamp(8px,calc(5vw - 8px),16px);
+    padding-left:max(var(--footer-gutter),calc(env(safe-area-inset-left,0px) + 8px));
+    padding-right:max(var(--footer-gutter),calc(env(safe-area-inset-right,0px) + 8px));
+    padding-block:12px max(14px,calc(env(safe-area-inset-bottom,0px) + 8px));
   }
-  .single-home .clean-footer .footer-row { justify-content:center; gap:4px; }
+  .single-home .clean-footer .footer-row { gap:4px; }
+  .single-home .footer-brand small { display:none; }
   .single-home .footer-links svg.portal-wide { display:none; }
   .single-home .clean-footer .footer-links a { min-height:40px; padding-bottom:2px; }
   .single-home .clean-footer .footer-links a::after { bottom:4px; width:14px; }
   .single-home .clean-footer .footer-end {
     grid-template-columns:minmax(0,1fr); justify-items:center; margin-top:4px; padding-top:8px; gap:8px;
+    flex-wrap:wrap;
   }
   .single-home .footer-end .copyright { font-size:clamp(10px,3vw,.66rem); line-height:1.65; text-wrap:balance; }
   .single-home .footer-badges:not(.portal-wide) { display:none; }
@@ -56,6 +61,9 @@
     font-size:clamp(10px,2.8vw,11px); line-height:1.6;
   }
   .single-home .footer-badges svg { flex:none; stroke-linecap:round; stroke-linejoin:round; }
+}
+@media (max-width:650px) {
+  .single-home .clean-footer .footer-row { justify-content:center; }
 }
 
 /* Match the wide navigation breakpoint. Keep compact screens on the original layout. */
