@@ -287,7 +287,16 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
 .anime-page .portal-brand .crunchy-mark { width:34px; height:34px; object-fit:contain; }
 .anime-page .portal-nav a { text-decoration:none; }
 .anime-page .portal-mobile-menu summary::-webkit-details-marker { display:none; }
-.anime-page .clean-footer .footer-links { white-space:normal; }
+.anime-page .clean-footer .footer-links { flex-wrap:nowrap; white-space:nowrap; }
+@media (max-width:740px) {
+  .anime-page .clean-footer .footer-links { gap:clamp(7px,2.25vw,14px); }
+  .anime-page .footer-links a + a::before { display:none; }
+  .anime-page .footer-links a { display:inline-flex; align-items:center; min-height:32px; font-size:clamp(10px,3.05vw,.78rem); }
+}
+@media (max-width:650px) {
+  .anime-page .clean-footer .footer-row { justify-content:center; }
+  .anime-page .clean-footer { padding-inline:clamp(8px,calc(5vw - 8px),16px); }
+}
 .anime-page.order-details-open :is(.single-home,.split-bottom,.floating-wrap) { display:contents; }
 .anime-page.order-details-open :is(.portal-nav,.split-top) { display:none; }
 .anime-page.order-details-open .service-shell { min-height:100dvh; display:flex; flex-direction:column; }
