@@ -1,4 +1,5 @@
 import PostalMime from 'postal-mime';
+import { postMail } from './mail-transport.js';
 import { classifyOtpMail, trustedSender } from '../lib/otp-mail.js';
 
 interface Env {
@@ -38,13 +39,11 @@ export default {
         return;
       }
       const parsed=classifyOtpMail(mail);
-      const response=await fetch(env.VERCEL_APP_URL+'/api/webhooks/inbound-email',{
+      await postMail(env.VERCEL_APP_URL+'/api/webhooks/inbound-email',{
         method:'POST',headers:{'content-type':'application/json','x-worker-secret':env.INBOUND_EMAIL_WEBHOOK_SECRET},
         body:JSON.stringify({...parsed,received_at,target_account_email:targets[0] || null,target_account_emails:targets,
           messageId:mail.messageId || message.headers.get('message-id') || crypto.randomUUID(),from:mail.from?.address || from})
       });
-      console.info('inbound_webhook_response', {status:response.status});
-      if (!response.ok) throw new Error('inbound_webhook_failed '+response.status);
       return;
     }
     const sender = String(mail.from?.address || from).toLowerCase();
@@ -55,7 +54,7 @@ export default {
       return;
     }
     const secret = String(env.INBOUND_EMAIL_WEBHOOK_SECRET || '').trim();
-    const response = await fetch(`${env.VERCEL_APP_URL}/api/webhooks/inbound-email`, {
+    await postMail(`${env.VERCEL_APP_URL}/api/webhooks/inbound-email`, {
       method: 'POST',
       headers: { 'content-type':'application/json', 'x-inbound-secret':secret },
       body: JSON.stringify({
@@ -71,7 +70,5 @@ export default {
         textBody: [mail.text || '', mail.html || ''].join('\n').slice(0, 80000),
       }),
     });
-    console.info('inbound_webhook_response', {status:response.status});
-    if (!response.ok) throw new Error('inbound_webhook_failed '+response.status);
   },
 };

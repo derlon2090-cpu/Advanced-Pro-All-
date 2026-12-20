@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import PostalMime from 'postal-mime';
+import { postMail } from '../cloudflare/mail-transport.js';
+import { createServer } from 'node:http';
+
+test('mail transport never follows redirects or logs private response text',async t=>{
+  let forwarded=0;
+  const server=createServer((req,res)=>{
+    if (req.url==='/other') forwarded++;
+    res.writeHead(Number(req.url.slice(1))||200,{Location:'/other'});
+    res.end('private response');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const logs=[];
+  for(const level of ['info','error']) t.mock.method(console,level,(...args)=>logs.push(args));
+  const send=status=>postMail('http://127.0.0.1:'+server.address().port+'/'+status,{method:'POST',body:'private test'});
+  for(const status of [307,308]) await assert.rejects(send(status),/redirect_blocked/);
+  await assert.rejects(send(503),/failed 503/);
+  await send(202);
+  assert.equal(forwarded,0);
+  assert.deepEqual(logs.map(entry=>entry[1].webhook_http_status),[307,308,503,202]);
+  assert.doesNotMatch(JSON.stringify(logs),/private/);
+});
 import { classifyOtpMail, trustedSender } from '../lib/otp-mail.js';
 import { inboundCandidates, canonicalMailbox } from '../lib/inbound-verification.js';
 import { resolveAccount, inboundDiagnostic } from '../api/webhooks/email.js';
