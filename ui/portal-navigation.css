@@ -37,8 +37,25 @@
   .single-home .footer-brand small { display:none; }
 }
 @media (max-width:650px) {
-  .single-home .clean-footer .footer-row { justify-content:center; }
-  .single-home .clean-footer { padding-inline:clamp(8px,calc(5vw - 8px),16px); }
+  .single-home .clean-footer {
+    padding-inline:clamp(8px,calc(5vw - 8px),16px);
+    padding-block:12px max(14px,env(safe-area-inset-bottom,0px));
+  }
+  .single-home .clean-footer .footer-row { justify-content:center; gap:4px; }
+  .single-home .footer-links svg.portal-wide { display:none; }
+  .single-home .clean-footer .footer-links a { min-height:40px; padding-bottom:2px; }
+  .single-home .clean-footer .footer-links a::after { bottom:4px; width:14px; }
+  .single-home .clean-footer .footer-end {
+    grid-template-columns:minmax(0,1fr); justify-items:center; margin-top:4px; padding-top:8px; gap:8px;
+  }
+  .single-home .footer-end .copyright { font-size:clamp(10px,3vw,.66rem); line-height:1.65; text-wrap:balance; }
+  .single-home .footer-badges:not(.portal-wide) { display:none; }
+  .single-home .footer-badges.portal-wide { display:flex; gap:6px; }
+  .single-home .footer-badges span {
+    display:inline-flex; align-items:center; gap:4px; padding:4px 8px;
+    font-size:clamp(10px,2.8vw,11px); line-height:1.6;
+  }
+  .single-home .footer-badges svg { flex:none; stroke-linecap:round; stroke-linejoin:round; }
 }
 
 /* Match the wide navigation breakpoint. Keep compact screens on the original layout. */
