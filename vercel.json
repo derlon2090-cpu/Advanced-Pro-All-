@@ -20,10 +20,10 @@
     ]
   }, {
     "source": "/salla-points-widget.js",
-    "headers": [{"key":"Cache-Control","value":"public, max-age=120, stale-while-revalidate=300"}]
+    "headers": [{"key":"Cache-Control","value":"private, max-age=120, stale-while-revalidate=60"}]
   }, {
     "source": "/lib/salla-account-menu.js",
-    "headers": [{"key":"Cache-Control","value":"public, max-age=120, stale-while-revalidate=300"}]
+    "headers": [{"key":"Cache-Control","value":"private, max-age=120, stale-while-revalidate=60"}]
   }, {
     "source": "/assets/fonts/:font*.woff2",
     "headers": [{"key":"Cache-Control","value":"public, max-age=86400, stale-while-revalidate=604800"}]
