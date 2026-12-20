@@ -288,10 +288,24 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
 .anime-page .portal-nav a { text-decoration:none; }
 .anime-page .portal-mobile-menu summary::-webkit-details-marker { display:none; }
 .anime-page .clean-footer .footer-links { flex-wrap:nowrap; white-space:nowrap; }
+.anime-page .footer-links a { position:relative; display:inline-flex; align-items:center; min-height:32px; }
+.anime-page .footer-links a::after {
+  content:""; position:absolute; inset-inline:0; bottom:1px; margin-inline:auto;
+  width:18px; height:2px; border-radius:2px; background:#f47521;
+}
+.anime-page .footer-links a:is(:hover,:focus-visible)::after { transform:scaleX(1.45); }
+@media (prefers-reduced-motion:no-preference) {
+  .anime-page .footer-links a::after { transition:transform .18s ease; }
+}
+@media (min-width:741px) {
+  /* Keep separators outside the text so each underline stays centered. */
+  .anime-page .clean-footer .footer-links { gap:26px; }
+  .anime-page .footer-links a + a::before { position:absolute; inset-inline-start:-13px; margin:0; transform:translateX(50%); }
+}
 @media (max-width:740px) {
   .anime-page .clean-footer .footer-links { gap:clamp(7px,2.25vw,14px); }
   .anime-page .footer-links a + a::before { display:none; }
-  .anime-page .footer-links a { display:inline-flex; align-items:center; min-height:32px; font-size:clamp(10px,3.05vw,.78rem); }
+  .anime-page .footer-links a { font-size:clamp(10px,3.05vw,.78rem); }
 }
 @media (max-width:650px) {
   .anime-page .clean-footer .footer-row { justify-content:center; }
