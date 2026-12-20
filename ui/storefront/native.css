@@ -3,11 +3,21 @@
 body[data-ap-home]:not(.color-mode-dark){background:white;color:#081e3b}
 body[data-ap-home] :is(.site-header__topnav,.s-block--photos-slider,.s-block--main-links,.s-block--store-features){display:none!important}
 /* Keep Salla's initial banner visible until the interactive hero is mounted. */
-body[data-ap-home] #main-content>#ap-home~.s-block--fixed-banner:not(.s-block--fixed-banner~.s-block--fixed-banner){display:none!important}
+body[data-ap-home] #main-content>#ap-home~[data-live-block="426958486"]{display:none!important}
 body[data-ap-home] .site-header__bar{box-shadow:0 1px 0 #10234112}
 body[data-ap-home] .site-header__brand img{width:78px!important;height:40px!important;object-fit:cover}
 body[data-ap-home] .site-header__bar-inner,body[data-ap-home] .s-testimonials.container{width:min(1170px,92%);padding-inline:0;max-width:none}
 .ap-links{display:none}
+dialog.ap-plans{position:fixed;inset:0;margin:auto;background:white;color:#0b2340;width:min(540px,93vw);max-height:82dvh;overflow:auto;overscroll-behavior:contain;padding:22px;border-radius:20px;border:0;font:650 15px/1.8 APCairo,Arial;text-align:right}
+.ap-plans::backdrop{background:#06172999}
+.ap-plans h2{font-size:19px;margin:2px 0 22px;font-weight:850}
+.ap-plans button{float:left;color:#804119;background:#fff4ea;padding:5px 10px;border-radius:10px;font:inherit;cursor:pointer}
+.ap-plans a{display:flex;align-items:center;gap:12px;color:#10243d;padding:12px 0;border-top:1px solid #e5eaf0}
+.ap-plans a:hover{background:#fffaf6}
+.ap-plans img{width:clamp(50px,14vw,75px);border-radius:10px}
+.ap-plans b{margin-inline-start:auto;color:#b14600;font-size:13px;flex:none}
+.ap-plans span{flex:1;min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){dialog.ap-plans{font-size:13px;padding:16px}.ap-plans h2{font-size:16px}.ap-plans a{gap:8px}.ap-plans b{font-size:11px}}
 @media(min-width:1024px){
   body[data-ap-home] .ap-links{display:flex;align-items:center;justify-content:center;gap:clamp(16px,2.45vw,44px);font:750 15px APCairo,Arial;flex:1;white-space:nowrap}
   body[data-ap-home] .ap-links a{padding:19px 0;border-bottom:3px solid transparent}
@@ -98,3 +108,57 @@ body[data-ap-home] .store-footer img{border-radius:7px}
   body[data-ap-home] .s-product-card-content-title{font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){body[data-ap-home] .s-testimonials *{scroll-behavior:auto!important}}
+
+/* Salla information pages, scoped to the quick links in the footer. */
+#main-content [data-ap-guide]{
+  width:min(100%,960px);margin:10px auto 42px;direction:rtl;text-align:start;
+  background:#fff;color:#112944;border:1px solid #e5eaf0;border-radius:20px;
+  padding:0 clamp(18px,4vw,52px) 30px;font:550 16px/2 APCairo,Arial,sans-serif;
+  box-shadow:0 10px 38px #0c254609;overflow-wrap:anywhere
+}
+[data-ap-guide]>h1,[data-ap-guide] .blog-category__title{
+  margin:0;padding:26px 0 19px;font:900 clamp(23px,3vw,34px)/1.55 APCairo,Arial;color:#081e3b
+}
+[data-ap-guide]>h1:before,[data-ap-guide] .blog-category__title:before{
+  content:'';display:inline-block;width:6px;height:.93em;border-radius:5px;background:#f47521;
+  vertical-align:middle;margin-inline-end:14px
+}
+.ap-guide-links{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:22px;border-bottom:1px solid #e7ebf1;margin-bottom:24px}
+.ap-guide-links a,.ap-guide-action{
+  display:inline-flex;align-items:center;justify-content:center;padding:8px 15px;
+  font:750 14px/1.7 APCairo,Arial;border:1px solid #e2e8ee;border-radius:11px;color:#263e5a;background:white
+}
+.ap-guide-links a:is(:hover,:focus-visible,[aria-current]){color:#a44209;background:#fff4eb;border-color:#ffc49c}
+.ap-guide-action{background:#0a2241;color:white;padding:11px 22px;margin:20px 0}
+.ap-guide-action:after{content:'←';margin-inline-start:16px;color:#ff9647;font-size:19px}
+.ap-guide-action:hover{background:#19395d;color:#fff}
+.ap-toc{padding:10px 18px;border-radius:12px;background:#f6f8fb;margin:0 0 24px}
+.ap-toc summary{cursor:pointer;font-weight:800;color:#0d294c}
+.ap-toc summary::marker{color:#f47521}
+.ap-toc button{display:block;background:transparent;text-align:start;padding:7px 0;color:#244467;cursor:pointer;width:100%;font:inherit;font-size:15px;border-top:1px solid #e1e7ed}
+.ap-toc button:hover{text-decoration:underline #f47521 2px;text-underline-offset:5px}
+[data-ap-guide] .content-entry{font:inherit;color:#30445c;line-height:2.05}
+[data-ap-guide] .content-entry :is(p,li,span,strong){font-family:inherit;color:inherit!important;line-height:inherit}
+[data-ap-guide] .content-entry p{margin:0 0 12px;font-size:inherit}
+[data-ap-guide] .content-entry :is(h1,h2,h3,h4,.ap-guide-heading){color:#081e3b!important;font-weight:850;line-height:1.8;margin:23px 0 10px;font-size:18px}
+[data-ap-guide] .content-entry .ap-guide-heading{font-size:clamp(18px,2vw,22px);padding-inline-start:13px;border-inline-start:4px solid #f47521;scroll-margin-top:130px;margin-top:30px}
+[data-ap-guide] .content-entry ul{padding:0 22px 0 0;list-style:disc}
+[data-ap-guide] .content-entry li{margin-bottom:7px}
+[data-ap-guide] .content-entry li::marker{color:#e96510}
+[data-ap-guide=about] .content-entry ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0;list-style:none;margin-block:14px 25px}
+[data-ap-guide=about] .content-entry li{padding:10px 14px;background:#fff6ed;color:#813d0c!important;border-radius:10px;text-align:center;font-weight:750;margin:0}
+[data-ap-guide=gemini] .content-entry h3{padding:10px 16px;background:#fff5eb;border-radius:10px;color:#983c07!important}
+[data-ap-guide=refunds] .content-entry>p.ap-duplicate-title{display:none}
+[data-ap-guide=blog]>.sr-only{position:static;width:auto;height:auto;clip:auto;clip-path:none;white-space:normal;margin:0}
+#main-content .grid:has(>[data-ap-guide=blog]):has(nav[aria-label=Sidebar] ul:empty){display:block}
+#main-content nav[aria-label=Sidebar]:has(ul:empty):has(+[data-ap-guide=blog]){display:none}
+[data-ap-guide=blog] .no-content-placeholder{padding:20px 0 32px;min-height:0}
+[data-ap-guide=blog] .no-content-placeholder:after{content:'تصفّح دليل جيمني برو وسياسات المتجر من الروابط أعلاه.';font-size:15px;color:#465e78;text-align:center;display:block}
+@media(max-width:670px){
+  #main-content [data-ap-guide]{font-size:15px;margin:0 auto 26px;border-radius:15px;padding:0 15px 20px}
+  .ap-guide-links{gap:6px;padding-bottom:15px;margin-bottom:17px}
+  .ap-guide-links a{font-size:12px;padding:8px 10px}
+  .ap-guide-action{width:100%}
+  [data-ap-guide] .content-entry .ap-guide-heading{scroll-margin-top:92px}
+  [data-ap-guide=about] .content-entry li{padding:9px 6px;font-size:13px}
+}

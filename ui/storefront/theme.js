@@ -9,11 +9,140 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const homeBlocks = '.s-block--products-slider,.s-block--custom-testimonials,.s-block--photos-slider,.s-block--fixed-banner';
   const services = {
-    gemini:'/p688666046', chatgpt:'/اشتراكات-الذكاء-الاصطناعي/c1079559716',
+    gemini:'/search?q=جيمني', chatgpt:'/search?q=ChatGPT',
     discord:'/إشتراكات-ديسكورد/c1167741861', snap:'/اشتراكات-سناب-بلس/c964390468',
     xbox:'/إشتراكات-قيم-باس/c433067611', crunchyroll:'/اشتراكات-كرانشي-رول/c299711742'
   };
   const sections = {};
+  const headerPages=[
+    ['الرئيسية','/'],['المنتجات','/products'],['الأكثر مبيعًا','/products?source=sales'],
+    ['من نحن','/من-نحن/page-2036645964'],['المدونة','/blog']
+  ];
+  const guides = [
+    ['about','من نحن','/من-نحن/page-2036645964'],
+    ['gemini','مميزات جيمني برو','/مميزات-جيمني-برو/page-603902484'],
+    ['subscriptions','سياسة الاشتراكات','/سياسة-الاشتراكات/page-1895871447'],
+    ['refunds','سياسة الاستبدال والاسترجاع','/سياسة-الإستبدال-والإسترجاع/page-807047199'],
+    ['blog','المدونة','/blog']
+  ];
+  function element(tag,cls,text){
+    const node=document.createElement(tag);
+    node.className=cls;
+    if(text)node.textContent=text;
+    return node;
+  }
+  // Keep Salla's published copy, links, comments and future blog entries intact.
+  function guidePage(main){
+    const path=location.pathname.replace(/\/$/,'');
+    const guide=guides.find(([, ,url])=>path.endsWith(url.slice(url.lastIndexOf('/'))));
+    if(!guide || !main)return;
+    const [key]=guide;
+    const blog=key==='blog';
+    const wrap=one(blog?'.main-content:has(.blog-category__title)':'.content--single-page',main);
+    const entry=wrap && one(blog?'.no-content-placeholder':'.content-entry',wrap);
+    if(!entry || wrap.dataset.apGuide===key && one('.ap-guide-links',wrap))return;
+    wrap.dataset.apGuide=key;
+    for(const n of wrap.querySelectorAll('.ap-guide-links,.ap-toc,.ap-guide-action'))n.remove();
+    const nav=element('nav','ap-guide-links');
+    nav.setAttribute('aria-label','روابط سريعة');
+    for(const [id,title,url] of guides){
+      const link=element('a','',title);
+      link.href=url;
+      if(id===key)link.setAttribute('aria-current','page');
+      nav.append(link);
+    }
+    entry.before(nav);
+    if(blog)return;
+    const headings=[];
+    const normalize=s=>s.trim().replace(/[إأآ]/g,'ا').replace(/\s+/g,' ');
+    const first=entry.firstElementChild;
+    if(key==='refunds' && first && normalize(first.textContent)===normalize(guide[1])){
+      first.classList.add('ap-duplicate-title');
+    }
+    for(const part of entry.children){
+      const label=part.textContent.trim();
+      if(!label)continue;
+      const title=part.matches('h2') || (key==='subscriptions' && /^\d+\.\s/.test(label))
+        || (key==='refunds' && /^[\u0600-\u06ff ]{2,14}[:：]/.test(label) && label.length<94 && !label.startsWith('مثال'));
+      if(!title)continue;
+      part.classList.add('ap-guide-heading');
+      if(!part.matches('h2')){
+        part.setAttribute('role','heading');
+        part.setAttribute('aria-level','2');
+      }
+      headings.push(part);
+    }
+    if(headings.length>2){
+      const toc=element('details','ap-toc');
+      toc.append(element('summary','','في هذه الصفحة'));
+      for(const target of headings){
+        const button=element('button','',target.textContent.trim());
+        button.type='button';
+        button.onclick=()=>{
+          toc.open=false;
+          target.tabIndex=-1;
+          target.focus({preventScroll:true});
+          target.scrollIntoView({behavior:reduced.matches?'instant':'smooth'});
+        };
+        toc.append(button);
+      }
+      entry.before(toc);
+    }
+    const policy=key==='subscriptions' || key==='refunds';
+    const action=element('a','ap-guide-action',policy?'تواصل مع الدعم':key==='gemini'?'تصفّح باقات جيمني':'تصفّح المنتجات');
+    action.href=policy?'mailto:help.advancedpro@gmail.com':key==='gemini'?services.gemini:'/products';
+    entry.after(action);
+  }
+  // Salla's keyword search includes unrelated products. Keep only named Go plans.
+  async function chatPlans(e){
+    if(e.ctrlKey || e.shiftKey || e.metaKey || !window.salla?.product?.fetch || !window.HTMLDialogElement)return;
+    e.preventDefault();
+    const panel=element('dialog','ap-plans');
+    const close=element('button','','إغلاق ×');
+    close.type='button';
+    close.onclick=()=>panel.close();
+    panel.dir='rtl';
+    panel.setAttribute('aria-label','باقات ChatGPT Go');
+    panel.append(close,element('h2','','باقات ChatGPT Go'));
+    const state=element('p','','جارٍ تحميل الباقات…');
+    state.setAttribute('role','status');
+    panel.append(state);
+    document.body.append(panel);
+    panel.onclose=()=>panel.remove();
+    panel.showModal();
+    try{
+      const results=await Promise.race([
+        window.salla.product.fetch({source:'search',source_value:'ChatGPT',sourceValue:'ChatGPT',q:'ChatGPT'}),
+        new Promise((_,reject)=>setTimeout(reject,7000))
+      ]);
+      if(!panel.open)return;
+      const seen=new Set();
+      for(const item of results.data){
+        if(!/chatgpt\s*go|شات جي بي تي قو/i.test(item.name) || seen.has(item.id))continue;
+        const url=new URL(item.url,location.origin);
+        if(url.origin!==location.origin)continue;
+        const link=element('a','');
+        link.href=url.href;
+        const thumb=item.image?.url;
+        if(thumb?.startsWith('https://')){
+          const img=element('img','');
+          img.alt='';
+          img.src=thumb;
+          link.append(img);
+        }
+        link.append(element('span','',item.name),element('b','',item.is_out_of_stock?'نفدت الكمية':'عرض ←'));
+        panel.append(link);
+        seen.add(item.id);
+      }
+      if(!seen.size)throw Error('No Go products');
+      state.remove();
+    }catch{
+      state.textContent='تعذّر عرض الباقات الآن.';
+      const all=element('a','','تصفّح جميع المنتجات ←');
+      all.href='/products';
+      panel.append(all);
+    }
+  }
   function go(name) {
     const el = name === 'products' ? sections.products : name === 'contact' ? one('.store-footer')
       : one('#'+name,sections.home.shadowRoot) || one('#'+name,sections.about.shadowRoot);
@@ -34,6 +163,7 @@
       const link = document.createElement('a');
       link.className = 'cat';
       link.dataset.service = tile.dataset.service;
+      if(tile.dataset.service==='chatgpt')link.onclick=chatPlans;
       link.href = services[tile.dataset.service] || 'mailto:help.advancedpro@gmail.com?subject=' +
         encodeURIComponent('استفسار عن توفر ' + one('b',tile).textContent);
       link.append(...tile.childNodes);
@@ -51,11 +181,10 @@
   const links=document.createElement('nav');
   links.className='ap-links';
   links.setAttribute('aria-label','روابط المتجر');
-  for (const [id,title] of Object.entries({home:'الرئيسية',services:'الأقسام',products:'المنتجات',about:'من نحن',faq:'الأسئلة الشائعة',contact:'تواصل معنا'})) {
+  for (const [title,url] of headerPages) {
     const a=document.createElement('a');
     a.textContent=title;
-    a.href='#'+id;
-    a.onclick=e=>{e.preventDefault();go(id)};
+    a.href=url;
     links.append(a);
   }
 
@@ -128,6 +257,7 @@
   function sync(){
     if (/\/p\d+\/?$/.test(location.pathname) && one('.product-form')) window.advproProductReady?.();
     const main=one('main#main-content'), header=one('.site-header');
+    guidePage(main);
     const home=location.pathname==='/' && main && header && one(homeBlocks,main);
     if (!home){
       document.body.removeAttribute('data-ap-home');
