@@ -141,7 +141,7 @@ test('expired responses use an allowlist across order, service, verification and
   const cases = [
     [lookup, 'POST', {}], [chatgpt, 'POST', { _route: 'access' }],
     [crunchyroll, 'POST', { _route: 'access' }], [chatgpt, 'POST', { _route: 'code' }],
-    [crunchyroll, 'GET', { _route: 'messages' }], [track, 'GET', {}],
+    [crunchyroll, 'POST', { _route: 'reset-screen' }], [track, 'GET', {}],
     [track, 'GET', { view: 'verification' }], [track, 'GET', { view: 'credentials' }], [compensate, 'GET', {}],
   ];
   for (const [handler, method, query] of cases) {
@@ -323,7 +323,7 @@ test('expired Crunchyroll actions expose only server-confirmed reservation and r
     if (pathname.endsWith('/crunchyroll_reserved_seat')) return Response.json({reserved_until:until});
     assert.fail('Expired order reached '+pathname);
   });
-  for (const [route,method] of [['messages','GET'],['reset-screen','POST'],['reopen-window','POST'],['open-approval','POST']]) {
+  for (const [route,method] of [['reset-screen','POST'],['troubleshoot','POST'],['swap-screen','POST']]) {
     const denied=responseStub();
     await crunchyroll({method,query:{_route:route,token},body:{token},headers:{host:'anime.advpro.app'}},denied);
     assert.equal(denied.statusCode,410);

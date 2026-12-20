@@ -122,7 +122,7 @@ export default async function handler(request, response) {
   const { url, key } = config();
   if (!url || !key || !secret()) return response.status(503).json({ message: 'خدمة بوابة كرانشي رول غير متاحة مؤقتًا.' });
   response.setHeader('Cache-Control', 'private, no-store');
-  if (['messages','open-approval','window-status','start-reauth','reopen-window','select-device','reset-screen','troubleshoot','swap-screen'].includes(request.query?._route)) {
+  if (['reset-screen','troubleshoot','swap-screen'].includes(request.query?._route)) {
     const token=cleanToken(request.query.token||request.body?.token);
     const order=token && await findOrderByToken(token);
     if (order && sendAdministrativeOrderBlock(response,order)) return;

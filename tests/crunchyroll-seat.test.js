@@ -168,7 +168,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await handler({method:'POST',headers:{...headers,origin:'https://anime.advpro.app','x-real-ip':'192.0.2.'+(++requestNumber)},query:{token,_route:route},body},res);
     return res;
   }
-  for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,410);
+  for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,400);
   for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
   assert.equal((await api('vault-reveal',{...accept,consent_version:1})).code,403);

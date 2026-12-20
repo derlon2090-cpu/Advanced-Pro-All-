@@ -235,7 +235,7 @@ test('administrative lifecycle releases inventory, masks portals and records act
     const { rows: [row] } = await pg.query('select id,status,service_type,expires_at from orders where id=$1', [orderId]);
     return Response.json([{ ...row, account_assignments: [{ email_accounts: { totp_secret: 'secret', encrypted_connection: 'secret' } }] }]);
   });
-  for (const [handler, method, route] of [[track, 'GET', 'credentials'], [chatgpt, 'POST', 'totp'], [crunchyroll, 'GET', 'messages']]) {
+  for (const [handler, method, route] of [[track, 'GET', 'credentials'], [chatgpt, 'POST', 'totp'], [crunchyroll, 'POST', 'reset-screen']]) {
     const res = response();
     await handler({ method, query: { token, _route: route, view: route === 'credentials' ? route : undefined }, body: {}, headers: {} }, res);
     assert.equal(res.statusCode, 410);

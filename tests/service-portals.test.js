@@ -40,7 +40,7 @@ test('customer portals display the verified device and hide pending credentials'
   const name = runInNewContext(crunchyroll.slice(crunchyroll.indexOf('    function currentViewingName('),crunchyroll.indexOf('    let deviceChoice = null;')) + '\ncurrentViewingName;');
   assert.equal(name({name:'كمبيوتر Windows 11 • Edge'}),'Windows 11');
   assert.equal(name({os:'Windows 11',browser:'Edge'}),'Windows 11');
-  assert.match(crunchyroll, /id="deviceResetShortcut"[^>]+aria-controls="deviceResetControls"/);
+  assert.doesNotMatch(crunchyroll, /deviceResetShortcut|deviceResetControls|selfResetForm/);
   assert.doesNotMatch(crunchyroll, /class="verified-device-card"/);
   assert.match(chatgpt, /1 \/ 1 موثّق/);
   assert.match(track, /class="trusted-device-count">فرصة النقل .*\$\{transferCount\}/);
@@ -49,8 +49,8 @@ test('customer portals display the verified device and hide pending credentials'
   assert.match(chatgpt, /pendingDelivery/);
   assert.match(api, /trusted_device/);
   assert.match(api, /fingerprintId/);
-  assert.match(crunchyroll, /mailMatchHint/);
-  assert.match(crunchyroll, /id="matchedDeviceLabel"/);
+  assert.match(crunchyroll, /data-otp-panel data-state="locked"/);
+  assert.match(crunchyroll, /جهاز المشاهدة المعتمد:/);
   assert.match(crunchyroll, /order-details-open \.clean-footer\{display:none!important\}/);
   assert.match(crunchyroll, /classList\.toggle\('order-details-open',details\)/);
 });
@@ -235,145 +235,13 @@ test('Crunchyroll shows the visitor country rather than the serving data center'
   assert.equal(await fetchNetworkCountry(), null);
 });
 
-test('Crunchyroll displays the matched approval only while its window is valid', async () => {
+test('Crunchyroll keeps only the OTP card and the legal consent', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const elements = new Map(), styles = new Set(), opened = [];
-  let alerts = 0;
-  const makeElement = () => ({ hidden: true, textContent: '', append() {}, classList: { add() {}, remove() {} } });
-  const element = key => { if (!elements.has(key)) elements.set(key, makeElement()); return elements.get(key); };
-  const preview = element('featured');
-  preview.closest = () => ({ classList: { add: value => styles.add(value), remove: value => styles.delete(value) } });
-  const orderData = { order: { approval_once: { expiresAt: new Date(Date.now() + 60_000).toISOString() } } };
-  const code = source.slice(source.indexOf('    function renderMessages(data)'), source.indexOf('    function showScreenAlert(result)'));
-  const render = runInNewContext(code + '\nrenderMessages;', {
-    $: element, orderData, approvalArrived: false, approvalNow: Date.now, openApprovedLink: id => opened.push(id),
-    document: { createElement: makeElement }, window: { matchMedia: () => ({ matches: false }) },
-    notifyApprovalArrival: () => alerts++,
-    networkCountryName: () => 'السعودية', relative: () => 'الآن',
-  });
-  const payload = { featured: { canOpen: true }, matchedLocation: 'SA',
-    messages: [{ id: 'matched-message', deviceLabel: 'Samsung Smart TV' }] };
-  render(payload);
-  assert.equal(preview.hidden, false);
-  assert.equal(styles.has('is-arrived'), true);
-  assert.equal(element('matchedDeviceLabel').textContent, 'Samsung Smart TV');
-  assert.match(element('matchedDeviceLocation').textContent, /السعودية.*مطابق/);
-  element('featureAction').onclick();
-  assert.deepEqual(opened, ['matched-message']);
-  render(payload);
-  assert.equal(alerts, 1);
-  orderData.order.approval_once.expiresAt = new Date(Date.now() - 1).toISOString();
-  render(payload);
-  assert.equal(preview.hidden, true);
-  assert.equal(styles.has('is-arrived'), false);
-  assert.equal(element('featureAction').onclick, null);
-});
-
-test('Crunchyroll toggles the approved-device drawer and consumes the server reset allowance', async () => {
-  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const fields = new Map(), focused = [], requests = [];
-  const field = id => {
-    if (!fields.has(id)) fields.set(id, { hidden: true, disabled: false, querySelector: () => field('allowance'),
-      setAttribute(name, value) { this[name] = value; }, focus: () => focused.push(id) });
-    return fields.get(id);
-  };
-  const start = source.indexOf('    let resetInProgress = false;');
-  const end = source.indexOf('    function renderViolations', start);
-  const submitStart = source.indexOf("    $('selfResetForm').onsubmit =");
-  const submitEnd = source.indexOf("    document.querySelector('[data-quick-rating]')", submitStart);
-  const order = { streaming_seat: { category: 'tv', verified: true, available: true },
-    approval_once: { consumed: true }, same_device_reset: { used: 0, limit: 1 } };
-  let finishReset;
-  const render = runInNewContext(source.slice(start, end) + source.slice(submitStart, submitEnd) + '\nrenderResetControls;', {
-    $: field, orderData: { order }, token: 'fixture-order', expiredView: false,
-    seatRequest: (route, body) => { requests.push([route, body.phoneLast4]); return new Promise(resolve => { finishReset = resolve; }); },
-    selectedSeatMode: 'trusted', deviceChoiceConfirmed: true, vaultConfirmedAt: 1, autoTimer: null,
-    approvalWindowState: {}, approvalWindowSync: null, inboxRequest: null,
-    clearInterval() {}, clearApproval() {}, renderApprovalState() {}, updatePortalSteps() {},
-    fetchOrder: async () => ({ order }), renderDashboard() {},
-  });
-  render({ ...order, same_device_reset: { used: 0, limit: 2 } });
-  assert.equal(field('allowance').textContent, '2/2');
-  render({ ...order, streaming_seat: null });
-  assert.equal(field('deviceResetShortcut').hidden, true);
-  render(order);
-  assert.equal(field('allowance').textContent, '1/1');
-  assert.equal(field('deviceResetControls').hidden, true);
-  field('deviceResetShortcut').onclick();
-  assert.equal(field('deviceResetControls').hidden, false);
-  assert.equal(field('deviceResetShortcut').hidden, false);
-  assert.equal(field('resetShortcutArrow').textContent, '⌃');
-  field('deviceResetShortcut').onclick();
-  assert.equal(field('deviceResetControls').hidden, true);
-  assert.equal(field('resetShortcutArrow').textContent, '⌄');
-  field('deviceResetShortcut').onclick();
-  field('resetPhoneLast4').value = '1234';
-  const event = { preventDefault() {} };
-  const submission = field('selfResetForm').onsubmit(event);
-  await field('selfResetForm').onsubmit(event);
-  assert.deepEqual(requests, [['reset-screen', '1234']]);
-  assert.equal(field('selfResetButton').textContent, 'جارٍ التصفير…');
-  finishReset({ resetUsed: 1 });
-  await submission;
-  assert.equal(field('deviceResetControls').hidden, true);
-  assert.equal(field('deviceResetShortcut').disabled, true);
-  assert.equal(field('allowance').textContent, '0/1');
-  assert.equal(focused.at(-1), 'approvalCard');
-  field('deviceResetShortcut').onclick();
-  assert.equal(field('deviceResetControls').hidden, true);
-});
-
-test('Crunchyroll shows the delayed and expired recovery UI using server window times', async () => {
-  const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const start = source.indexOf('    function paintApprovalWindow()');
-  const end = source.indexOf('    function applyApprovalWindow', start);
-  const fields = new Map(), calls = [];
-  const field = id => { if (!fields.has(id)) fields.set(id, { classList: { toggle() {} } }); return fields.get(id); };
-  const now = Date.now();
-  const state = { status: 'ready', expiresAt: new Date(now + 299000).toISOString() };
-  assert.doesNotMatch(source, /id="messages"|id="approvalConsumed"|class="inbox-toolbar"/);
-  const paint = runInNewContext(source.slice(start, end) + '\npaintApprovalWindow;', {
-    $: field, approvalWindowState: state, approvalNow: () => now, approvalArrived: false,
-    expiredView: false, autoTimer: 1, inboxRequest: null, lastManualCheck: 0, approvalWindowSync: null, vaultConfirmedAt: 0, deviceChoiceConfirmed: false,
-    isWindowLive: current => ['waiting', 'arrived'].includes(current.status),
-    dismissedDelayFor: '', auditedDelayFor: '', requestingReopen: false,
-    expiredWindow: current => current.status.startsWith('expired') || current.status === 'exhausted',
-    syncApprovalWindow: () => calls.push('delay'),
-    orderData: { order: { order_number: '33', streaming_seat: { name: 'Samsung Smart TV', available: true } }, actions: { supportWhatsapp: '966500000000' } },
-  });
-  paint();
-  assert.match(field('inboxStatus').textContent, /الخطوة الأولى/);
-  assert.equal(field('refreshButton').hidden, true);
-  state.status = 'waiting';
-  paint();
-  paint();
-  assert.equal(field('approvalAction').hidden, true);
-  assert.equal(field('approvalCountdown').hidden, false);
-  assert.equal(field('approvalDelay').hidden, false);
-  assert.deepEqual(calls, ['delay']);
-  state.status = 'expired_empty';
-  state.retryAt = new Date(now + 60000).toISOString();
-  state.emptyRemaining = 2;
-  paint();
-  assert.equal(field('inboxStatus').hidden, true);
-  assert.equal(field('approvalCountdown').hidden, true);
-  assert.equal(field('approvalRecovery').hidden, false);
-  assert.equal(field('approvalDelay').hidden, true);
-  assert.equal(field('reopenApprovalWindow').disabled, true);
-  state.retryAt = new Date(now - 1000).toISOString();
-  paint();
-  assert.equal(field('reopenApprovalWindow').disabled, false);
-  assert.match(field('reopenApprovalWindow').textContent, /2\/2/);
-  state.status = 'exhausted';
-  paint();
-  assert.equal(field('reopenApprovalWindow').hidden, true);
-  assert.equal(field('approvalSupport').hidden, false);
-  assert.match(new URL(field('approvalSupport').href).searchParams.get('text'), /33[\s\S]*Samsung Smart TV/);
-  state.status = 'link_opened';
-  paint();
-  assert.match(field('inboxStatus').textContent, /تم التحقق/);
-  assert.equal(field('approvalRecovery').hidden, true);
-  assert.equal(field('refreshButton').hidden, true);
+  assert.match(source, /data-otp-panel data-state="locked"/);
+  assert.match(source, /فتح الخزنة والموافقة على الإقرار/);
+  assert.match(source, /data-reset-confirm/);
+  assert.doesNotMatch(source, /id="approvalCard"|deviceResetShortcut|deviceResetControls|selfResetForm/);
+  assert.doesNotMatch(source, /التفعيل الفوري والموافقة الحية|تعذر تحديث حالة الموافقة|تحديث حالة الموافقة/);
 });
 
 test('Crunchyroll finishes the progress bar only after the prepared portal is ready', async () => {
@@ -418,23 +286,16 @@ test('Crunchyroll opens without polling a legacy mailbox before consent', async 
   assert.match(source, /mountSessionLog\(\$\('sessionActivity'\), token, order\.id\)/);
   assert.doesNotMatch(source, /<details id="sessionActivity"/);
   const events = [];
-  let resolveStatus;
-  const statusResponse = new Promise(resolve => { resolveStatus = resolve; });
   const payload = { order: { device_verified: true, service_type: 'crunchyroll' } };
   const openPortal = runInNewContext(source.slice(start, end) + '\nopenPortal;', {
     token: 'fixture-token', resumeOrderDetails: async () => payload,
     isCrunchyrollOrder: () => true, saveVerifiedResume: async () => {},
-    bindingHeaders: async () => ({}), fetchOrderRequest: async url => {
-      events.push(url.includes('window-status') ? 'status request' : 'message request');
-      return url.includes('window-status') ? statusResponse : { ok: true, json: async () => ({ featured: { code: '123456' } }) };
-    },
-    renderDashboard: () => events.push('render'), applyApprovalWindow: () => events.push('apply'),
-    renderMessages: () => events.push('messages'), updatePortalSteps: () => {},
+    fetchOrderRequest: async () => { throw new Error('Network request before consent'); },
+    renderDashboard: () => events.push('render'),
     mountCustomerSecurityLog: () => {}, document: { querySelector: () => null },
-    $: id => id === 'dashboard' ? { querySelector: () => null } : id === 'featured' ? { hidden: false } : {},
+    $: () => ({ querySelector: () => null }),
     show: view => events.push('show ' + view), confirmOrderOpened: () => {},
-    syncApprovalWindow: () => {}, setOrderProgress: () => {},
-    AbortSignal, Date, Number, encodeURIComponent,
+    setOrderProgress: () => {},
   });
   const opening = openPortal(() => events.push('lookup complete'));
   await new Promise(resolve => setImmediate(resolve));
