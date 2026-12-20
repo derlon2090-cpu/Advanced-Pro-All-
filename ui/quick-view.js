@@ -97,21 +97,22 @@ function initSupport(root) {
   const field = root.querySelector('[data-support-order]');
   const link = root.querySelector('[data-support-whatsapp]');
   if (!field || !link) return;
-  let phone = '';
+  const destination = new URL(link.href);
   function updateLink() {
     const number = normalizeOrderNumber(field.value);
     const portal = fromAnime ? 'كرانشي رول' : 'أدفانسد برو';
     const message = 'مرحبًا، أحتاج مساعدة بشأن الطلب' + (number ? ' #' + number : '') + ' في بوابة ' + portal + '.';
-    link.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
+    destination.searchParams.set('text', message);
+    link.href = destination.href;
   }
   field.addEventListener('input', updateLink);
   updateLink();
   fetch('/api/public/system-settings').then(response => response.ok ? response.json() : null).then(settings => {
     if (!/^\d{7,15}$/.test(settings?.supportWhatsapp || '')) return;
-    phone = settings.supportWhatsapp;
+    destination.pathname = '/' + settings.supportWhatsapp;
     link.textContent = 'التواصل عبر واتساب ←';
     updateLink();
-  }).catch(() => { /* Keep the recipient picker available. */ });
+  }).catch(() => { /* Keep the support number embedded in the page. */ });
 }
 document.addEventListener('click', event => { if (event.target.closest?.('[data-health-refresh]')) updateHealth(); });
 function initInfoPage() {

@@ -63,3 +63,31 @@ test('full information pages share responsive footer links and icon styles with 
     assert.equal((html.match(/<a [^>]*data-quick-view="/g) || []).length, 4, page);
   }
 });
+
+test('support links retain the WhatsApp recipient and Arabic order digits when settings are unavailable', async () => {
+  const html = await readFile(new URL('../public/support.html', import.meta.url), 'utf8');
+  const href = html.match(/data-support-whatsapp href="([^"]+)"/)[1];
+  assert.equal(href, 'https://wa.me/966556915980');
+  for (const [search, portal] of [['', 'أدفانسد برو'], ['?from=anime', 'كرانشي رول']]) {
+    const link = { href };
+    let onInput;
+    const field = { value: '', addEventListener(type, fn) { if (type === 'input') onInput = fn; } };
+    const document = {
+      readyState: 'complete', addEventListener() {}, querySelectorAll: () => [],
+      querySelector: selector => ({
+        '.info-main': {}, '[data-support-order]': field, '[data-support-whatsapp]': link,
+      })[selector] || null,
+    };
+    runInNewContext(source, {
+      document, location: { search, pathname: '/support' }, URL, URLSearchParams, normalizeOrderNumber,
+      fetch: async () => { throw new Error('offline'); },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    field.value = '#١٢٣٤٥';
+    onInput();
+    const result = new URL(link.href);
+    assert.equal(result.origin + result.pathname, href);
+    assert.ok(result.searchParams.get('text').includes('#12345'));
+    assert.ok(result.searchParams.get('text').includes(portal));
+  }
+});
