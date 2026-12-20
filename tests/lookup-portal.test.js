@@ -224,6 +224,12 @@ test('compact footer, four digit transfer, and information pages are built', asy
   assert.match(terms, /id="warranty"/);
   assert.match(support, /data-support-whatsapp/);
   for (const page of [status, privacy, terms, support]) {
+    // The drawer imports only the content, so SVGs must render without the page CSS.
+    for (const [svg] of page.matchAll(/<svg class="info-symbol"[^>]*>/g)) {
+      assert.match(svg, /width="18" height="18"/);
+      assert.match(svg, /fill="none"/);
+      assert.match(svg, /stroke="(?:currentColor|#[a-f0-9]{6})"/i);
+    }
     const sections = [...page.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)];
     assert.ok(sections.length > 0);
     for (const [, content] of sections) {
