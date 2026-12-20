@@ -49,6 +49,21 @@ body[data-ap-home] .store-footer__bottom{padding-block:20px}
 body[data-ap-home] .store-footer a:hover{color:#ffaa6d}
 body[data-ap-home] .store-footer .container{width:min(1170px,93%);margin:auto}
 body[data-ap-home] .store-footer img{border-radius:7px}
+/* Follow the text on each line, including long Arabic policy links. */
+.store-footer .store-footer__links a[href]{
+  line-height:1.9;
+  padding-block:4px;
+  text-decoration:underline solid #f47521 2px!important;
+  text-underline-offset:5px;
+  text-decoration-skip-ink:none;
+  text-wrap:balance
+}
+.store-footer .store-footer__links a[href]:is(:hover,:focus-visible){
+  text-decoration-color:#ff9e58!important
+}
+.store-footer .store-footer__links a[href]:focus-visible{
+  outline:2px solid #f47521;outline-offset:3px;border-radius:4px
+}
 /* Only collapse the trust row when the freelance badge is its sole item. */
 .store-footer__trust salla-trust-badges:has(>img:is([src$="/freelance.png"],[alt="وثيقة العمل الحر"])),
 .store-footer__trust>div:has(>salla-trust-badges:only-child>img:is([src$="/freelance.png"],[alt="وثيقة العمل الحر"])),
