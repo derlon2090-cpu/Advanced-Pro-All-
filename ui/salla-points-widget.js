@@ -18,7 +18,12 @@
   }catch{}
   return !!q('.product-form .sticky-product-bar,.product-single .product-form')
  }
- if(window[key]||!isProduct())return
+ if(window[key])return
+ if(!isProduct()){
+  window.advproProductReady=start
+  return
+ }
+ window.advproProductReady=null
  window[key]=true
  const cache='advpro-points-v3'
  async function settings(){

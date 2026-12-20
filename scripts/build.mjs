@@ -110,7 +110,19 @@ const browserModules = [
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
 await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));
-await cp(resolve(root, 'ui/salla-account-menu.js'), resolve(publicDir, 'lib/salla-account-menu.js'));
+const storefront = file => readFile(resolve(root, 'ui/storefront',file),'utf8');
+const theme = await transform(await storefront('theme.js'), {
+  minify: true, charset:'utf8', target:'es2020',
+  define: {
+    __NATIVE_CSS__:JSON.stringify(await storefront('native.css')),
+    __SECTION_CSS__:JSON.stringify(await storefront('sections.css')),
+    __NOTICE__:JSON.stringify(await storefront('announcement.html')),
+    __HOME__:JSON.stringify(await storefront('home.html')),
+    __ABOUT__:JSON.stringify(await storefront('about.html')),
+  }
+});
+const menu = await readFile(resolve(root,'ui/salla-account-menu.js'),'utf8');
+await writeFile(resolve(publicDir, 'lib/salla-account-menu.js'),menu+'\n;'+theme.code);
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));

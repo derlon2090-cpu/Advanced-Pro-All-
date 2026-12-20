@@ -121,6 +121,21 @@ test('home, category and search grids never receive the detail badge, even with 
     }
   }
 });
+test('Salla can activate points after a same-document product navigation only once',async()=>{
+  const window={location:{pathname:'/'},salla:{url:{is_page:()=>false}}};
+  let reads=0;
+  runInNewContext(js,{
+    window,document:{querySelector:()=>null},setTimeout(){},
+    fetch:async()=>{reads++;return {ok:true,json:async()=>({enabled:false,excludedProductIds:[],pointsPerItem:5})}}
+  });
+  assert.equal(reads,0);
+  const start=window.advproProductReady;
+  window.location.pathname='/product/p123';
+  start();
+  start();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,1);
+});
 
 async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س',failure){
   const state={};

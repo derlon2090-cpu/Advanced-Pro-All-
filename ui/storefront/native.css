@@ -1,0 +1,69 @@
+@font-face{font-family:APCairo;src:url(https://advpro.app/assets/fonts/Cairo-Arabic.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:APCairo;src:url(https://advpro.app/assets/fonts/Cairo-Latin.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF}
+body[data-ap-home]:not(.color-mode-dark){background:white;color:#081e3b}
+body[data-ap-home] :is(.site-header__topnav,.s-block--photos-slider,.s-block--main-links,.s-block--store-features){display:none!important}
+body[data-ap-home] .site-header__bar{box-shadow:0 1px 0 #10234112}
+body[data-ap-home] .site-header__brand img{width:78px!important;height:40px!important;object-fit:cover}
+body[data-ap-home] .site-header__bar-inner,body[data-ap-home] .s-products-carousel .container,body[data-ap-home] .s-testimonials.container{width:min(1170px,92%);padding-inline:0;max-width:none}
+.ap-links{display:none}
+@media(min-width:1024px){
+  body[data-ap-home] .ap-links{display:flex;align-items:center;justify-content:center;gap:clamp(16px,2.45vw,44px);font:750 15px APCairo,Arial;flex:1;white-space:nowrap}
+  body[data-ap-home] .ap-links a{padding:19px 0;border-bottom:3px solid transparent}
+  body[data-ap-home] .ap-links a:is(:hover,:focus-visible,:first-child){border-color:#f47521;color:#e76009}
+  body[data-ap-home] .ap-links + .site-header__mainmenu{display:none!important}
+}
+body[data-ap-home] :is(.s-products-carousel__title,.s-testimonials__title){font:850 clamp(20px,2vw,27px)/1.6 APCairo,Arial}
+body[data-ap-home] .s-block--products-slider{margin:28px auto 0;width:min(1170px,96%)}
+body[data-ap-home] .s-block--products-slider .s-products-carousel .container{width:100%}
+body[data-ap-home] .s-product-card-entry{border:1px solid #132b4817;border-radius:18px;padding:10px;box-shadow:0 5px 16px #142c4b05}
+body[data-ap-home] .s-product-card-image{border-radius:12px;overflow:hidden}
+body[data-ap-home] .s-product-card-image img{object-fit:contain!important;object-position:center;background:white}
+body[data-ap-home] .s-product-card-content{padding:14px 2px 2px}
+body[data-ap-home] .s-product-card-content-title{font:750 15px/1.7 APCairo,Arial}
+body[data-ap-home] .s-product-card-content-footer .s-button-primary{background:#f66a0c;border-color:#f66a0c;border-radius:11px;color:white}
+body[data-ap-home] .s-block--custom-testimonials{background:#fff8f1;border-block:1px solid #ffe6d3;padding-block:32px;margin:42px 0 0}
+body[data-ap-home] .s-testimonials{color:#081e3b}
+body[data-ap-home] .s-testimonials .testimonial-card{background:white;border:1px solid #f4dfcf;color:#10243d;border-radius:16px;box-shadow:0 5px 16px #142c4b05;flex:0 0 calc((100% - 48px)/3);min-width:0}
+body[data-ap-home] .testimonial-card :is(.testimonial-card__text,.testimonial-card__name){color:#10243d}
+body[data-ap-home] .s-testimonials .scroll-carousel__nav{display:flex;align-items:center}
+body[data-ap-home] .s-testimonials .scroll-carousel__nav button{color:#142a47;border:1px solid #f3d6c1;background:white;width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
+body[data-ap-home] .s-testimonials .scroll-carousel__nav .ap-pause{font:800 14px Arial;color:#dd5a00}
+body[data-ap-home] .store-footer{background:#081e3b!important;color:white!important;margin-top:12px}
+body[data-ap-home] .store-footer :is(a,p,h2,h3,span,.copyright-text){color:#f6f8fc}
+body[data-ap-home] .store-footer__inner{background:transparent;padding-block:36px;border-color:#ffffff24}
+body[data-ap-home] .store-footer__bottom{padding-block:20px}
+body[data-ap-home] .store-footer a:hover{color:#ffaa6d}
+body[data-ap-home] .store-footer .container{width:min(1170px,93%);margin:auto}
+body[data-ap-home] .store-footer img{border-radius:7px}
+body[data-ap-home] .store-footer img[alt*="الحر"]{background:white;padding:3px}
+body[data-ap-home] .ap-directory{position:relative}
+body[data-ap-home] .ap-directory summary{cursor:pointer;list-style:none}
+body[data-ap-home] .ap-directory summary:after{content:'⌄';padding-right:6px}
+body[data-ap-home] .ap-directory div{position:absolute;top:calc(100% + 14px);right:-12px;background:white;padding:8px;min-width:235px;max-height:65vh;overflow:auto;border:1px solid #e5e8ed;color:#081e3b;border-radius:14px;box-shadow:0 10px 40px #071b3521}
+body[data-ap-home] .ap-directory div a{display:block;padding:8px 13px;border:none;border-radius:10px}
+body[data-ap-home] .ap-directory div a:hover{background:#fff3e8}
+@media(max-width:1023px){
+  body[data-ap-home] .store-footer__inner{display:block!important;padding-block:22px}
+  body[data-ap-home] .store-footer__inner>.container{display:grid!important;grid-template-columns:1fr 1fr;gap:22px 16px;font-size:13px}
+  body[data-ap-home] .store-footer__inner>.container>:first-child{grid-column:1/-1}
+  body[data-ap-home] .store-footer__inner a{overflow-wrap:anywhere}
+  body[data-ap-home] .store-footer__bottom{display:flex!important;flex-wrap:wrap;gap:12px;justify-content:center;text-align:center}
+  body[data-ap-home] .store-footer__bottom .copyright-text{font-size:12px}
+  body .mobile-bottom-bar{background:#fff;box-shadow:0 -5px 26px #081e3b10;border-top:1px solid #e4e9f0;padding:5px max(env(safe-area-inset-right),6px) max(env(safe-area-inset-bottom),6px) max(env(safe-area-inset-left),6px);border-radius:18px 18px 0 0;bottom:0;left:0;right:0;max-width:100%;width:100%}
+  body .mobile-bottom-bar__inner{background:white;border:0;box-shadow:none;border-radius:0;min-height:54px;max-width:600px;margin-inline:auto}
+  body .mobile-bottom-bar__item{color:#253c58;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;padding:4px 0;min-height:54px}
+  body .mobile-bottom-bar .mobile-bottom-bar__item .mobile-bottom-bar__label{display:block!important;position:static!important;clip:auto!important;clip-path:none!important;width:auto!important;height:auto!important;max-height:none!important;max-width:none!important;visibility:visible!important;white-space:nowrap;opacity:1!important;transform:none!important;color:inherit!important;font:700 11px/1.5 APCairo,Arial}
+  body .mobile-bottom-bar__item:is(.is-active,[aria-current=page],[aria-expanded=true]){color:#df5b07;background:#fff4eb;border-radius:12px}
+  body .mobile-bottom-bar__icon{width:23px;height:23px}
+  body .mobile-bottom-bar__icon svg{max-height:23px}
+  body .mobile-bottom-bar .mobile-bottom-bar__item[data-testid=mobile-bottom-bar-categories] .mobile-bottom-bar__label{font-size:0}
+  body .mobile-bottom-bar__item[data-testid=mobile-bottom-bar-categories] .mobile-bottom-bar__label:after{content:'الأقسام';font-size:11px;line-height:16px}
+  body[data-ap-home] .site-header__brand img{width:65px!important;height:34px!important}
+  body[data-ap-home] .s-block--products-slider{width:100%}
+  body[data-ap-home] .store-footer{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+  body[data-ap-home] .s-testimonials .scroll-carousel__count{display:none}
+  body[data-ap-home] .s-testimonials .testimonial-card{flex-basis:min(84%,310px)}
+  body[data-ap-home] .s-product-card-entry{padding:7px;border-radius:14px}
+  body[data-ap-home] .s-product-card-content-title{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){body[data-ap-home] .s-testimonials *{scroll-behavior:auto!important}}
