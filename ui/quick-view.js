@@ -43,7 +43,7 @@ async function updateHealth() {
   const badges = [...document.querySelectorAll('[data-portal-health]')];
   if (!outputs.length && !badges.length) return;
   const refreshButtons = [...document.querySelectorAll('[data-health-refresh]')];
-  for (const button of refreshButtons) { button.disabled = true; button.textContent = 'جارٍ تحديث الفحص…'; }
+  for (const button of refreshButtons) { button.disabled = true; (button.querySelector('span') || button).textContent = 'جارٍ تحديث الفحص…'; }
   try {
     const response = await fetch('/api/health', { cache:'no-store' });
     const data = await response.json();
@@ -54,7 +54,7 @@ async function updateHealth() {
     for (const component of document.querySelectorAll('[data-component="portal"],[data-component="database"]')) component.textContent = healthy ? 'تعمل' : 'متعثرة مؤقتًا';
     for (const badge of badges) { badge.dataset.status = healthy ? 'operational' : 'degraded'; badge.querySelector('.health-copy').textContent = healthy ? 'حالة الخدمة: تعمل بكفاءة' : 'اتصال قاعدة الطلبات غير متاح مؤقتًا'; }
   } catch { for (const output of outputs) { output.textContent = 'تعذر الاتصال بفحص الحالة. حاول مجددًا بعد قليل.'; output.closest('.status-overview')?.setAttribute('data-status','degraded'); } for (const badge of badges) { badge.dataset.status = 'degraded'; badge.querySelector('.health-copy').textContent = 'تعذر الاتصال بفحص الحالة'; } }
-  finally { for (const button of refreshButtons) { button.disabled = false; button.textContent = '↻ تحديث الفحص الآن'; } }
+  finally { for (const button of refreshButtons) { button.disabled = false; (button.querySelector('span') || button).textContent = 'تحديث الفحص الآن'; } }
 }
 function updateSupport() {
   for (const field of document.querySelectorAll('[data-support-order]')) {

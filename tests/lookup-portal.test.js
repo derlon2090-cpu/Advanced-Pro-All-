@@ -223,4 +223,12 @@ test('compact footer, four digit transfer, and information pages are built', asy
   assert.match(privacy, /id="privacy"/);
   assert.match(terms, /id="warranty"/);
   assert.match(support, /data-support-whatsapp/);
+  for (const page of [status, privacy, terms, support]) {
+    const sections = [...page.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)];
+    assert.ok(sections.length > 0);
+    for (const [, content] of sections) {
+      assert.match(content, /<span class="info-icon"><svg class="info-symbol"[^>]+aria-hidden="true"/);
+    }
+  }
+  assert.match(status, /data-health-refresh><svg[^>]+class="info-symbol"/);
 });
