@@ -7,11 +7,18 @@
   menu.src='https://advpro.app/lib/salla-account-menu.js'
   d.head.append(menu)
  }
- const path=window.location?.pathname?.match(/\/p(\d+)\/?$/)
+ const productPath=()=>window.location?.pathname?.match(/\/p(\d+)\/?$/)
  const button='salla-add-product-button', formSelector='.product-form'
- let page
- try{page=s?.url?.is_page?.('product.single')}catch{}
- if(window[key]||!page&&!path&&!q(formSelector)&&!q(button))return
+ // A listing can contain the same buy controls as a product detail page.
+ function isProduct(){
+  if(productPath())return true
+  try{
+   const page=s?.url?.is_page?.('product.single')
+   if(page!=null)return page===true
+  }catch{}
+  return !!q('.product-form .sticky-product-bar,.product-single .product-form')
+ }
+ if(window[key]||!isProduct())return
  window[key]=true
  const cache='advpro-points-v3'
  async function settings(){
@@ -34,6 +41,13 @@
  const fallback=__ADVPRO_POINTS__
  let root,quantity,anchor,box,id,c,unit,sale,timer,listener,watched
  function mount(){
+  if(!isProduct()){
+   clearTimeout(timer)
+   watched?.abort()
+   root?.remove()
+   root=null
+   return
+  }
   const form=q(formSelector),btn=form?.querySelector(button)||q(button)||q('.add-to-cart')
   // Raed's sticky checkout can cover everything immediately before the form footer.
   const sticky=form?.querySelector('.sticky-product-bar')
@@ -52,7 +66,8 @@
   box=holder
   quantity=amount
   if(!anchor&&!box)return
-  id=String(form?.querySelector('[name=product_id]')?.value||btn?.getAttribute('product-id')||form?.dataset.productId||path?.[1]||s?.config?.get?.('page.id')||'')
+  if((anchor||box).closest?.('salla-product-card,custom-salla-product-card,.s-product-card-entry,.product-card'))return
+  id=String(productPath()?.[1]||form?.querySelector('[name=product_id]')?.value||btn?.getAttribute('product-id')||form?.dataset.productId||s?.config?.get?.('page.id')||'')
   if(c.excludedProductIds.map(String).includes(id))return
   watched=new AbortController()
   unit=sale=undefined

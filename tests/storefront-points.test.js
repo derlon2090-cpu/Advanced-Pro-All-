@@ -103,6 +103,25 @@ test('storefront config limits origin, normalizes settings and omits secrets',()
   assert.ok(Buffer.byteLength(js)<6000);
 });
 
+test('home, category and search grids never receive the detail badge, even with a buy form',()=>{
+  for(const pathname of ['/','/category/c1079559716','/search']){
+    for(const page of [false,undefined]){
+      let menu, reads=0, observers=0;
+      const card={};
+      runInNewContext(js,{
+        window:{location:{origin:'https://advanced-pro.com',pathname},salla:{url:{is_page:()=>page}}},
+        document:{getElementById:()=>null,head:{append:node=>{menu=node}},createElement:()=>({}),
+          querySelector:selector=>['salla-add-product-button','.product-form','.add-to-cart'].includes(selector)?card:null},
+        MutationObserver:class{constructor(){observers++}},
+        fetch:()=>{reads++},setTimeout(){}
+      });
+      assert.equal(menu.id,'advpro-account-menu');
+      assert.equal(reads,0);
+      assert.equal(observers,0);
+    }
+  }
+});
+
 async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س',failure){
   const state={};
   function element(tag){
@@ -118,9 +137,11 @@ async function mount(options={},text='١٬٢٣٤٫٩٥ ر.س',failure){
   const body={};
   let ready=failure!=='delayed';
   state.redraw=()=>{ready=true;state.mutate()};
+  const location={pathname:'/product/p123'};
+  state.leave=()=>{location.pathname='/';state.redraw()};
   runInNewContext(js,{
     AbortController,
-    window:{salla:{url:{is_page:()=>true},product:{event:{onPriceUpdated:fn=>state.update=fn}}}},
+    window:{location,salla:{url:{is_page:()=>false},product:{event:{onPriceUpdated:fn=>state.update=fn}}}},
     document:{body,getElementById:()=>state.root,createElement:element,createElementNS:element,
       querySelector:q=>!ready?null:failure==='sticky'&&q==='.product-form'?form:
         q==='.product__description'?description:q.includes('salla-add-product-button')?button:q.includes("quantity")?quantity:null,
@@ -164,6 +185,9 @@ test('built widget survives unavailable config and missing or replaced product c
   widget.redraw();
   assert.notEqual(widget.root,first);
   assert.equal(+widget.number.textContent,5);
+  widget.root.remove=()=>{widget.root.isConnected=false};
+  widget.leave();
+  assert.equal(widget.root.isConnected,false);
 });
 test('fixed points follow quantity without requiring a visible price',async()=>{
   const w=await mount(config().data,'');
