@@ -12,6 +12,8 @@ create table if not exists public.inbound_diagnostics (
 create index if not exists inbound_diagnostics_latest_idx on public.inbound_diagnostics(received_at desc,id desc);
 alter table public.inbound_diagnostics enable row level security;
 revoke all on public.inbound_diagnostics from public,anon,authenticated;
+grant select,insert on public.inbound_diagnostics to service_role;
+grant usage,select on sequence public.inbound_diagnostics_id_seq to service_role;
 create or replace function public.trim_inbound_diagnostics() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
 begin
   delete from public.inbound_diagnostics where id in
