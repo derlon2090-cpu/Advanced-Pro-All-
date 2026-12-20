@@ -280,6 +280,32 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
   .service-page [data-order-entry] :is(.field-shell input, .order-input) { font-size: 1.05rem; }
   .service-page [data-order-entry] :is(.primary, .btn.orange) { margin-top: 20px; }
 }
+/* Shared footer links for order lookup and Crunchyroll. */
+.single-home .clean-footer .footer-links { flex-wrap:nowrap; white-space:nowrap; }
+.single-home .clean-footer .footer-links a { position:relative; display:inline-flex; align-items:center; min-height:32px; }
+.single-home .clean-footer .footer-links a::after {
+  content:""; position:absolute; inset-inline:0; bottom:1px; margin-inline:auto;
+  width:18px; height:2px; border-radius:2px; background:#f47521;
+}
+.single-home .clean-footer .footer-links a:is(:hover,:focus-visible)::after { transform:scaleX(1.45); }
+@media (prefers-reduced-motion:no-preference) {
+  .single-home .clean-footer .footer-links a::after { transition:transform .18s ease; }
+}
+@media (min-width:741px) {
+  /* Keep separators outside the text so each underline stays centered. */
+  .single-home .clean-footer .footer-links { gap:26px; }
+  .single-home .clean-footer .footer-links a + a::before { position:absolute; inset-inline-start:-13px; margin:0; transform:translateX(50%); }
+}
+@media (max-width:740px) {
+  .single-home .clean-footer .footer-links { gap:clamp(7px,2.25vw,14px); }
+  .single-home .clean-footer .footer-links a + a::before { display:none; }
+  .single-home .clean-footer .footer-links a { font-size:clamp(10px,3.05vw,.78rem); }
+}
+@media (max-width:650px) {
+  .single-home .clean-footer .footer-row { justify-content:center; }
+  .single-home .clean-footer { padding-inline:clamp(8px,calc(5vw - 8px),16px); }
+}
+
 /* The Crunchyroll entry uses the lookup shell. The dashboard keeps its own mast and layout. */
 .anime-page .service-shell { overflow:clip; }
 .anime-page:not(.order-details-open) .hero { display:none; }
@@ -287,30 +313,6 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
 .anime-page .portal-brand .crunchy-mark { width:34px; height:34px; object-fit:contain; }
 .anime-page .portal-nav a { text-decoration:none; }
 .anime-page .portal-mobile-menu summary::-webkit-details-marker { display:none; }
-.anime-page .clean-footer .footer-links { flex-wrap:nowrap; white-space:nowrap; }
-.anime-page .footer-links a { position:relative; display:inline-flex; align-items:center; min-height:32px; }
-.anime-page .footer-links a::after {
-  content:""; position:absolute; inset-inline:0; bottom:1px; margin-inline:auto;
-  width:18px; height:2px; border-radius:2px; background:#f47521;
-}
-.anime-page .footer-links a:is(:hover,:focus-visible)::after { transform:scaleX(1.45); }
-@media (prefers-reduced-motion:no-preference) {
-  .anime-page .footer-links a::after { transition:transform .18s ease; }
-}
-@media (min-width:741px) {
-  /* Keep separators outside the text so each underline stays centered. */
-  .anime-page .clean-footer .footer-links { gap:26px; }
-  .anime-page .footer-links a + a::before { position:absolute; inset-inline-start:-13px; margin:0; transform:translateX(50%); }
-}
-@media (max-width:740px) {
-  .anime-page .clean-footer .footer-links { gap:clamp(7px,2.25vw,14px); }
-  .anime-page .footer-links a + a::before { display:none; }
-  .anime-page .footer-links a { font-size:clamp(10px,3.05vw,.78rem); }
-}
-@media (max-width:650px) {
-  .anime-page .clean-footer .footer-row { justify-content:center; }
-  .anime-page .clean-footer { padding-inline:clamp(8px,calc(5vw - 8px),16px); }
-}
 .anime-page.order-details-open :is(.single-home,.split-bottom,.floating-wrap) { display:contents; }
 .anime-page.order-details-open :is(.portal-nav,.split-top) { display:none; }
 .anime-page.order-details-open .service-shell { min-height:100dvh; display:flex; flex-direction:column; }
