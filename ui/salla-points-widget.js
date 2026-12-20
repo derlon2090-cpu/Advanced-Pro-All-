@@ -1,12 +1,6 @@
 (function start(){
  if(document.readyState==="loading")return document.addEventListener("DOMContentLoaded",start,{once:true})
  const d=document,s=window.salla,q=x=>d.querySelector(x),key='advpro-salla-points-root'
- if(window.location?.origin==='https://advanced-pro.com'&&!d.getElementById('advpro-account-menu')){
-  const menu=d.createElement('script')
-  menu.id='advpro-account-menu'
-  menu.src='https://advpro.app/lib/salla-account-menu.js'
-  d.head.append(menu)
- }
  const productPath=()=>window.location?.pathname?.match(/\/p(\d+)\/?$/)
  const button='salla-add-product-button', formSelector='.product-form'
  // A listing can contain the same buy controls as a product detail page.

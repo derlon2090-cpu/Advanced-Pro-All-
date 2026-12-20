@@ -14,10 +14,6 @@
     xbox:'/إشتراكات-قيم-باس/c433067611', crunchyroll:'/اشتراكات-كرانشي-رول/c299711742'
   };
   const sections = {};
-  const headerPages=[
-    ['الرئيسية','/'],['المنتجات','/products'],['الأكثر مبيعًا','/products?source=sales'],
-    ['من نحن','/من-نحن/page-2036645964'],['المدونة','/blog']
-  ];
   const guides = [
     ['about','من نحن','/من-نحن/page-2036645964'],
     ['gemini','مميزات جيمني برو','/مميزات-جيمني-برو/page-603902484'],
@@ -25,6 +21,16 @@
     ['refunds','سياسة الاستبدال والاسترجاع','/سياسة-الإستبدال-والإسترجاع/page-807047199'],
     ['blog','المدونة','/blog']
   ];
+  // Keep the same destinations usable while Salla loads its footer menu.
+  const quick = document.createElement('nav');
+  quick.className='ap-quick';
+  quick.setAttribute('aria-label','روابط مهمة');
+  for (const [,title,url] of guides) {
+    const link=document.createElement('a');
+    link.textContent=title;
+    link.href=url;
+    quick.append(link);
+  }
   function element(tag,cls,text){
     const node=document.createElement(tag);
     node.className=cls;
@@ -38,6 +44,7 @@
     if(!guide || !main)return;
     const [key]=guide;
     const blog=key==='blog';
+    if(blog && document.readyState!=='complete')return;
     const wrap=one(blog?'.main-content:has(.blog-category__title)':'.content--single-page',main);
     const entry=wrap && one(blog?'.no-content-placeholder':'.content-entry',wrap);
     if(!entry || wrap.dataset.apGuide===key && one('.ap-guide-links',wrap))return;
@@ -177,17 +184,6 @@
   }
   sections.home=block('home',__HOME__);
   sections.about=block('about',__ABOUT__);
-  sections.notice=block('notice',__NOTICE__);
-  const links=document.createElement('nav');
-  links.className='ap-links';
-  links.setAttribute('aria-label','روابط المتجر');
-  for (const [title,url] of headerPages) {
-    const a=document.createElement('a');
-    a.textContent=title;
-    a.href=url;
-    links.append(a);
-  }
-
   // Let Salla rank the products and render current prices, stock and cart actions.
   sections.products=document.createElement('section');
   sections.products.id='ap-products';
@@ -255,20 +251,21 @@
     },4100);
   }
   function sync(){
-    if (/\/p\d+\/?$/.test(location.pathname) && one('.product-form')) window.advproProductReady?.();
+    if (/\/p\d+\/?$/.test(location.pathname)) window.advproProductReady?.();
     const main=one('main#main-content'), header=one('.site-header');
+    window.advproHeader?.();
+    const footer=one('.store-footer__links');
+    if(footer && !quick.isConnected && !one('a[href]',footer))footer.append(quick);
     guidePage(main);
     const home=location.pathname==='/' && main && header && one(homeBlocks,main);
     if (!home){
       document.body.removeAttribute('data-ap-home');
-      for (const el of [...Object.values(sections),links]) if(el.isConnected)el.remove();
+      for (const el of Object.values(sections)) if(el.isConnected)el.remove();
       reviews(null);
       return;
     }
     if (!sections.home.isConnected) main.prepend(sections.home);
     if (!sections.about.isConnected) main.append(sections.about);
-    if (!sections.notice.isConnected) header.before(sections.notice);
-    if (!links.isConnected) one('.site-header__mainmenu',header)?.before(links);
     if (!sections.products.isConnected) sections.home.after(sections.products);
     document.body.setAttribute('data-ap-home','');
     reviews(one('.s-testimonials .scroll-carousel__track',main));

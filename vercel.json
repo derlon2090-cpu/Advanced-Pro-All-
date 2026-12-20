@@ -22,6 +22,9 @@
     "source": "/salla-points-widget.js",
     "headers": [{"key":"Cache-Control","value":"private, max-age=120, stale-while-revalidate=60"}]
   }, {
+    "source": "/lib/salla-product-points.js",
+    "headers": [{"key":"Cache-Control","value":"public, max-age=120, stale-while-revalidate=60"}]
+  }, {
     "source": "/lib/salla-account-menu.js",
     "headers": [{"key":"Cache-Control","value":"private, max-age=120, stale-while-revalidate=60"}]
   }, {

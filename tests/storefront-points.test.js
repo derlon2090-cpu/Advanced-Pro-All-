@@ -51,7 +51,36 @@ test('menu checks the account, mobile and recent order before returning only the
   assert.equal(reads,3);
 });
 
-const js = readFileSync(new URL('../public/salla-points-widget.js', import.meta.url),'utf8');
+const boot = readFileSync(new URL('../public/salla-points-widget.js', import.meta.url),'utf8');
+const js = readFileSync(new URL('../public/lib/salla-product-points.js', import.meta.url),'utf8');
+test('store chrome is ready before the menu download and product points load on demand',()=>{
+  assert.ok(Buffer.byteLength(boot)<6000);
+  for(const pathname of ['/','/about/page-123','/blog','/product/p123']){
+    const nodes=[], scripts=[], menu={before:x=>{menu.previousElementSibling=x}};
+    const header={before:x=>{header.previousElementSibling=x},querySelector:()=>menu};
+    const document={
+      head:{append:x=>{nodes.push(x);if(x.src)scripts.push(x)}},
+      getElementById:id=>nodes.find(x=>x.id===id),
+      createElement:()=>({children:[],append(x){this.children.push(x)},remove(){},setAttribute(){},removeAttribute(){}}),
+      querySelector:s=>s==='.site-header'?header:null
+    };
+    const window={location:{origin:'https://advanced-pro.com',pathname}};
+    runInNewContext(boot,{document,window});
+    assert.equal(scripts[0].id,'advpro-account-menu');
+    assert.match(nodes.find(x=>x.textContent)?.textContent,/\.store-footer\{background:#081e3b/);
+    if(pathname.endsWith('/p123'))assert.equal(scripts.length,2);
+    else{
+      assert.equal(scripts.length,1);
+      assert.equal(header.previousElementSibling.id,'ap-notice');
+      assert.equal(menu.previousElementSibling.children.length,5);
+    }
+    window.location.pathname='/product/p123';
+    window.advproProductReady();
+    window.advproProductReady();
+    assert.equal(scripts.length,2);
+    assert.equal(scripts[1].src,'https://advpro.app/lib/salla-product-points.js');
+  }
+});
 test('Salla menu resolves nested orders and delayed profile before showing the balance', async () => {
   const menu = readFileSync(new URL('../ui/salla-account-menu.js',import.meta.url),'utf8');
   const badge = {dataset:{}};
@@ -115,7 +144,7 @@ test('home, category and search grids never receive the detail badge, even with 
         MutationObserver:class{constructor(){observers++}},
         fetch:()=>{reads++},setTimeout(){}
       });
-      assert.equal(menu.id,'advpro-account-menu');
+      assert.equal(menu,undefined);
       assert.equal(reads,0);
       assert.equal(observers,0);
     }

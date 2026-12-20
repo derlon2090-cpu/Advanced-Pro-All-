@@ -1,0 +1,37 @@
+@font-face{font-family:APCairo;src:url(https://advpro.app/assets/fonts/Cairo-Latin.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF}
+@font-face{font-family:APCairo;src:url(https://advpro.app/assets/fonts/Cairo-Arabic.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+#ap-notice .top{display:flex;align-items:center;justify-content:center;height:36px;background:#071a35;color:white;gap:12px;font:600 13px/1.5 APCairo,Arial}
+#ap-notice svg{display:block;width:1.5em;height:1.5em}
+#ap-notice em{margin-inline:6px;width:4px;height:4px;border-radius:50%;background:#ff9145}
+#ap-notice+.site-header .site-header__topnav{display:none!important}
+#ap-notice+.site-header .site-header__bar{box-shadow:0 1px 0 #10234112}
+#ap-notice+.site-header .site-header__brand img{width:78px!important;height:40px!important;object-fit:cover}
+#ap-notice+.site-header .site-header__bar-inner{width:min(1170px,92%);padding-inline:0;max-width:none}
+.ap-links{display:none}
+@media(min-width:1024px){
+ .ap-links{display:flex;align-items:center;justify-content:center;gap:clamp(16px,2.45vw,44px);font:750 15px/26px APCairo,Arial;flex:1;white-space:nowrap}
+ .ap-links a{padding:19px 0;border-bottom:3px solid transparent}
+ .ap-links a:is(:hover,:focus-visible,[aria-current]){border-color:#f47521;color:#e76009}
+ .ap-links+.site-header__mainmenu{display:none!important}
+}
+@media(max-width:1023px){
+ #ap-notice+.site-header .site-header__brand img{width:65px!important;height:34px!important}
+ #ap-notice .top{height:32px;font-size:clamp(9px,2.8vw,12px);gap:6px}
+ #ap-notice em{margin-inline:2px}
+ body .mobile-bottom-bar,body .mobile-bottom-bar__inner{background:#fff!important;color:#253c58}
+}
+body .store-footer{background:#081e3b!important;color:white!important;margin-top:12px}
+body .store-footer :is(a,p,h2,h3,span,.copyright-text){color:#f6f8fc}
+body .store-footer__inner,body .store-footer__bottom{background:transparent!important}
+
+@media(max-width:1023px){
+  body .mobile-bottom-bar{background:#fff;box-shadow:0 -5px 26px #081e3b10;border-top:1px solid #e4e9f0;padding:5px max(env(safe-area-inset-right),6px) max(env(safe-area-inset-bottom),6px) max(env(safe-area-inset-left),6px);border-radius:18px 18px 0 0;bottom:0;left:0;right:0;max-width:100%;width:100%}
+  body .mobile-bottom-bar__inner{background:white;border:0;box-shadow:none;border-radius:0;min-height:54px;max-width:600px;margin-inline:auto}
+  body .mobile-bottom-bar__item{color:#253c58;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;padding:4px 0;min-height:54px}
+  body .mobile-bottom-bar .mobile-bottom-bar__item .mobile-bottom-bar__label{display:block!important;position:static!important;clip:auto!important;clip-path:none!important;width:auto!important;height:auto!important;max-height:none!important;max-width:none!important;visibility:visible!important;white-space:nowrap;opacity:1!important;transform:none!important;color:inherit!important;font:700 11px/1.5 APCairo,Arial}
+  body .mobile-bottom-bar__item:is(.is-active,[aria-current=page],[aria-expanded=true]){color:#df5b07;background:#fff4eb;border-radius:12px}
+  body .mobile-bottom-bar__icon{width:23px;height:23px}
+  body .mobile-bottom-bar__icon svg{max-height:23px}
+  body .mobile-bottom-bar .mobile-bottom-bar__item[data-testid=mobile-bottom-bar-categories] .mobile-bottom-bar__label{font-size:0}
+  body .mobile-bottom-bar__item[data-testid=mobile-bottom-bar-categories] .mobile-bottom-bar__label:after{content:'الأقسام';font-size:11px;line-height:16px}
+}

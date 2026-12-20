@@ -95,7 +95,7 @@ const widget = await transform(await readFile(resolve(root, 'ui/salla-points-wid
   define: { __ADVPRO_POINTS__: JSON.stringify({enabled, pointsPerItem, includeSaleProducts, excludedProductIds}) }
 });
 if (Buffer.byteLength(widget.code) >= 6000) throw Error('Storefront widget exceeds 6 KB');
-await writeFile(resolve(publicDir, 'salla-points-widget.js'), widget.code);
+
 await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
 await mkdir(resolve(publicDir, "icons"), { recursive: true });
@@ -111,18 +111,25 @@ const browserModules = [
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
 await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));
 const storefront = file => readFile(resolve(root, 'ui/storefront',file),'utf8');
+await writeFile(resolve(publicDir, 'lib/salla-product-points.js'), widget.code);
+const css = async file => (await transform(await storefront(file), {loader:'css', minify:true, charset:'utf8'})).code;
+const boot = await transform(await storefront('boot.js'), {
+  minify:true, charset:'utf8', target:'es2020',
+  define:{__CHROME_CSS__:JSON.stringify(await css('chrome.css')), __NOTICE__:JSON.stringify(await storefront('announcement.html'))}
+});
+if (Buffer.byteLength(boot.code) >= 6000) throw Error('Storefront loader exceeds 6 KB');
+await writeFile(resolve(publicDir,'salla-points-widget.js'),boot.code);
 const theme = await transform(await storefront('theme.js'), {
   minify: true, charset:'utf8', target:'es2020',
   define: {
-    __NATIVE_CSS__:JSON.stringify(await storefront('native.css')),
-    __SECTION_CSS__:JSON.stringify(await storefront('sections.css')),
-    __NOTICE__:JSON.stringify(await storefront('announcement.html')),
+    __NATIVE_CSS__:JSON.stringify(await css('native.css')),
+    __SECTION_CSS__:JSON.stringify(await css('sections.css')),
     __HOME__:JSON.stringify(await storefront('home.html')),
     __ABOUT__:JSON.stringify(await storefront('about.html')),
   }
 });
 const menu = await readFile(resolve(root,'ui/salla-account-menu.js'),'utf8');
-await writeFile(resolve(publicDir, 'lib/salla-account-menu.js'),menu+'\n;'+theme.code);
+await writeFile(resolve(publicDir, 'lib/salla-account-menu.js'),theme.code+'\n;'+(await transform(menu,{minify:true,charset:'utf8',target:'es2020'})).code);
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));
