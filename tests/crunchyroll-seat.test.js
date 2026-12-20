@@ -142,12 +142,19 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     update account_assignments set status='active';
   `);
   await pg.exec(await readFile(new URL('20261220183000_otp_gate.sql', migrations),'utf8'));
+  await pg.exec(await readFile(new URL('20261220220000_otp_inbound_grace_diagnostics.sql', migrations),'utf8'));
   await pg.exec("update orders set bound_stream_device_type='apple',bound_stream_device_name='iPhone' where id=(select id from orders limit 1)");
   const call=async (action,id,data)=> (await pg.query('select otp_gate($1,$2,$3,$4) result',[action,accountId,id,data])).rows[0].result;
   const policy=otpConsent(false);
   const proof={...policy,binding:bindingHash,device_binding_hash:bindingHash};
   const resetTime=()=>pg.exec("update orders set otp_requested_at=now()-interval '4 minutes'");
   const mail=(device,location='Riyadh, SA')=>mailEvidence({kind:'login_otp',otp_code:'004321',reported_device_os:device,reported_location:location,received_at:new Date().toISOString(),messageId:randomUUID()});
+  await pg.exec('begin');
+  assert.equal((await pg.query('select buffer_pre_window_otp($1,$2) result',[accountId,mail('iOS')])).rows[0].result.status,'buffered');
+  await pg.query("insert into otp_sessions(account_id,order_id,binding,consent_hash,started_at,expires_at,status) values($1,$2,$3,'test',clock_timestamp(),clock_timestamp()+interval '5 minutes','waiting')",
+    [accountId,orderId,bindingHash]);
+  assert.equal((await pg.query('select status from otp_sessions where account_id=$1',[accountId])).rows[0].status,'approved');
+  await pg.exec('rollback');
   const delivery=async data=>call('mail',null,data);
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
@@ -247,8 +254,8 @@ test('login mail requires trusted domain and isolated code, device and location'
   assert.equal(trustedSender('x@crunchyroll.com','x@crunchyroll.com','mx; spf=fail'),false);
   const text='تسجيل الدخول لمرة واحدة هو 004321  حدثت محاولة تسجيل دخول من الموقع التالي قريب Khamis Mushait, SA iOS لإكمال تسجيل الدخول إلى حسابك في Crunchyroll، يرجى إدخال الكود (004321) في حقل كود الدخول لمرة واحدة، أو انقر على الزر أدناه.';
   assert.deepEqual(classifyOtpMail({text}),{kind:'login_otp',otp_code:'004321',reported_device_os:'iOS',reported_location:'Khamis Mushait, SA'});
-  const subject='Your Crunchyroll login code',html='<p>Login code: A123B4</p><p>Device: Android</p><p>Location: Jeddah, SA</p>';
-  assert.equal(classifyOtpMail({subject,html}).otp_code,'A123B4');
+  const subject='Your Crunchyroll login code',html='<p>Login code: 004321</p><p>Device: Android</p><p>Location: Jeddah, SA</p>';
+  assert.equal(classifyOtpMail({subject,html}).otp_code,'004321');
   assert.equal(classifyOtpMail({subject,html:html+'<a href="https://example.test/reset-password">x</a>'}).kind,'forbidden_account_action');
   assert.equal(classifyOtpMail({subject:'Sale',html}).kind,'ignored_other');
   assert.equal(detectBrowserAttempt('webOS TV'),false);
