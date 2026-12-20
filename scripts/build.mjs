@@ -44,6 +44,7 @@ const lookupNav = singleOrderHomeShell.match(/<header class="portal-nav"[\s\S]*?
 if (!lookupNav) throw new Error("Missing lookup navigation");
 const orderProgress = await readFile(resolve(root, "ui/order-progress.html"), "utf8");
 const lookupFooter = await readFile(resolve(root, "ui/lookup-footer.html"), "utf8");
+const navigationStyle = `<style>${await readFile(resolve(root, "ui/portal-navigation.css"), "utf8")}</style>`;
 const orderProgressStyle = `<style>${await readFile(resolve(root, "ui/order-progress.css"), "utf8")}</style>`;
 const trackLoadingStyle = '<style>#portalLoading{min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:14px;background:#080f1d;color:#f8fafc;font-weight:700}#portalLoading img{display:block;width:48px;height:48px;object-fit:contain;animation:portalLoadingPulse 1.5s ease-in-out infinite}#portal:has(> *) + #portalLoading{display:none}@keyframes portalLoadingPulse{50%{opacity:.55;transform:scale(.95)}}@media(prefers-reduced-motion:reduce){#portalLoading img{animation:none}}</style>';
 // Both entry pages share the same navigation and footer. Keep information page returns on the anime host.
@@ -81,7 +82,7 @@ const withHoneypot = html => html.includes('src="/lib/honeypot-client.js') ? htm
 const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)
-  .replace("</head>", () => orderProgressStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
+  .replace("</head>", () => orderProgressStyle + navigationStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
 const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
@@ -143,7 +144,7 @@ await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(t
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
-const infoStyle = singleOrderHome.match(/<style>[\s\S]*?<\/style>/)?.[0] || '';
+const infoStyle = lookupStyle + navigationStyle;
 for (const [name, info] of Object.entries(infoPages)) {
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="${portalThemeColor}"><title>${info.title} | أدفانسد برو</title>${localFont}${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav.replace(' aria-current="page"', '')}<main class="info-main"><a class="info-back" href="/">→ العودة إلى بوابة الاستعلام</a><header class="info-intro"><span class="info-eyebrow">${info.eyebrow}</span><h1>${info.title}</h1><p>${info.description}</p></header><div class="info-content">${info.body}</div></main>${lookupFooter}</div></body></html>`;
   await writeFile(resolve(publicDir, `${name}.html`), html, 'utf8');

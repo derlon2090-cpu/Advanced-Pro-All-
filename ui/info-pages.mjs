@@ -58,7 +58,7 @@ export const infoPages = {
     eyebrow: 'مركز المساعدة',
     description: 'جهّز رقم طلبك ثم تواصل معنا عبر قناة الدعم المتاحة.',
     body: `<p class="info-note">انسخ رقم الطلب من فاتورة سلة قبل التواصل. لا ترسل كلمة مرورك أو رمز الوصول.</p>
-      <section>${heading('support', 'طلب مراجعة')}<p>أدخل رقم الطلب لتجهيز رسالة الدعم.</p><label for="supportOrder">رقم الطلب</label><input id="supportOrder" data-support-order inputmode="numeric" maxlength="30" placeholder="رقم الطلب"><a class="info-action" data-support-whatsapp href="https://wa.me/" target="_blank" rel="noopener">التواصل عبر واتساب ←</a></section>
+      <section>${heading('support', 'طلب مراجعة')}<p>أدخل رقم الطلب لتجهيز رسالة الدعم.</p><label for="supportOrder">رقم الطلب</label><input id="supportOrder" data-support-order inputmode="numeric" maxlength="30" placeholder="رقم الطلب"><a class="info-action" data-support-whatsapp href="https://wa.me/" target="_blank" rel="noopener noreferrer">تجهيز رسالة واتساب ←</a></section>
       <section>${heading('faq', 'الأسئلة الشائعة')}<details><summary>أين أجد رقم الطلب؟</summary><p>تجده في فاتورة سلة أو رسالة تأكيد الشراء.</p></details><details><summary>تأخر وصول الطلب، ماذا أفعل؟</summary><p>افتح بوابة الاستعلام برقم الطلب، ثم أرسل الرقم للدعم إذا استمرت المشكلة.</p></details><details><summary>كيف أنقل الاشتراك إلى جهاز آخر؟</summary><p>قد تتاح فرصة نقل واحدة بعد تأكيد آخر 4 أرقام من الجوال المسجل في سلة، وفق حالة طلبك.</p></details><details><summary>ماذا لو انتهت مهلة الخزنة؟</summary><p>أعد التحقق من الطلب والجهاز. إن تعذر الوصول، أرسل رقم الطلب للدعم.</p></details><details><summary>ما الفرق بين البوابات؟</summary><p>بوابة الاستعلام تعرض حالة الطلب وتوجهك إلى بوابة التسليم المناسبة لمنتجك.</p></details></section>`,
   },
 };

@@ -1,0 +1,110 @@
+/* Shared footer links for order lookup and Crunchyroll. */
+.single-home .clean-footer .footer-links { flex-wrap:nowrap; white-space:nowrap; }
+.single-home .clean-footer .footer-links a { position:relative; display:inline-flex; align-items:center; min-height:32px; }
+.single-home .footer-links svg.portal-wide {
+  display:block; width:18px; height:18px; flex:none; pointer-events:none;
+  color:#ff9954; stroke:currentColor;
+}
+.single-home .footer-links a:focus-visible { outline:2px solid #ffab68; outline-offset:3px; border-radius:4px; }
+.single-home .footer-links [data-quick-view="status"] svg { color:#94a3b8; }
+.single-home:has(:is([data-portal-health],.status-overview)[data-status="operational"]) .footer-links [data-quick-view="status"] svg { color:#42cf83; }
+.single-home:has(:is([data-portal-health],.status-overview)[data-status="degraded"]) .footer-links [data-quick-view="status"] svg { color:#fbbf24; }
+.single-home .clean-footer .footer-links a::after {
+  content:""; position:absolute; inset-inline:0; bottom:1px; margin-inline:auto;
+  width:18px; height:2px; border-radius:2px; background:#f47521;
+}
+.single-home .clean-footer .footer-links a:is(:hover,:focus-visible)::after { transform:scaleX(1.45); }
+@media (prefers-reduced-motion:no-preference) {
+  .single-home .clean-footer .footer-links a::after { transition:transform .18s ease; }
+}
+@media (min-width:741px) {
+  /* Keep separators outside the text so each underline stays centered. */
+  .single-home .clean-footer .footer-links { gap:26px; }
+  .single-home .clean-footer .footer-links a + a::before { position:absolute; inset-inline-start:-13px; margin:0; transform:translateX(50%); }
+}
+@media (max-width:740px) {
+  .single-home .clean-footer .footer-links { gap:clamp(7px,2.25vw,14px); }
+  .single-home .clean-footer .footer-links a + a::before { display:none; }
+  .single-home .clean-footer .footer-links a { font-size:clamp(10px,3.05vw,.78rem); }
+}
+@media (max-width:1050px) {
+  .single-home .clean-footer .footer-links a { flex-direction:column; justify-content:center; gap:3px; min-height:50px; padding-bottom:5px; }
+  .single-home .footer-links svg.portal-wide { width:16px; height:16px; }
+  .portal-mobile-menu summary::-webkit-details-marker { display:none; }
+  .portal-mobile-menu nav { max-height:calc(100dvh - 84px); overflow-y:auto; }
+}
+@media (min-width:651px) and (max-width:800px) {
+  .single-home .footer-brand small { display:none; }
+}
+@media (max-width:650px) {
+  .single-home .clean-footer .footer-row { justify-content:center; }
+  .single-home .clean-footer { padding-inline:clamp(8px,calc(5vw - 8px),16px); }
+}
+
+/* Match the wide navigation breakpoint. Keep compact screens on the original layout. */
+@media (min-width:1051px) {
+  .single-home > .portal-nav, .single-home > .clean-footer {
+    padding-inline:max(5vw,calc((100vw - 1440px)/2));
+    background:#0c111c;
+  }
+  .single-home > .portal-nav {
+    grid-template-columns:1fr auto auto; gap:14px;
+    min-height:60px; padding-block:10px;
+  }
+  .single-home .portal-links, .single-home .portal-compact, .single-home .footer-brand span { display:none; }
+  .single-home .portal-brand { gap:8px; }
+  .single-home .portal-brand img { width:38px; height:38px; }
+  .single-home .portal-brand strong { font-size:1.05rem; font-weight:800; }
+  .single-home .portal-brand small { font-size:.62rem; letter-spacing:.09em; }
+  .single-home .portal-nav :is(.account-vip,.portal-store) {
+    display:inline-flex; align-items:center; justify-content:center;
+    gap:8px; min-height:36px; padding:5px 13px; border-radius:8px;
+    font-size:.86rem; font-weight:600; line-height:1.5; white-space:nowrap;
+  }
+  .single-home .portal-nav .account-vip {
+    color:#ffe6cf; border-color:#f475216b; background:linear-gradient(110deg,#f475211c,#f4752110);
+  }
+  .single-home .vip-star { color:#ff903f; font-size:1.1rem; line-height:1; }
+  .single-home .account-vip-soon {
+    margin-inline-start:4px; padding:2px 7px; border-radius:6px;
+    background:#f4752126; color:#ffab68; font-weight:700;
+  }
+  .single-home .portal-store { border:1px solid #ffffff26; color:#e2e8f0; background:#ffffff0c; text-decoration:none; }
+  .single-home .portal-store:is(:hover,:focus-visible) { border-color:#fb923c; background:#f475211a; }
+  .single-home :is(.portal-store,.footer-badges) svg {
+    display:block; width:16px; height:16px; fill:none; stroke:currentColor;
+    stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+  }
+  .single-home > .clean-footer {
+    --lookup-footer-display:grid;
+    display:grid; grid-template-columns:auto 1fr auto; align-items:center;
+    gap:12px; padding-block:8px; text-align:right; border-top:1px solid #ffffff24;
+  }
+  .single-home .clean-footer::before { content:none; }
+  .single-home .footer-row { display:contents; }
+  .single-home .footer-brand { grid-column:1; grid-row:1; }
+  .single-home .footer-brand img { width:34px; height:34px; }
+  .single-home .footer-end {
+    grid-column:2; grid-row:1; flex-direction:column-reverse; align-items:flex-start;
+    gap:4px; margin:0; padding:0; border:0;
+  }
+  .single-home .footer-end .copyright { color:#a3adbe; font-size:.71rem; line-height:1.5; }
+  .single-home .footer-badges.portal-wide { display:flex; gap:7px; }
+  .single-home .footer-badges:not(.portal-wide) { display:none; }
+  .single-home .footer-badges span {
+    display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border:0;
+    background:#ffffff0b; color:#b8c4d6; font-size:.69rem; line-height:1.5;
+  }
+  .single-home .footer-badges svg { width:12px; height:12px; }
+  .single-home .footer-badges span:first-child svg { color:#52d399; stroke-width:2.5; }
+  .single-home .clean-footer .footer-links { grid-column:3; grid-row:1; flex-direction:row-reverse; }
+  .single-home .footer-links .portal-wide { display:inline; }
+  .single-home .clean-footer .footer-links a {
+    --icon-size:18px; --icon-gap:7px;
+    gap:var(--icon-gap); font-size:.82rem; font-weight:600;
+  }
+  .single-home .clean-footer .footer-links a::after { inset-inline-start:calc(var(--icon-size) + var(--icon-gap)); }
+  .single-home .clean-footer .footer-links a + a::before {
+    inset-inline-start:auto; inset-inline-end:-13px; transform:translateX(-50%);
+  }
+}

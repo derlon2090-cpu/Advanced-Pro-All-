@@ -164,7 +164,8 @@ test('build emits host-specific pages and official environment defaults', async 
     for (const [, href, key, content] of links) {
       assert.equal(href, 'https://advpro.app/' + key + suffix);
       assert.match(content, /<svg class="portal-wide"[^>]*aria-hidden="true"/);
-      if (key === 'terms-warranty') assert.equal(content.split('</svg>').at(-1).trim(), title);
+      assert.match(content, /width="18" height="18" fill="none" stroke="#ff9954"/);
+      if (key === 'terms-warranty') assert.equal(content.split('</svg>').at(-1).trim(), '<span>' + title + '</span>');
     }
   }
   assert.match(chatgpt, /بوابة تفعيل وإدارة اشتراك ChatGPT/);
