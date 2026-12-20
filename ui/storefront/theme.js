@@ -182,27 +182,29 @@
     });
     return host;
   }
-  sections.home=block('home',__HOME__);
-  sections.about=block('about',__ABOUT__);
-  // Let Salla rank the products and render current prices, stock and cart actions.
-  sections.products=document.createElement('section');
-  sections.products.id='ap-products';
-  sections.products.setAttribute('aria-labelledby','ap-sales-title');
-  const head=document.createElement('div');
-  const heading=document.createElement('h2');
-  heading.id='ap-sales-title';
-  const accent=document.createElement('strong');
-  accent.textContent='مبيعًا';
-  heading.append('الأكثر ',accent);
-  const more=document.createElement('a');
-  more.href='/products?source=sales';
-  more.textContent='عرض الكل';
-  more.setAttribute('aria-label','عرض كل المنتجات الأكثر مبيعًا');
-  head.append(heading,more);
-  const sales=document.createElement('salla-products-list');
-  sales.setAttribute('source','sales');
-  sales.setAttribute('limit','4');
-  sections.products.append(head,sales);
+  function prepareHome(){
+    sections.home=block('home',__HOME__);
+    sections.about=block('about',__ABOUT__);
+    // Let Salla rank the products and render current prices, stock and cart actions.
+    sections.products=document.createElement('section');
+    sections.products.id='ap-products';
+    sections.products.setAttribute('aria-labelledby','ap-sales-title');
+    const head=document.createElement('div');
+    const heading=document.createElement('h2');
+    heading.id='ap-sales-title';
+    const accent=document.createElement('strong');
+    accent.textContent='مبيعًا';
+    heading.append('الأكثر ',accent);
+    const more=document.createElement('a');
+    more.href='/products?source=sales';
+    more.textContent='عرض الكل';
+    more.setAttribute('aria-label','عرض كل المنتجات الأكثر مبيعًا');
+    head.append(heading,more);
+    const sales=document.createElement('salla-products-list');
+    sales.setAttribute('source','sales');
+    sales.setAttribute('limit','4');
+    sections.products.append(head,sales);
+  }
 
   function showSections(event){
     if(document.body.hasAttribute('data-ap-home') && event.target.closest?.('[data-testid="mobile-bottom-bar-categories"]')){
@@ -264,6 +266,7 @@
       reviews(null);
       return;
     }
+    if (!sections.home)prepareHome();
     if (!sections.home.isConnected) main.prepend(sections.home);
     if (!sections.about.isConnected) main.append(sections.about);
     if (!sections.products.isConnected) sections.home.after(sections.products);
@@ -271,8 +274,10 @@
     reviews(one('.s-testimonials .scroll-carousel__track',main));
   }
   let queued=false;
+  window.advproThemeReady=true;
   new MutationObserver(()=>{
     if (queued) return;
+    if (!document.getElementById('ap-notice') && !/\/p\d+\/?$/.test(location.pathname)) window.advproHeader?.();
     queued=true;
     requestAnimationFrame(()=>{queued=false;sync()});
   }).observe(document.body,{childList:true,subtree:true});

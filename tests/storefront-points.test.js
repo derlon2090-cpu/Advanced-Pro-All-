@@ -96,7 +96,8 @@ test('store chrome is ready before the menu download and product points load on 
     window.advproProductReady();
     window.advproProductReady();
     assert.equal(scripts.length,2);
-    assert.equal(scripts[1].src,'https://advpro.app/lib/salla-product-points.js');
+    assert.match(scripts[1].src,/^https:\/\/advpro\.app\/lib\/salla-product-points\.js\?v=[a-f0-9]{12}$/);
+    assert.match(scripts[0].src,/salla-account-menu\.js\?v=[a-f0-9]{12}$/);
   }
 });
 test('Salla menu resolves nested orders and delayed profile before showing the balance', async () => {

@@ -8,16 +8,17 @@
     script.src='https://advpro.app/lib/'+file;
     d.head.append(script);
   }
-  const points=()=>load('advpro-product-points','salla-product-points.js');
+  const points=()=>load('advpro-product-points',__POINTS_FILE__);
   if(w.location.origin!=='https://advanced-pro.com')return points();
   if(w.advproHeader)return;
-  load('advpro-account-menu','salla-account-menu.js?v=2');
+  load('advpro-account-menu',__MENU_FILE__);
   w.advproProductReady=points;
   if(/\/p\d+\/?$/.test(w.location.pathname)||d.querySelector('.product-single .product-form,.product-form .sticky-product-bar'))points();
   else try{if(w.salla?.url?.is_page?.('product.single'))points()}catch{}
   const style=d.createElement('style');
   style.textContent=__CHROME_CSS__;
   d.head.append(style);
+  d.fonts?.load('700 15px APCairo','أ').catch(()=>{});
   const notice=d.createElement('div');
   notice.id='ap-notice';
   notice.dir='rtl';
@@ -62,5 +63,13 @@
   w.navigation?.addEventListener('currententrychange',mount);
   w.matchMedia?.('(min-width:1024px)').addEventListener?.('change',mount);
   mount();
+  // Salla can replace the entire header before the full theme arrives.
+  if(d.body){
+    const observer=new MutationObserver(()=>{
+      if(w.advproThemeReady)return observer.disconnect();
+      if(!notice.isConnected || !links.isConnected && w.innerWidth>=1024)mount();
+    });
+    observer.observe(d.body,{childList:true,subtree:true});
+  }
   if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',mount,{once:true});
 })();

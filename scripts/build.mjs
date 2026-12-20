@@ -113,12 +113,6 @@ await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), reso
 const storefront = file => readFile(resolve(root, 'ui/storefront',file),'utf8');
 await writeFile(resolve(publicDir, 'lib/salla-product-points.js'), widget.code);
 const css = async file => (await transform(await storefront(file), {loader:'css', minify:true, charset:'utf8'})).code;
-const boot = await transform(await storefront('boot.js'), {
-  minify:true, charset:'utf8', target:'es2020',
-  define:{__CHROME_CSS__:JSON.stringify(await css('chrome.css')), __NOTICE__:JSON.stringify(await storefront('announcement.html'))}
-});
-if (Buffer.byteLength(boot.code) >= 6000) throw Error('Storefront loader exceeds 6 KB');
-await writeFile(resolve(publicDir,'salla-points-widget.js'),boot.code);
 const theme = await transform(await storefront('theme.js'), {
   minify: true, charset:'utf8', target:'es2020',
   define: {
@@ -129,7 +123,16 @@ const theme = await transform(await storefront('theme.js'), {
   }
 });
 const menu = await readFile(resolve(root,'ui/salla-account-menu.js'),'utf8');
-await writeFile(resolve(publicDir, 'lib/salla-account-menu.js'),theme.code+'\n;'+(await transform(menu,{minify:true,charset:'utf8',target:'es2020'})).code);
+const bundle = theme.code+'\n;'+(await transform(menu,{minify:true,charset:'utf8',target:'es2020'})).code;
+await writeFile(resolve(publicDir, 'lib/salla-account-menu.js'),bundle);
+const asset = (name,code) => JSON.stringify(name+"?v="+createHash("sha256").update(code).digest("hex").slice(0,12));
+const boot = await transform(await storefront('boot.js'), {
+  minify:true, charset:'utf8', target:'es2020',
+  define:{__POINTS_FILE__:asset("salla-product-points.js",widget.code),__MENU_FILE__:asset("salla-account-menu.js",bundle),
+    __CHROME_CSS__:JSON.stringify(await css('chrome.css')), __NOTICE__:JSON.stringify(await storefront('announcement.html'))}
+});
+if (Buffer.byteLength(boot.code) >= 6000) throw Error('Storefront loader exceeds 6 KB');
+await writeFile(resolve(publicDir,'salla-points-widget.js'),boot.code);
 await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
 await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
 await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));

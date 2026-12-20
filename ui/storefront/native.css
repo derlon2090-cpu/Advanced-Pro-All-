@@ -1,3 +1,6 @@
+body .store-footer__inner,body .store-footer__bottom{background:transparent!important}
+body .store-footer :is(a,p,h2,h3,span,.copyright-text){color:#f6f8fc}
+@font-face{font-family:APCairo;src:url(https://advpro.app/assets/fonts/Cairo-Latin.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF}
 body[data-ap-home]:not(.color-mode-dark){background:white;color:#081e3b}
 body[data-ap-home] :is(.s-block--photos-slider,.s-block--main-links,.s-block--store-features){display:none!important}
 /* Keep Salla's initial banner visible until the interactive hero is mounted. */
