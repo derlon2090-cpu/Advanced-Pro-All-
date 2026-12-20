@@ -364,16 +364,22 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
   .single-home .footer-badges span:first-child svg { color:#52d399; stroke-width:2.5; }
   .single-home .clean-footer .footer-links { grid-column:3; grid-row:1; flex-direction:row-reverse; }
   .single-home .footer-links .portal-wide { display:inline; }
-  .single-home .clean-footer .footer-links a { font-size:.82rem; font-weight:600; }
+  .single-home .clean-footer .footer-links a {
+    --icon-size:18px; --icon-gap:7px;
+    gap:var(--icon-gap); font-size:.82rem; font-weight:600;
+  }
+  .single-home .footer-links svg {
+    width:var(--icon-size); height:var(--icon-size); flex:none; pointer-events:none;
+    fill:none; color:#ff9954; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round;
+  }
+  .single-home .clean-footer .footer-links a::after { inset-inline-start:calc(var(--icon-size) + var(--icon-gap)); }
+  .single-home .footer-links a:focus-visible { outline:2px solid #ffab68; outline-offset:3px; border-radius:4px; }
   .single-home .clean-footer .footer-links a + a::before {
     inset-inline-start:auto; inset-inline-end:-13px; transform:translateX(-50%);
   }
-  .single-home .footer-links a[data-quick-view="status"]::before {
-    content:""; width:7px; height:7px; margin-inline-end:7px; border-radius:50%; background:#94a3b8;
-  }
-  .single-home .clean-footer .footer-links a[data-quick-view="status"]::after { inset-inline-start:14px; }
-  .single-home:has([data-portal-health][data-status="operational"]) .footer-links a[data-quick-view="status"]::before { background:#42cf83; }
-  .single-home:has([data-portal-health][data-status="degraded"]) .footer-links a[data-quick-view="status"]::before { background:#fbbf24; }
+  .single-home .footer-links [data-quick-view="status"] svg { color:#94a3b8; }
+  .single-home:has([data-portal-health][data-status="operational"]) .footer-links [data-quick-view="status"] svg { color:#42cf83; }
+  .single-home:has([data-portal-health][data-status="degraded"]) .footer-links [data-quick-view="status"] svg { color:#fbbf24; }
 }
 
 /* The Crunchyroll entry uses the lookup shell. The dashboard keeps its own mast and layout. */

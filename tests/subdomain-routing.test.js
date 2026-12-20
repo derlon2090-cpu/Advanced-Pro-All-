@@ -157,8 +157,16 @@ test('build emits host-specific pages and official environment defaults', async 
   assert.match(home, /singleOrderLookup/);
   assert.match(admin, /لوحة الإدارة/);
   assert.match(crunchyroll, /بوابة كرانشي رول/);
-  assert.match(crunchyroll, /<footer class="clean-footer"[^>]*>[\s\S]*?href="https:\/\/advpro\.app\/terms-warranty\?from=anime"[^>]*>قوانين كرانشي رول<\/a>/);
-  assert.match(home, /<footer class="clean-footer"[^>]*>[\s\S]*?data-quick-view="terms-warranty">الشروط والضمان<\/a>/);
+  for (const [page, suffix, title] of [[home, '', 'الشروط والضمان'], [crunchyroll, '?from=anime', 'قوانين كرانشي رول']]) {
+    const footer = page.match(/<footer class="clean-footer"[^>]*>([\s\S]*?)<\/footer>/)[1];
+    const links = [...footer.matchAll(/<a href="([^"]+)" data-quick-view="([^"]+)">([\s\S]*?)<\/a>/g)];
+    assert.deepEqual(links.map(link => link[2]), ['status', 'privacy-security', 'terms-warranty', 'support']);
+    for (const [, href, key, content] of links) {
+      assert.equal(href, 'https://advpro.app/' + key + suffix);
+      assert.match(content, /<svg class="portal-wide"[^>]*aria-hidden="true"/);
+      if (key === 'terms-warranty') assert.equal(content.split('</svg>').at(-1).trim(), title);
+    }
+  }
   assert.match(chatgpt, /بوابة تفعيل وإدارة اشتراك ChatGPT/);
   assert.match(compensate, /بوابة التعويض والاستبدال الفوري/);
   assert.doesNotMatch(home, /id="lookup"|id="admin"|id="signIn"|id="service"/);
