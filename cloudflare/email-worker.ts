@@ -34,8 +34,8 @@ export default {
       return;
     }
     const subject = String(message.headers.get('subject') || '').toLowerCase();
-    const isAllowed = from.includes('google.com') || from.includes('crunchyroll.com') ||
-      from.includes('openai.com') || subject.includes('crunchyroll') ||
+    const isAllowed = from.includes('google.com') ||
+      from.includes('openai.com') ||
       subject.includes('openai') || subject.includes('chatgpt') || subject.includes('gmail');
     if (!isAllowed) return;
     const raw = await new Response(message.raw).text();

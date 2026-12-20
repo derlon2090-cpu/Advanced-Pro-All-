@@ -371,7 +371,7 @@ test('Crunchyroll shows the delayed and expired recovery UI using server window 
   assert.match(new URL(field('approvalSupport').href).searchParams.get('text'), /33[\s\S]*Samsung Smart TV/);
   state.status = 'link_opened';
   paint();
-  assert.match(field('inboxStatus').textContent, /فُتح رابط الموافقة الرسمي/);
+  assert.match(field('inboxStatus').textContent, /تم التحقق/);
   assert.equal(field('approvalRecovery').hidden, true);
   assert.equal(field('refreshButton').hidden, true);
 });

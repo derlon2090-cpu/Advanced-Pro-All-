@@ -134,10 +134,11 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal(row.auth_mode,'otp');
   const account = { mailbox_alias:'screen@example.test', encrypted_connection:{ password:encryptPassword('seat-password') }, account_mode:'shared' };
   await pg.exec(`
-    alter table orders add column if not exists registered_city_name text, add column if not exists has_warranty boolean default true;
+    alter table orders add column if not exists registered_city_name text, add column if not exists has_warranty boolean default true,
+      add column if not exists locked_device_fingerprint_hash text;
     alter table account_assignments add column if not exists customer_expires_at timestamptz, add column if not exists status text default 'active';
     alter table email_accounts add column if not exists mailbox_alias text;
-    update orders set locked_os_name='iOS',registered_city_name='Riyadh',has_warranty=true;
+    update orders set locked_os_name='iOS',registered_city_name='Riyadh',has_warranty=true,locked_device_fingerprint_hash='verified-test-device';
     update account_assignments set status='active';
   `);
   await pg.exec(await readFile(new URL('20261220183000_otp_gate.sql', migrations),'utf8'));
@@ -168,18 +169,20 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     return res;
   }
   for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,410);
-  for(const route of ['request-otp','poll-otp','vault-reveal'])assert.equal((await api(route)).code,403);
+  for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
   assert.equal((await api('vault-reveal',{...accept,consent_version:1})).code,403);
   const vault=await api('vault-reveal',accept);
   assert.equal(vault.code,200,JSON.stringify(vault.body));
   assert.equal(vault.body.account_email,account.mailbox_alias);
+  assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone'})).body.status,'ok');
   assert.doesNotMatch(JSON.stringify(vault.body),/password|seat-password|ciphertext/i);
   assert.equal((await delivery(mail('iOS'))).status,'unsolicited_otp_attempt');
   const second=randomUUID();
   await pg.query("insert into orders(id,order_number,service_type,payment_status,status,device_bind_token_hash,expires_at) values($1,'23','crunchyroll','paid','delivered',$2,now()+interval '1 day')",[second,bindingHash]);
   await pg.query("insert into account_assignments(order_id,email_account_id,status) values($1,$2,'active')",[second,accountId]);
   await call('consent',second,proof);
+  assert.equal((await call('verify_device',second,{...proof,device_category:'apple',device_label:'iPhone'})).status,'ok');
   assert.equal((await api('request-otp')).body.status,'waiting');
   assert.equal((await call('request',second,proof)).status,'busy_lock');
   assert.equal((await api('request-otp')).code,200);
@@ -196,6 +199,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     {browser_strikes:2,vault_frozen:true,warranty_voided:true,has_warranty:false});
   await call('unfreeze',orderId,{});await call('reset_quota',orderId,{});
   for(const [device,location,status] of [['iOS','Paris, FR','blocked'],['Android','Riyadh, SA','blocked'],['iOS','Jeddah, SA','allowed_with_note']]){
+    await pg.exec("update otp_sessions set expires_at=now()-interval '1 second'");
     await resetTime();await api('request-otp');
     assert.equal((await delivery(mail(device,location))).status,status);
   }
@@ -204,6 +208,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.doesNotMatch(JSON.stringify(polls),/https?:|sealed|password/);
   await pg.exec("update email_accounts set account_mode='private'");
   await pg.exec("update otp_sessions set reveal_expires_at=now()-interval '1 second',sealed=null");
+  await pg.exec("update otp_sessions set expires_at=now()-interval '1 second'");
   const privateProof={...proof,...otpConsent(true)};
   await call('reset_quota',orderId,{});await resetTime();
   await call('consent',orderId,privateProof);
@@ -216,10 +221,28 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.equal((await delivery(mailEvidence({...danger,messageId:randomUUID(),received_at:new Date().toISOString()}))).status,'forbidden_email_action');
     assert.equal((await call('poll',orderId,privateProof)).status,'frozen');
   }
+  await call('unfreeze',orderId,{});
+  await call('exceptional_reset',orderId,{reason:'verified master-account outage'});
+  await pg.exec("update email_accounts set account_mode='shared'");
+  await call('consent',orderId,proof);
+  assert.equal((await call('request',orderId,proof)).status,'waiting');
+  assert.equal((await delivery(mail('iOS'))).status,'approved');
+  assert.equal(publicOtp(await call('poll',orderId,proof)).otp_code,'004321');
+  const confirmed=()=>mailEvidence({kind:'login_confirmed',reported_device_os:'iOS',reported_location:'Riyadh, SA',received_at:new Date().toISOString(),messageId:randomUUID()});
+  assert.equal((await delivery(confirmed())).status,'login_confirmed');
+  assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_reset_available');
+  assert.equal((await call('request',orderId,proof)).status,'reset_confirmation_required');
+  assert.equal((await call('request',orderId,{...proof,reset_confirmed:true})).status,'waiting');
+  assert.equal((await delivery(mail('iOS'))).status,'approved');
+  assert.equal((await delivery(confirmed())).status,'login_confirmed');
+  assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_final');
+  assert.equal((await call('request',orderId,{...proof,reset_confirmed:true})).status,'login_confirmed_final');
   assert.doesNotMatch(JSON.stringify((await pg.query('select metadata from audit_logs')).rows),/004321|https?:|ciphertext/);
 });
 
 test('login mail requires trusted domain and isolated code, device and location',()=>{
+  assert.deepEqual(classifyOtpMail({subject:'Successful login',text:'Device: iOS\nLocation: Riyadh, SA'}),
+    {kind:'login_confirmed',reported_device_os:'iOS',reported_location:'Riyadh, SA'});
   assert.equal(trustedSender('x@crunchyroll.com.evil','x@crunchyroll.com'),false);
   assert.equal(trustedSender('x@crunchyroll.com','x@crunchyroll.com','mx; spf=fail'),false);
   const text='تسجيل الدخول لمرة واحدة هو 004321  حدثت محاولة تسجيل دخول من الموقع التالي قريب Khamis Mushait, SA iOS لإكمال تسجيل الدخول إلى حسابك في Crunchyroll، يرجى إدخال الكود (004321) في حقل كود الدخول لمرة واحدة، أو انقر على الزر أدناه.';

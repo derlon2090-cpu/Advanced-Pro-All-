@@ -189,7 +189,10 @@ export default async function handler(request, response) {
   let deviceVerified = Boolean(verifiedSession);
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
-  if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') return bindingError(response, order, strictBinding.code);
+  if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') {
+    if (['request-otp','poll-otp','verify-otp-device'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    return bindingError(response, order, strictBinding.code);
+  }
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   if (request.method==='POST' && ['claim_reward','reward_status'].includes(request.body?.action) && (!request.query?._route || request.query._route==='invite-claim'))
     return claimReward(database,request,response,order);
@@ -234,13 +237,13 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
-  if (['request-otp','poll-otp'].includes(action)) {
+  if (['request-otp','poll-otp','verify-otp-device'].includes(action)) {
     if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
       return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
-    if (!order.bound_stream_device_type && !['tv','apple','android','windows','linux','chromeos','console'].includes(request.body?.device_category)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
-    return sendOtp(response,await gate(database,action==='request-otp'?'request':'poll',assignment.email_account_id,order.id,
-      {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category,reset_confirmed:request.body?.reset_confirmed===true}));
+    if (action!=='verify-otp-device' && !order.bound_stream_device_type) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    return sendOtp(response,await gate(database,action==='verify-otp-device'?'verify_device':action==='request-otp'?'request':'poll',assignment.email_account_id,order.id,
+      {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category,device_label:request.body?.device_label,reset_confirmed:request.body?.reset_confirmed===true}));
   }
   const credentialsPrepared = () => Boolean(!order.vault_frozen && state.active && assignedAccount &&
     !['expired','revoked'].includes(assignment?.status) &&

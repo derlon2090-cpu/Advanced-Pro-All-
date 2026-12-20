@@ -43,13 +43,10 @@ test('official hosts route to isolated portal documents', async () => {
   assert.ok(config.redirects.some(route => hostOf(route) === 'www.advpro.app' && route.statusCode === 301 && route.destination === 'https://advpro.app/:path*'));
 });
 
-test('legacy approval routes reach the OTP-only rejection', async () => {
+test('legacy approval rewrites are removed', async () => {
   const config = JSON.parse(await read('vercel.json'));
-  const handler = await read('api/public/crunchyroll.js');
-  for (const route of ['reset-screen', 'open-approval']) {
-    assert.ok(config.rewrites.some(rewrite => rewrite.source === `/api/public/crunchyroll/${route}` &&
-      rewrite.destination === `/api/public/crunchyroll?_route=${route}`), `${route} must reach the API`);
-    assert.ok(handler.includes(route) && handler.includes('OTP_ONLY'));
+  for (const route of ['messages','start-reauth','open-approval','window-status','reopen-window']) {
+    assert.ok(!config.rewrites.some(rewrite => rewrite.source === `/api/public/crunchyroll/${route}`));
   }
 });
 

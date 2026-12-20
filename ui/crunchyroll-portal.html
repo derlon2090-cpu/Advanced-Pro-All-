@@ -13,7 +13,7 @@
 .device-presets{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}
 .service-shell{min-height:100dvh}.issue-explanation{display:block;margin-top:10px;padding:12px;border:1px solid #ffffff24;border-radius:12px;background:#0e1220eb;color:#e2e8f0;line-height:1.7}
 #dashboard.first-vault > :not(.dashboard-head,.details-columns),
-    #dashboard.first-vault .details-columns > :not(.vault-card),
+    #dashboard.first-vault .details-columns > :not(.vault-card,.device-card,.otp-step),
     #dashboard.first-vault .dashboard-head > div > :not(.order-ref){display:none!important}
     #dashboard.first-vault .details-columns {display:block;max-width:680px;margin-inline:auto}
   </style>
@@ -53,7 +53,7 @@
     .service-page #entry .field-shell input{border-color:#45608d;background:#09142b}
 </style>
   <style>
-    .dashboard{display:grid;gap:16px}.dashboard-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 18px;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:rgba(11,18,36,.92)}.dashboard-head>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dashboard-head span{color:#fdba74;font-weight:900}.dashboard-head strong{padding:6px 10px;border-radius:999px;color:#86efac;background:#14532d66;font-size:.76rem}.reauth-gate{padding:17px;border:1px solid #ea580c55;border-radius:15px;background:#7c2d1228}.reauth-gate p{color:#cbd5e1;line-height:1.7;font-size:.82rem}.reauth-gate .primary{width:100%;min-height:50px;padding:10px}.watermark{padding:7px 10px;border-radius:9px;color:#64748b;background:#050a18;font:700 .68rem Consolas,monospace;text-align:center}.smart-help{margin-top:0}.smart-help summary{color:#fdba74;font-weight:900;cursor:pointer}.smart-help p{margin:13px 0 0;color:#cbd5e1;line-height:1.8}.review-prompt{margin-top:15px;padding:12px;border:1px solid #166534;border-radius:12px;background:#052e2044;color:#bbf7d0;text-align:center}.review-prompt button{border:0;background:transparent;color:#fbbf24;font-weight:900}.feature-actions .primary{min-height:48px;padding:10px 16px}.dash-grid{gap:16px}.guides{margin-top:0}
+    .dashboard{display:grid;gap:16px}.dashboard-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 18px;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:rgba(11,18,36,.92)}.dashboard-head>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dashboard-head span{color:#fdba74;font-weight:900}.dashboard-head strong{padding:6px 10px;border-radius:999px;color:#86efac;background:#14532d66;font-size:.76rem}.reauth-gate{padding:17px;border:1px solid #ea580c55;border-radius:15px;background:#7c2d1228}.reauth-gate p{color:#cbd5e1;line-height:1.7;font-size:.82rem}.reauth-gate .primary{width:100%;min-height:50px;padding:10px}.watermark{padding:7px 10px;border-radius:9px;color:#64748b;background:#050a18;font:700 .68rem Consolas,monospace;text-align:center}.smart-help{margin-top:0}.smart-help summary{color:#fdba74;font-weight:900;cursor:pointer}.smart-help p{margin:13px 0 0;color:#cbd5e1;line-height:1.8}.feature-actions .primary{min-height:48px;padding:10px 16px}.dash-grid{gap:16px}.guides{margin-top:0}
     @media(max-width:650px){.dashboard-head{align-items:stretch;flex-direction:column}.dashboard-head .soft{width:100%}.dash-grid{gap:16px}}
 </style>
   <style>
@@ -63,11 +63,11 @@
     .seat-choice:has(input:checked){border-color:#f47521;background:#f4752121}.seat-choice input,.seat-consent input{accent-color:#f47521}
     .seat-choice strong,.seat-choice small,.seat-label,.seat-consent{display:block}.seat-choice small{color:#cbd5e1;margin-top:4px}
     .seat-label input,.screen-alert input{display:block;width:100%;margin-block:6px 12px;padding:10px;background:#050a18;color:#fff;border:1px solid #516077;border-radius:8px}
-    .seat-consent{margin:12px 0}.seat-card .primary{width:100%}.screen-alert{border:1px solid #fd7b5a;border-radius:12px;background:#431f23;color:#ffe2d4;padding:14px;margin-bottom:12px}.screen-alert strong{display:block}
+    .seat-consent{margin:12px 0}.seat-card .primary{width:100%}
     .restock-notice{margin-top:16px;padding:18px;border:1px solid #f6ad55;border-radius:15px;background:#fff7ed;color:#78350f}.restock-notice h3{margin:0 0 6px}.restock-notice p{margin:6px 0 12px;line-height:1.65}.restock-notice form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}.restock-notice input,.restock-notice button{min-width:0;min-height:44px;padding:9px 11px;border-radius:9px;font:inherit}.restock-notice input{border:1px solid #d8b49a;background:#fff}.restock-notice input::placeholder{direction:rtl;text-align:right}.restock-notice button{border:0;background:#c2410c;color:#fff;font-weight:800}.restock-notice button:disabled{opacity:.6}.restock-notice #restockNoticeStatus{margin:10px 0 0}@media(max-width:700px){.restock-notice form{grid-template-columns:1fr}}
   </style>
   <style>
-    .dashboard{gap:18px}.dashboard-head{overflow:hidden;position:relative}.dashboard-head:before,.decor-card:before{content:"";position:absolute;inset:0 18% auto;height:1px;background:linear-gradient(90deg,transparent,#fb923caa,transparent);box-shadow:0 0 30px 7px #ea580c33;pointer-events:none}.dashboard-head:after,.decor-card:after{content:"";position:absolute;width:130px;height:130px;border:1px solid #f9731624;border-radius:50%;left:-64px;bottom:-82px;box-shadow:0 0 0 24px #f9731608;pointer-events:none}.decor-card{position:relative;overflow:hidden;border-color:#ffffff1a!important;background:linear-gradient(145deg,#0f172a 0%,#0b1224 72%)!important;box-shadow:0 18px 55px #02061775,inset 0 1px #ffffff0a!important}.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.summary-card{min-height:154px}.summary-card small{display:block;color:#94a3b8;margin-bottom:13px}.summary-card strong{position:relative;z-index:1;display:block;color:#f8fafc;font-size:clamp(1.15rem,2.4vw,1.55rem)}.summary-card .summary-sub{position:relative;z-index:1;margin:9px 0 0;color:#cbd5e1;font-size:.78rem;line-height:1.7}.summary-card .good-text{color:#86efac}.vault-card,.activation-card{width:100%}.vault-head,.activation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.vault-head p,.activation-head p{margin:7px 0 0;color:#94a3b8;line-height:1.75}.vault-lock-badge,.one-shot-badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 11px;border:1px solid #fb923c55;border-radius:999px;background:#9a34122b;color:#fdba74;font-size:.74rem;font-weight:900}.activation-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;padding:0;list-style:none;counter-reset:steps}.activation-steps li{padding:10px;border:1px solid #ffffff14;border-radius:11px;background:#071426;color:#cbd5e1;font-size:.78rem}.activation-steps li:before{counter-increment:steps;content:counter(steps);display:inline-grid;place-items:center;width:22px;height:22px;margin-left:6px;border-radius:50%;background:#ea580c;color:#fff;font-weight:900}.client-guard{margin-bottom:16px;padding:15px;border:1px solid #fb923c55;border-radius:14px;background:linear-gradient(135deg,#7c2d1238,#071426);color:#ffedd5;line-height:1.8}.client-guard strong{display:block;color:#fdba74}.seat-selector-panel{margin:0 0 16px;padding:16px;border:1px solid #ffffff17;border-radius:15px;background:#071426}.seat-selector-panel h3{margin:0 0 6px}.seat-selector-panel>p{margin:0;color:#94a3b8}.strict-consent{display:flex;align-items:flex-start;gap:10px;margin:14px 0;padding:13px;border:1px solid #ffffff17;border-radius:12px;background:#050a18;color:#e2e8f0;line-height:1.8}.strict-consent input{flex:0 0 auto;margin-top:5px;accent-color:#ea580c}.approval-gate{padding:16px;border:1px solid #ffffff17;border-radius:15px;background:#071426}.approval-gate .primary{width:100%}.approval-gate .primary:disabled{filter:saturate(.35);opacity:.45}.live-inbox{margin-top:18px;padding-top:18px;border-top:1px solid #ffffff16}.anime-page.order-details-open .clean-footer{display:none!important}.dashboard .delivery-pending{margin-top:12px}.dashboard .cred{margin-top:2px}.dashboard .ap-security-log{scroll-margin-top:20px}
+    .dashboard{gap:18px}.dashboard-head{overflow:hidden;position:relative}.dashboard-head:before,.decor-card:before{content:"";position:absolute;inset:0 18% auto;height:1px;background:linear-gradient(90deg,transparent,#fb923caa,transparent);box-shadow:0 0 30px 7px #ea580c33;pointer-events:none}.dashboard-head:after,.decor-card:after{content:"";position:absolute;width:130px;height:130px;border:1px solid #f9731624;border-radius:50%;left:-64px;bottom:-82px;box-shadow:0 0 0 24px #f9731608;pointer-events:none}.decor-card{position:relative;overflow:hidden;border-color:#ffffff1a!important;background:linear-gradient(145deg,#0f172a 0%,#0b1224 72%)!important;box-shadow:0 18px 55px #02061775,inset 0 1px #ffffff0a!important}.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.summary-card{min-height:154px}.summary-card small{display:block;color:#94a3b8;margin-bottom:13px}.summary-card strong{position:relative;z-index:1;display:block;color:#f8fafc;font-size:clamp(1.15rem,2.4vw,1.55rem)}.summary-card .summary-sub{position:relative;z-index:1;margin:9px 0 0;color:#cbd5e1;font-size:.78rem;line-height:1.7}.summary-card .good-text{color:#86efac}.vault-card,.activation-card{width:100%}.vault-head,.activation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.vault-head p,.activation-head p{margin:7px 0 0;color:#94a3b8;line-height:1.75}.vault-lock-badge,.one-shot-badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 11px;border:1px solid #fb923c55;border-radius:999px;background:#9a34122b;color:#fdba74;font-size:.74rem;font-weight:900}.activation-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;padding:0;list-style:none;counter-reset:steps}.activation-steps li{padding:10px;border:1px solid #ffffff14;border-radius:11px;background:#071426;color:#cbd5e1;font-size:.78rem}.activation-steps li:before{counter-increment:steps;content:counter(steps);display:inline-grid;place-items:center;width:22px;height:22px;margin-left:6px;border-radius:50%;background:#ea580c;color:#fff;font-weight:900}.client-guard{margin-bottom:16px;padding:15px;border:1px solid #fb923c55;border-radius:14px;background:linear-gradient(135deg,#7c2d1238,#071426);color:#ffedd5;line-height:1.8}.client-guard strong{display:block;color:#fdba74}.seat-selector-panel{margin:0 0 16px;padding:16px;border:1px solid #ffffff17;border-radius:15px;background:#071426}.seat-selector-panel h3{margin:0 0 6px}.seat-selector-panel>p{margin:0;color:#94a3b8}.strict-consent{display:flex;align-items:flex-start;gap:10px;margin:14px 0;padding:13px;border:1px solid #ffffff17;border-radius:12px;background:#050a18;color:#e2e8f0;line-height:1.8}.strict-consent input{flex:0 0 auto;margin-top:5px;accent-color:#ea580c}.anime-page.order-details-open .clean-footer{display:none!important}.dashboard .delivery-pending{margin-top:12px}.dashboard .cred{margin-top:2px}.dashboard .ap-security-log{scroll-margin-top:20px}
     /* Order details use one summary row and two independent, equal columns. */
     .anime-page.order-details-open .hero{min-height:0;padding:28px 20px 54px}
     .anime-page.order-details-open .hero h1{font-size:clamp(1.6rem,3vw,2.3rem);margin:0 0 10px}
@@ -90,7 +90,6 @@
     .credential-unlock-form .strict-consent input{width:auto;min-width:auto;flex:0 0 auto;margin-top:5px;padding:0;box-shadow:none!important}
     .credential-unlock-form .strict-consent span{min-width:0}
     .seat-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
-    #approvalAction{margin-top:16px}#approvalAction .strict-consent{margin-top:0}#approvalAction .primary{width:100%}.approval-explain{display:block;margin:11px 2px 0;color:#cbd5e1;line-height:1.7}
     .seat-mode{min-width:0;text-align:right;padding:14px;border:1px solid #ffffff25;border-radius:14px;background:#071426;color:#f8fafc;line-height:1.6;display:flex;align-items:flex-start;gap:11px}
     .seat-mode-icon{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#f9731624;color:#fdba74;font-size:1.1rem}.seat-mode-copy{min-width:0;display:block}.seat-mode-copy strong{display:block}.seat-device-proof{display:inline-block;margin-top:7px;padding:3px 8px;border-radius:999px;background:#14532d55;color:#bbf7d0;font-size:.72rem;font-style:normal}
     .seat-mode[aria-pressed="true"]{border-color:#f97316;background:#9a341233}
@@ -149,8 +148,6 @@
     .credential-quick-actions{display:grid;gap:9px;margin-top:6px}.credential-quick-actions .primary{min-height:52px;background:linear-gradient(100deg,#ff593d,#ffa62b,#ff5537);color:#111;box-shadow:0 4px 18px #f4752166}.credential-quick-actions .mini{width:100%}
     #credentialFields .cred-row{border:1px solid #f4752170;background:#ffffff08;box-shadow:inset 0 1px #ffffff0d}#credentialFields .cred-row label{color:#fdba74}#credentialFields .cred-value code{color:#fff;font-size:.93rem}
     .self-reset{display:grid;gap:9px;margin-top:14px;padding:13px;border:1px solid #ffffff24;border-radius:13px;background:#ffffff08}.self-reset label{font-size:.78rem;color:#cbd5e1;line-height:1.6}.self-reset input{width:100%;padding:11px;border-radius:9px;text-align:center;letter-spacing:.35em}.self-reset button{width:100%;background:linear-gradient(100deg,#e36b20,#f6a451);color:#111;border:1px solid #ffa65e}.self-reset button:disabled{opacity:.5}.self-reset small{min-height:1em;color:#fca5a5}
-    .matched-approval{display:block;width:max-content;max-width:100%;margin:12px auto;padding:8px 12px;border:1px solid #2baf5a;border-radius:999px;background:#10b9811b;color:#70df92;font-weight:800;font-size:.83rem}
-    .matched-location{display:block;margin:0 auto 9px;color:#cbd5e1;text-align:center;font-size:.8rem}
     .blocked-toast{position:fixed;z-index:70;top:clamp(18px,17vh,145px);left:clamp(12px,5vw,72px);width:min(460px,calc(100vw - 24px));padding:18px 18px 25px;border:1px solid #fb7185;border-radius:17px;background:linear-gradient(130deg,#422025f2,#231722f5);color:#fff;box-shadow:0 18px 45px #0009;backdrop-filter:blur(20px);overflow:hidden;animation:toastIn .18s ease-out}.blocked-toast strong{display:block;font-size:1.15rem}.blocked-toast p{margin:8px 0;color:#ffe4e6;line-height:1.7}.blocked-toast small{color:#fecdd3}.blocked-toast-progress{position:absolute;bottom:0;right:0;width:100%;height:5px;background:linear-gradient(90deg,#ff554e,#ffb15d);transform-origin:right;animation:toastProgress 4s linear forwards}@keyframes toastProgress{to{transform:scaleX(0)}}@keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 
     .anime-page:not(.order-details-open) .hero-status,.anime-page:not(.order-details-open) .hero-brand{display:none}
@@ -174,7 +171,7 @@
     .seat-mode,.cred-row,.approval-gate,.seat-selector-panel{backdrop-filter:blur(16px)}
     @media(max-width:699px){.anime-page.order-details-open .hero{min-height:238px;padding:20px 18px 24px}.anime-page.order-details-open .hero-copy{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto;gap:12px 8px}.hero-status{grid-column:1;grid-row:1;justify-self:start;gap:5px}.hero-pill{min-height:29px;padding:4px 8px;font-size:.65rem}.hero-brand{grid-column:1/-1;grid-row:2;font-size:1.2rem}.brand-mark{width:38px;height:38px;border-width:6px}.brand-mark:after{width:25px;height:25px;top:-4px;right:-9px}.anime-page.order-details-open .hero h1{grid-column:1/-1;grid-row:3;white-space:normal;font-size:clamp(1.5rem,6vw,2rem)}.anime-page.order-details-open .hero-switch-order{grid-column:2;grid-row:1;justify-self:end;align-self:start;min-height:48px;padding:7px 10px;font-size:.8rem}}
 
-    @media(min-width:700px){.details-columns{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"vault approval" "device approval"}.vault-card{grid-area:vault}.device-card{grid-area:device}.approval-card{grid-area:approval}}
+    @media(min-width:700px){.details-columns{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"vault approval" "device approval"}.vault-card{grid-area:vault}.device-card{grid-area:device}}
     @media(min-width:1150px){.details-columns{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"vault device approval";align-items:stretch}}
     @media(max-width:699px){.anime-page.order-details-open .hero{padding:24px 16px 28px}.anime-page.order-details-open .hero-copy{flex-direction:column;align-items:stretch;text-align:center;gap:14px}.anime-page.order-details-open .hero-copy:before{flex:none}.anime-page.order-details-open .hero-switch-order{align-self:center}.service-page.anime-page.order-details-open .stage{width:calc(100% - 24px)}.anime-page.order-details-open .dashboard-head{margin-inline:-12px;padding:12px}.portal-steps{gap:3px;margin-top:8px}.portal-steps:before{right:13%;left:13%}.step-number{width:42px;height:42px;font-size:1rem}.portal-steps:before{top:21px}.step-label{font-size:.69rem;line-height:1.5}.details-columns>.card{padding:18px}.device-card .seat-choices{grid-template-columns:1fr}}
     @media(max-width:699px){.blocked-toast{top:14px;left:12px}}
@@ -220,20 +217,6 @@
     }
     .device-locked-note { margin: 8px 0 12px; text-align: center; color: #b6c5d5; font-size: .72rem; }
     .device-locked-note strong { color: #86efac; }
-    .approval-card.is-arrived .live-inbox { margin: 0; padding: 0; border: 0; }
-    .approval-card .approval-preview.show { display: grid; position: relative; gap: 10px; padding: 12px; border: 1px solid #6ee7b762; border-radius: 14px; background: radial-gradient(ellipse at 85% 0,#10b98137,transparent 58%), #10212a; box-shadow: inset 0 1px #b0fbd645, 0 0 20px #0fd89b32; }
-    .approval-preview .matched-approval { margin: 5px auto 0; padding: 4px 9px; text-align: center; }
-    .approval-received-at { position: absolute; inset-block-start: -10px; inset-inline-start: 50%; transform: translateX(50%); padding: 2px 7px; border: 1px solid #86efac40; border-radius: 999px; background: #16342f; white-space: nowrap; color: #dcfce7; font-size: .67rem; }
-    .approval-message-title,.approval-expiry { padding: 9px; border: 1px solid #ffffff20; border-radius: 9px; background: #ffffff0d; color: #f8fafc; font-size: .81rem; font-weight: 800; text-align: center; }
-    .approval-match-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
-    .approval-match-chips > * { max-width: 100%; padding: 3px 7px; border: 1px solid #ffffff22; border-radius: 999px; background: #071426; color: #d1fae5; font-size: .71rem; overflow-wrap: anywhere; }
-    .approval-expiry { display: grid; gap: 5px; }
-    .approval-expiry progress { width: 100%; height: 6px; direction: ltr; overflow: hidden; border: 0; border-radius: 8px; background: #ffffff1c; accent-color: #34d399; }
-    .approval-expiry progress::-webkit-progress-bar { background: #ffffff1c; }
-    .approval-expiry progress::-webkit-progress-value { background: linear-gradient(90deg,#34d399,#fb923c); }
-    .approval-verification-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-    .approval-preview #featureAction { width: 100%; min-height: 44px; border: 1px solid #ffc18d; background: linear-gradient(100deg,#ff693c,#ffc775 55%,#fb7838); color: #241207; font-weight: 900; }
-    .approval-preview #featureHint { color: #bfcbd7; font-size: .7rem; text-align: center; }
     .device-reset-controls { grid-column: 1/-1; display: grid; gap: 8px; padding: 8px; border-block-start: 1px solid #f88f5188; border-radius: 10px; background: #b653211c; }
     .device-reset-toggle {
       width: 100%; min-height: 42px; padding: 8px; border: 1px solid #ffb377; border-radius: 10px;
@@ -246,7 +229,6 @@
     .device-reset-controls .self-reset .device-reset-toggle {
       background: linear-gradient(115deg,#f38a43,#ffc08b 48%,#f1893f); box-shadow: 0 5px 18px #ed741540;
     }
-    #approvalCard:focus-visible { outline: 2px solid #fb923c; outline-offset: 3px; }
     @keyframes reset-drawer-open { from { opacity: 0; transform: translateY(-4px); } }
     @media(prefers-reduced-motion:reduce){.device-reset-controls{animation:none}}
     .device-reset-feedback { grid-column: 1/-1; padding: 0 8px 8px; color: #f8dcc7; font-size: .77rem; line-height: 1.55; }
@@ -267,12 +249,12 @@
     @media(min-width:700px) and (max-width:1149px){.details-columns{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"vault device approval";gap:11px;align-items:stretch}.details-columns>.card{padding:14px}.details-columns h2{font-size:1rem}.details-columns .otp-display{gap:5px}.details-columns .otp-display span{height:58px}.details-secondary{grid-template-columns:2fr 1fr}.anime-page.order-details-open .hero-copy{grid-template-columns:1fr auto minmax(260px,1.4fr) 1fr;gap:9px}.hero-pill{font-size:.7rem}.hero-brand{font-size:1.05rem}.anime-page.order-details-open .hero h1{font-size:1.55rem}.anime-page.order-details-open .hero-switch-order{font-size:.77rem;padding:8px}}
     .portal-steps{direction:rtl}.portal-steps li{direction:rtl}
     .vault-card h2:before,.device-card h2:before,.approval-card h2:before{color:#ff7934;font:900 1.2em Tahoma,Arial;vertical-align:baseline}
-    .vault-card h2:before{content:"01 "}.device-card h2:before{content:"02 "}.approval-card h2:before{content:"03 "}
+    .vault-card h2:before{content:"01 "}.device-card h2:before{content:"02 "}
     .credential-unlock-form button[type="submit"]{font-size:1.12rem;font-weight:900}
     .seat-mode{min-height:66px;align-items:center;gap:10px}.seat-mode-icon{width:26px;height:26px;flex:none;border:2px solid #737b8d;border-radius:50%;background:transparent;color:transparent;font-size:0}.seat-mode[aria-pressed="true"] .seat-mode-icon{border-color:#ff7934;background:radial-gradient(circle,#ff7934 0 43%,transparent 47%)}
     .seat-mode-copy{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 8px;width:100%}.seat-mode-copy strong{grid-column:1;grid-row:1}.seat-mode-copy small{grid-column:2;grid-row:1;text-align:left;overflow-wrap:anywhere}.seat-device-proof{grid-column:1/-1;grid-row:2;justify-self:start}
     @media(max-width:699px){.seat-mode-copy small{font-size:.74rem}.vault-card h2:before,.device-card h2:before,.approval-card h2:before{font-size:1em}}
-    @media(max-width:699px){.details-columns{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"vault device" "approval approval";gap:8px;align-items:stretch}.details-columns>.card{padding:10px;border-radius:15px}.details-columns h2{font-size:.78rem;line-height:1.45}.vault-head,.activation-head{min-height:0;margin-bottom:8px}.vault-head p,.device-card .activation-head p,.approval-card .activation-head p{display:none}.credential-unlock>strong{font-size:.76rem}.credential-unlock>p{font-size:.68rem;line-height:1.45;margin:5px 0}.anime-page .credential-unlock-form{gap:6px}.credential-unlock-form>label:first-child{font-size:.65rem}.otp-display{gap:3px;margin:2px 0}.otp-display span{height:45px;min-width:0;border-radius:8px;font-size:1.35rem}.credential-unlock-form button[type="submit"]{min-height:43px;padding:5px;font-size:.8rem}.credential-unlock-form .strict-consent{font-size:.62rem;line-height:1.4}.credential-unlock-form .strict-consent input{margin-top:2px}.seat-mode-options{gap:6px;margin:6px 0}.seat-mode{min-height:61px;padding:6px;gap:5px;border-radius:9px}.seat-mode-icon{width:17px;height:17px;border-width:1px}.seat-mode-copy{display:block}.seat-mode-copy strong{font-size:.76rem}.seat-mode-copy small{font-size:.62rem;text-align:right;line-height:1.25}.seat-device-proof{font-size:.57rem;padding:2px 3px}.device-card .client-guard{padding:6px;font-size:.61rem;line-height:1.4;margin-bottom:7px}.device-card .device-confirm-panel{margin:6px 0;gap:4px}.device-confirm-panel .soft{min-height:39px;padding:5px;font-size:.68rem}.device-confirm-panel .message{font-size:.62rem;line-height:1.3}.device-card .seat-selector-panel{padding:7px}.device-card .seat-choice{padding:6px}.approval-card{grid-column:1/-1}.approval-card h2{font-size:1rem}.details-secondary{gap:8px}}
+    @media(max-width:699px){.details-columns{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"vault device" "approval approval";gap:8px;align-items:stretch}.details-columns>.card{padding:10px;border-radius:15px}.details-columns h2{font-size:.78rem;line-height:1.45}.vault-head,.activation-head{min-height:0;margin-bottom:8px}.vault-head p,.device-card .activation-head p,.approval-card .activation-head p{display:none}.credential-unlock>strong{font-size:.76rem}.credential-unlock>p{font-size:.68rem;line-height:1.45;margin:5px 0}.anime-page .credential-unlock-form{gap:6px}.credential-unlock-form>label:first-child{font-size:.65rem}.otp-display{gap:3px;margin:2px 0}.otp-display span{height:45px;min-width:0;border-radius:8px;font-size:1.35rem}.credential-unlock-form button[type="submit"]{min-height:43px;padding:5px;font-size:.8rem}.credential-unlock-form .strict-consent{font-size:.62rem;line-height:1.4}.credential-unlock-form .strict-consent input{margin-top:2px}.seat-mode-options{gap:6px;margin:6px 0}.seat-mode{min-height:61px;padding:6px;gap:5px;border-radius:9px}.seat-mode-icon{width:17px;height:17px;border-width:1px}.seat-mode-copy{display:block}.seat-mode-copy strong{font-size:.76rem}.seat-mode-copy small{font-size:.62rem;text-align:right;line-height:1.25}.seat-device-proof{font-size:.57rem;padding:2px 3px}.device-card .client-guard{padding:6px;font-size:.61rem;line-height:1.4;margin-bottom:7px}.device-card .device-confirm-panel{margin:6px 0;gap:4px}.device-confirm-panel .soft{min-height:39px;padding:5px;font-size:.68rem}.device-confirm-panel .message{font-size:.62rem;line-height:1.3}.device-card .seat-selector-panel{padding:7px}.device-card .seat-choice{padding:6px}.details-secondary{gap:8px}}
     @media(min-width:700px) and (max-width:850px){.seat-mode-copy{display:block}.seat-mode-copy strong,.seat-mode-copy small{display:block;text-align:right}.seat-mode-copy small{font-size:.68rem;line-height:1.35;overflow-wrap:normal}.seat-device-proof{display:inline-block}.details-columns h2{font-size:.9rem}.hero-brand .brand-mark{width:42px;height:42px}}
     @media(max-width:699px){#credentialFields .cred-row{padding:8px;border-radius:10px}#credentialFields .cred-row label{font-size:.62rem}#credentialFields .cred-value{display:flex;flex-wrap:wrap;gap:5px}#credentialFields .cred-value code{flex-basis:100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;font-size:.72rem}#credentialFields .mini{padding:5px 7px;font-size:.62rem}.credential-quick-actions .primary{font-size:.76rem;min-height:44px;padding:6px}.self-reset{padding:7px}.self-reset label{font-size:.66rem}.self-reset button{font-size:.7rem;padding:5px}}
     @media(max-width:359px){.footer-audit{display:none}.footer-protection{width:90px;max-width:90px}}
@@ -323,52 +305,10 @@
     @media(max-width:699px){ .crunchy-expiry-layer { position:relative; inset:auto; margin-block:0 14px; padding:4px 0; } .is-subscription-expired .details-columns { min-height:0; } .crunchy-expiry-icon{width:70px;height:61px;font-size:3rem} }
     .portal-steps { padding-block-start: 14px; }
     .portal-steps:before { top: 38px; }
-    .portal-steps #stepApproval .step-label { width: fit-content; margin-inline: auto; white-space: normal; }
-    .portal-steps #stepApproval.is-current .step-label { box-shadow: 0 5px 10px -7px #ff8738; }
-    .approval-column { display: grid; gap: 12px; align-self: start; min-width: 0; padding-block-start: 9px; }
-    @media (min-width: 700px) { .approval-column { grid-area: approval; } }
-    @media (max-width: 699px) { .approval-column { grid-column: 1/-1; } .portal-steps:before { top: 35px; } }
-    #approvalCard {
-      position: relative; grid-area: auto; min-height: 0; height: auto; overflow: visible; padding: 22px 15px 15px;
-      border: 1px solid #fb944db0!important; border-radius: 18px;
-      background: radial-gradient(ellipse at 85% 0%, #ec782c3d, transparent 67%), linear-gradient(155deg,#262331,#121b2d 62%,#0a1322)!important;
-      box-shadow: inset 0 0 17px #f475212c, 0 0 26px #f4752138!important;
-    }
-    #approvalCard:after { display: none; }
-    .approval-window-badge {
-      position: absolute; z-index: 1; inset-block-start: 0; left: 50%; transform: translate(-50%,-50%);
-      width: max-content; max-width: calc(100% - 20px); padding: 4px 10px; border: 1px solid #ffffff30;
-      border-radius: 999px; background: #2c3039; color: #f0ddd0; font-size: .7rem; font-weight: 800; text-align: center;
-    }
-    #approvalCard .activation-head { margin-block-end: 12px; }
-    #approvalCard .activation-head p { display: block; margin-block-start: 4px; font-size: .74rem; line-height: 1.55; }
-    #approvalCard .live-inbox { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; }
-    #approvalCard .mail-match-hint {
-      display: flex; align-items: center; justify-content: space-between; gap: 5px 8px; flex-wrap: wrap;
-      margin: 0; padding: 7px 9px; border: 1px solid #ffffff25; border-radius: 10px;
-      background: #0a1323a6; box-shadow: none; color: #e2e8f0; font-size: .74rem;
-    }
-    .approval-device-chip { max-width: 100%; padding: 3px 7px; border: 1px solid #ffffff26; border-radius: 999px; overflow-wrap: anywhere; }
+    @media (min-width: 700px) { }
+    @media (max-width: 699px) { .portal-steps:before { top: 35px; } }
     #inboxStatus { margin:0; padding:10px 12px; border:1px solid #fb923c55; border-radius:10px; background:#fb923c15; color:#ffd0a7; font-size:.82rem; line-height:1.55; }
     .is-complete #inboxStatus { border-color:#34d39970; background:#34d39918; color:#a7efc4; }
-    #approvalFeedback { margin:0; }
-    #approvalFeedback:empty { display:none; }
-    .approval-refresh { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #f38244aa; border-radius: 12px; background: #151b29; color: #ffab70; font-weight: 800; }
-    .approval-refresh:disabled { opacity: .68; cursor: default; }
-    #approvalCard.is-arrived { border-color: #57d3a5!important; padding: 12px; box-shadow: inset 0 0 24px #34d39920, 0 0 24px #34d39945!important; }
-    #approvalCard.is-arrived .live-inbox { margin: 0; }
-    #approvalCard.is-expired { border-color: #fb6476!important; background: radial-gradient(ellipse at 80% 0%,#e63b5340,transparent 65%),#141929!important; box-shadow: 0 0 24px #e63b5350!important; }
-    #approvalCard.is-expired .approval-window-badge { background:#472630; color:#fecdd3; border-color:#fb64766b; }
-    .approval-recovery { display:grid; gap:9px; margin-block-start:10px; }
-    .approval-recovery-note, .approval-delay { padding:10px; border:1px solid #f59b4355; border-radius:11px; background:#f59b4314; color:#fce3c7; font-size:.76rem; line-height:1.65; }
-    .is-expired .approval-recovery-note { background:#f43f5e14; border-color:#fb647650; color:#ffe3e8; }
-    .approval-recovery-note p { margin:3px 0 0; }
-    .approval-recovery-note ol { margin:6px 0 0; padding-inline-start:19px; }
-    .approval-recovery button, .approval-support { width:100%; min-height:40px; border-radius:10px; padding:7px 9px; font-size:.77rem; font-weight:800; }
-    .approval-recovery button { border:1px solid #ffab68; background:linear-gradient(105deg,#a65019,#fb9c46); color:#fff7ed; }
-    .approval-recovery button:disabled { opacity:.55; }
-    .approval-support { display:grid; place-items:center; border:1px solid #4ade8070; background:#176044; color:#dcfce7; text-align:center; text-decoration:none; }
-    .approval-delay button { margin-block-start:6px; padding:4px 8px; border:1px solid #fb923c55; border-radius:8px; background:#ffffff09; color:#ffddb1; font-size:.72rem; }
     @media(prefers-reduced-motion:reduce){.details-columns>.card{transition:none}}
     .anime-page.order-details-open #dashboard .dashboard-head{padding:0;min-height:0;background:linear-gradient(90deg,#3b241c,#151b26 76%);border-bottom:1px solid #343d49;justify-content:center}
     #dashboard .order-strip{display:flex;align-items:center;justify-content:center;flex-flow:row nowrap;gap:0;white-space:nowrap;padding:6px 0;width:100%;font-size:.77rem;line-height:1.4;color:#e0d5cb}
@@ -379,18 +319,6 @@
     #dashboard .order-strip #dashboardStatus.is-pending{color:#fdba74}
     #dashboardStatus:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
     #dashboard .order-strip .strip-device{min-width:0;overflow:hidden}
-    #approvalCountdown:not([hidden]){
-      position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
-      width:min(204px,100%);aspect-ratio:1;margin:10px auto 14px;container-type:inline-size;
-      color:#c9cbd2;background:radial-gradient(circle,#101827 57%,transparent 69%);
-      font:450 12px/1.45 Cairo,Tahoma,sans-serif;text-align:center
-    }
-    #approvalCountdown[hidden]{display:none}
-    #approvalCountdown svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:8;overflow:visible;pointer-events:none}
-    #approvalArc{transform:rotate(-90deg);transform-origin:center;filter:drop-shadow(0 0 3px #ff9528ab) drop-shadow(0 0 9px #f878234d);transition:stroke-dashoffset 1s linear}
-    #approvalCountdown>span{font:inherit;font-size:5.55cqi;color:#c7cbd5}
-    #approvalClock{font:700 22cqi/1.15 Arial,sans-serif;font-variant-numeric:tabular-nums;color:#ffb15e;text-shadow:0 0 14px #ff892929;letter-spacing:-.035em}
-    #approvalCountdown>small{font:500 4.95cqi/1.5 Cairo,Tahoma,sans-serif;color:#b3baca}
     #credentialFields .credential-countdown{
       display:block;padding:7px 11px 10px;border-radius:9px;background:#16343c;
       font:450 .8rem/1.6 Cairo,Tahoma,sans-serif;color:#e0e9eb!important;font-variant-numeric:tabular-nums
@@ -401,7 +329,7 @@
       animation:vaultDrain var(--vault-duration,60s) linear forwards}
     .vault-time-fill::after{content:"";position:absolute;right:-4px;top:-1px;width:8px;height:8px;border-radius:50%;background:#ffcf80;box-shadow:0 0 5px 2px #ffb349,0 0 12px 3px #ff8d3277}
     @keyframes vaultDrain{to{width:0}}
-    @media(prefers-reduced-motion:reduce){#approvalArc{transition:none}.vault-time-fill{animation:none;width:var(--vault-left,100%)}}
+    @media(prefers-reduced-motion:reduce){.vault-time-fill{animation:none;width:var(--vault-left,100%)}}
     @media(max-width:699px){#credentialFields .credential-countdown{font-size:.69rem;padding:6px 7px 9px}}
     #trustedDevice{overflow:hidden;text-overflow:ellipsis}
     #copyDashboardNumber{font:inherit;font-size:.7rem;line-height:1.25;border:1px solid #ffffff45;border-radius:5px;background:#241918;color:#ffede1;min-height:0;padding:2px 6px}
@@ -429,6 +357,7 @@
 <style>
 #dashboard .details-columns{display:block!important;max-width:680px;margin:auto}
 #dashboard .device-card,#approvalCard,#refreshButton,#dashboard .portal-steps,#troubleshooter,.strip-reset{display:none!important}
+#dashboard:has(.otp-step:not([hidden])) .device-card{display:block!important}
 #dashboard .vault-card{width:100%;box-sizing:border-box}
 #credentialFields .cred-row{padding:15px;border-radius:16px;backdrop-filter:blur(14px);line-height:1.8}
 [data-otp-panel]>*{margin:6px 0}
@@ -436,6 +365,8 @@
 [data-value]{font:bold 1.8rem monospace;letter-spacing:.13em}
 [data-warning],.otp-denied{border:1px solid #fb923c50;background:#fb923c12;color:#fed7aa;padding:10px;border-radius:12px;font-size:.88rem}
 .otp-step{position:relative;grid-column:1/-1;max-width:560px;width:100%;margin:18px auto 4px;padding:24px 16px 16px;border:1px solid #ffffff14;border-radius:16px;background:#ffffff08;backdrop-filter:blur(12px);text-align:right;display:grid;gap:9px;box-shadow:none}.otp-step h2{margin:4px 0 0;font-size:1.12rem}.otp-step h2 em{font-style:normal;color:#f47521}.otp-step p,.otp-step small{margin:0;color:#aab4c3;font-size:.78rem;line-height:1.65}.otp-step .otp-badge{position:absolute;top:-14px;right:18px;padding:4px 12px;border:1px solid #ffffff21;border-radius:99px;background:#263140;color:#cbd5e1;font-size:.72rem}.otp-step[data-state="waiting"] .otp-badge,.otp-step[data-state="expired_retryable"] .otp-badge{color:#fdba74;background:#5b321f}.otp-step[data-state^="login_confirmed"] .otp-badge,.otp-step[data-state="revealed"] .otp-badge{color:#86efac;background:#174132}.otp-step .otp-device,.otp-step .otp-inner{padding:10px 12px;border:1px solid #ffffff14;border-radius:11px;background:#ffffff0a}.otp-step .otp-device strong{color:#e2e8f0}.otp-step .otp-inner{min-height:72px}.otp-step [data-result] bdi{font-size:1.8rem;font-weight:800;letter-spacing:.16em;color:#fff;font-variant-numeric:tabular-nums}.otp-step [data-result] small{display:block}.otp-step button{min-height:39px;border:1px solid #ffffff20;border-radius:9px;background:#f47521;color:white;font:700 .82rem Tahoma,Arial;cursor:pointer}.otp-step>[data-request]{width:100%}.otp-step button:disabled{cursor:default;background:#ffffff12;color:#aab4c3}.otp-step[data-state="waiting"]>[data-request],.otp-step[data-state="login_confirmed_reset_available"]>[data-request]{background:#ffffff12;color:#e2e8f0}.otp-step progress{width:100%;height:5px;accent-color:#f47521}.otp-step [data-reset-confirm]{display:block;margin:8px 0;color:#e2e8f0;font-size:.74rem}.otp-step [hidden]{display:none!important}
+.otp-step .otp-badge{right:50%;transform:translateX(50%);white-space:nowrap}.otp-step .otp-device{display:flex;align-items:center;justify-content:space-between;gap:8px}.otp-step .otp-device strong{padding:3px 9px;border:1px solid #ffffff1c;border-radius:999px;background:#ffffff0d;white-space:nowrap}.otp-step[data-state="locked"]{opacity:.78}.otp-step[data-state="blocked_browser"] .otp-badge,.otp-step[data-state="blocked_forbidden"] .otp-badge,.otp-step[data-state="blocked_device_mismatch"] .otp-badge{color:#fda4af;background:#4c2434}
+.otp-step[data-state="locked"] [data-notice]{white-space:pre-line}
 .otp-denied{border-color:#fb718555;background:#be123c24;color:#fecdd3}
 </style></head>
 <body class="service-page anime-page">
@@ -503,7 +434,7 @@
           <div class="cred-row"><label>ملفك الخاص</label><div class="cred-value">الملف <code id="profileName">—</code> PIN <code id="profilePin">—</code><button class="mini" data-copy="profilePin">نسخ PIN</button></div><small>الدخول يتم عبر الكود بدون كلمة مرور لحماية ملفات جميع المشتركين</small></div>
           </div>
         </section>
-        <section class="otp-step" data-otp-panel data-state="locked" aria-label="الخطوة 03 استلام كود الدخول"><span data-badge class="otp-badge">بانتظار فتح الخزنة</span><h2><em>03</em> استلام كود الدخول المباشر</h2><p>تُسجّل الموافقة في سجل التحقق وتُستخدم مرة واحدة.</p><p class="otp-device">جهاز المشاهدة المعتمد: <strong data-device>—</strong></p><div class="otp-inner"><p data-warning hidden>الدخول عبر تطبيق Crunchyroll الرسمي فقط — المتصفح محجوب تلقائياً.</p><p data-notice role="status">تُفتح هذه الخطوة تلقائياً فور فتح الخزنة واعتماد جهازك في الخطوة السابقة</p><div data-result hidden><bdi dir="ltr" data-value></bdi><button type="button" data-copy-code>نسخ الكود</button><small data-metadata></small></div><label data-reset-confirm hidden><input type="checkbox"> أؤكد أن التطبيق سجّل خروجي على نفس جهازي المعتمد وأنها محاولة التصفير الوحيدة والأخيرة بدون مقاعد إضافية</label><progress max="300" data-progress hidden></progress></div><button type="button" data-request disabled>مقفل لحين اعتماد الجهاز</button><small data-quota></small></section>
+        <section class="otp-step" data-otp-panel data-state="locked" aria-label="الخطوة 03 استلام كود الدخول"><span data-badge class="otp-badge">بانتظار فتح الخزنة</span><h2><em>03</em> استلام كود الدخول المباشر</h2><p>تُسجّل الموافقة في سجل التحقق وتُستخدم مرة واحدة.</p><p class="otp-device">جهاز المشاهدة المعتمد: <strong data-device>—</strong></p><div class="otp-inner"><p data-warning hidden>الدخول عبر تطبيق Crunchyroll الرسمي فقط — المتصفح محجوب تلقائياً.</p><p data-notice role="status">1. فتح الخزنة والموافقة على الإقرار<br>2. اعتماد جهاز المشاهدة</p><div data-result hidden><bdi dir="ltr" data-value></bdi><button type="button" data-copy-code>نسخ الكود</button><small data-metadata></small></div><label data-reset-confirm hidden><input type="checkbox"> أؤكد أن التطبيق سجّل خروجي على نفس جهازي المعتمد وأنها محاولة التصفير الوحيدة والأخيرة بدون مقاعد إضافية</label><progress max="300" data-progress hidden></progress></div><button type="button" data-request disabled>مقفل لحين اعتماد الجهاز</button><small data-quota></small></section>
 
         <section class="card decor-card device-card">
           <div class="activation-head"><div><h2>جهاز المشاهدة المعتمد 📺</h2><p>اختر الجهاز الذي ستستخدمه في تطبيق Crunchyroll الرسمي.</p></div></div>
@@ -526,7 +457,7 @@
             </div>
           </div>
           <p id="deviceLockedNote" class="device-locked-note" hidden>🔒 <strong>معتمد نهائيًا</strong> — لا يمكن تغييره</p>
-          <div class="client-guard"><strong>⚠ سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. إذا وصلت رسالة موافقة ناتجة عن تسجيل دخول من المتصفح، فستُحجب تلقائيًا.</div>
+          <div class="client-guard"><strong>سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. يُحجب الكود تلقائيًا عند رصد محاولة من المتصفح.</div>
           <dialog id="seatSelector" class="seat-selector-panel" aria-labelledby="seatPickerTitle" hidden>
             <form id="seatForm">
               <header><h3 id="seatPickerTitle">اختر جهاز المشاهدة</h3><button type="button" class="mini" id="closePicker" aria-label="إغلاق">×</button></header>
@@ -567,56 +498,14 @@
           </dialog>
           <div id="deviceConfirmPanel" class="device-confirm-panel"><button id="confirmDevice" class="soft" type="button" disabled>اعتماد الجهاز المختار ✓</button><span id="deviceConfirmStatus" class="message" role="status">اختر جهاز المشاهدة لاعتماده.</span></div>
         </section>
-        <div class="approval-column">
-        <section id="approvalCard" class="card decor-card activation-card approval-card" tabindex="-1" aria-label="استقبال موافقة الدخول">
-          <div class="activation-head"><div><h2>التفعيل الفوري والموافقة الحية ⏳</h2><p>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></div></div>
-          <span id="approvalWindowBadge" class="approval-window-badge" hidden></span>
-          <div id="approvalCountdown" class="approval-countdown" hidden>
-            <svg viewBox="0 0 200 200" aria-hidden="true">
-              <defs><linearGradient id="timerAmber" x1="1" y1="0" x2="0" y2="0">
-                <stop stop-color="#ffc56f"/><stop offset="1" stop-color="#ff832f"/>
-              </linearGradient></defs>
-              <circle cx="100" cy="100" r="89" stroke="#39302a"/>
-              <circle id="approvalArc" cx="100" cy="100" r="89" pathLength="600" stroke="url(#timerAmber)" stroke-dasharray="570 600" stroke-linecap="round"/>
-            </svg>
-            <span>الوقت المتبقي لاستقبال الرمز</span>
-            <bdi id="approvalClock" dir="ltr" role="timer" aria-label="الوقت المتبقي لاستقبال الرمز">10:00</bdi>
-            <small><span aria-hidden="true">⌛︎</span> بانتظار رد تطبيق <bdi>Crunchyroll</bdi></small>
-          </div>
-          <div class="live-inbox"><p id="networkWarning" class="approval-delay" role="status" hidden></p><div id="mailMatchHint" class="mail-match-hint" hidden><span>جهاز المشاهدة المعتمد:</span><bdi id="approvalSeatLabel" class="approval-device-chip"></bdi></div><div id="screenAlert" class="screen-alert" hidden>
-  <strong id="screenAlertTitle" role="alert">⚠ مخالفة: جهاز مختلف</strong>
-  <p id="screenAlertText"></p>
-  <p>جهاز المشاهدة معتمد نهائيًا لهذا الطلب. سجّل الدخول من الجهاز المعتمد.</p>
-</div><div id="featured" class="featured approval-preview" hidden>
-  <button id="muteApprovalSound" class="mini" type="button" aria-pressed="false">كتم النغمة</button>
-  <small id="approvalReceivedAt" class="approval-received-at"></small>
-  <p class="matched-approval" role="status">✓ وصلت رسالة الموافقة الآن</p>
-  <div class="approval-message-title"><span aria-hidden="true">✉️</span> رسالة تأكيد دخول من Crunchyroll</div>
-  <div class="approval-match-chips"><bdi id="matchedDeviceLabel" hidden></bdi><span id="matchedDeviceLocation" hidden></span></div>
-  <div class="approval-expiry"><span>صلاحية الموافقة <bdi id="matchedApprovalTime" dir="ltr">—</bdi></span><progress id="matchedApprovalProgress" max="600" value="0" aria-label="الوقت المتبقي لصلاحية الموافقة"></progress></div>
-  <div id="featureVerificationCode" class="approval-verification-code" hidden><span>رمز التحقق</span><strong id="featureCode"></strong></div>
-  <button id="featureAction" class="primary" type="button">اضغط هنا لتأكيد الدخول والموافقة ↗</button>
-  <small id="featureHint">يفتح رابط الموافقة الرسمي من Crunchyroll.</small>
-</div>
-<p id="inboxStatus" role="status"></p>
-<p id="approvalFeedback" class="message" role="status"></p>
-<div id="approvalAction" class="approval-gate" hidden><label class="strict-consent"><input id="approvalConsent" type="checkbox"><span>أقرّ بأنني جاهز للدخول الآن من تطبيق Crunchyroll الرسمي على الجهاز المختار. تبدأ نافذة المراقبة عند الضغط وتستمر 10 دقائق.</span></label><button id="startReauth" class="primary" type="button" disabled>أدخلت البيانات في التطبيق — ابدأ مراقبة الموافقة الآن</button><small class="approval-explain">أدخل بياناتك في التطبيق الرسمي أولًا، ثم افتح المراقبة واضغط تسجيل الدخول في التطبيق لإرسال طلب الموافقة.</small><span id="reauthMessage" class="message" role="status"></span></div><div id="approvalDelay" class="approval-delay" hidden><strong>⚠ مرّت 5 دقائق ولم تصل رسالة مطابقة</strong><p>تحقق من إيقاف VPN، واستخدم التطبيق الرسمي على جهاز المشاهدة المعتمد.</p><button id="dismissApprovalDelay" type="button">أنا على نفس الجهاز وبدون VPN ✓</button></div>
-<div id="approvalRecovery" class="approval-recovery" hidden>
-  <div class="approval-recovery-note"><strong id="recoveryTitle"></strong><p id="recoveryCopy"></p><ol id="recoverySteps" hidden><li>تحقق من البريد في التطبيق الرسمي.</li><li>اضغط تسجيل الدخول على جهاز المشاهدة المعتمد.</li><li>أوقف VPN أو أي تغيير لموقع الاتصال.</li></ol></div>
-  <button id="reopenApprovalWindow" type="button" hidden></button>
-  <small id="reopenSingleUse" hidden>محاولة إضافية لاستقبال الرسالة فقط — التفعيل متاح لمرة واحدة</small>
-  <a id="approvalSupport" class="approval-support" target="_blank" rel="noopener noreferrer" hidden>طلب تمديد نافذة من الدعم (واتساب)</a>
-  <small id="recoveryResult" role="status"></small>
-</div><div id="reviewPrompt" class="review-prompt" hidden>تم تفعيل حسابك بنجاح؟ <button type="button" data-quick-rating="5">قيّم تجربتك بنقرة واحدة ★★★★★</button></div></div></section>
-        <button id="refreshButton" class="approval-refresh" type="button" disabled>تحقق الآن</button>
+        <div class="approval-column" hidden aria-hidden="true"><div id="approvalCard" class="approval-card" hidden><span id="approvalWindowBadge"></span><span id="approvalCountdown"></span><span id="timerAmber"></span><span id="approvalArc"></span><span id="approvalClock"></span><span id="networkWarning"></span><span id="mailMatchHint"></span><span id="approvalSeatLabel"></span><span id="screenAlert"></span><span id="screenAlertTitle"></span><span id="screenAlertText"></span><span id="featured"></span><span id="muteApprovalSound"></span><span id="approvalReceivedAt"></span><span id="matchedDeviceLabel"></span><span id="matchedDeviceLocation"></span><span id="matchedApprovalTime"></span><span id="matchedApprovalProgress"></span><span id="featureVerificationCode"></span><span id="featureCode"></span><span id="featureAction"></span><span id="featureHint"></span><span id="inboxStatus"></span><span id="approvalFeedback"></span><span id="approvalAction"></span><input id="approvalConsent" type="checkbox"><span id="startReauth"></span><span id="reauthMessage"></span><span id="approvalDelay"></span><span id="dismissApprovalDelay"></span><span id="approvalRecovery"></span><span id="recoveryTitle"></span><span id="recoveryCopy"></span><span id="recoverySteps"></span><span id="reopenApprovalWindow"></span><span id="reopenSingleUse"></span><span id="approvalSupport"></span><span id="recoveryResult"></span><span id="reviewPrompt"></span><span id="refreshButton"></span></div></div>
         <section id="sessionActivity" aria-label="سجل الجلسة"></section>
-        </div>
         </div>
         <div id="crunchyExpiryLayer" class="crunchy-expiry-layer" hidden>
           <section id="crunchyExpiryCard" class="crunchy-expiry-modal" tabindex="-1" aria-labelledby="crunchyExpiryTitle">
             <span class="crunchy-expiry-icon" aria-hidden="true">⧖</span>
             <h2 id="crunchyExpiryTitle">انتهت مدة اشتراكك في هذا الطلب</h2>
-            <p id="crunchyExpiryExplanation">أُغلق الوصول إلى بيانات الحساب ورادار الموافقة تلقائيًا. جدّد اشتراكك لاستعادة الوصول.</p>
+            <p id="crunchyExpiryExplanation">أُغلق الوصول إلى بيانات الحساب ونافذة الكود تلقائيًا. جدّد اشتراكك لاستعادة الوصول.</p>
             <p class="expiry-date">وقت الانتهاء <time id="crunchyExpiryDate">—</time></p>
             <div id="expirySeatHold" class="expiry-reservation" hidden>
               <p id="expirySeatStatus"></p>
@@ -629,7 +518,7 @@
             </div>
           </section>
         </div>
-        <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. اضغط «استلام كود الدخول» قبل طلب الكود من الخدمة بدقيقتين كحد أقصى.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
+        <div class="details-secondary"><details id="crunchyroll-help" class="glass-note" open><summary>📺 هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. افتح نافذة استلام الكود لخمس دقائق عندما تكون جاهزاً لطلبه من التطبيق.</p></details><section class="glass-note warranty-note"><h2>🛡️ سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section></div>
       </div>
     </section>
     </div></div>
@@ -798,6 +687,11 @@
       const dashboard = $('dashboard');
       dashboard.classList.add('first-vault');
       renderOrderNumber(payload.order);
+      document.querySelector('.approval-column').hidden=payload.order.auth_mode==='otp';
+      document.querySelector('[data-otp-panel]').hidden=payload.order.auth_mode!=='otp';
+      $('seatModeOptions').hidden=false;
+      renderSeat(payload.order.streaming_seat);
+      updateDeviceConfirmButton();
       $('orderLabel').replaceChildren(ServiceIcon(payload.order), serviceMeta(payload.order).name);
       prepareOtp(payload.order); let claimed = false;
       stopCredentialReveal();
@@ -908,7 +802,7 @@
       mode.querySelector('.seat-mode-copy').append(proof);
       proof.hidden=!selected;
       proof.textContent=seat?.verified ? 'معتمد ✓' + (seat.deviceId ? ' · '+seat.deviceId : '') :
-        locked ? 'بانتظار أول موافقة مطابقة' : 'تم الاختيار ✓';
+        locked ? 'بانتظار أول كود مطابق' : 'تم الاختيار ✓';
       for (const id of ['deviceResetShortcut','deviceResetControls','selfResetStatus']) row.append($(id));
       if (current && !seat?.verified && orderData.order.trusted_device?.deviceId) {
         proof.textContent+=' · معرّف الجهاز '+orderData.order.trusted_device.deviceId;
@@ -931,7 +825,7 @@
       $('otherDeviceMode').disabled = unavailable || Boolean(seat?.category);
       $('deviceConfirmPanel').hidden = consumed;
       $('confirmDevice').textContent=deviceChoiceConfirmed?'تم اعتماد الجهاز ✓':'اعتماد الجهاز المختار ✓';
-      $('confirmDevice').disabled=unavailable||deviceChoiceConfirmed||!selectedSeatMode||
+      $('confirmDevice').disabled=unavailable||deviceChoiceConfirmed||!selectedSeatMode||(orderData?.order?.auth_mode==='otp'&&Date.now()-vaultConfirmedAt>=600000)||
         !deviceChoice?.category;
       updateApprovalButton();
     }
@@ -987,9 +881,9 @@
       badge.textContent = expired ? 'انتهت المهلة' : opened ? 'اكتملت خطوة الموافقة' :
         monitoring ? 'المراقبة نشطة' : checking ? 'التحقق من حالة النافذة' : ready ? 'جاهز للمراقبة' : 'المراقبة غير متاحة حاليًا';
       status.hidden = preview || expired;
-      const statusText = opened ? 'فُتح رابط الموافقة الرسمي ✓' :
+      const statusText = opened ? 'تم التحقق ✓' :
         monitoring ? (state?.status === 'arrived' ? 'جارٍ استرجاع رسالة الموافقة المطابقة…' : 'بانتظار رسالة Crunchyroll. اضغط تسجيل الدخول في التطبيق الرسمي على جهاز المشاهدة المعتمد.') :
-        checking ? 'جارٍ التحقق من حالة نافذة الموافقة…' :
+        checking ? 'جارٍ التحقق من حالة الكود…' :
         order.security_cooldown_until ? 'الموافقة معلّقة مؤقتًا. حاول لاحقًا.' :
         !ready ? 'تتاح الموافقة بعد تجهيز حسابك.' : Date.now() - vaultConfirmedAt >= 600_000 ? 'افتح بيانات الحساب في الخطوة الأولى.' :
         !deviceChoiceConfirmed ? 'اعتمد جهاز المشاهدة في الخطوة الثانية.' : 'أكّد الإقرار وابدأ مراقبة البريد.';
@@ -1012,7 +906,7 @@
       }
       if (!expired) return;
       const empty = state.status === 'expired_empty', unclicked = state.status === 'expired_locked';
-      $('recoveryTitle').textContent = empty ? 'انتهت المهلة ولم تصل رسالة مطابقة' : unclicked ? 'انتهت صلاحية رابط الموافقة السابق' : 'انتهت فرص إعادة فتح النافذة';
+      $('recoveryTitle').textContent = empty ? 'انتهت المهلة ولم يصل كود' : unclicked ? 'انتهت صلاحية النافذة السابقة' : 'انتهت فرص إعادة فتح النافذة';
       $('recoveryCopy').textContent = empty ? 'لم يُستهلك تفعيلك. راجع خطوات الدخول ثم أعد فتح النافذة.' :
         unclicked ? 'وصلت رسالة مطابقة لهذا الطلب. تواصل مع الدعم لمراجعة الحالة.' : 'يمكن للدعم مراجعة الطلب ومنح نافذة إضافية.';
       $('recoverySteps').hidden = !empty;
@@ -1084,7 +978,7 @@
           }
         } catch {
           if (approvalWindowSync === sync && token === activeToken && !expiredView && orderData?.order?.approval_once?.consumed && !autoTimer) {
-            $('approvalFeedback').textContent = 'تعذر تحديث حالة الموافقة. اضغط «تحديث حالة الموافقة» للمحاولة مجددًا.';
+            $('approvalFeedback').textContent = 'تعذر تحديث الحالة.';
           }
         }
       })().finally(() => {
@@ -1249,6 +1143,8 @@
         }
       } catch {}
       const ready=Boolean(order.credentials_available), cooldown=Boolean(order.security_cooldown_until), approval=order.approval_once||{};
+      document.querySelector('.approval-column').hidden=order.auth_mode==='otp';
+      document.querySelector('[data-otp-panel]').hidden=order.auth_mode!=='otp';
       const hasAccount=Boolean(seat?.available||order.reauth_required||ready), consumed=Boolean(approval.consumed);
       const active=days>0||hasAccount||['active','delivered','fulfilled','completed'].includes(String(order.status||'').toLowerCase());
       const selecting=seat?.available && !seat.category && !cooldown && !consumed;
@@ -1288,14 +1184,14 @@
       if (!seat?.available) $('deviceConfirmStatus').textContent='تظهر خيارات الجهاز الآن؛ يتاح الاعتماد بعد تجهيز الحساب.';
       else if (!deviceChoiceConfirmed) $('deviceConfirmStatus').textContent='اختر جهاز المشاهدة ثم اضغط «اعتماد الجهاز المختار».';
       updateDeviceConfirmButton();
-      if (selecting && deviceChoiceConfirmed) $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+'. يُحفظ الجهاز عند بدء الموافقة.';
+      if (selecting && deviceChoiceConfirmed) $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+'. يُحفظ الجهاز عند فتح نافذة الكود.';
       renderApprovalState(approval);
       updatePortalSteps();
       if (sessionLogToken !== token) { stopSessionLog(); stopSessionLog = mountSessionLog($('sessionActivity'), token, order.id); sessionLogToken = token; }
       stopCredentialReveal();
       prepareOtp(order);
       if(order.vault_frozen)freezeVault(order.vault_message);
-      else if(active&&ready&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details)},onHide:()=>{vaultConfirmedAt=0;otpDetails=null;stopOtp();$('dashboard').querySelector('[data-otp-panel]').dataset.state='locked';$('dashboard').querySelector('[data-badge]').textContent='بانتظار فتح الخزنة';$('dashboard').querySelector('[data-request]').disabled=true;for(const id of ['accountEmail','profileName','profilePin'])$(id).textContent='—'}});
+      else if(active&&ready&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details)},onHide:()=>{otpDetails=null;for(const id of ['accountEmail','profileName','profilePin'])$(id).textContent='—'}});
       else $('credentialGate').hidden=true;
       if (reveal) show('dashboard');
     }
@@ -1320,6 +1216,8 @@
     function updateCredentials(details){
       if(!orderData)return;
       otpDetails=details;
+      updateDeviceConfirmButton();
+      document.querySelector('[data-device]').textContent=deviceChoice?.label||orderData.order.streaming_seat?.name||'—';
       $('accountEmail').textContent=details.account_email;
       $('profileName').textContent=details.profile_name||'—';
       $('profilePin').textContent=details.profile_pin||'—';
@@ -1329,7 +1227,7 @@
     async function openApprovedLink(messageId) {
       if (approvalSubmitting) return;
       const popup = window.open('about:blank','_blank');
-      if (!popup) { $('approvalFeedback').textContent='اسمح بالنوافذ المنبثقة لفتح رابط الموافقة.'; return; }
+      if (!popup) { $('approvalFeedback').textContent='تعذر فتح النافذة.'; return; }
       approvalSubmitting = true;
       try {
         popup.opener = null;
@@ -1349,7 +1247,7 @@
         setTimeout(() => { if (token === activeToken) void syncApprovalWindow(); }, 1200);
       } catch {
         popup.close();
-        $('approvalFeedback').textContent='تعذر فتح رابط الموافقة. حاول مجددًا.';
+        $('approvalFeedback').textContent='تعذر فتح النافذة. حاول مجددًا.';
       } finally { approvalSubmitting = false; }
     }
     function renderMessages(data) {
@@ -1378,7 +1276,7 @@
         $('featureVerificationCode').hidden = !feature.code;
         $('featureCode').textContent = feature.code || '';
         $('featureAction').textContent = feature.canOpen ? 'اضغط هنا لتأكيد الدخول والموافقة ↗' : 'نسخ رمز التحقق ⧉';
-        $('featureHint').textContent = feature.canOpen ? 'يفتح رابط الموافقة الرسمي من Crunchyroll.' : 'استخدم الرمز في تطبيق Crunchyroll الرسمي.';
+        $('featureHint').textContent = 'استخدم الرمز في تطبيق Crunchyroll الرسمي.';
         $('featureAction').onclick = () => feature.canOpen
           ? openApprovedLink(message.id) : copy(feature.code, $('featureAction'));
         if (newlyArrived) notifyApprovalArrival();
@@ -1575,14 +1473,24 @@
       chooseDevice('other',category,name);
       picker.close();
     };
-    $('confirmDevice').onclick=()=>{
+    $('confirmDevice').onclick=async()=>{
       if ($('confirmDevice').disabled || !deviceChoice) return;
+      if(orderData?.order?.auth_mode==='otp'){
+        $('confirmDevice').disabled=true;
+        try{
+          const headers=await bindingHeaders(token,{'content-type':'application/json'});
+          const response=await fetch('/api/public/track?_route=verify-otp-device&token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({device_category:deviceChoice.category,device_label:deviceChoice.label})});
+          const result=await response.json();
+          if(!response.ok||result.status!=='ok')throw new Error(result.message||'تعذر اعتماد الجهاز.');
+          orderData.order.streaming_seat={...orderData.order.streaming_seat,category:deviceChoice.category,name:deviceChoice.label};
+        }catch(error){$('deviceConfirmStatus').textContent=error.message;updateDeviceConfirmButton();return}
+      }
       deviceChoiceConfirmed=true;
       if(otpDetails)updateCredentials(otpDetails);
       if(orderData.order.trusted_device?.deviceId) {
         try { sessionStorage.setItem(draftKey(),JSON.stringify(deviceChoice)); } catch {}
       }
-      $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+' ✓ افتح البيانات وأكّد الإقرار. يُحفظ الجهاز عند بدء الموافقة.';
+      $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+' ✓ افتح البيانات وأكّد الإقرار. يُحفظ الجهاز عند فتح نافذة الكود.';
       renderSeat(orderData.order.streaming_seat);
       renderResetControls(orderData.order);
       updateDeviceConfirmButton();
@@ -1755,7 +1663,7 @@
         $('deviceResetShortcut').hidden=$('approvalAction').hidden=$('quickRenewal').hidden=true;
         $('approvalRecovery').hidden=$('approvalDelay').hidden=$('screenAlert').hidden=$('reviewPrompt').hidden=true;
         $('approvalWindowBadge').hidden=true;
-        $('inboxStatus').textContent='خدمة الموافقة متوقفة';
+        $('inboxStatus').textContent='خدمة الكود متوقفة';
         $('approvalCountdown').hidden=false;
         $('approvalClock').textContent='00:00';
         $('approvalArc').style.strokeDashoffset='570';

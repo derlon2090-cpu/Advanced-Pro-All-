@@ -70,7 +70,7 @@ begin
     update otp_sessions set sealed=null where account_id=p_account;
     s.sealed:=null;
   end if;
-  live:=coalesce(s.expires_at>t and s.status='waiting',false);
+  live:=coalesce(s.expires_at>t and s.status in ('waiting','approved','allowed_with_note','revealed'),false);
   if p_action='mail' then
     arrived:=(p_data->>'received_at')::timestamptz;
     insert into otp_receipts(message_id) values (p_data->>'message_id') on conflict do nothing;
@@ -78,7 +78,7 @@ begin
     evidence:=(p_data - 'sealed' - 'browser' - 'family' - 'country')||jsonb_build_object('account_email',a.mailbox_alias);
     danger:=p_data->>'kind'='forbidden_account_action';
     if s.order_id is not null and p_data->>'kind'='login_confirmed' and arrived between s.started_at and t
-      and arrived>=t-interval '10 minutes' and s.status in ('waiting','approved','allowed_with_note','revealed') then
+      and arrived>=t-interval '10 minutes' and s.status in ('approved','allowed_with_note','revealed') then
       target:=s.order_id;
     elsif live and arrived between s.started_at and least(t,s.expires_at) and (danger or s.status='waiting') then
       target:=s.order_id;
@@ -102,12 +102,14 @@ begin
   end if;
   select * into o from orders where id=target for update;
   if not found then return '{"status":"missing"}'; end if;
-  if p_action in ('reset_quota','unfreeze') then
-    update orders set otp_used=case when p_action='reset_quota' then 0 else otp_used end,
+  if p_action in ('exceptional_reset','unfreeze') then
+    update orders set otp_used=case when p_action='exceptional_reset' then 0 else otp_used end,
+      primary_login_used=case when p_action='exceptional_reset' then false else primary_login_used end,
+      reset_login_used=case when p_action='exceptional_reset' then false else reset_login_used end,
       vault_frozen=case when p_action='unfreeze' then false else vault_frozen end,
       browser_strikes=case when p_action='unfreeze' then 0 else browser_strikes end,
       otp_reason=case when p_action='unfreeze' then null else otp_reason end where id=target;
-    if p_action='unfreeze' then delete from otp_sessions where order_id=target; end if;
+    if p_action in ('unfreeze','exceptional_reset') then delete from otp_sessions where order_id=target; end if;
     insert into audit_logs(actor_type,action,entity_type,entity_id,metadata) values('system','otp_'||p_action,'order',target,p_data);
     return '{"status":"ok"}';
   end if;
@@ -127,12 +129,12 @@ begin
     'verified_crunchyroll_client',o.verified_crunchyroll_client);
   if p_action='mail' then
     if p_data->>'kind'='login_confirmed' then
-      if s.order_id is distinct from target or s.status not in ('waiting','approved','allowed_with_note','revealed') then
+      if s.order_id is distinct from target or s.status not in ('approved','allowed_with_note','revealed') then
         return summary||'{"status":"ignored_other"}'::jsonb;
       end if;
       update otp_sessions set sealed=null,status='login_confirmed',expires_at=t,reveal_expires_at=t where account_id=p_account and order_id=target;
       update orders set primary_login_used=true,
-        verified_device_fingerprint=coalesce(verified_device_fingerprint,locked_device_fingerprint_hash),
+        verified_device_fingerprint=coalesce(verified_device_fingerprint,locked_device_fingerprint_hash,device_bind_token_hash),
         verified_device_os_family=coalesce(verified_device_os_family,coalesce(bound_stream_device_type::text,p_data->>'family')),
         verified_crunchyroll_client=coalesce(verified_crunchyroll_client,p_data->>'reported_device_os'),
         verified_country=coalesce(verified_country,p_data->>'country'),
@@ -195,12 +197,21 @@ begin
     and created_at>t-interval '10 minutes' order by created_at desc limit 1;
   if proof is null then return '{"status":"consent_required"}'; end if;
   if p_action='consent' then return summary||'{"status":"ok"}'::jsonb; end if;
-  if p_action='request' then
-    if o.bound_stream_device_type is null and p_data->>'device_category' in ('tv','apple','android','windows','linux','chromeos','console') then
-      update orders set bound_stream_device_type=(p_data->>'device_category')::text where id=target;
-      o.bound_stream_device_type:=(p_data->>'device_category')::text;
+  if p_action='verify_device' then
+    if p_data->>'device_category' not in ('tv','apple','android','windows','linux','chromeos','console')
+      or length(coalesce(p_data->>'device_label','')) not between 2 and 100 then return '{"status":"locked"}'::jsonb; end if;
+    if o.bound_stream_device_type is not null and o.bound_stream_device_type is distinct from p_data->>'device_category' then
+      return '{"status":"blocked_device_mismatch","code":"DEVICE_MISMATCH_FOR_RESET"}'::jsonb;
     end if;
-    if live and s.order_id=target then return summary||jsonb_build_object('status','waiting','expires_at',s.expires_at,'seconds',ceil(extract(epoch from s.expires_at-t))); end if;
+    update orders set bound_stream_device_type=coalesce(bound_stream_device_type,p_data->>'device_category'),
+      bound_stream_device_name=coalesce(bound_stream_device_name,p_data->>'device_label') where id=target;
+    insert into audit_logs(actor_type,action,entity_type,entity_id,metadata)
+      values('customer','otp_device_verified','order',target,jsonb_build_object('category',p_data->>'device_category','label',p_data->>'device_label'));
+    return summary||'{"status":"ok"}'::jsonb;
+  end if;
+  if p_action='request' then
+    if o.bound_stream_device_type is null then return '{"status":"locked"}'::jsonb; end if;
+    if live and s.order_id=target and s.status='waiting' then return summary||jsonb_build_object('status','waiting','expires_at',s.expires_at,'seconds',ceil(extract(epoch from s.expires_at-t))); end if;
     if s.order_id=target and s.status in ('approved','allowed_with_note','revealed') and s.sealed is not null and s.reveal_expires_at>t then
       return summary||jsonb_build_object('status','revealed','sealed',s.sealed,'reported_device_os',s.device,'reported_location',s.location,'reveal_expires_at',s.reveal_expires_at);
     end if;
@@ -208,7 +219,7 @@ begin
     if o.primary_login_used and o.reset_login_used then return summary||'{"status":"login_confirmed_final"}'::jsonb; end if;
     if o.primary_login_used then
       if p_data->>'reset_confirmed' is distinct from 'true' then return summary||'{"status":"reset_confirmation_required"}'::jsonb; end if;
-      if o.verified_device_fingerprint is distinct from o.locked_device_fingerprint_hash
+      if o.verified_device_fingerprint is distinct from coalesce(o.locked_device_fingerprint_hash,o.device_bind_token_hash)
         or o.verified_device_os_family is distinct from coalesce(o.bound_stream_device_type::text,o.verified_device_os_family) then
         insert into audit_logs(actor_type,action,entity_type,entity_id,metadata) values('system','reset_device_mismatch','order',target,jsonb_build_object('account_id',p_account));
         return '{"status":"blocked_device_mismatch","code":"DEVICE_MISMATCH_FOR_RESET"}'::jsonb;

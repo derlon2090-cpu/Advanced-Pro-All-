@@ -251,23 +251,26 @@ export default async function handler(request, response) {
     const id=request.query.orderId;
     if(id && !uuid(id))return response.status(400).json({message:'رقم غير صالح'});
     if(request.method==='GET'){
-      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,forbidden_email_action,otp_unfreeze,otp_reset_quota)&order=created_at.desc&limit=100':
+      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
         request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
       const result=await db(path);
       if(!result.ok)return response.status(503).json({message:'تعذّر تحميل سجل الأكواد.'});
-      return response.status(200).setHeader('Cache-Control','private, no-store').json({owner,rows:await result.json()});
+      const summary=id?await db('orders?select=primary_login_used,reset_login_used,verified_crunchyroll_client&id=eq.'+id+'&limit=1'):null;
+      return response.status(200).setHeader('Cache-Control','private, no-store').json({owner,rows:await result.json(),summary:summary?.ok?(await summary.json())[0]:null});
     }
     if(!owner||request.method!=='POST')return response.status(403).json({message:'للمالك فقط'});
-    const {action,account_mode,allow_browser_login,quota}=request.body||{};
-    if(action==='policy'&&['private','shared'].includes(account_mode)&&typeof allow_browser_login==='boolean'&&Number.isInteger(quota)&&quota>=1&&quota<=100){
-      const saved=await db('otp_policy?account_mode=eq.'+account_mode,{method:'PATCH',body:JSON.stringify({allow_browser_login,quota})});
+    const {action,account_mode,allow_browser_login}=request.body||{};
+    if(action==='policy'&&['private','shared'].includes(account_mode)&&typeof allow_browser_login==='boolean'){
+      const saved=await db('otp_policy?account_mode=eq.'+account_mode,{method:'PATCH',body:JSON.stringify({allow_browser_login})});
       return response.status(saved.ok?200:503).json({ok:saved.ok});
     }
-    if(!id||!['reset_quota','unfreeze'].includes(action))return response.status(400).json({message:'إجراء غير صالح'});
+    if(!id||!['exceptional_reset','unfreeze'].includes(action))return response.status(400).json({message:'إجراء غير صالح'});
+    const reason=String(request.body?.reason||'').trim();
+    if(action==='exceptional_reset' && (reason.length<12||reason.length>500))return response.status(400).json({message:'اكتب سبب العطل المثبت من الحساب الأم (12 حرفاً على الأقل).'});
     const link=await db('account_assignments?select=email_account_id&order_id=eq.'+id+'&released_at=is.null&limit=1');
     const [seat]=link.ok?await link.json():[];
     if(!seat)return response.status(404).json({message:'لا يوجد حساب مرتبط'});
-    const result=await gate(db,action,seat.email_account_id,id,{admin:admin.email});
+    const result=await gate(db,action,seat.email_account_id,id,{admin:admin.email,reason});
     return response.status(result.status==='ok'?200:409).json(result);
   }
   if (request.query?._route === 'trusted-devices' && request.method === 'GET') {

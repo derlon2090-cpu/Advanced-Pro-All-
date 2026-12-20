@@ -4,12 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { handleOrderSessionLogs, maskSessionIp, requestSessionDetails } from '../lib/session-log-api.js';
 import { isConfirmedCrunchyrollLogin, recordConfirmedCrunchyrollLogin } from '../api/webhooks/email.js';
 
-test('Crunchyroll session history stays directly below approval inside its column', async () => {
+test('Crunchyroll session history follows the OTP card', async () => {
   const page = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const start = page.indexOf('<button id="refreshButton"');
+  const start = page.indexOf('<section class="otp-step"');
   const end = page.indexOf('<div id="crunchyExpiryLayer"', start);
   assert.ok(start > 0 && end > start);
-  assert.match(page.slice(start, end), /<\/button>\s*<section id="sessionActivity"[^>]*><\/section>\s*<\/div>\s*<\/div>\s*$/);
+  assert.match(page.slice(start, end), /<section id="sessionActivity"[^>]*><\/section>/);
 });
 
 test('only an explicit post-approval provider notice confirms Crunchyroll login', () => {

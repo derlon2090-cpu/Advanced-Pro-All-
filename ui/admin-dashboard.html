@@ -485,32 +485,33 @@ document.addEventListener('DOMContentLoaded',function(){
     const labels={approved:'مقبول',allowed_with_note:'مقبول · اختلاف المدينة',blocked:'محجوب · الجهاز أو الدولة',
       browser_login_attempt:'محاولة متصفح محجوبة',forbidden_email_action:'محاولة تغيير بيانات الحساب',
       unsolicited_otp_attempt:'طلب كود خارج البوابة',unsolicited_hijack_attempt:'تغيير حساب خارج البوابة',
-      crunchyroll_vault_consent:'إقرار الخزنة',otp_reset_quota:'تصفير الحصة',otp_unfreeze:'فك التجميد'};
+      crunchyroll_vault_consent:'إقرار الخزنة',otp_exceptional_reset:'تصفير إداري استثنائي',otp_unfreeze:'فك التجميد',login_confirmed:'تأكيد الدخول',device_mismatch_otp:'حجب لجهاز مختلف',reset_device_mismatch:'رفض تصفير على جهاز مختلف'};
     try{
-      const {rows,owner}=await api(url);
+      const {rows,owner,summary}=await api(url);
       if(!section.isConnected)return;
       section.innerHTML='<h3>Crunchyroll · '+(view==='policy'?'سياسة الدخول بالكود':id?'سجل أكواد الدخول':'تنبيهات الدخول ومحاولات طلب كود خارج البوابة')+'</h3>';
+      if(id&&summary){const status=document.createElement('p');status.className='ap-row-actions';status.textContent='الدخول الأساسي: '+(summary.primary_login_used?'مكتمل ✓':'بانتظار')+' · محاولة التصفير: '+(summary.reset_login_used?'مستهلكة (0/1)':'متاحة (1/1)')+' · جهاز Crunchyroll: '+(summary.verified_crunchyroll_client||'بانتظار التأكيد');section.append(status)}
       if(view==='policy'){
         for(const row of rows){
           const line=document.createElement('div');line.className='ap-row-actions';
-          line.innerHTML='<b>'+(row.account_mode==='private'?'خاص 1/1':'مشترك 4/4')+'</b><label><input type="checkbox"> السماح بالدخول من المتصفح</label><label>حصة الأكواد <input class="ap-input" style="width:75px" type="number" min="1" max="100"></label><button class="ap-btn">حفظ</button>';
-          const [browser,quota]=line.querySelectorAll('input'),button=line.querySelector('button');
-          browser.checked=row.allow_browser_login;quota.value=row.quota;
-          browser.disabled=quota.disabled=button.disabled=!owner;
+          line.innerHTML='<b>'+(row.account_mode==='private'?'خاص 1/1':'مشترك 4/4')+'</b><label><input type="checkbox"> السماح بالدخول من المتصفح</label><button class="ap-btn">حفظ</button>';
+          const browser=line.querySelector('input'),button=line.querySelector('button');
+          browser.checked=row.allow_browser_login;
+          browser.disabled=button.disabled=!owner;
           button.onclick=async()=>{
             button.disabled=true;
-            try{await save({action:'policy',account_mode:row.account_mode,allow_browser_login:browser.checked,quota:Number(quota.value)});toast('تم حفظ سياسة الباقة')}
+            try{await save({action:'policy',account_mode:row.account_mode,allow_browser_login:browser.checked});toast('تم حفظ سياسة الباقة')}
             catch(e){toast(e.message,true)}finally{button.disabled=false}
           };
           section.append(line);
         }
         return;
       }
-      if(id&&owner)for(const [action,label] of [['reset_quota','تصفير حصة الأكواد'],['unfreeze','فك التجميد وتصفير مخالفات المتصفح']]){
+      if(id&&owner)for(const [action,label] of [['exceptional_reset','تصفير إداري استثنائي'],['unfreeze','فك التجميد وتصفير مخالفات المتصفح']]){
         const button=document.createElement('button');button.className='ap-btn';button.textContent=label;
         button.onclick=async()=>{
           button.disabled=true;
-          try{await save({action});toast('تم تنفيذ الإجراء');section.remove();mountOtpAdmin(panel,view,id)}
+          try{const reason=action==='exceptional_reset'?prompt('ما العطل المثبت من جهة الحساب الأم؟'):'';if(action==='exceptional_reset'&&!reason){button.disabled=false;return}await save({action,reason});toast('تم تنفيذ الإجراء');section.remove();mountOtpAdmin(panel,view,id)}
           catch(e){toast(e.message,true);button.disabled=false}
         };
         section.append(button);
