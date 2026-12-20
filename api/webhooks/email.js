@@ -38,7 +38,12 @@ export async function inboundDiagnostic({from,recipient,classification,account,d
   const record={from_header:String(from||'').slice(0,254),resolved_target_email:String(recipient||'').slice(0,254),
     classification:['login_otp','login_confirmed','forbidden_account_action'].includes(classification)?classification:'ignored_other',
     matched_order_id:matchedOrderId||null,drop_reason:dropReason||(!account?'account_not_found':null)};
-  await query('inbound_diagnostics',{method:'POST',body:JSON.stringify(record)});
+  const result=await query('inbound_diagnostics',{method:'POST',body:JSON.stringify(record)})
+    .catch(()=>null);
+  if (!result?.ok) {
+    console.error('inbound_diagnostics_write_failed', {status:result?.status ?? 'network'});
+    return null;
+  }
   return record;
 }
 
@@ -91,7 +96,7 @@ export default async function handler(request, response) {
     const account=await resolveAccount(candidates);
     const recipient=account?.mailbox_alias || candidates[0] || '';
     const diagnostic=(dropReason,matchedOrderId)=>inboundDiagnostic({from:mail.from,recipient,classification:mail.kind,
-      account,dropReason,matchedOrderId}).catch(error=>console.error('Inbound diagnostic write failed',String(error.message||error)));
+      account,dropReason,matchedOrderId});
     if (!account) { await diagnostic('account_not_found'); return response.status(202).json({ok:false}); }
     if (mail.kind==='ignored_other') { await diagnostic(mail.drop_reason||null); return response.status(202).json({ok:false}); }
     const evidence=mailEvidence(mail);
@@ -141,13 +146,12 @@ export default async function handler(request, response) {
   const senderDomain = normalizeAddress(from).split("@").pop()?.toLowerCase() || null;
   const category=blocked?'critical_blocked':isVerification?'verification_code':isLogin?'approved_login':'unmatched_email';
   await logDelivery({ messageId, recipient, accountId: account?.id, senderDomain, category });
-  await inboundDiagnostic({from,recipient,classification:'ignored_other',account}).catch(error=>
-    console.error('Inbound diagnostic write failed',String(error.message||error)));
+  await inboundDiagnostic({from,recipient,classification:'ignored_other',account});
   let inboundVerification = null;
   try {
     inboundVerification = await storeInboundVerification(db, { messageId, targetAccountEmail: recipient, from, subject:decoded.subject, textBody:decoded.text });
   } catch (error) {
-    console.error('Inbound verification processing failed', String(error.message || error));
+    console.error('inbound_processing_failed');
   }
   const trustedChatgptSender = /(^|\.)(openai\.com|chatgpt\.com)$/i.test(senderDomain || '');
   if (account?.id && (isLogin || isVerification || unusualSignin) && serviceType === 'chatgpt' && trustedChatgptSender) {

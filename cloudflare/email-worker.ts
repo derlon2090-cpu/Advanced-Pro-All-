@@ -27,24 +27,33 @@ export default {
   async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
     const from = String(message.headers.get('from') || message.from || '').toLowerCase();
     const raw = await new Response(message.raw).arrayBuffer();
-    const mail = await PostalMime.parse(raw);
+    const mail = await PostalMime.parse(raw).catch(() => {
+      throw new Error('inbound_parse_failed');
+    });
     const targets = candidates(message, mail);
     if (/@(?:[\w-]+\.)*crunchyroll\.com\b/i.test(mail.from?.address || '')) {
       const received_at=new Date().toISOString();
-      if (!trustedSender(message.from,mail.from?.address,message.headers.get('authentication-results'),forwarded(message))) return;
+      if (!trustedSender(message.from,mail.from?.address,message.headers.get('authentication-results'),forwarded(message))) {
+        console.info('inbound_policy_rejected');
+        return;
+      }
       const parsed=classifyOtpMail(mail);
       const response=await fetch(env.VERCEL_APP_URL+'/api/webhooks/inbound-email',{
         method:'POST',headers:{'content-type':'application/json','x-worker-secret':env.INBOUND_EMAIL_WEBHOOK_SECRET},
         body:JSON.stringify({...parsed,received_at,target_account_email:targets[0] || null,target_account_emails:targets,
           messageId:mail.messageId || message.headers.get('message-id') || crypto.randomUUID(),from:mail.from?.address || from})
       });
-      if (!response.ok) throw new Error('OTP delivery failed '+response.status);
+      console.info('inbound_webhook_response', {status:response.status});
+      if (!response.ok) throw new Error('inbound_webhook_failed '+response.status);
       return;
     }
     const sender = String(mail.from?.address || from).toLowerCase();
     const domain = sender.split('@').pop() || '';
     const isAllowed = ['google.com','openai.com','chatgpt.com'].some(root=>domain===root || domain.endsWith('.'+root));
-    if (!isAllowed) return;
+    if (!isAllowed) {
+      console.info('inbound_policy_rejected');
+      return;
+    }
     const secret = String(env.INBOUND_EMAIL_WEBHOOK_SECRET || '').trim();
     const response = await fetch(`${env.VERCEL_APP_URL}/api/webhooks/inbound-email`, {
       method: 'POST',
@@ -62,9 +71,7 @@ export default {
         textBody: [mail.text || '', mail.html || ''].join('\n').slice(0, 80000),
       }),
     });
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      throw new Error(`Vercel rejected (${response.status}): ${errText}`);
-    }
+    console.info('inbound_webhook_response', {status:response.status});
+    if (!response.ok) throw new Error('inbound_webhook_failed '+response.status);
   },
 };

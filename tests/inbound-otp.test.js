@@ -43,6 +43,18 @@ test('diagnostics record account and window drop reasons without an OTP', async 
   assert.ok(saved.every(row=>!Object.hasOwn(row,'otp_code')));
 });
 
+test('audit failures report only the HTTP status or network failure', async t => {
+  const logged=[];
+  t.mock.method(console,'error',(...args)=>logged.push(args));
+  for (const query of [async()=>new Response('private body',{status:403}),async()=>{throw Error('private network details')}]) {
+    assert.equal(await inboundDiagnostic({from:'private@example.test',query}),null);
+  }
+  assert.deepEqual(logged,[
+    ['inbound_diagnostics_write_failed',{status:403}],
+    ['inbound_diagnostics_write_failed',{status:'network'}],
+  ]);
+});
+
 test('only six decimal digits are accepted as a login OTP', () => {
   const base={subject:'Your Crunchyroll login code',text:'Device: iPhone\nLocation: Riyadh, Saudi Arabia\nVerification code: '};
   for (const value of ['ABC123','2026','84219578']) assert.notEqual(classifyOtpMail({...base,text:base.text+value}).kind,'login_otp');
