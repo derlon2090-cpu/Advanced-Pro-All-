@@ -1,4 +1,5 @@
 import { claimReward } from '../../lib/invite-reward.js';
+import { validateOtpProof } from '../../lib/otp-proof.js';
 import { engagement, reviewInput } from '../../lib/order-engagement.js';
 import { inspectBinding } from '../../lib/device-binding.js';
 import { isoHandler } from '../../lib/iso-api.js';
@@ -171,7 +172,7 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,reference_id,salla_reference_id,product_name,product_auth_mode,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,auth_mode,service_type,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,vault_frozen,otp_reason,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,primary_login_used,reset_login_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
   const choiceFields = ',crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_device_permanently_locked';
   const params = new URLSearchParams({ select:select + choiceFields, tracking_token:'eq.' + token, limit:'1' });
   let foundResponse = await database('orders?' + params);
@@ -190,7 +191,7 @@ export default async function handler(request, response) {
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') {
-    if (['request-otp','poll-otp','verify-otp-device'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (['request-otp','poll-otp','verify-otp-device','submit-otp-reset'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     return bindingError(response, order, strictBinding.code);
   }
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
@@ -237,11 +238,40 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
-  if (['request-otp','poll-otp','verify-otp-device'].includes(action)) {
+  if (['request-otp','poll-otp','verify-otp-device','submit-otp-reset'].includes(action)) {
     if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
       return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     if (action!=='verify-otp-device' && !order.bound_stream_device_type) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (action==='submit-otp-reset') {
+      const proof=validateOtpProof(request.body?.proof_image);
+      if (!proof.ok) return response.status(proof.status).json({code:proof.code});
+      const device=String(request.body?.device_name||'').trim(),os=String(request.body?.os_version||'').trim(),phone=String(request.body?.whatsapp_phone||'').trim();
+      if (!order.primary_login_used || order.reset_login_used || device.length<2 || device.length>60 || os.length<2 || os.length>20 || !/^\+?[0-9]{8,15}$/.test(phone) || request.body?.reset_confirmed!==true)
+        return response.status(400).json({code:'INVALID_RESET_REQUEST'});
+      const saved=await database('rpc/submit_otp_reset_request',{method:'POST',body:JSON.stringify({p_order_id:order.id,p_proof:proof.data,p_mime:proof.mime,p_hash:proof.hash,p_device:device,p_os:os,p_whatsapp:phone})});
+      if (!saved.ok) return response.status(502).json({code:'RESET_REQUEST_UNAVAILABLE'});
+      const result=await saved.json();
+      return response.status(result.status==='ineligible'?409:200).json({status:result.status,proof_image_attached:true});
+    }
+    if (order.primary_login_used && !order.reset_login_used) {
+      const ticketResponse=await database(`compensation_requests?select=reset_status,reset_approved_expires_at,decision_reason,proof_image_mime,raw_device_name,raw_os_version,whatsapp_phone&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=eq.otp_device_reset&limit=1`);
+      if (!ticketResponse.ok) return response.status(503).json({status:'unavailable'});
+      const [ticket]=await ticketResponse.json();
+      if (ticket) {
+        const summary={proof_image_attached:Boolean(ticket.proof_image_mime),device_name:ticket.raw_device_name,os_version:ticket.raw_os_version,whatsapp_phone:ticket.whatsapp_phone};
+        if (ticket.reset_status==='pending_admin') return response.status(200).json({status:'reset_pending_admin',...summary});
+        if (ticket.reset_status==='rejected') return response.status(200).json({status:'reset_rejected',reason:ticket.decision_reason,...summary});
+        if (ticket.reset_status==='approved_ready' && Date.parse(ticket.reset_approved_expires_at)<=Date.now()) return response.status(200).json({status:'reset_approval_expired',...summary});
+        if (action==='request-otp' && ticket.reset_status!=='approved_ready') return response.status(403).json({status:'reset_confirmation_required'});
+        if (action==='poll-otp' && ticket.reset_status==='approved_ready') {
+          const current=await gate(database,'poll',assignment.email_account_id,order.id,
+            {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category});
+          if (['login_confirmed_reset_available','ready_primary'].includes(current.status)) return response.status(200).json({status:'reset_approved_ready',...summary});
+          return sendOtp(response,current);
+        }
+      } else if (action==='request-otp') return response.status(403).json({status:'reset_confirmation_required'});
+    }
     return sendOtp(response,await gate(database,action==='verify-otp-device'?'verify_device':action==='request-otp'?'request':'poll',assignment.email_account_id,order.id,
       {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category,device_label:request.body?.device_label,reset_confirmed:request.body?.reset_confirmed===true}));
   }

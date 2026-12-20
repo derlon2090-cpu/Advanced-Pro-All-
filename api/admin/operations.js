@@ -246,6 +246,29 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if(request.query?._route==='otp-reset-proof'){
+    const id=String(request.query?.id||'');
+    if(request.method!=='GET'||!uuid(id))return response.status(400).json({message:'معرّف غير صالح'});
+    const found=await db(`compensation_requests?select=proof_image_data,proof_image_mime&id=eq.${encodeURIComponent(id)}&ticket_category=eq.otp_device_reset&limit=1`);
+    if(!found.ok)return response.status(503).json({message:'تعذّر تحميل الصورة'});
+    const [row]=await found.json();
+    if(!row?.proof_image_data)return response.status(404).json({message:'الصورة غير موجودة'});
+    const raw=row.proof_image_data.split(',')[1];
+    response.setHeader('Content-Type',row.proof_image_mime);
+    response.setHeader('Content-Disposition',request.query.download==='1'?'attachment; filename="otp-reset-proof.'+(row.proof_image_mime==='image/png'?'png':row.proof_image_mime==='image/jpeg'?'jpg':'webp')+'"':'inline');
+    response.setHeader('Cache-Control','private, no-store');
+    response.setHeader('X-Content-Type-Options','nosniff');
+    return response.status(200).send(Buffer.from(raw,'base64'));
+  }
+  if(request.query?._route==='otp-reset-decision'){
+    const id=String(request.query?.id||''),approve=request.body?.decision==='approve',reason=String(request.body?.reason||'').trim();
+    if(request.method!=='POST'||admin.email!==primaryAdminEmail()||!uuid(id)||!['approve','reject'].includes(request.body?.decision)||approve&&request.body?.confirmed_removed!==true||!approve&&reason.length<3)
+      return response.status(400).json({message:'تحقق من القرار وإزالة الجهاز وسبب الرفض.'});
+    const resolved=await db('rpc/resolve_otp_reset_request',{method:'POST',body:JSON.stringify({p_id:id,p_approve:approve,p_reason:reason})});
+    if(!resolved.ok)return response.status(503).json({message:'تعذّر حفظ القرار.'});
+    const result=await resolved.json();
+    return response.status(result.status==='not_pending'?409:200).json(result);
+  }
   if (request.query?._route==='otp-admin') {
     const owner=admin.email===primaryAdminEmail();
     const id=request.query.orderId;
@@ -526,7 +549,7 @@ export default async function handler(request, response) {
       dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
-      db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at&order=created_at.desc&limit=500'),
+      db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_approved_expires_at&order=created_at.desc&limit=500'),
       db('device_access_events?select=order_id,physical_core_hash&order=occurred_at.desc&limit=5000'),
       db(`service_reauth_sessions?select=email_account_id,started_at,expires_at,closed_at&started_at=gte.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&limit=5000`),
       db('referral_coupons?select=id,referrer_order_id,milestone,code,salla_coupon_id,status,expiry_date,issued_at,used_at,failure_reason,created_at,orders(order_number,customer_email)&order=created_at.desc&limit=500'),
