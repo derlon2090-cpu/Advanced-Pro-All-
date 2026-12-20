@@ -77,14 +77,4 @@ revoke all on function public.resolve_otp_reset_request(uuid,boolean,text) from 
 grant execute on function public.submit_otp_reset_request(uuid,text,text,text,text,text,text) to service_role;
 grant execute on function public.resolve_otp_reset_request(uuid,boolean,text) to service_role;
 
--- Preserve the original consent and device checks, while letting an approved
--- reset use the consent already recorded for that same order and account.
-do $$
-declare definition text; needle text := 'and created_at>t-interval ''10 minutes'' order by created_at desc limit 1';
-begin
-  definition := pg_get_functiondef('public.otp_gate(text,uuid,uuid,jsonb)'::regprocedure);
-  if position(needle in definition)=0 then raise exception 'OTP gate consent clause changed'; end if;
-  execute replace(definition,needle,
-    'and (created_at>t-interval ''10 minutes'' or (p_action in (''request'',''poll'') and exists (select 1 from public.compensation_requests r where r.order_id=target and r.ticket_category=''otp_device_reset'' and r.reset_status=''approved_ready'' and r.reset_approved_expires_at>t))) order by created_at desc limit 1');
-end $$;
 commit;

@@ -267,8 +267,17 @@ export default async function handler(request, response) {
         if (action==='poll-otp' && ticket.reset_status==='approved_ready') {
           const current=await gate(database,'poll',assignment.email_account_id,order.id,
             {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category});
-          if (['login_confirmed_reset_available','ready_primary'].includes(current.status)) return response.status(200).json({status:'reset_approved_ready',...summary});
+          if (['login_confirmed_reset_available','ready_primary','consent_required'].includes(current.status)) return response.status(200).json({status:'reset_approved_ready',...summary});
           return sendOtp(response,current);
+        }
+        if (action==='request-otp' && ticket.reset_status==='approved_ready') {
+          if (request.body?.reset_confirmed!==true) return response.status(400).json({status:'reset_confirmation_required'});
+          const renewed=await gate(database,'consent',assignment.email_account_id,order.id,{
+            ...consent,binding:order.device_bind_token_hash,device_binding_hash:order.device_bind_token_hash,
+            device_fingerprint:order.locked_device_fingerprint_hash,consent_type:'approved_otp_reset',
+            order_number:order.order_number,reset_confirmed:true
+          });
+          if (renewed.status!=='ok') return sendOtp(response,renewed);
         }
       } else if (action==='request-otp') return response.status(403).json({status:'reset_confirmation_required'});
     }
