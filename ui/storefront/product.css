@@ -1,0 +1,82 @@
+/* Raed product detail only. Keep Salla's slider, option states and checkout controls intact. */
+#main-content:has(.product-gallery + .main-content){
+  --ap-ink:#0a203e;--ap-muted:#52657c;--ap-edge:#e4eaf1;--ap-accent:#f47521;
+}
+#main-content .product-gallery + .main-content{
+  min-width:0;color:var(--ap-ink);font-family:APCairo,Arial,sans-serif;
+  background:#fff;border:1px solid var(--ap-edge);border-radius:22px;
+  padding:clamp(18px,2vw,28px);box-shadow:0 8px 28px #0a203e08
+}
+#main-content .product-gallery .details-slider{border-radius:20px;overflow:hidden}
+#main-content .product-gallery + .main-content>div:has(h1)>div:first-child{min-width:0}
+#main-content .product-gallery + .main-content>div h1:not(.article *){
+  font:850 clamp(20px,1.7vw,26px)/1.55 APCairo,Arial,sans-serif;
+  color:var(--ap-ink);text-wrap:pretty;overflow-wrap:anywhere;
+  border-inline-start:4px solid var(--ap-accent);padding-inline-start:13px
+}
+#main-content .product-details__title-actions button{color:var(--ap-ink);border-color:var(--ap-edge)}
+#main-content .product-details__rating{margin-block:10px 8px}
+#main-content .product-details__rating .s-rating-stars-reviews{font-size:13px;color:var(--ap-muted)}
+#main-content .product-gallery + .main-content>div.whitespace-nowrap :is(.text-red-800,.text-xl),
+#main-content .product-form .total-price{
+  color:#aa4200;font-weight:850;font-variant-numeric:tabular-nums;font-size:21px
+}
+#main-content .product-gallery + .main-content :is(.before-price,.line-through){color:#667589;font-size:14px}
+#main-content .product__description{padding-block:0 12px;border-bottom:1px solid var(--ap-edge);margin:0}
+#main-content .product__description .article{color:#354962;font:550 15px/1.95 APCairo,Arial,sans-serif;padding-top:4px;overflow-wrap:anywhere}
+#main-content .product__description .article :is(h1,h2,h3,h4){
+  font:800 18px/1.7 APCairo,Arial,sans-serif!important;color:var(--ap-ink);
+  margin:16px 0 6px
+}
+#main-content .product__description .article :is(h1,h2,h3,h4):first-child{margin-top:0}
+#main-content .product__description .article :is(h1,h2,h3,h4) span{font:inherit!important;color:inherit!important}
+#main-content .product__description .article :is(ul,ol){padding-inline-start:22px}
+#main-content .product__description .article li::marker{color:#cb5106}
+#main-content .product__description .article img{max-width:100%;height:auto;border-radius:12px}
+#main-content .product__description:has(#btn-show-more[aria-expanded=false]) .article{
+  mask-image:linear-gradient(black 65%,transparent 98%)
+}
+#main-content .product__description .link--primary{color:#a43e00;font:750 14px/1.7 APCairo,Arial;padding:5px 0;margin-top:3px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#f47521}
+#main-content .main-content .product-form{gap:18px;margin-top:16px}
+#main-content .product-form .s-product-options-option-label{font-size:15px;color:var(--ap-ink)}
+#main-content .product-form .s-product-options-option-label small{color:var(--ap-muted)}
+#main-content .product-form :is(input.s-form-control:not([type=checkbox],[type=radio]),textarea.s-form-control,select.s-form-control),
+#main-content:has(.product-gallery) .s-comments-container textarea{
+  background:#f8fafc;color:var(--ap-ink);border-radius:12px;min-height:46px;font-size:16px;padding-inline:14px;scroll-margin-block:100px 225px
+}
+#main-content .product-form .s-form-control:focus-visible,
+#main-content:has(.product-gallery) .s-comments-container textarea:focus-visible{outline:2px solid #d65c0b;outline-offset:2px}
+#main-content .product-form .sticky-product-bar__quantity{margin-bottom:14px}
+#main-content .product-form .sticky-product-bar__btn :is(.s-button-element,.s-fast-checkout-button){
+  border-radius:12px;font:800 15px/1.5 APCairo,Arial,sans-serif
+}
+#main-content .product-form .sticky-product-bar__btn .s-button-primary:not(:disabled){
+  background:#ff7828;border-color:#ff7828;color:#241509
+}
+#main-content .product-form .sticky-product-bar__btn .s-fast-checkout-button.outline{color:#a33d02;border-color:#ed731f}
+#main-content .product-form .s-quantity-input-container{border-color:#dce4ed;color:var(--ap-ink)}
+#main-content:has(.product-gallery) :is(.s-comments-container,.s-reviews-summary-layout){font-family:APCairo,Arial,sans-serif;color:var(--ap-ink)}
+#main-content:has(.product-gallery) .s-reviews-summary-ai-summary{background:#fff4ea!important;border:1px solid #ffdcc3;border-radius:17px}
+#main-content:has(.product-gallery) .s-reviews-summary-ai-summary-header{background:#fff4ea!important;border-radius:16px 16px 0 0}
+#main-content:has(.product-gallery) .s-reviews-summary-ai-summary-title{color:var(--ap-ink)!important;font-weight:800}
+@media(min-width:768px){
+  #main-content :has(>.product-gallery + .main-content){width:min(1180px,94%);margin:6px auto 44px}
+  #main-content .product-gallery{padding-bottom:0;min-width:0}
+  #main-content .product-gallery + .main-content{overflow:visible}
+  #main-content .product-form .sticky-product-bar__btn :is(.s-button-element,.s-fast-checkout-button){min-height:46px}
+}
+@media(min-width:768px) and (max-width:1023px){
+  #main-content .product-gallery{width:43%!important;margin-inline-end:16px}
+  #main-content .product-gallery + .main-content{flex:1;padding:14px}
+  #main-content .product-gallery + .main-content>div:has(.product-details__title-actions){flex-wrap:wrap;gap:6px}
+}
+@media(max-width:767px){
+  #main-content .product-gallery .details-slider{border-radius:0 0 20px 20px}
+  #main-content .product-gallery + .main-content{border:none;box-shadow:none;padding:4px 7px 16px;border-radius:0}
+  #main-content .product-gallery + .main-content>div h1:not(.article *){font-size:19px;padding-inline-start:10px}
+  #main-content .product__description .article :is(h1,h2,h3,h4){font-size:16px!important}
+  #main-content .product-form .sticky-product-bar{background:white!important;border:1px solid var(--ap-edge);border-radius:18px;box-shadow:0 3px 22px #0a203e14}
+  #main-content .product-form .sticky-product-bar__quantity{margin-bottom:9px}
+  #main-content .product-form .sticky-product-bar__btn :is(.s-button-element,.s-fast-checkout-button){font-size:13px}
+  body:has(.product-form .sticky-product-bar) .store-footer{padding-bottom:calc(208px + env(safe-area-inset-bottom))}
+}

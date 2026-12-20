@@ -122,7 +122,7 @@ await writeFile(resolve(publicDir,'salla-points-widget.js'),boot.code);
 const theme = await transform(await storefront('theme.js'), {
   minify: true, charset:'utf8', target:'es2020',
   define: {
-    __NATIVE_CSS__:JSON.stringify(await css('native.css')),
+    __NATIVE_CSS__:JSON.stringify((await css('native.css'))+(await css('product.css'))),
     __SECTION_CSS__:JSON.stringify(await css('sections.css')),
     __HOME__:JSON.stringify(await storefront('home.html')),
     __ABOUT__:JSON.stringify(await storefront('about.html')),
