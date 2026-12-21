@@ -1,3 +1,4 @@
+import { safeEqualSecret } from '../lib/timing-safe.js';
 import { dailyDigest, emailRadarHeartbeat, inventoryHealth, mailRetention, renewalReminders } from '../lib/cron-handlers.js';
 import { autoRefreshSallaToken } from '../lib/salla-oauth.js';
 import { acceptScheduledPoll, pollSallaOrders } from '../lib/salla-poll.js';
@@ -9,7 +10,7 @@ export default async function handler(request, response) {
   if (request.query?.job === 'inventory-health') return inventoryHealth(request, response);
   if (request.query?.job === 'email-radar-heartbeat') return emailRadarHeartbeat(request, response);
   if (request.query?.job === 'salla-reconcile') {
-    const vercel = process.env.CRON_SECRET && request.headers.authorization === `Bearer ${process.env.CRON_SECRET}`;
+    const vercel = Boolean(process.env.CRON_SECRET) && safeEqualSecret(request.headers.authorization, `Bearer ${process.env.CRON_SECRET}`);
     try {
       if (!vercel && !await acceptScheduledPoll(request)) return response.status(401).json({error:'Unauthorized'});
       const summary = await pollSallaOrders();
@@ -19,7 +20,7 @@ export default async function handler(request, response) {
     }
   }
   if (request.query?.job === 'salla-token-refresh') {
-    if (!process.env.CRON_SECRET || request.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return response.status(401).json({ error:'Unauthorized' });
+    if (!process.env.CRON_SECRET || !safeEqualSecret(request.headers.authorization, `Bearer ${process.env.CRON_SECRET}`)) return response.status(401).setHeader('Cache-Control', 'no-store').json({ error:'Unauthorized' });
     try { return response.status(200).json({ ok:Boolean(await autoRefreshSallaToken()) }); }
     catch { console.error('salla_token_refresh_failed'); return response.status(502).json({ ok:false, error:'Token refresh unavailable' }); }
   }

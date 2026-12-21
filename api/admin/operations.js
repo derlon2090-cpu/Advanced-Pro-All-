@@ -1,3 +1,4 @@
+import { authenticator } from '../../lib/admin-authenticator.js';
 ﻿import { encryptImapSecret, verifyImapCredentials, decryptImapSecret } from '../../lib/gmail-imap.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { checkImapEncryption, encryptionKey } from '../../lib/imap-envelope.js';
@@ -252,6 +253,7 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if(request.query?._route==='authenticator') return authenticator(request,response,db,admin.email);
   if(request.query?._route==='otp-reset-proof'){
     const id=String(request.query?.id||'');
     if(request.method!=='GET'||!uuid(id))return response.status(400).json({message:'معرّف غير صالح'});
@@ -599,6 +601,7 @@ export default async function handler(request, response) {
         imap_configured: directImap.ok && directChecks.has(account.id),
         imap_status_read_failed: !directImap.ok,
         imap_last_checked_at: directChecks.get(account.id) ?? null,
+        active_assignments_count: Array.isArray(account.account_assignments) ? account.account_assignments.filter(a => !a.released_at).length : 0,
         reauth_attempts_24h: attempts,
         active_reauth_sessions: activeReauthCounts[account.id] || 0,
         health_status: quarantined ? 'quarantined' : attempts > 3 ? 'watch' : 'excellent',
@@ -1313,11 +1316,92 @@ export default async function handler(request, response) {
       }
       // Catch an assignment that finished while the account was being withdrawn.
       try {
-        if(!await occupied()) return response.status(200).json({archived:true});
+        if(!await occupied()) {
+          await db(path+'&archived_at=eq.'+encodeURIComponent(stamp),{method:'PATCH',body:JSON.stringify({archived_at:stamp,is_active:false,imap_app_password_enc:null})}).catch(()=>{});
+          return response.status(200).json({archived:true});
+        }
       } catch { conflict.message='تعذر تأكيد خلو الحساب من المقاعد. أُلغيت الأرشفة.'; }
       const reverted=await patch('&archived_at=eq.'+encodeURIComponent(stamp),account);
       if(!reverted.ok||!(await reverted.json()).length) return response.status(502).json({message:'تعذّر التراجع عن الأرشفة. راجع الحساب والمقاعد فورًا.'});
       return response.status(409).json(conflict);
+    } else if (action === 'delete_email_account') {
+      if (!uuid(emailAccountId)) return response.status(400).json({ message: 'معرّف الحساب غير صالح.' });
+      const accPath = 'email_accounts?id=eq.' + emailAccountId;
+      const lookup = await db(accPath + '&select=id,is_active,archived_at,archive_reason');
+      if (!lookup.ok) return response.status(502).json({ message: 'تعذر التحقق من حالة الحساب.' });
+      const [account] = await lookup.json();
+      if (!account) return response.status(404).json({ message: 'الحساب غير موجود.' });
+      const occupiedCheck = await db('account_assignments?select=id&email_account_id=eq.' + emailAccountId + '&released_at=is.null&limit=1');
+      if (!occupiedCheck.ok) return response.status(502).json({ message: 'تعذر التحقق من المقاعد النشطة.' });
+      if ((await occupiedCheck.json()).length > 0) {
+        return response.status(409).json({ message: 'الحساب مرتبط بمقاعد نشطة لم تُحرّر بعد. انقل المشتركين أو حرّر المقاعد أولاً.' });
+      }
+      if (!account.archived_at) {
+        const delConflict = { message: 'الحساب مرتبط بمقاعد نشطة لم تُحرّر بعد. انقل المشتركين أو حرّر المقاعد أولاً.' };
+        const stamp = new Date().toISOString();
+        const patchDel = (filter, body) => db(accPath + filter + '&select=id', {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify(body)
+        });
+        const archived = await patchDel('&archived_at=is.null&is_active=eq.' + account.is_active, {
+          archived_at: stamp,
+          is_active: false,
+          archive_reason: 'manual_admin'
+        });
+        if (!archived.ok || !(await archived.json()).length) {
+          return response.status(409).json({ message: 'تعذرت أرشفة الحساب قبل الحذف. تحقّق من حالته.' });
+        }
+        let stillEmpty = false;
+        try {
+          const recheck = await db('account_assignments?select=id&email_account_id=eq.' + emailAccountId + '&released_at=is.null&limit=1');
+          if (!recheck.ok) throw new Error('Assignment recheck failed');
+          stillEmpty = (await recheck.json()).length === 0;
+        } catch {
+          delConflict.message = 'تعذر تأكيد خلو الحساب من المقاعد. أُلغيت الأرشفة.';
+        }
+        if (stillEmpty) {
+          await db(accPath + '&archived_at=eq.' + encodeURIComponent(stamp), {
+            method: 'PATCH',
+            body: JSON.stringify({ archived_at: stamp, is_active: false, imap_app_password_enc: null })
+          }).catch(() => {});
+          return response.status(200).json({
+            archived: true,
+            deleted: false,
+            message: 'تمت أرشفة الحساب وإيقاف ربطه أولاً للأمان. أعد تأكيد الحذف لإزالته نهائياً.'
+          });
+        }
+        const reverted = await patchDel('&archived_at=eq.' + encodeURIComponent(stamp), {
+          is_active: account.is_active,
+          archived_at: account.archived_at,
+          archive_reason: account.archive_reason
+        });
+        if (!reverted.ok || !(await reverted.json()).length) {
+          return response.status(502).json({ message: 'تعذّر التراجع عن الأرشفة. راجع الحساب والمقاعد فورًا.' });
+        }
+        return response.status(409).json(delConflict);
+      }
+      try { await db(accPath + '&archived_at=eq.' + encodeURIComponent(account.archived_at), { method: 'PATCH', body: JSON.stringify({ archived_at: account.archived_at, is_active: false, imap_app_password_enc: null }) }); } catch {}
+      const removed = await db(accPath + '&archived_at=eq.' + encodeURIComponent(account.archived_at) + '&select=id', {
+        method: 'DELETE',
+        headers: { Prefer: 'return=representation' }
+      });
+      if (!removed.ok) {
+        const errBody = await removed.json().catch(() => ({}));
+        const isFk = removed.status === 409 || String(errBody?.code || '') === '23503';
+        if (isFk) {
+          return response.status(409).json({
+            archived: true,
+            deleted: false,
+            code: 'DELETE_CONSTRAINT',
+            message: 'الحساب مرتبط بسجلات طلبات أو تعيينات سابقة، لذلك بقي في الأرشيف بأمان بعد إزالة بيانات IMAP.'
+          });
+        }
+        return response.status(502).json({ message: 'تعذر حذف الحساب الأم.' });
+      }
+      const deletedRows = await removed.json().catch(() => []);
+      if (!deletedRows.length) return response.status(409).json({ message: 'لم يتم حذف الحساب. تحقّق من حالته.' });
+      return response.status(200).json({ archived: false, deleted: true, message: 'تم حذف الحساب الأم نهائياً.' });
     } else if (action === 'archive_expired') {
       result = await db('rpc/archive_expired_email_accounts', { method: 'POST', body: '{}' });
       if (result.ok) return response.status(200).json({ archived: await result.json() });

@@ -1,3 +1,4 @@
+import { safeEqualSecret } from '../../lib/timing-safe.js';
 import { gate, mailEvidence } from '../../lib/otp-gate.js';
 import { trustedSender } from '../../lib/otp-mail.js';
 import { createHash } from "node:crypto";
@@ -88,7 +89,7 @@ export default async function handler(request, response) {
   if (request.method !== "POST") return response.status(405).json({ error: "Method not allowed" });
   const expected = process.env.INBOUND_EMAIL_WEBHOOK_SECRET || process.env.INBOUND_EMAIL_SECRET;
   if (request.body?.kind) {
-    if (!expected || request.headers['x-worker-secret']!==expected) return response.status(401).json({error:'Unauthorized'});
+    if (!expected || !safeEqualSecret(request.headers['x-worker-secret'], expected)) return response.status(401).setHeader('Cache-Control', 'no-store').json({error:'Unauthorized'});
     const mail=request.body;
     if (!trustedSender(mail.from,mail.from)) return response.status(400).json({ok:false});
     const candidates = Array.isArray(mail.target_account_emails) ? mail.target_account_emails.filter(value=>typeof value==='string').slice(0,20) : [];
@@ -109,7 +110,7 @@ export default async function handler(request, response) {
   }
   const auth = request.headers.authorization || "";
   const inboundHeader = request.headers['x-inbound-secret'] || '';
-  if (!expected || (auth !== `Bearer ${expected}` && inboundHeader !== expected)) return response.status(401).json({ error: "Unauthorized" });
+  if (!expected || (!safeEqualSecret(auth, `Bearer ${expected}`) && !safeEqualSecret(inboundHeader, expected))) return response.status(401).setHeader('Cache-Control', 'no-store').json({ error: "Unauthorized" });
 
   const { messageId, to, envelopeTo, deliveredTo, xForwardedFor, xOriginalTo, originalRecipient, cc, forwardedTo, from, subject, textBody } = request.body || {};
   if (!messageId || !to || !from) return response.status(400).json({ error: "Missing email envelope data" });

@@ -531,20 +531,10 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
  #dashboard #apMaintenanceForm .ap-maint-actions{flex-direction:column;align-items:stretch}
 }
 
-#dashboard .ap-mailbox-line,#apImapStatus{display:flex;align-items:center;flex-wrap:wrap;gap:.4em .65em;direction:rtl}
+#dashboard .ap-mailbox-line{display:flex;align-items:center;flex-wrap:wrap;gap:.4em .65em;direction:rtl}
 #dashboard .ap-mailbox-line>bdi{overflow-wrap:anywhere;white-space:normal}
 .ap-imap-info{display:inline-flex;flex-direction:column;align-items:flex-start;min-width:0}
 .ap-imap-info .ap-health-meta{white-space:normal;line-height:1.5;margin-top:.2em}
-#apImapStatus{gap:var(--gap,1em);justify-content:space-between}
-#apImapStatus .ap-row-actions{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
-#apImapStatus [role=status]{display:flex;flex:1 0 100%;min-height:3.8em;box-sizing:border-box;flex-wrap:wrap;align-items:center;align-content:center;gap:.4em .75em;margin:0;border-top:1px solid var(--line);padding-block-start:.65em}
-#apImapStatus .ap-badge{white-space:normal;overflow-wrap:anywhere}
-#apImapStatus time.ap-health-meta{margin:0;line-height:1.6}
-@media(max-width:600px){
-  #apImapStatus .ap-row-actions{width:100%}
-  #apImapStatus .ap-btn.small{flex:1 1 8em;min-height:2.8rem;white-space:normal}
-  #apImapStatus [role=status]{min-height:5em}
-}
 
 #apImapFilters{display:flex;flex-wrap:wrap;align-items:center;gap:.5em;margin-block:1em .5em}
 #dashboard #apImapFilters [aria-pressed=true]{color:var(--orange);border-color:currentColor}
@@ -640,67 +630,258 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 .imap-modal .imap-actions-bar button,
 [data-imap-panel] .imap-actions-bar button { white-space:nowrap; padding:5px 10px; font-size:12px; }
 
+/* AP_IMAP_NATIVE_GLASS_CSS */
+#apImapStatus.ap-imap-glass {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+}
+#apImapStatus.ap-imap-glass .ap-imap-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+#apImapStatus.ap-imap-glass .ap-imap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--primary {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--primary:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.62);
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--iso {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.20), rgba(16, 185, 129, 0.15));
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #eef2ff;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--iso:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.30), rgba(16, 185, 129, 0.22));
+  border-color: rgba(165, 180, 252, 0.68);
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--danger {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(248, 113, 113, 0.42);
+  color: #fecaca;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.22);
+  border-color: rgba(248, 113, 113, 0.66);
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--danger-soft {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(248, 113, 113, 0.30);
+  color: #fca5a5;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--danger-soft.is-confirming {
+  background: rgba(220, 38, 38, 0.28);
+  border-color: rgba(252, 165, 165, 0.85);
+  color: #fff;
+}
+@keyframes apImapSpin { to { transform: rotate(360deg); } }
+#apImapStatus.ap-imap-glass .is-spinning svg {
+  animation: apImapSpin .8s linear infinite;
+}
+#apImapStatus.ap-imap-glass .ap-imap-diag-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(190px, 0.95fr);
+  gap: 10px;
+}
+@media (max-width: 620px) {
+  #apImapStatus.ap-imap-glass .ap-imap-diag-grid { grid-template-columns: 1fr; }
+}
+#apImapStatus.ap-imap-glass .ap-imap-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+#apImapStatus.ap-imap-glass .ap-imap-card[data-tone="warn"] {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(69, 26, 3, 0.22);
+}
+#apImapStatus.ap-imap-glass .ap-imap-card[data-tone="bad"] {
+  border-color: rgba(248, 113, 113, 0.38);
+  background: rgba(69, 10, 10, 0.24);
+}
+#apImapStatus.ap-imap-glass .ap-imap-card[data-tone="good"] {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(6, 78, 59, 0.20);
+}
+#apImapStatus.ap-imap-glass .ap-imap-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 5px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-diag-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-bottom: 5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+#apImapStatus.ap-imap-glass .ap-imap-card[data-tone="warn"] .ap-imap-diag-title { color: #fde68a; }
+#apImapStatus.ap-imap-glass .ap-imap-card[data-tone="bad"] .ap-imap-diag-title { color: #fecaca; }
+#apImapStatus.ap-imap-glass .ap-imap-card[data-tone="good"] .ap-imap-diag-title { color: #a7f3d0; }
+#apImapStatus.ap-imap-glass .ap-imap-diag-desc {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+#apImapStatus.ap-imap-glass .ap-imap-diag-fix {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #93c5fd;
+}
+#apImapStatus.ap-imap-glass .ap-imap-age {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-bottom: 4px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-time {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+#apImapStatus.ap-imap-glass .ap-imap-code {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #94a3b8;
+  direction: ltr;
+  text-align: right;
+  word-break: break-all;
+}
+#apImapStatus.ap-imap-glass .ap-imap-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-iso-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(30, 27, 75, 0.34);
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  font-size: 12px;
+  line-height: 1.6;
+  color: #e2e8f0;
+}
+#apImapStatus.ap-imap-glass .ap-imap-iso-head {
+  font-weight: 700;
+  color: #c7d2fe;
+}
+#apImapStatus.ap-imap-glass .ap-imap-iso-row [data-tone="good"] { color: #6ee7b7; }
+#apImapStatus.ap-imap-glass .ap-imap-iso-row [data-tone="warn"] { color: #fde68a; }
+#apImapStatus.ap-imap-glass .ap-imap-iso-row [data-tone="bad"] { color: #fca5a5; }
+#apImapStatus.ap-imap-glass .ap-imap-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  font-size: 12px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-live:empty { display: none; }
 
-/* Account actions and archive workspace */
-#dashboard [data-inventory-id] td:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;width:22em;min-width:22em;align-items:stretch}
-#dashboard [data-inventory-id] td:last-child>.ap-btn{margin:0;white-space:normal;line-height:1.55;min-height:36px;padding:.55em .65em;justify-content:center;text-align:center}
-#dashboard [data-inventory-id] td:last-child>:is(.ap-archive-one,[data-rotate],[data-shared-rotation]){grid-column:1/-1}
-#dashboard [data-inventory-id] .ap-archive-one{order:10;background:#fa812312;color:#ffad70;border-color:#a65d30}
-#dashboard [data-inventory-id] .ap-archive-one:hover{background:#fa812329}
-.ap-archive-confirm{display:grid;gap:1em}
-.ap-archive-confirm [role=alert]{color:#ff9087}
-.ap-backups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:var(--pad)}
-#dashboard .ap-backups article,#dashboard .ap-vault-list{background:linear-gradient(135deg,#27334399,#141e2ce6);border:1px solid #435166b0;box-shadow:inset 0 1px #ffffff0a,0 8px 24px #02060d22;backdrop-filter:blur(16px)}
-.ap-backups article{display:flex;flex-direction:column;gap:.8em}
-#dashboard .ap-backups article h3{display:flex;align-items:center;gap:.7em;margin:0}
-.ap-backups .ap-icon{color:var(--orange)}
-.ap-backups strong{font-size:2em}
-.ap-backups .ap-btn{margin-top:auto;justify-content:center}
-.ap-vault-list .ap-section-head{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
-#dashboard #apArchiveSearch{width:min(22em,100%)}
-.ap-vault-row{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr auto;align-items:center;gap:1em;padding:1.1em 0;border-top:1px solid var(--line)}
-.ap-vault-row bdi{text-align:right}
-#dashboard .ap-quick-reply-card .ap-review-filters{flex-wrap:wrap}
-#dashboard [data-reset-ticket] time{white-space:nowrap}
-@media(min-width:1021px){
- #dashboard .ap-tabs{height:100dvh;display:grid;grid-template-rows:auto 4fr 4fr 4fr auto;gap:0}
- #dashboard .ap-tabs .ap-side-brand{height:min(var(--bar),9dvh);padding-inline:6%}
- #dashboard .ap-tabs .ap-nav-group{min-height:0;grid-template-rows:auto repeat(4,minmax(0,1fr));gap:2px;padding:0 5%}
- #dashboard .ap-tabs .ap-nav-label{padding:.26em .85em;font-size:min(.84em,1.75dvh)}
- #dashboard .ap-tabs .ap-tab{min-height:0;padding:0 .7em;gap:.55em;line-height:1.3;font-size:min(1em,2.18dvh)}
- #dashboard .ap-tabs .ap-side-footer{padding:min(1dvh,12px) 6%;margin:0}
- #dashboard .ap-tabs .ap-logout{min-height:0;padding:.3em .8em;line-height:1.4}
- #dashboard .ap-tabs .ap-count{padding-block:.08em;min-height:0}
+/* AP_IMAP_PRO_UPGRADE_CSS */
+#apImapStatus.ap-imap-glass {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
 }
-@media(min-width:1021px) and (max-height:615px){
- #dashboard .ap-tabs .ap-nav-label,#dashboard .ap-tabs .ap-side-brand small{display:none}
- #dashboard .ap-tabs .ap-nav-group{grid-template-rows:repeat(4,minmax(29px,1fr));padding-block:2px;min-height:126px}
- #dashboard .ap-tabs .ap-tab{font-size:13px}
+#apImapStatus.ap-imap-glass .ap-glass-btn--danger.is-confirming {
+  background: rgba(220, 38, 38, 0.30);
+  border-color: rgba(252, 165, 165, 0.88);
+  color: #fff;
 }
-@media(max-width:850px){
- .ap-backups,.ap-vault-row{grid-template-columns:minmax(0,1fr)}
- .ap-vault-row{gap:.4em;justify-items:start}
- #dashboard [data-inventory-id] td:last-child>.ap-btn{min-height:44px}
+#apImapStatus.ap-imap-glass .ap-imap-connect-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
-@media(max-width:1199px){
- #dashboard[data-page=accounts] .ap-table:has([data-inventory-id]),#dashboard[data-page=accounts] tbody:has([data-inventory-id]){display:block;min-width:0;width:100%}
- #dashboard .ap-table:has([data-inventory-id]) thead{display:none}
- #dashboard tr[data-inventory-id]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--pad);gap:1em;border-top:1px solid var(--line)}
- #dashboard tr[data-inventory-id] td{min-width:0;width:auto;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
- #dashboard tr[data-inventory-id] td:is(:first-child,:last-child){grid-column:1/-1}
- #dashboard tr[data-inventory-id] td:last-child{border-top:1px solid var(--line);padding-top:1em}
- #dashboard tr[data-inventory-id] td:nth-child(2):before{content:"الخدمة"}
- #dashboard tr[data-inventory-id] td:nth-child(3):before{content:"السعة"}
- #dashboard tr[data-inventory-id] td:nth-child(4):before{content:"صحة الحساب"}
- #dashboard tr[data-inventory-id] td:nth-child(5):before{content:"آخر تدوير"}
- #dashboard tr[data-inventory-id] td:nth-child(6):before{content:"الحالة"}
- #dashboard tr[data-inventory-id] td:before{display:block;color:var(--soft);margin-bottom:.35em}
- #dashboard tr[data-inventory-id] td:nth-child(6){grid-column:span 2}
+#apImapStatus.ap-imap-glass .ap-imap-connect-box[hidden] { display: none !important; }
+#apImapStatus.ap-imap-glass .ap-imap-connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #e2e8f0;
 }
-@media(max-width:600px){
- #dashboard tr[data-inventory-id]{grid-template-columns:repeat(2,minmax(0,1fr))}
- #dashboard tr[data-inventory-id] td:last-child{grid-column:1/-1}
- #dashboard [data-reset-ticket] time{white-space:normal}
+#apImapStatus.ap-imap-glass .ap-imap-counter {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
 }
 
 .ap-vault-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
@@ -733,3 +914,154 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
  .ap-vault-entry>div{gap:.15em}
  .ap-vault-entry>div:last-child{justify-content:space-between}
 }
+#apImapStatus.ap-imap-glass .ap-imap-counter[data-state="good"] {
+  background: rgba(16, 185, 129, 0.20);
+  color: #6ee7b7;
+}
+#apImapStatus.ap-imap-glass .ap-imap-counter[data-state="bad"] {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+#apImapStatus.ap-imap-glass .ap-imap-pass-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-pass-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(2, 6, 23, 0.55);
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
+}
+#apImapStatus.ap-imap-glass .ap-imap-pass-input:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.72);
+}
+#apImapStatus.ap-imap-glass .ap-imap-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-connect-hint {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+#apImapStatus.ap-imap-glass .ap-imap-seats-pill {
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  background: rgba(148, 163, 184, 0.14);
+  color: #e2e8f0;
+}
+#apImapStatus.ap-imap-glass .ap-imap-seats-pill[data-tone="good"] {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+#apImapStatus.ap-imap-glass .ap-imap-seats-pill[data-tone="warn"] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+#apImapStatus.ap-imap-glass .ap-badge{white-space:normal;overflow-wrap:anywhere}
+#apImapStatus.ap-imap-glass time.ap-health-meta{margin:0;line-height:1.6}
+
+/* Account actions and archive workspace */
+#dashboard [data-inventory-id] td:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;width:22em;min-width:22em;align-items:stretch}
+#dashboard [data-inventory-id] td:last-child>.ap-btn{margin:0;white-space:normal;line-height:1.55;min-height:36px;padding:.55em .65em;justify-content:center;text-align:center}
+#dashboard [data-inventory-id] td:last-child>:is(.ap-archive-one,[data-rotate],[data-shared-rotation]){grid-column:1/-1}
+#dashboard [data-inventory-id] .ap-archive-one{order:10;background:#fa812312;color:#ffad70;border-color:#a65d30}
+#dashboard [data-inventory-id] .ap-archive-one:hover{background:#fa812329}
+.ap-archive-confirm{display:grid;gap:1em}
+.ap-archive-confirm [role=alert]{color:#ff9087}
+.ap-backups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:var(--pad)}
+#dashboard .ap-backups article,#dashboard .ap-vault-list{background:linear-gradient(135deg,#27334399,#141e2ce6);border:1px solid #435166b0;box-shadow:inset 0 1px #ffffff0a,0 8px 24px #02060d22;backdrop-filter:blur(16px)}
+.ap-backups article{display:flex;flex-direction:column;gap:.8em}
+#dashboard .ap-backups article h3{display:flex;align-items:center;gap:.7em;margin:0}
+.ap-backups .ap-icon{color:var(--orange)}
+.ap-backups strong{font-size:2em}
+.ap-backups .ap-btn{margin-top:auto;justify-content:center}
+.ap-vault-list .ap-section-head{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+#dashboard #apArchiveSearch{width:min(22em,100%)}
+.ap-vault-row{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr auto;align-items:center;gap:1em;padding:1.1em 0;border-top:1px solid var(--line)}
+.ap-vault-row bdi{text-align:right}
+#dashboard .ap-quick-reply-card .ap-review-filters{flex-wrap:wrap}
+#dashboard [data-reset-ticket] time{white-space:nowrap}
+@media(min-width:744px){
+ #dashboard .ap-tabs{height:100dvh;display:grid;grid-template-rows:auto 4fr 4fr 5fr auto;gap:0}
+ #dashboard .ap-tabs .ap-side-brand{height:min(var(--bar),9dvh);padding-inline:6%}
+ #dashboard .ap-tabs .ap-nav-group{min-height:0;grid-template-rows:auto repeat(4,minmax(0,1fr));gap:2px;padding:0 5%}
+ #dashboard .ap-tabs .ap-nav-label{padding:.26em .85em;font-size:min(.84em,1.75dvh)}
+ #dashboard .ap-tabs .ap-tab{min-height:0;padding:0 .7em;gap:.55em;line-height:1.3;font-size:min(1em,2.18dvh)}
+ #dashboard .ap-tabs .ap-side-footer{padding:min(1dvh,12px) 6%;margin:0}
+ #dashboard .ap-tabs .ap-logout{min-height:0;padding:.3em .8em;line-height:1.4}
+ #dashboard .ap-tabs .ap-count{padding-block:.08em;min-height:0}
+}
+@media(min-width:744px) and (max-height:615px){
+ #dashboard .ap-tabs .ap-nav-label,#dashboard .ap-tabs .ap-side-brand small{display:none}
+ #dashboard .ap-tabs .ap-nav-group{grid-template-rows:repeat(4,minmax(29px,1fr));padding-block:2px;min-height:126px}
+ #dashboard .ap-tabs .ap-tab{font-size:13px}
+}
+@media(max-width:850px){
+ .ap-backups,.ap-vault-row{grid-template-columns:minmax(0,1fr)}
+ .ap-vault-row{gap:.4em;justify-items:start}
+ #dashboard [data-inventory-id] td:last-child>.ap-btn{min-height:44px}
+}
+@media(max-width:1199px){
+ #dashboard[data-page=accounts] .ap-table:has([data-inventory-id]),#dashboard[data-page=accounts] tbody:has([data-inventory-id]){display:block;min-width:0;width:100%}
+ #dashboard .ap-table:has([data-inventory-id]) thead{display:none}
+ #dashboard tr[data-inventory-id]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--pad);gap:1em;border-top:1px solid var(--line)}
+ #dashboard tr[data-inventory-id] td{min-width:0;width:auto;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+ #dashboard tr[data-inventory-id] td:is(:first-child,:last-child){grid-column:1/-1}
+ #dashboard tr[data-inventory-id] td:last-child{width:100%;min-width:0;border-top:1px solid var(--line);padding-top:1em}
+ #dashboard tr[data-inventory-id] td:nth-child(2):before{content:"الخدمة"}
+ #dashboard tr[data-inventory-id] td:nth-child(3):before{content:"السعة"}
+ #dashboard tr[data-inventory-id] td:nth-child(4):before{content:"صحة الحساب"}
+ #dashboard tr[data-inventory-id] td:nth-child(5):before{content:"آخر تدوير"}
+ #dashboard tr[data-inventory-id] td:nth-child(6):before{content:"الحالة"}
+ #dashboard tr[data-inventory-id] td:before{display:block;color:var(--soft);margin-bottom:.35em}
+ #dashboard tr[data-inventory-id] td:nth-child(6){grid-column:span 2}
+}
+@media(max-width:600px){
+ #dashboard tr[data-inventory-id]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard tr[data-inventory-id] td:last-child{grid-column:1/-1}
+ #dashboard [data-reset-ticket] time{white-space:normal}
+}
+
+@media(min-width:744px){
+ #dashboard .ap-tabs .ap-nav-group:has([data-tab=vault]){grid-template-rows:auto repeat(5,minmax(0,1fr))}
+}
+@media(min-width:744px) and (max-height:615px){
+ #dashboard .ap-tabs .ap-nav-group:has([data-tab=vault]){grid-template-rows:repeat(5,minmax(29px,1fr));min-height:155px}
+}
+@media(min-width:744px) and (max-width:1020px){
+ #dashboard.admin-pro-dashboard{--rail:200px;--space:13px;--pad:12px}
+ #dashboard .ap-tabs{visibility:visible;transform:none;width:var(--rail);font-size:12.5px}
+ #dashboard .ap-menu-toggle,#dashboard .ap-side-backdrop,#dashboard .ap-health{display:none}
+ #dashboard .ap-head{flex-wrap:wrap;height:auto;padding-block:10px}
+ #dashboard .ap-actions{flex-wrap:wrap}
+ #dashboard .ap-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard .ap-panel,#dashboard #apSettingsWorkspace,#dashboard .ap-grid{grid-template-columns:minmax(0,1fr)!important}
+ #dashboard .ap-panel>.ap-card,#dashboard .ap-panel>.ap-grid{grid-area:auto!important}
+}
+#dashboard .ap-keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--pad)}
+#dashboard .ap-keys label{display:grid;gap:.5em;color:var(--soft)}
+.ap-keys h3,.ap-keys .ap-key-tools,.ap-key-value{grid-column:1/-1}
+#dashboard .ap-key-tools,#dashboard .ap-key-value:not(:empty),#apKeyList article{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#dashboard .ap-key-tools .ap-btn{min-height:38px;padding-inline:1em}
+#dashboard .ap-key-tools [hidden]{display:none}
+.ap-key-tools small{margin-inline-end:auto}
+#dashboard .ap-key-tools input[type=search]{width:min(100%,23em);margin-inline-start:auto}
+#apKeyList{margin-top:1em}
+#apKeyList article{justify-content:space-between;background:#26334366;border:1px solid var(--line);padding:var(--pad);border-radius:12px;margin-top:.8em;overflow-wrap:anywhere}
+#dashboard .ap-key-value:not(:empty){flex-basis:100%;border-top:1px solid var(--line);padding-top:1em}
+.ap-key-value bdi{font:600 1.5em monospace;color:#ffa15b;user-select:all;white-space:pre-wrap}
+@media(max-width:880px){#dashboard .ap-keys{grid-template-columns:1fr}}
