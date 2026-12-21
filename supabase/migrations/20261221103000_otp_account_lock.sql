@@ -117,7 +117,7 @@ begin
     'verified_crunchyroll_client',o.verified_crunchyroll_client);
   if p_action='mail' then
     -- An informational browser notice is not a request for an OTP.
-    if p_data->>'kind'='login_confirmed' and not policy.allow_browser_login
+    if s.status='waiting' and p_data->>'kind'='login_confirmed' and not policy.allow_browser_login
       and (p_data->>'browser')::boolean then
       update otp_sessions set status='blocked_browser', sealed=null, reveal_expires_at=null,
         device=null,location=null where account_id=p_account and order_id=target;
