@@ -540,7 +540,7 @@
 }
 #dashboard .details-secondary :is(h2,summary) {display:flex;align-items:center;gap:8px}
 #dashboard .session-log-heading h2 {--icon:var(--history-icon)}
-#dashboard .warranty-note h2 {--icon:var(--warranty-icon)}
+#dashboard .warranty-note summary {--icon:var(--warranty-icon)}
 #dashboard #crunchyroll-help summary {--icon:var(--laptop-icon)}
 #dashboard #deviceLockedNote {--icon:var(--padlock-icon)}
 #dashboard #confirmDevice.verified {--icon:var(--tick-icon);opacity:1;color:#e2e8f0}
@@ -587,6 +587,19 @@
 #dashboard .otp-step[data-state="ready_primary"] [data-notice] {color:#f1f5f9}
 #dashboard .otp-step[data-state="ready_primary"] [data-warning] {font-size:inherit;text-align:right}
 #dashboard .otp-step[data-state="busy_lock"] [data-detail] {font-variant-numeric:tabular-nums;font-size:1.35em;color:#ffb579}
+
+#dashboard .details-secondary summary {cursor:pointer;list-style:none}
+#dashboard .details-secondary summary:focus-visible {outline:2px solid #f47521;outline-offset:3px}
+@media(max-width:899px){
+  #dashboard .details-secondary details.glass-note {padding:0;min-height:0;height:auto}
+  #dashboard .details-secondary details summary {padding:14px 16px;min-height:52px;font-size:14px;margin:0}
+  #dashboard .details-secondary details summary:before {background:#8bacd1}
+  #dashboard .details-secondary .warranty-note summary:before {background:#60a5fa}
+  #dashboard .details-secondary details summary:after {content:"";width:7px;height:7px;border:solid #a4b1c5;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-inline-start:auto}
+  #dashboard .details-secondary details[open] summary:after {transform:rotate(225deg)}
+  #dashboard .details-secondary details[open] {padding-bottom:14px}
+  #dashboard .details-secondary details>:not(summary) {margin-inline:16px}
+}
 </style></head>
 <body class="service-page anime-page">
   <main class="service-shell">
@@ -752,8 +765,8 @@
         </div>
         <div class="details-secondary">
         <section id="sessionActivity" aria-label="سجل الجلسة"></section>
-        <section class="glass-note warranty-note"><h2>سجل الضمان والتعويض النشط</h2><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></section>
-        <details id="crunchyroll-help" class="glass-note" open><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. افتح نافذة استلام الكود لثلاث دقائق عندما تكون جاهزاً لطلبه من التطبيق.</p></details>
+        <details class="glass-note warranty-note"><summary>سجل الضمان والتعويض النشط</summary><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></details>
+        <details id="crunchyroll-help" class="glass-note"><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. افتح نافذة استلام الكود لثلاث دقائق عندما تكون جاهزاً لطلبه من التطبيق.</p></details>
         </div>
       </div>
     </section>
@@ -1047,7 +1060,7 @@
         proof.textContent+=' · معرّف الجهاز '+orderData.order.trusted_device.deviceId;
       }
       $('deviceLockedNote').hidden=!locked;
-      if (locked) $('deviceConfirmStatus').textContent='جهازك محفوظ. استخدم الجهاز المعتمد لاستلام الكود.';
+      if (locked) $('deviceConfirmStatus').textContent=seat.verified?'تم اعتماد جهاز المشاهدة.':'جهازك محفوظ. استخدم الجهاز المعتمد لاستلام الكود.';
     }
     function updateDeviceConfirmButton() {
       const order=orderData?.order,seat=order?.streaming_seat;
@@ -1241,7 +1254,10 @@
         const text=reason+' رقم الطلب: '+orderData.order.order_number;
         window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');
       };
-      stopOtp=mountOtp(document,token,{allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category);
+      stopOtp=mountOtp(document,token,{allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
+        const seat=orderData.order.streaming_seat;
+        if(seat&&!seat.verified){seat.verified=true;renderSeat(seat)}
+      });
     }
     async function seatRequest(route, data) {
 
@@ -1375,6 +1391,12 @@
       }));
       list.hidden = !entries.length;
     }
+    const compactCards=matchMedia('(max-width:899px)');
+    function syncAccountCards(){
+      for(const card of document.querySelectorAll('.details-secondary details')) card.open=!compactCards.matches;
+    }
+    compactCards.addEventListener('change',syncAccountCards);
+    syncAccountCards();
     $('showViolations').onclick = event => {
       const panel = $('warrantyViolations');
       panel.hidden = !panel.hidden;

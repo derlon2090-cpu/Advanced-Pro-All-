@@ -132,3 +132,10 @@ textarea::placeholder{color:#91a5bc;font-size:14px}
  .brand img.brand-mark{width:1.3em;height:1.3em}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@media(min-width:900px){
+  :host(#detailsFooter) .bar {padding-block:10px}
+  :host(#detailsFooter) .brand {font-size:1.06em}
+  :host(#detailsFooter) .brand img.brand-mark {transform:scale(1.1)}
+  :host(#detailsFooter) .actions :is(button,a) {padding-block:.42em;min-height:34px}
+}

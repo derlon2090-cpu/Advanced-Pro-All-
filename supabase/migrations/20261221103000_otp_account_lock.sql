@@ -58,8 +58,7 @@ begin
       -- Never attribute an ambiguous confirmation to the next reader.
       select array_agg(order_id) into candidates from otp_sessions
         where account_id=p_account and status in ('approved','allowed_with_note','revealed')
-        and arrived between started_at and started_at+interval '10 minutes'
-        and lower(device)=lower(p_data->>'reported_device_os');
+        and arrived between started_at and started_at+interval '10 minutes';
       if cardinality(candidates)=1 then
         select * into s from otp_sessions where account_id=p_account and order_id=candidates[1];
       elsif cardinality(candidates)>1 or not coalesce((p_data->>'browser')::boolean,false) then
@@ -133,11 +132,21 @@ begin
       if s.order_id is distinct from target or s.status not in ('approved','allowed_with_note','revealed') then
         return summary||'{"status":"ignored_other"}'::jsonb;
       end if;
+      if s.binding is distinct from o.device_bind_token_hash
+        or o.bound_stream_device_type is null
+        or (p_data->>'family') is distinct from o.bound_stream_device_type::text
+        or (p_data->>'country') is distinct from upper(o.registered_country_code)
+        or p_data->>'country' is null
+        or (not policy.allow_browser_login and (p_data->>'browser')::boolean) then
+        insert into audit_logs(actor_type,action,entity_type,entity_id,metadata)
+          values('system','otp_confirmation_mismatch','order',target,'{}'::jsonb);
+        return '{"status":"otp_confirmation_mismatch"}'::jsonb;
+      end if;
       update otp_sessions set sealed=null,status='login_confirmed',expires_at=t,reveal_expires_at=t where account_id=p_account and order_id=target;
       update orders set primary_login_used=true,
         verified_device_fingerprint=coalesce(verified_device_fingerprint,locked_device_fingerprint_hash,device_bind_token_hash),
         verified_device_os_family=coalesce(verified_device_os_family,coalesce(bound_stream_device_type::text,p_data->>'family')),
-        verified_crunchyroll_client=coalesce(verified_crunchyroll_client,p_data->>'reported_device_os'),
+        verified_crunchyroll_client=coalesce(verified_crunchyroll_client,s.device),
         verified_country=coalesce(verified_country,p_data->>'country'),
         otp_confirmed_at=t,otp_confirmed_location=p_data->>'reported_location' where id=target;
       insert into audit_logs(actor_type,action,entity_type,entity_id,metadata)
@@ -259,6 +268,10 @@ begin
   if o.empty_window_day=t::date and o.empty_window_retries>=2
     and (s.order_id is distinct from target or s.status='expired') then
     return summary||'{"status":"expired_cooldown"}'::jsonb;
+  end if;
+  if s.order_id is distinct from target and o.primary_login_used then
+    return summary||jsonb_build_object('status',case when o.reset_login_used then 'login_confirmed_final' else 'login_confirmed_reset_available' end,
+      'reported_device_os',o.verified_crunchyroll_client);
   end if;
   if s.order_id is distinct from target or s.binding is distinct from o.device_bind_token_hash
     or s.consent_hash is distinct from (proof->>'consent_text_hash') then return summary||'{"status":"ready_primary"}'::jsonb; end if;

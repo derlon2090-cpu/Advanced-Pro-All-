@@ -8,7 +8,7 @@ test('Crunchyroll session history follows the OTP card', async () => {
   const page = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
   const start = page.indexOf('<section class="otp-step"');
   const row=page.indexOf('<div class="details-secondary">', start);
-  const end=page.indexOf('<section class="glass-note warranty-note"', row);
+  const end=page.indexOf('<details class="glass-note warranty-note"', row);
   assert.ok(row>start);
   assert.ok(start > 0 && end > start);
   assert.match(page.slice(row, end), /<section id="sessionActivity"[^>]*><\/section>/);
@@ -72,6 +72,22 @@ test('session log returns only real order events, masks IPs, sorts newest first 
   assert.equal(writes[0][1].action, 'customer_session_event_flagged');
   assert.equal(writes[1][0].startsWith('admin_notifications?'), true);
   assert.equal(writes[1][1].entity_id, order.id);
+});
+
+test('OTP session history distinguishes device match from login and omits private evidence', async () => {
+  const db = async path => {
+    if (!path.startsWith('audit_logs?') || path.includes('customer_session_event_flagged')) return Response.json([]);
+    const actions = new URLSearchParams(path.split('?')[1]).get('action');
+    assert.ok(actions.includes('login_confirmed,') && actions.includes('approved,'));
+    return Response.json(['approved','login_confirmed'].map((action,id)=>({
+      id, action, created_at: new Date(id*1000).toISOString(),
+      metadata:{account_email:'private@example.test',sealed:'secret',message_id:'private-id'}
+    })));
+  };
+  const response = {setHeader(){},status(code){assert.equal(code,200);return this},json(data){return data}};
+  const {events}=await handleOrderSessionLogs({method:'GET'},response,db,{id:'order'});
+  assert.deepEqual(events.map(event=>event.title),['تأكيد نجاح الدخول (Crunchyroll)','مطابقة جهاز المشاهدة لكود الدخول']);
+  assert.doesNotMatch(JSON.stringify(events),/private|secret/);
 });
 
 test('request metadata comes from server headers and never exposes a full IP', () => {

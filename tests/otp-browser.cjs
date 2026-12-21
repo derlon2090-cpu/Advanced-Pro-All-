@@ -93,8 +93,20 @@ for(const width of [1280,768,320,375,390]){
   assert.ok(await page.locator('.otp-step em').evaluate(el=>el.offsetHeight<35));
   if(process.env.OTP_PREVIEW)await page.screenshot({path:'otp-page-'+width+'.png',fullPage:true});
   assert.ok(log.y>=panel.bottom-1);
-  assert.ok(await page.evaluate(()=>['.session-log-heading h2','.warranty-note h2','#crunchyroll-help summary','[data-request]'].every(s=>getComputedStyle(document.querySelector(s),'::before').maskImage.includes('svg'))));
+  assert.ok(await page.evaluate(()=>['.session-log-heading h2','.warranty-note summary','#crunchyroll-help summary','[data-request]'].every(s=>getComputedStyle(document.querySelector(s),'::before').maskImage.includes('svg'))));
+  for(const selector of ['.warranty-note','#crunchyroll-help']){
+    const card=page.locator(selector);
+    assert.equal(await card.evaluate(el=>el.open),width>=900);
+    if(width<900){
+      await card.locator('summary').click();
+      assert.ok(await card.locator('p').first().isVisible());
+      await card.locator('summary').click();
+      assert.ok(!await card.locator('p').first().isVisible());
+    }
+  }
+  assert.ok(await page.isVisible('#sessionActivity .session-log-list'));
   if(width>=900){
+    assert.ok(await page.locator('#detailsFooter').evaluate(el=>el.offsetHeight<=68));
     assert.ok(vault.x>device.x&&device.x>panel.x&&log.x>warranty.x&&warranty.x>help.x);
     assert.ok(Math.abs(device.bottom-panel.bottom)<2 && Math.abs(vault.bottom-panel.bottom)<2);
     assert.ok([help,warranty].every(r=>Math.abs(r.y-log.y)<2&&Math.abs(r.height-log.height)<2));
