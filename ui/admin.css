@@ -557,33 +557,46 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 #apConfirmedGmailStatus[hidden]{display:none}
 #dashboard #apConfirmedGmailPicker .ap-grid>.ap-field{align-content:start}
 
-#dashboard #apConfirmedGmailPicker .ap-imap-preview .ap-input{
-  display:flex;align-items:center;gap:.55em;min-height:42px;cursor:not-allowed;color:#acbbcd;box-shadow:none
-}
-.ap-imap-preview svg{flex:none}
-.ap-imap-preview .ap-input bdi{margin-inline-start:auto;white-space:nowrap;font-size:.84em;font-variant-numeric:tabular-nums}
-.ap-imap-preview small{color:#acbbcd;line-height:1.55}
 @media(max-width:1000px){#dashboard #apConfirmedGmailPicker .ap-grid{grid-template-columns:minmax(0,1fr)}}
 
+#dashboard #apConfirmedGmailPicker .ap-grid{align-items:start}
 .ap-imap-field{display:flex;flex-direction:column;gap:.4em;min-width:0}
 .ap-imap-group{display:flex;align-items:stretch;gap:0;width:100%;min-width:0}
-.ap-imap-input-wrap{display:flex;align-items:center;gap:.45em;flex:1 1 auto;min-width:0;min-height:42px;padding:.35em .65em;border:1px solid var(--line);border-start-start-radius:10px;border-end-start-radius:10px;border-start-end-radius:0;border-end-end-radius:0;background:rgba(15,23,42,.55);color:#e2e8f0}
-.ap-imap-input-wrap:focus-within{border-color:#f47521;outline:none}
-.ap-imap-input-wrap svg{flex:none;color:#94a3b8}
-.ap-imap-input-wrap input{flex:1 1 auto;min-width:0;width:100%;border:0;background:transparent;color:#f8fafc;font:inherit;font-size:.92em;outline:none;padding:.2em 0;letter-spacing:.03em}
-.ap-imap-input-wrap input::placeholder{color:#94a3b8;letter-spacing:0}
-.ap-imap-eye{flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#94a3b8;cursor:pointer;padding:.2em;border-radius:6px}
-.ap-imap-eye:hover,.ap-imap-eye:focus-visible{color:#f8fafc;outline:none}
+.ap-imap-input-wrap{position:relative;box-sizing:border-box;display:flex;align-items:center;gap:.45em;flex:1 1 auto;min-width:0;min-height:42px;padding:.35em .65em;border:1px solid var(--line);border-start-start-radius:10px;border-end-start-radius:10px;border-start-end-radius:0;border-end-end-radius:0;background:rgba(15,23,42,.55);color:#e2e8f0;transition:border-color .15s ease}
+.ap-imap-input-wrap:focus-within{z-index:1;border-color:#f47521}
+.ap-imap-input-wrap > svg{flex:none;color:#94a3b8}
+.ap-imap-input-wrap input{flex:1 1 auto;min-width:0;width:100%;border:0;background:transparent;color:#f8fafc;font:inherit;font-size:.92em;line-height:1.2;text-align:left;outline:none;padding:.2em 0;letter-spacing:.04em}
+.ap-imap-input-wrap input[type="text"]{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.05em}
+.ap-imap-input-wrap input::placeholder{color:#94a3b8;letter-spacing:.02em;opacity:.85}
+.ap-imap-input-wrap input:-webkit-autofill,.ap-imap-input-wrap input:-webkit-autofill:focus{-webkit-text-fill-color:#f8fafc;-webkit-box-shadow:0 0 0 100px #0f172a inset;caret-color:#f8fafc}
+.ap-imap-eye{flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#94a3b8;cursor:pointer;padding:.25em;border-radius:6px;transition:color .15s ease}
+.ap-imap-eye:hover{color:#f8fafc}
+.ap-imap-eye:focus-visible{color:#f8fafc;outline:none;box-shadow:0 0 0 2px rgba(244,117,33,.5)}
 .ap-imap-counter{flex:none;white-space:nowrap;font-size:.78em;color:#acbbcd;font-variant-numeric:tabular-nums}
-#dashboard #apConfirmedGmailPicker .ap-imap-verify-btn{flex:0 0 auto;min-height:42px;padding-inline:1em;border-start-start-radius:0;border-end-start-radius:0;border-start-end-radius:10px;border-end-end-radius:10px;border-inline-start:0;white-space:nowrap;box-shadow:none}
-.ap-imap-verify-status{display:inline-flex;align-items:center;gap:.35em;font-size:.82em;line-height:1.5;min-height:1.4em}
+#dashboard #apConfirmedGmailPicker .ap-imap-verify-btn{box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-width:6.6em;min-height:42px;margin:0;padding-inline:1em;border:1px solid var(--line);border-inline-start:0;border-start-start-radius:0;border-end-start-radius:0;border-start-end-radius:10px;border-end-end-radius:10px;line-height:1.2;white-space:nowrap;box-shadow:none}
+#dashboard #apConfirmedGmailPicker .ap-imap-verify-btn:focus-visible{position:relative;z-index:2;outline:none;box-shadow:0 0 0 2px rgba(244,117,33,.5)}
+#dashboard #apConfirmedGmailPicker .ap-imap-verify-btn:disabled{cursor:wait;opacity:.78}
+#dashboard #apConfirmedGmailPicker .ap-imap-verify-btn[aria-busy="true"]::before{content:"";width:12px;height:12px;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:999px;flex:none;animation:ap-imap-spin .7s linear infinite}
+.ap-imap-verify-status{display:inline-flex;align-items:center;gap:.45em;font-size:.82em;line-height:1.5;min-height:1.4em}
+.ap-imap-verify-status::before{content:"";width:7px;height:7px;border-radius:999px;background:currentColor;flex:none;opacity:.85}
 .ap-imap-verify-status.is-muted{color:#acbbcd}
 .ap-imap-verify-status.is-busy{color:#fbbf24}
+.ap-imap-verify-status.is-busy::before{animation:ap-imap-pulse 1s ease-in-out infinite}
 .ap-imap-verify-status.is-good{color:#4ade80}
 .ap-imap-verify-status.is-orange{color:#fb923c}
 .ap-imap-verify-status.is-bad{color:#f87171}
+@keyframes ap-imap-spin{to{transform:rotate(360deg)}}
+@keyframes ap-imap-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  #dashboard #apConfirmedGmailPicker .ap-imap-verify-btn[aria-busy="true"]::before,.ap-imap-verify-status.is-busy::before{animation:none}
+}
 @media(max-width:600px){
   .ap-imap-input-wrap{min-height:44px;gap:.3em;padding-inline:.5em}
-  .ap-imap-input-wrap input{font-size:.86em}
-  #dashboard #apConfirmedGmailPicker .ap-imap-verify-btn{min-height:44px;padding-inline:.85em}
+  .ap-imap-input-wrap input{font-size:16px;letter-spacing:0}
+  .ap-imap-input-wrap input[type="text"]{letter-spacing:0}
+  #dashboard #apConfirmedGmailPicker .ap-imap-verify-btn{min-height:44px;min-width:5.9em;padding-inline:.8em}
+}
+@media(max-width:420px){
+  .ap-imap-input-wrap > svg{display:none}
+  .ap-imap-counter{font-size:.74em}
 }

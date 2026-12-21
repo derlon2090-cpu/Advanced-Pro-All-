@@ -1852,7 +1852,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var clean=input?cleanConfirmedImapValue(input.value):'';
     if(!email){setConfirmedImapBadge('اختر البريد المؤكد أولاً قبل الفحص.','orange');if(select)select.focus();return {verified:false,code:'missing_email'}}
     if(!/^[a-zA-Z0-9]{16}$/.test(clean)){setConfirmedImapBadge('كلمة مرور التطبيق يجب أن تكون 16 حرفاً أو رقماً.','bad');if(input)input.focus();return {verified:false,code:'invalid_format'}}
-    if(btn){btn.disabled=true;btn.textContent='جارٍ الفحص…'}
+    if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.textContent='جارٍ الفحص…'}
     setConfirmedImapBadge('جارٍ فحص الاتصال الفعلي مع Google IMAP…','busy');
     try{
       var res=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'verify_imap_credentials',email:email,appPassword:clean})});
@@ -1878,7 +1878,7 @@ document.addEventListener('DOMContentLoaded',function(){
       return {verified:false,code:'connection_failed'};
     }finally{
       clean=null;
-      if(btn){btn.disabled=false;btn.textContent='فحص'}
+      if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent='فحص'}
     }
   }
   function bindConfirmedImapControls(){
@@ -1920,7 +1920,7 @@ document.addEventListener('DOMContentLoaded',function(){
       '<div class="ap-imap-group">'+
       '<div class="ap-imap-input-wrap">'+
       '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>'+
-      '<input id="apConfirmedImapPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" placeholder="كلمة مرور تطبيق Google (16 حرفاً)" aria-label="كلمة مرور تطبيق Google">'+
+      '<input id="apConfirmedImapPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" placeholder="xxxx xxxx xxxx xxxx" aria-label="كلمة مرور تطبيق Google">'+
       '<button id="apToggleImapPass" type="button" class="ap-imap-eye" aria-label="إظهار أو إخفاء كلمة المرور" aria-pressed="false" title="إظهار/إخفاء"></button>'+
       '<bdi id="apConfirmedImapCounter" class="ap-imap-counter" dir="ltr">0 / 16</bdi>'+
       '</div>'+
@@ -2109,7 +2109,7 @@ document.addEventListener('DOMContentLoaded',function(){
         var inputNow=document.getElementById('apConfirmedImapPass');
         var counterNow=document.getElementById('apConfirmedImapCounter');
         if(inputNow)inputNow.value='';
-        if(counterNow)counterNow.textContent='0 / 16';
+        if(counterNow)counterNow.textContent='0 / 16';if(imapLinked){setConfirmedImapBadge('تم ربط وتشفير IMAP بنجاح — الحقل جاهز لإضافة أخرى','good')}else{resetConfirmedImapState()}
       }
     }
   },true);
