@@ -1830,13 +1830,105 @@ document.addEventListener('DOMContentLoaded',function(){
     if(!account){output.textContent='لم يُدرج هذا البريد في المخزون بعد.';return}
     output.innerHTML='<span>ضمن المخزون</span>'+imapStatusBadge(account);
   }
+  var confirmedImapState = { verified:false, email:'', checkedAt:null };
+  function cleanConfirmedImapValue(raw){return String(raw||'').replace(/\s+/g,'').slice(0,16)}
+  function formatImapCheckTime(iso){
+    try{return new Intl.DateTimeFormat('ar-SA',{timeZone:'Asia/Riyadh',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(iso))}catch{return ''}
+  }
+  function setConfirmedImapBadge(text,tone){
+    var el=document.getElementById('apConfirmedImapStatus');if(!el)return;
+    el.className='ap-note ap-imap-verify-status'+(tone?' is-'+tone:'');
+    el.textContent=text;
+  }
+  function resetConfirmedImapState(){
+    confirmedImapState={verified:false,email:'',checkedAt:null};
+    setConfirmedImapBadge('غير مفحوص — يُشفّر بـ AES-256-GCM للإدارة فقط','muted');
+  }
+  async function verifyConfirmedImapNow(){
+    var select=document.getElementById('apConfirmedGmailSelect');
+    var input=document.getElementById('apConfirmedImapPass');
+    var btn=document.getElementById('apVerifyConfirmedImap');
+    var email=select?select.value.trim():'';
+    var clean=input?cleanConfirmedImapValue(input.value):'';
+    if(!email){setConfirmedImapBadge('اختر البريد المؤكد أولاً قبل الفحص.','orange');if(select)select.focus();return {verified:false,code:'missing_email'}}
+    if(!/^[a-zA-Z0-9]{16}$/.test(clean)){setConfirmedImapBadge('كلمة مرور التطبيق يجب أن تكون 16 حرفاً أو رقماً.','bad');if(input)input.focus();return {verified:false,code:'invalid_format'}}
+    if(btn){btn.disabled=true;btn.textContent='جارٍ الفحص…'}
+    setConfirmedImapBadge('جارٍ فحص الاتصال الفعلي مع Google IMAP…','busy');
+    try{
+      var res=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'verify_imap_credentials',email:email,appPassword:clean})});
+      if(res&&res.verified===true){
+        confirmedImapState={verified:true,email:email.toLowerCase(),checkedAt:res.checked_at||new Date().toISOString()};
+        var ts=formatImapCheckTime(confirmedImapState.checkedAt);
+        setConfirmedImapBadge('مفعّل ومتحقق'+(ts?' · '+ts:''),'good');
+        return {verified:true,code:'ok',checkedAt:confirmedImapState.checkedAt};
+      }
+      var reasons={
+        auth_failed:'فشل الدخول: تأكد من كلمة مرور التطبيق وتفعيل IMAP في Gmail.',
+        timeout:'انتهت مهلة الاتصال بخادم Google IMAP. أعد المحاولة.',
+        missing_key:'مفتاح التشفير IMAP_ENCRYPTION_KEY غير مهيّأ على الخادم.',
+        invalid_format:'صيغة البريد أو كلمة مرور التطبيق غير صالحة.',
+        connection_failed:'تعذّر الاتصال بخادم Google IMAP حالياً.'
+      };
+      confirmedImapState={verified:false,email:'',checkedAt:null};
+      setConfirmedImapBadge(reasons[res&&res.code]||'تعذّر التحقق من الاتصال.','bad');
+      return {verified:false,code:(res&&res.code)||'connection_failed'};
+    }catch(error){
+      confirmedImapState={verified:false,email:'',checkedAt:null};
+      setConfirmedImapBadge(error&&error.message?error.message:'تعذّر فحص الاتصال حالياً.','bad');
+      return {verified:false,code:'connection_failed'};
+    }finally{
+      clean=null;
+      if(btn){btn.disabled=false;btn.textContent='فحص'}
+    }
+  }
+  function bindConfirmedImapControls(){
+    var input=document.getElementById('apConfirmedImapPass');
+    var counter=document.getElementById('apConfirmedImapCounter');
+    var toggleBtn=document.getElementById('apToggleImapPass');
+    var verifyBtn=document.getElementById('apVerifyConfirmedImap');
+    if(!input||input.dataset.imapBound==='1')return;
+    input.dataset.imapBound='1';
+    var eyeOpen='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var eyeOff='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a16.8 16.8 0 0 1-3.1 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.2-1"/></svg>';
+    var sync=function(raw){
+      var cleaned=cleanConfirmedImapValue(raw);
+      if(input.value!==cleaned)input.value=cleaned;
+      if(counter)counter.textContent=cleaned.length+' / 16';
+      resetConfirmedImapState();
+      return cleaned;
+    };
+    input.addEventListener('paste',function(event){
+      event.preventDefault();
+      var pasted=(event.clipboardData||window.clipboardData).getData('text');
+      sync(pasted);
+    });
+    input.addEventListener('input',function(){sync(input.value)});
+    if(toggleBtn){
+      toggleBtn.innerHTML=eyeOpen;
+      toggleBtn.addEventListener('click',function(){
+        var show=input.type==='password';
+        input.type=show?'text':'password';
+        toggleBtn.setAttribute('aria-pressed',show?'true':'false');
+        toggleBtn.innerHTML=show?eyeOff:eyeOpen;
+        input.focus();
+      });
+    }
+    if(verifyBtn)verifyBtn.addEventListener('click',function(){verifyConfirmedImapNow()});
+  }
   function enhanceConfirmedGmailPicker(){if(state.tab!=='accounts'||document.getElementById('apConfirmedGmailPicker'))return;var box=document.getElementById('apCrunchyrollCredentials'),service=document.getElementById('apBulkService'),form=box&&box.closest('.ap-form');if(!box||!service||!form)return;var emails=Array.from(confirmedGmailEmails()).sort();box.innerHTML='<div id="apConfirmedGmailPicker" class="ap-card wide"><h4>اعتماد بريد Gmail مؤكّد لـ Crunchyroll</h4><div class="ap-grid"><label class="ap-field">البريد المؤكد<select id="apConfirmedGmailSelect" class="ap-select"><option value="">اختر بريدًا مؤكدًا…</option>'+emails.map(function(email){return '<option value="'+esc(email)+'">'+esc(email)+'</option>'}).join('')+'</select><span id="apConfirmedGmailStatus" role="status" class="ap-note" hidden></span></label>'+
-      '<div class="ap-field ap-imap-preview"><span>إضافة <bdi>IMAP</bdi></span>'+
-      '<div class="ap-input" role="textbox" aria-label="كلمة مرور تطبيق Google" aria-disabled="true">'+
+      '<div class="ap-field ap-imap-field"><span>إضافة <bdi>IMAP</bdi> (اختياري)</span>'+
+      '<div class="ap-imap-group">'+
+      '<div class="ap-imap-input-wrap">'+
       '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>'+
-      '<span>كلمة مرور تطبيق Google</span><bdi dir="ltr">0 / 16</bdi></div>'+
+      '<input id="apConfirmedImapPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" placeholder="كلمة مرور تطبيق Google (16 حرفاً)" aria-label="كلمة مرور تطبيق Google">'+
+      '<button id="apToggleImapPass" type="button" class="ap-imap-eye" aria-label="إظهار أو إخفاء كلمة المرور" aria-pressed="false" title="إظهار/إخفاء"></button>'+
+      '<bdi id="apConfirmedImapCounter" class="ap-imap-counter" dir="ltr">0 / 16</bdi>'+
+      '</div>'+
+      '<button id="apVerifyConfirmedImap" type="button" class="ap-btn small ap-imap-verify-btn">فحص</button>'+
+      '</div>'+
+      '<span id="apConfirmedImapStatus" role="status" class="ap-note ap-imap-verify-status is-muted">غير مفحوص — يُشفّر بـ AES-256-GCM للإدارة فقط</span>'+
       '</div></div></div>';form.insertAdjacentHTML('beforeend','<div id="apConfirmedGmailSave" class="wide"><button id="apAddConfirmedGmail" type="button" class="ap-btn primary">حفظ الحساب في المخزون</button></div>');var picker=document.getElementById('apConfirmedGmailPicker'),saveBox=document.getElementById('apConfirmedGmailSave'),bulkButton=document.getElementById('apBulkSend'),toggle=function(){var isCrunch=service.value==='crunchyroll';picker.hidden=!isCrunch;saveBox.hidden=!isCrunch;bulkButton.hidden=isCrunch};service.addEventListener('change',toggle);toggle();
-    document.getElementById('apConfirmedGmailSelect').addEventListener('change',showConfirmedGmailStatus);
+    bindConfirmedImapControls();document.getElementById('apConfirmedGmailSelect').addEventListener('change',function(){showConfirmedGmailStatus();resetConfirmedImapState()});
   }
   new MutationObserver(enhanceConfirmedGmailPicker).observe(document.body,{childList:true,subtree:true});
   function enforceCredentialPolicyUi(){if(state.tab!=='accounts')return;document.querySelectorAll('[data-shared-rotation]').forEach(function(button){button.remove()});var mode=document.getElementById('apBulkMode'),scope=document.getElementById('apCredentialScope'),service=document.getElementById('apBulkService');if(!mode||!scope||!service)return;var sync=function(){var privateCrunch=mode.value==='private'&&service.value==='crunchyroll',signature=privateCrunch?'private-crunchyroll':'restricted';if(scope.dataset.policySignature===signature)return;scope.dataset.policySignature=signature;scope.innerHTML='<option value="managed_external">مشترك / Google / ChatGPT — موافقة فقط، جميع التغييرات ممنوعة</option><option value="crunchyroll_native">خاص Crunchyroll — يسمح بتغيير كلمة المرور فقط</option>';scope.value=privateCrunch?'crunchyroll_native':'managed_external';scope.disabled=true};if(!scope.dataset.policyBound){mode.addEventListener('change',sync);service.addEventListener('change',sync);scope.dataset.policyBound='1'}sync()}
@@ -1956,10 +2048,71 @@ document.addEventListener('DOMContentLoaded',function(){
     });
   }
   new MutationObserver(function(){enhanceInventoryDurationAndRuntime();enhanceRotationFlags()}).observe(document.body,{childList:true,subtree:true});
-  document.addEventListener('click',async function(event){var button=event.target.closest&&event.target.closest('#apAddConfirmedGmail');if(!button)return;event.preventDefault();event.stopImmediatePropagation();var email=document.getElementById('apConfirmedGmailSelect')&&document.getElementById('apConfirmedGmailSelect').value,result=document.getElementById('apBulkResult'),mode=document.getElementById('apBulkMode'),scope=document.getElementById('apCredentialScope'),slots=document.getElementById('apBulkSlots'),duration=document.getElementById('apBulkDuration');if(!email)return toast('اختر بريد Gmail المؤكد.',true);setSaving(button,true,'جارِ حفظ الحساب والإعدادات…');try{var data=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'bulk_import',bulk:{storeId:state.data.storeId,entries:email,serviceType:'crunchyroll',accountMode:mode&&mode.value||'shared',credentialScope:scope&&scope.value,maxSlots:slots&&slots.value||4,durationDays:duration&&duration.value||30}})});if(result)result.textContent=(data.report.inserted_count?'تم حفظ الحساب وإعداداته في المخزون. ':'تم تحديث الحساب وإعداداته في المخزون. ')+'المدة: '+(duration&&duration.options[duration.selectedIndex].text||'30 يومًا')+'.';toast('تم حفظ حساب Crunchyroll في المخزون مع الباقة والمدة.');await reloadData();
-    const savedSelect=document.getElementById('apConfirmedGmailSelect');
-    if(savedSelect&&!savedSelect.value){savedSelect.value=email;showConfirmedGmailStatus()}
-  }catch(error){if(result)result.textContent=error.message;toast(error.message,true);setSaving(button,false,'حفظ الحساب في المخزون',true)}},true);
+  document.addEventListener('click',async function(event){
+    var button=event.target.closest&&event.target.closest('#apAddConfirmedGmail');if(!button)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    var selectEl=document.getElementById('apConfirmedGmailSelect'),email=selectEl?selectEl.value.trim():'',result=document.getElementById('apBulkResult'),mode=document.getElementById('apBulkMode'),scope=document.getElementById('apCredentialScope'),slots=document.getElementById('apBulkSlots'),duration=document.getElementById('apBulkDuration');
+    var imapEl=document.getElementById('apConfirmedImapPass'),cleanImap=imapEl?cleanConfirmedImapValue(imapEl.value):'';
+    if(!email)return toast('اختر بريد Gmail المؤكد.',true);
+    if(cleanImap&&!/^[a-zA-Z0-9]{16}$/.test(cleanImap)){setConfirmedImapBadge('كلمة مرور التطبيق يجب أن تكون 16 حرفاً أو رقماً.','bad');if(imapEl)imapEl.focus();return toast('كلمة مرور التطبيق يجب أن تكون 16 حرفاً أو رقماً.',true)}
+    setSaving(button,true,cleanImap?'جارٍ فحص IMAP وحفظ الحساب…':'جارِ حفظ الحساب والإعدادات…');
+    var clearFieldOnExit=false;
+    try{
+      if(cleanImap&&!(confirmedImapState.verified&&confirmedImapState.email===email.toLowerCase())){
+        var preCheck=await verifyConfirmedImapNow();
+        if(!preCheck||!preCheck.verified){
+          toast('تعذّر التحقق من IMAP — صحّح الرمز أو أفرغ الحقل لحفظ الحساب بدون IMAP.',true);
+          setSaving(button,false,'حفظ الحساب في المخزون',true);
+          return;
+        }
+      }
+      clearFieldOnExit=true;
+      var data=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'bulk_import',bulk:{storeId:state.data.storeId,entries:email,serviceType:'crunchyroll',accountMode:mode&&mode.value||'shared',credentialScope:scope&&scope.value,maxSlots:slots&&slots.value||4,durationDays:duration&&duration.value||30}})});
+      await reloadData();
+      var imapLinked=false,imapErrMsg='';
+      if(cleanImap){
+        var targetEmail=email.toLowerCase();
+        var savedAccount=(state.data.accounts||[]).find(function(item){return !item.archived_at&&item.service_type==='crunchyroll'&&String(item.mailbox_alias||'').trim().toLowerCase()===targetEmail});
+        if(savedAccount&&savedAccount.id){
+          var linkRes=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'connect_imap',accountId:savedAccount.id,appPassword:cleanImap})});
+          if(linkRes&&linkRes.imap_configured===true&&linkRes.imap_status_read_failed===false){imapLinked=true;await reloadData()}
+          else{imapErrMsg='تعذّر تأكيد حفظ التشفير.'}
+        }else{imapErrMsg='لم يُعثر على معرّف الحساب بعد الحفظ.'}
+      }
+      var freshResult=document.getElementById('apBulkResult')||result;
+      var durationLabel=duration&&duration.options&&duration.options[duration.selectedIndex]?duration.options[duration.selectedIndex].text:'30 يومًا';
+      var baseMsg=(data.report.inserted_count?'تم حفظ الحساب وإعداداته في المخزون. ':'تم تحديث الحساب وإعداداته في المخزون. ')+'المدة: '+durationLabel+'.';
+      if(cleanImap){
+        if(imapLinked){
+          if(freshResult)freshResult.textContent=baseMsg+' تم تشفير وربط IMAP بنجاح ✓';
+          toast('تم حفظ حساب Crunchyroll وتشفير وربط IMAP بنجاح ✓');
+        }else{
+          if(freshResult)freshResult.textContent=baseMsg+' (تنبيه: '+imapErrMsg+' يمكنك الربط من صف الحساب.)';
+          toast('تم حفظ الحساب، لكن تعذّر ربط IMAP: '+imapErrMsg,true);
+        }
+      }else{
+        if(freshResult)freshResult.textContent=baseMsg;
+        toast('تم حفظ حساب Crunchyroll في المخزون مع الباقة والمدة.');
+      }
+      if(document.body.contains(button))setSaving(button,false,'حفظ الحساب في المخزون',false);
+      const savedSelect=document.getElementById('apConfirmedGmailSelect');
+      if(savedSelect&&!savedSelect.value){savedSelect.value=email;showConfirmedGmailStatus()}
+    }catch(error){
+      var errResult=document.getElementById('apBulkResult')||result;
+      if(errResult)errResult.textContent=error.message;
+      toast(error.message,true);
+      setSaving(button,false,'حفظ الحساب في المخزون',true);
+    }finally{
+      cleanImap=null;
+      if(clearFieldOnExit){
+        confirmedImapState={verified:false,email:'',checkedAt:null};
+        var inputNow=document.getElementById('apConfirmedImapPass');
+        var counterNow=document.getElementById('apConfirmedImapCounter');
+        if(inputNow)inputNow.value='';
+        if(counterNow)counterNow.textContent='0 / 16';
+      }
+    }
+  },true);
   function setSaving(button,busy,label,isError){if(!button)return;button.disabled=busy;button.classList.toggle('is-saving',busy);button.classList.toggle('save-error',Boolean(isError));button.textContent=label}
   function relativeTime(value){var seconds=Math.max(1,Math.floor((Date.now()-new Date(value))/1000));if(seconds<60)return 'منذ لحظات';var minutes=Math.floor(seconds/60);if(minutes<60)return 'منذ '+minutes+' دقيقة';var hours=Math.floor(minutes/60);if(hours<24)return 'منذ '+hours+' ساعة';return 'منذ '+Math.floor(hours/24)+' يوم'}
   var audioKey='advpro_admin_alert_audio', audioContext=null, lastNotificationId=null;

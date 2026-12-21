@@ -1,4 +1,4 @@
-﻿import { encryptImapSecret } from '../../lib/gmail-imap.js';
+﻿import { encryptImapSecret, verifyImapCredentials } from '../../lib/gmail-imap.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { checkImapEncryption, encryptionKey } from '../../lib/imap-envelope.js';
 import { DEFAULT_MAINTENANCE_MESSAGE } from '../../lib/maintenance-mode.js';
@@ -243,7 +243,7 @@ async function handleTabKpis(request, response) {
 
 
 export default async function handler(request, response) {
-  const imapAction = ['connect_imap','check_imap_encryption','disconnect_imap'].includes(request.body?.action);
+  const imapAction = ['connect_imap','check_imap_encryption','disconnect_imap','verify_imap_credentials'].includes(request.body?.action);
   const privateAction = imapAction || request.body?.action === 'bulk_import';
   if (privateAction) response.setHeader('Cache-Control', 'private, no-store');
   if (enforceAdminHost(request, response)) return;
@@ -623,11 +623,13 @@ export default async function handler(request, response) {
     return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
-    if (['connect_imap','check_imap_encryption'].includes(request.body?.action)) {
-      const connecting = request.body.action === 'connect_imap';
+    if (['connect_imap','check_imap_encryption','verify_imap_credentials'].includes(request.body?.action)) {
+      const actionName = request.body.action;
+      const connecting = actionName === 'connect_imap';
+      const verifying = actionName === 'verify_imap_credentials';
       const allowed = await takePublicRateLimit({
-        db, request, subject:admin.email, scope:connecting ? 'admin_imap_connect' : 'admin_imap_check',
-        limit:connecting ? 5 : 20, windowSeconds:60,
+        db, request, subject:admin.email, scope:connecting ? 'admin_imap_connect' : verifying ? 'admin_imap_verify' : 'admin_imap_check',
+        limit:connecting ? 5 : verifying ? 10 : 20, windowSeconds:60,
       });
       if (allowed !== true) {
         response.setHeader('Retry-After', '60');
@@ -638,6 +640,14 @@ export default async function handler(request, response) {
       const value = request.body.appPassword;
       if (typeof value !== 'string' || !/^[a-zA-Z0-9]{16}$/.test(value.replace(/\s+/g, ''))) {
         return response.status(400).json({ code:'INVALID_IMAP_INPUT', message:'بيانات الربط غير صالحة.' });
+      }
+    }
+    if (request.body?.action === 'verify_imap_credentials') {
+      const emailVal = request.body.email;
+      const passVal = request.body.appPassword;
+      if (typeof emailVal !== 'string' || !/^[^\s@]+@(gmail|googlemail)\.com$/i.test(emailVal.trim()) ||
+          typeof passVal !== 'string' || !/^[a-zA-Z0-9]{16}$/.test(passVal.replace(/\s+/g, ''))) {
+        return response.status(400).json({ ok:false, verified:false, code:'invalid_format', message:'البريد الإلكتروني أو كلمة مرور التطبيق غير صالحة.' });
       }
     }
     const invalidField=validateActionBody(request.body,adminActionSchemas);
@@ -661,6 +671,24 @@ export default async function handler(request, response) {
         }
       } catch { /* Do not forward database or cryptographic error details. */ }
       return response.status(502).json({ message:'تعذّر قراءة حالة التشفير.' });
+    }
+    if (action === 'verify_imap_credentials') {
+      response.setHeader('Cache-Control', 'private, no-store');
+      const { email, appPassword } = request.body || {};
+      const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const cleanPass = typeof appPassword === 'string' ? appPassword.replace(/\s+/g, '') : '';
+      if (!/^[^\s@]+@(gmail|googlemail)\.com$/.test(normalizedEmail) || !/^[a-zA-Z0-9]{16}$/.test(cleanPass)) {
+        return response.status(400).json({ ok:false, verified:false, code:'invalid_format', message:'صيغة البريد أو كلمة مرور التطبيق غير صالحة.' });
+      }
+      const encKey = process.env.IMAP_ENCRYPTION_KEY;
+      try { encryptionKey(encKey).fill(0); }
+      catch { return response.status(503).json({ ok:false, verified:false, code:'missing_key', message:'مفتاح التشفير غير مهيّأ على الخادم.' }); }
+      try {
+        const check = await verifyImapCredentials(normalizedEmail, cleanPass);
+        return response.status(200).json({ ok:true, verified:Boolean(check.verified), code:check.code, checked_at:check.checkedAt });
+      } catch {
+        return response.status(502).json({ ok:false, verified:false, code:'connection_failed', message:'تعذّر فحص الاتصال حالياً.' });
+      }
     }
     if (action === 'connect_imap') {
       const { accountId, appPassword } = request.body || {};

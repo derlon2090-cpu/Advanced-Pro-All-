@@ -564,3 +564,26 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 .ap-imap-preview .ap-input bdi{margin-inline-start:auto;white-space:nowrap;font-size:.84em;font-variant-numeric:tabular-nums}
 .ap-imap-preview small{color:#acbbcd;line-height:1.55}
 @media(max-width:1000px){#dashboard #apConfirmedGmailPicker .ap-grid{grid-template-columns:minmax(0,1fr)}}
+
+.ap-imap-field{display:flex;flex-direction:column;gap:.4em;min-width:0}
+.ap-imap-group{display:flex;align-items:stretch;gap:0;width:100%;min-width:0}
+.ap-imap-input-wrap{display:flex;align-items:center;gap:.45em;flex:1 1 auto;min-width:0;min-height:42px;padding:.35em .65em;border:1px solid var(--line);border-start-start-radius:10px;border-end-start-radius:10px;border-start-end-radius:0;border-end-end-radius:0;background:rgba(15,23,42,.55);color:#e2e8f0}
+.ap-imap-input-wrap:focus-within{border-color:#f47521;outline:none}
+.ap-imap-input-wrap svg{flex:none;color:#94a3b8}
+.ap-imap-input-wrap input{flex:1 1 auto;min-width:0;width:100%;border:0;background:transparent;color:#f8fafc;font:inherit;font-size:.92em;outline:none;padding:.2em 0;letter-spacing:.03em}
+.ap-imap-input-wrap input::placeholder{color:#94a3b8;letter-spacing:0}
+.ap-imap-eye{flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#94a3b8;cursor:pointer;padding:.2em;border-radius:6px}
+.ap-imap-eye:hover,.ap-imap-eye:focus-visible{color:#f8fafc;outline:none}
+.ap-imap-counter{flex:none;white-space:nowrap;font-size:.78em;color:#acbbcd;font-variant-numeric:tabular-nums}
+#dashboard #apConfirmedGmailPicker .ap-imap-verify-btn{flex:0 0 auto;min-height:42px;padding-inline:1em;border-start-start-radius:0;border-end-start-radius:0;border-start-end-radius:10px;border-end-end-radius:10px;border-inline-start:0;white-space:nowrap;box-shadow:none}
+.ap-imap-verify-status{display:inline-flex;align-items:center;gap:.35em;font-size:.82em;line-height:1.5;min-height:1.4em}
+.ap-imap-verify-status.is-muted{color:#acbbcd}
+.ap-imap-verify-status.is-busy{color:#fbbf24}
+.ap-imap-verify-status.is-good{color:#4ade80}
+.ap-imap-verify-status.is-orange{color:#fb923c}
+.ap-imap-verify-status.is-bad{color:#f87171}
+@media(max-width:600px){
+  .ap-imap-input-wrap{min-height:44px;gap:.3em;padding-inline:.5em}
+  .ap-imap-input-wrap input{font-size:.86em}
+  #dashboard #apConfirmedGmailPicker .ap-imap-verify-btn{min-height:44px;padding-inline:.85em}
+}
