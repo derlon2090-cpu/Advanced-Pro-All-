@@ -108,7 +108,6 @@
   .trusted-device-copy span,.trusted-device-copy small { display:block; color:#94a3b8; font-size:.72rem; }
   .trusted-device-copy strong { display:block; margin:3px 0; color:#f8fafc; font-size:.9rem; }
   .trusted-device-copy small { font-family:Consolas,monospace; }
-  .trusted-device-count { padding:5px 8px; border-radius:99px; color:#86efac; background:#14532d66; font-size:.7rem; font-weight:900; white-space:nowrap; }
   .account-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border-radius: 11px; background: #050f20; }
   .account-line span { color: #94a3b8; font-size: .8rem; }
   .account-line strong { direction: ltr; text-align: left; overflow-wrap: anywhere; }
@@ -170,7 +169,6 @@
     .identity-badges,.state-badge { width:100%; box-sizing:border-box; }
     .account-line { align-items: flex-start; flex-direction: column; }
     .trusted-device-card { grid-template-columns:auto 1fr; }
-    .trusted-device-count { grid-column:1/-1; width:max-content; }
     .reminder-form { grid-template-columns: 1fr; }
     .time-cell { min-height: auto; }
   }
@@ -377,7 +375,6 @@
   .order-details :is(.status-card,.trusted-device-card,.reminder-card,.referral-card,.review-card)::after { inset:auto auto -93px -72px; box-shadow:0 0 0 24px #f6852910; }
   .order-details .card-watermark { display:none; }
   .order-details :is(.account-card,.status-card,.trusted-device-card,.reminder-card,.referral-card,.review-card) h2 { margin:0; line-height:1.4; font-size:clamp(.93rem,1.55vw,1.28rem); }
-  .order-details .card-number { display:inline; color:#f3976a; margin-inline-end:.3em; font-size:.9em; }
   .order-details .account-card { border-color:#e4824c !important; box-shadow:0 0 0 1px #ff985341,inset 0 0 16px #f7773b38,0 0 17px #ff7a3029; }
   .order-details .account-card .credential-unlock { margin-top:12px; padding:0; border:0; background:none; gap:12px; }
   .order-portal #credentialGate[hidden],.order-details [hidden] { display:none!important; }
@@ -417,7 +414,6 @@
   .order-details .warranty-card a:hover { text-decoration:underline; text-underline-offset:3px; }
   .order-details .trusted-device-card { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; align-content:start; }
   .order-details .trusted-device-head { flex-wrap:wrap; gap:5px 8px; }
-  .order-details .trusted-device-count { padding:4px 7px; font-size:.64rem; }
   .order-details .trusted-device-copy { display:flex; align-items:center; justify-content:center; gap:6px; min-height:42px; border:1px solid #707c894f; border-radius:10px; background:#a2afbc0b; text-align:center; direction:ltr; }
   .order-details .trusted-device-copy strong { margin:0; font-size:.9rem; font-weight:600; }
   .trusted-device-copy .device-specs { display:grid; gap:4px; direction:rtl; text-align:start; min-width:0; padding:10px; overflow-wrap:anywhere; }
@@ -475,7 +471,6 @@
     .order-details .time-cell span { font-size:.66rem; }
     .order-details .time-cell strong { font-size:.76rem; }
     .order-details .trusted-device-head h2 { font-size:.89rem; }
-    .order-details .trusted-device-count { font-size:.56rem; }
     .order-details .referral-title-row h2 { font-size:.81rem; }
   }
   @media (max-width:699px) {
@@ -537,8 +532,7 @@
   .order-details .summary-session-card p,.order-details .trusted-device-card p { margin:0 0 12px; color:#c5c7cc; font-size:.82rem; }
   @media (min-width:1024px) and (orientation:landscape), (min-width:1100px) {
     .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(16px,1.4vw,20px); }
-    .order-details .track-stack > :is(#verifiedReview,#orderSessionLog),
-    .order-details .track-stack > :last-child:nth-child(odd) { grid-column:1/-1; }
+    .order-details .track-stack > :is(.renewal-card,.account-card,.upsell-card) { grid-column:1/-1; }
   }
   @media (min-width:744px) and (max-width:1099px) and (orientation:portrait),
          (min-width:744px) and (max-width:1023px) and (orientation:landscape) {
@@ -574,6 +568,61 @@
     .order-details .dashboard-summary .order-wrap { font-size:10px; }
     .order-details .package-card .crunchy-action { min-height:29px; }
   }
+  .order-details #orderSessionLog .session-log-list { display:flex;flex-direction:column;max-height:240px;overflow-y:auto }
+  .order-details #orderSessionLog .session-log-list>li { flex:none;height:auto;min-height:max-content }
+  .order-details #orderSessionLog .session-log-tail { flex-wrap:wrap;white-space:normal }
+  @media(max-width:1099px) {
+    .order-details .track-stack { grid-template-columns:repeat(2,minmax(0,1fr));gap:12px }
+    .order-details .track-stack > :is(.renewal-card,.account-card,.upsell-card) { grid-column:1/-1 }
+    .order-details .track-stack > section:not(#verifiedInvite) { padding:14px;gap:10px }
+    .order-details .reminder-form { grid-template-columns:minmax(0,1fr) }
+    .order-details .trusted-device-head { flex-wrap:wrap;gap:6px }
+    .order-details .session-log-list { max-height:220px;overflow-y:auto }
+  }
+  @media(max-width:700px) {
+    .order-details .track-night .order-wrap { --gutter:10px }
+    .order-details .track-stack { gap:8px }
+    .order-details .track-stack > section:not(#verifiedInvite) { padding:clamp(8px,2.6vw,14px);gap:8px;border-radius:13px }
+    .order-details .track-stack :is(h2.detail-title,#verifiedReview h2,#orderSessionLog h2.detail-title) {
+      font-size:clamp(12px,3.25vw,15px);gap:5px;line-height:1.45
+    }
+    .order-details .track-stack .detail-icon,.order-details #verifiedReview .ec-heading>span { width:25px;height:25px;border-radius:7px }
+    .order-details .track-stack .detail-icon svg,.order-details #verifiedReview .ec-heading>span svg { width:15px;height:15px }
+      .order-details .track-stack :is(.package-card dl,.time-cell span,.time-cell strong,.waiting-time,.waiting-time span,.delivery-notice,.delivery-notice small,.trusted-device-copy span,.ec-message,.reminder-card p,.review-card p,.summary-session-card p,.session-log-empty,.trusted-device-card p) { font-size:clamp(11px,2.95vw,13px);line-height:1.6 }
+    .order-details .track-stack .package-card dl div { display:grid;gap:0 }
+    .order-details .track-stack .package-card dd { text-align:start }
+    .order-details .track-stack .package-card .crunchy-action { min-height:40px;line-height:1.5;text-align:center }
+    .order-details .status-head { margin:0 }
+    .order-details .status-overview { flex-direction:column;gap:6px;align-items:center }
+    .order-details .status-card .progress-ring { width:58px;min-width:0 }
+    .order-details .progress-ring span strong { font-size:16px }
+    .order-details .progress-ring span small { font-size:9px }
+    .order-details .status-card .time-grid { width:100%;gap:4px }
+    .order-details .status-card .time-cell { gap:3px;flex-wrap:wrap }
+    .order-details .status-card .warranty-card { padding:5px }
+    .order-details .status-card .warranty-card h2 { font-size:11px;line-height:1.55 }
+    .order-details .trusted-device-head,.order-details #orderSessionLog .session-log-head { display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin:0 }
+    .order-details .track-stack .trusted-device-copy span { flex-wrap:wrap;gap:3px }
+    .order-details .track-stack .trusted-device-copy span bdi { font-size:inherit }
+    .order-details .track-stack .reminder-form :is(input,button) { min-width:0;max-width:100%;padding:5px;height:40px;min-height:40px }
+    .order-details .reminder-form input::placeholder { font-size:11px }
+    .order-details .reminder-enabled { flex-wrap:wrap }
+    .order-details #verifiedReview .ec-heading { gap:5px;flex-wrap:wrap;justify-content:start;padding-bottom:7px }
+    .order-details #verifiedReview:not(:has(form:not([hidden]))) .ec-heading h2 { flex-basis:calc(100% - 30px) }
+    .order-details #verifiedReview .ec-heading b { max-width:100%;font-size:10px;padding:3px 6px }
+    .order-details #verifiedReview .ec-stars { gap:0 }
+    .order-details #verifiedReview .ec-stars button { min-width:0;flex:1;max-width:44px }
+    .order-details #verifiedReview .ec-stars svg { width:clamp(20px,6vw,28px);height:auto }
+    .order-details #verifiedReview:has(form:not([hidden])),
+    .order-details #verifiedReview:has(form:not([hidden])) + #orderSessionLog { grid-column:1/-1 }
+    .order-details #orderSessionLog .session-log-heading p { display:none }
+    .order-details #orderSessionLog .session-log-live:not([data-error]) { align-self:start;font-size:10px;padding:3px 6px }
+    .order-details #orderSessionLog .session-log-empty { padding:8px }
+    .order-details #orderSessionLog .session-log-list { max-height:150px }
+    .order-details #orderSessionLog .session-log-event { grid-template-columns:minmax(0,1fr);padding:6px;gap:4px }
+    .order-details #orderSessionLog .session-log-icon { display:none }
+    .order-details #orderSessionLog .session-log-tail { grid-column:1;flex-wrap:wrap;white-space:normal }
+  }
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
@@ -607,7 +656,7 @@
     const { identifiedService } = await import('/lib/service-product.js');
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
-    const { mountCards } = await import('/lib/order-cards.js');
+    const { mountCards, acceptTransfer } = await import('/lib/order-cards.js');
     const { mountSessionLog } = await import('/lib/session-log-client.js');
     const { mountIso } = await import('/lib/iso-bar.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
@@ -616,6 +665,13 @@
     if (!portal) return;
     document.body.classList.add('order-track-ready');
     let token = directOrderMatch?.[1] || location.pathname.split('/').filter(Boolean)[1] || '';
+    if (token === 'order-device-transfer') {
+      const ticket = location.hash.slice(1);
+      if (document.documentElement.dataset.orderProgress !== 'webview') history.replaceState(null, '', location.pathname);
+      setOrderProgress();
+      await acceptTransfer(portal, ticket);
+      return;
+    }
     let preparedSessionEvents = null;
     let statusRefreshTimer, stopCredentialReveal = () => {};
     let compensationMismatchLogged=false;const logCompensationMismatch=()=>{if(compensationMismatchLogged||!location.pathname.startsWith('/compensate/'))return;compensationMismatchLogged=true;fetch('/api/public/compensate/'+encodeURIComponent(token),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reason:'other'})}).catch(()=>{})};
@@ -709,11 +765,10 @@
       const detailsButton = '';
       const servicePortalAction = servicePortalUrl ? '<a class="crunchy-action" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(servicePortalUrl) + '">الانتقال لبوابة الخدمة لاستلام الحساب ←</a>' : '';
       const directCompensation = location.pathname.startsWith('/compensate/');
-      const cardNumber = number => directCompensation ? '' : `<span class="card-number" aria-hidden="true">${number}</span>`;
       const phoneInput = '<input id="accountPhoneLast4" data-phone-last4 type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="one-time-code" aria-label="آخر أربعة أرقام من الجوال" required>';
       const phoneField = directCompensation ? phoneInput : `<div class="credential-otp" dir="ltr">${phoneInput}${'<span aria-hidden="true">–</span>'.repeat(4)}</div>`;
       const accountCard = !order.otp_consent && state.active && order.credentials_available && (directCompensation || !state.instant) ? `<section class="account-card">
-        <h2>بيانات الحساب <span aria-hidden="true">🔒</span></h2>
+        <h2>بيانات الحساب</h2>
         <div class="account-package">${escapeHtml(serviceMeta(order).name)}</div>
         <div id="credentialGate" class="credential-unlock">
           <p>أدخل آخر 4 أرقام من رقم جوالك المسجل في طلب سلة (عرض لمدة دقيقة).</p>
@@ -733,30 +788,31 @@
       const transferRemaining = Math.max(0, Math.min(1, Number(order.security_activity?.deviceTransferRemaining ?? trustedDevice.deviceTransferRemaining ?? 0) || 0));
       const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
       const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
-      const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card">
-        <div class="trusted-device-head"><h2>${cardNumber('03')}الجهاز الموثّق</h2><span class="trusted-device-count">فرصة النقل ${transferAvailable ? 'متاحة' : pending && transferRemaining ? 'متاحة بعد التنفيذ' : 'غير متاحة'} (${transferCount})</span></div>
-        <div class="trusted-device-copy"><bdi>${escapeHtml(deviceDescription)}</bdi>
+      const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card" aria-label="الجهاز الموثّق">
+        <div class="trusted-device-head"><h2>الجهاز الحالي</h2></div>
+        <div class="trusted-device-copy"><span>الجهاز <bdi>${escapeHtml(deviceDescription)}</bdi></span>
           ${trustedDevice.deviceId ? '<span>معرّف الجهاز <bdi dir="ltr">' + escapeHtml(trustedDevice.deviceId) + '</bdi></span>' : ''}
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi dir="ltr">' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
+          ${trustedDevice.browser ? '<span>نوع المتصفح <bdi dir="ltr">' + escapeHtml(trustedDevice.browser) + '</bdi></span>' : ''}
         </div>
+        ${directCompensation ? '' : '<button type="button" id="transferLink" class="glass-option" '+(transferAvailable ? '' : 'disabled')+'>فرص النقل المتبقية '+transferCount+'</button><div id="transferResult" role="status" hidden></div>'}
       </section>` : '';
       const verifyLink = '<small>تظهر البيانات تلقائيًا عند تسجيل الجهاز لهذا الطلب.</small>';
-      const summaryDeviceCard = general ? '<section class="trusted-device-card"><div class="trusted-device-head"><h2>'+cardNumber('03')+'الجهاز الحالي</h2></div><p>'+(order.can_bind_device ? 'جارٍ تسجيل هذا الجهاز وفتح تفاصيل الطلب…' : 'تظهر بيانات الجهاز بعد تأكيد الطلب.')+'</p></section>' : '';
-      const summaryReminderCard = general ? '<section class="reminder-card"><h2>تذكير التجديد بالبريد</h2><p>أضف بريدك لتصلك رسالة قبل انتهاء الاشتراك.</p>'+verifyLink+'</section>' : '';
-      const summaryRatingCard = general ? '<section class="review-card"><h2>تقييم تجربتك</h2><p>يمكنك تقييم الخدمة بعد فتح بيانات الحساب.</p>'+verifyLink+'</section>' : '';
-      const summarySessionCard = general ? '<section class="summary-session-card"><h2>سجل الجلسة</h2><p>تظهر أحداث الدخول والموافقة بعد التحقق من الجهاز.</p>'+verifyLink+'</section>' : '';
+      const summaryDeviceCard = !trustedDeviceCard ? '<section class="trusted-device-card"><div class="trusted-device-head"><h2>الجهاز الحالي</h2></div><p>'+(verified ? 'تعذّر عرض معلومات الجهاز حاليًا.' : order.can_bind_device ? 'جارٍ تسجيل هذا الجهاز وفتح تفاصيل الطلب…' : 'تظهر بيانات الجهاز بعد تأكيد الطلب.')+'</p></section>' : '';
+      const summaryReminderCard = !verified ? '<section class="reminder-card"><h2>تذكير التجديد بالبريد</h2><p>أضف بريدك لتصلك رسالة قبل انتهاء الاشتراك.</p>'+verifyLink+'</section>' : '';
+      const summaryRatingCard = !verified ? '<section class="review-card"><h2>تقييم تجربتك</h2><p>يمكنك تقييم الخدمة بعد فتح بيانات الحساب.</p>'+verifyLink+'</section>' : '';
+      const summarySessionCard = !verified ? '<section class="summary-session-card"><h2>سجل الجلسة</h2><p>تظهر أحداث الدخول والموافقة بعد التحقق من الجهاز.</p>'+verifyLink+'</section>' : '';
       const renewalUrl = [order.renewal_url, actions.renewalStoreUrl].find(value => /^https:\/\//i.test(value)) || '';
       const renewalUrgent = state.expired || (state.active && order.expires_at && new Date(order.expires_at)-Date.now() <= 72*60*60*1000);
       const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent renewal-priority"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 72 ساعة' : state.label.includes('مسترد') ? 'أعد الاشتراك الآن' : 'انتهى اشتراكك') + '</h2><p>' + (remaining > 0 && order.service_type === 'crunchyroll' ? 'التجديد المبكر يساعدك على الاحتفاظ بنفس ملفك وقائمة المتابعة وسجل المشاهدة، بحسب توفر الملف عند التجديد.' : 'جدّد الآن لتفادي انقطاع الخدمة.') + '</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">' + (remaining > 0 ? 'جدّد نفس ملفك ←' : 'إعادة الاشتراك ←') + '</a></section>' : '';
-      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><div class="reminder-compact"><div><h2>' + (order.status === 'awaiting_restock' ? 'إشعار تخصيص المقعد' : 'تذكير التجديد بالبريد') + '</h2><p>' + (order.reminder_email_masked ? '' : 'أضف بريدك لاستلام تنبيه فور جاهزية الاشتراك أو قبل انتهائه.') + '</p></div></div><div id="reminderEnabled" class="reminder-enabled" ' + (order.reminder_email_masked ? '' : 'hidden') + '><span>تم تفعيل التذكير ✓  <bdi dir="ltr">' + escapeHtml(order.reminder_email_masked || '') + '</bdi></span><button id="changeReminder" type="button">تعديل</button><button id="cancelReminder" type="button">إلغاء</button></div><form id="reminderEmailForm" class="reminder-form" ' + (order.reminder_email_masked ? 'hidden' : '') + '><input id="reminderEmailInput" type="email" inputmode="email" dir="ltr" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">تفعيل التذكير</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></section>';
+      const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><h2>تذكير التجديد</h2><details class="reminder-options"><summary class="glass-option">' + (order.reminder_email_masked ? 'إدارة التذكير بالبريد' : order.status === 'awaiting_restock' ? 'تذكيري عند جاهزية الاشتراك' : 'تذكيري قبل نهاية الاشتراك') + '</summary><div id="reminderEnabled" class="reminder-enabled" ' + (order.reminder_email_masked ? '' : 'hidden') + '><span>تم تفعيل التذكير ✓  <bdi dir="ltr">' + escapeHtml(order.reminder_email_masked || '') + '</bdi></span><button id="changeReminder" type="button">تعديل</button><button id="cancelReminder" type="button">إلغاء</button></div><form id="reminderEmailForm" class="reminder-form" ' + (order.reminder_email_masked ? 'hidden' : '') + '><input id="reminderEmailInput" type="email" inputmode="email" dir="ltr" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">تفعيل التذكير</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></details></section>';
       const showCompensation = directCompensation && (actions.compensationEligible || actions.compensationManualAvailable);
       const compensationCard = showCompensation ? '<section class="compensation-card"><h2>مشكلة في الحساب؟</h2><p>'+(actions.compensationEligible?'سجلك الحالي نظيف وضمانك سارٍ. أرفق لقطة شاشة حقيقية، وسيفحص النظام السجل والصورة قبل الاستبدال.':'ضمانك سارٍ، لكن الطلب يحتاج مراجعة بشرية بسبب السجل الأمني. أرفق الإثبات وسيصل الطلب للإدارة دون استبدال آلي.')+'</p><button id="compensationOpen" class="compensation-open" type="button">'+(actions.compensationEligible?'طلب استبدال فوري':'إرسال طلب للمراجعة')+'</button><form id="compensationForm" class="compensation-form" hidden><select id="compensationReason" required><option value="">اختر سبب المشكلة</option><option value="password_changed">تغيّرت كلمة المرور</option><option value="account_not_working">الحساب لا يعمل</option><option value="signed_out">تم تسجيل خروجي</option><option value="other">مشكلة أخرى</option></select><label class="compensation-file">لقطة شاشة للإثبات — PNG/JPG/WEBP حتى 5MB<input id="compensationEvidence" type="file" accept="image/png,image/jpeg,image/webp" required></label><img id="compensationPreview" class="compensation-preview" alt="معاينة صورة الإثبات"><input id="compensationEmail" type="email" maxlength="254" placeholder="بريدك للإشعار (اختياري)"><textarea id="compensationNote" maxlength="1000" placeholder="ملاحظة إضافية (اختياري)"></textarea><button type="submit">فحص الأهلية وإرسال الطلب</button></form><p id="compensationResult" role="status"></p></section>' : '';
       const offer = actions.upsellOffer;
       const upsellCard = offer?.url && offer?.expiresAt
         ? '<section class="upsell-card"><span class="card-watermark" aria-hidden="true">✧</span><h2>'+escapeHtml(offer.title || 'عرض خاص لعملائنا المميزين')+'</h2><p>'+escapeHtml(offer.description || 'أضف منتجًا مكملًا بخصم حصري الآن')+'</p><strong id="offerCountdown" class="offer-countdown" data-expires="'+escapeHtml(offer.expiresAt)+'">--:--</strong><a target="_blank" rel="noopener" href="'+escapeHtml(offer.url)+'">استفد من العرض الآن ↗</a></section>'
         : '';
-      const referralCard = verified && (actions.referralProgram?.enabled || actions.inviteRecovery)
-        ? '<section class="engagement" id="verifiedInvite"></section>' : '';
+      const referralCard = '<section class="engagement" id="verifiedInvite"></section>';
       const deliveryEstimate = state.instant ? 'تسليم فوري ومباشر ⚡' : 'من دقيقة إلى 18 ساعة كحد أقصى';
       const deliveryCard = !state.active && !state.expired && !state.instant
         ? '<div class="delivery-notice"><strong>جارٍ تجهيز طلبك — مدة التسليم ' + deliveryEstimate + '.</strong><small>سيصلك إشعار عبر الرسائل النصية أو البريد الإلكتروني المسجل في سلة فور اكتمال الطلب.</small></div>' : '';
@@ -767,7 +823,7 @@
       const warrantyLabel = `<span aria-hidden="true">✦</span> ${warranty.title}`;
       const warrantyHeading = directCompensation || !verified || !order.has_warranty ? warrantyLabel : `<a href="https://warranty.advpro.app/${encodeURIComponent(token)}" aria-label="${escapeHtml(warranty.title)}. فتح بوابة الضمان والتعويض">${warrantyLabel}</a>`;
       const statusCard = `<section class="glass-card status-card ${renewalUrgent && remaining > 0 ? 'expiring' : ''}">
-        <div class="status-head"><h2>${cardNumber('02')}الوقت المتبقي والضمان</h2></div>
+        <div class="status-head"><h2>الوقت المتبقي والضمان</h2></div>
         ${pending ? `<div class="waiting-time"><strong>مدة الباقة · ${escapeHtml(order.duration_days || '—')} يوم</strong><span>لم يبدأ احتساب المدة بعد. يبدأ فور تنفيذ الطلب.</span></div>` : `<div class="status-overview">
           <div class="progress-ring" role="img" aria-label="${remainingLabel}">
             <svg viewBox="0 0 78 78" aria-hidden="true">
@@ -786,13 +842,13 @@
         <section class="warranty-card ${warranty.cls}" title="${escapeHtml(warranty.text)}"><h2>${warrantyHeading}</h2>${directCompensation ? `<p>${warranty.text}</p>` : ''}</section>
       </section>`;
       const packageCard = `<section class="package-card">
-        <h2>${cardNumber('01')}تفاصيل الطلب والباقة</h2>
+        <h2>تفاصيل الطلب والباقة</h2>
         <dl>
           <div><dt>اسم الباقة</dt><dd class="package-title">${escapeHtml(productName)}</dd></div>
           <div><dt>نوع الخدمة</dt><dd>${escapeHtml(subscriptionLabel(order))}</dd></div>
           <div><dt>حالة الطلب</dt><dd class="summary-state ${statusClass}">${statusLabel}</dd></div>
         </dl>
-        ${state.instant && !state.expired ? '<span class="instant-chip">تسليم فوري ومباشر ⚡</span>' : deliveryCard}
+        ${deliveryCard}
         ${servicePortalAction}${detailsButton}
       </section>`;
       const rating = '<section class="engagement" id="verifiedReview"></section>';
@@ -802,8 +858,10 @@
       const supportHref = supportNumber ? 'https://wa.me/' + supportNumber + '?text=' + encodeURIComponent(supportMessage) : '/support?order=' + encodeURIComponent(order.order_number);
       const supportShortcut = '<a class="support-shortcut" target="_blank" rel="noopener" href="'+escapeHtml(supportHref)+'">تواجه مشكلة؟ تواصل مع الدعم الفني <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>';
       const regularCards = packageCard + statusCard + (trustedDeviceCard || summaryDeviceCard) +
-        (verified ? reminderCard + rating + referralCard + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : summaryReminderCard + summaryRatingCard + summarySessionCard) +
-        renewalCard + (servicePortalAction ? '' : accountCard) + upsellCard;
+        (verified ? reminderCard : summaryReminderCard) +
+        renewalCard + (servicePortalAction ? '' : accountCard) + upsellCard +
+        (verified ? rating + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : summaryRatingCard + summarySessionCard) +
+        referralCard;
       const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.label;
       portal.innerHTML = directCompensation
@@ -821,7 +879,7 @@
               <span class="copy-inline summary-order-number"><span class="summary-number-full">${orderId}</span><bdi class="summary-number-short" dir="ltr">${number ? '#…'+escapeHtml(number.slice(-6)) : '—'}</bdi> ${number ? copyButton(number,'نسخ الرقم') : ''}</span>
               <span class="summary-state ${statusClass}">${summaryState}</span>
               <span class="summary-remaining">${remainingLabel}</span>
-              ${trustedDeviceCard ? '<span class="summary-device">الجهاز الحالي: <bdi>'+escapeHtml(trustedName)+'</bdi></span><span class="summary-transfer">فرصة النقل: '+transferCount+'</span>' : ''}
+              ${trustedDeviceCard ? '<span class="summary-device">الجهاز الحالي: <bdi>'+escapeHtml(trustedName)+'</bdi></span>' : ''}
           </div></div>
           <section class="track-night"><div class="order-wrap"><div class="track-stack">${regularCards}</div></div></section>
           <iso-bar></iso-bar>
@@ -860,7 +918,7 @@
           onHide() { credentialFields.innerHTML = countdownMarkup; },
         });
       }
-      mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
+      if (directCompensation) mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
       stopSessionLog();
       stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id, preparedSessionEvents);
       preparedSessionEvents = null;
@@ -913,7 +971,7 @@
         try { const response = await fetch('/api/public/track/' + encodeURIComponent(token) + '/reminder-email', { method: 'POST', headers: await bindingHeaders(token, { 'content-type': 'application/json' }), body: JSON.stringify({ email: input.value.trim() }) }); const result = await response.json().catch(() => ({})); if (!response.ok && !result.saved) throw new Error(result.message || 'تعذر تفعيل التذكير.'); const email = input.value.trim(); const masked = email.replace(/^(.).*(@.*)$/, '$1***$2'); reminderEnabled.querySelector('bdi').textContent = masked; reminderEnabled.hidden = false; reminderForm.hidden = true; status.textContent = result.saved ? result.message : ''; input.value = ''; button.disabled = false; button.textContent = 'تفعيل التذكير'; }
         catch (error) { status.textContent = error.message; button.disabled = false; button.textContent = order.reminder_email_masked ? 'حفظ التغيير' : 'تفعيل التذكير'; }
       };
-      mountCards({token,review,actions,supportHref,copyToClipboard});
+      mountCards({token,review,verified,actions,supportHref,copyToClipboard});
       const compensationOpen = document.getElementById('compensationOpen'), compensationForm = document.getElementById('compensationForm');
       if (compensationOpen && compensationForm) {
         compensationOpen.onclick = () => { compensationOpen.hidden = true; compensationForm.hidden = false; };
