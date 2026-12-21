@@ -1,3 +1,5 @@
+﻿import { encryptImapSecret } from '../../lib/gmail-imap.js';
+import { checkImapEncryption } from '../../lib/imap-envelope.js';
 import { DEFAULT_MAINTENANCE_MESSAGE } from '../../lib/maintenance-mode.js';
 import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation.js';
 import { dossierTimeline, loadDossierHistory } from '../../lib/customer-evidence-timeline.js';
@@ -545,13 +547,13 @@ export default async function handler(request, response) {
     return result?.success ? response.status(200).json({ ok: true, freeResetsRemaining: result.free_resets_remaining }) : response.status(404).json({ message: 'الطلب غير موجود.' });
   }
   if (request.method === 'GET') {
-    const [capacity, rotations, mappings, settings, mailLogs, stores, orders, accounts, mailSecurityEvents, reviews, compensations, deviceEvents, reauthSessions, referralCoupons, adminNotifications] = await Promise.all([
+    const [capacity, rotations, mappings, settings, mailLogs, stores, orders, accounts, mailSecurityEvents, reviews, compensations, deviceEvents, reauthSessions, referralCoupons, adminNotifications, directImap] = await Promise.all([
       db('admin_capacity_radar?select=*'), db('admin_password_rotation_queue?select=*'),
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_tv_reset_count,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,account_mode,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,encrypted_connection,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
+      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_approved_expires_at&order=created_at.desc&limit=500'),
@@ -559,6 +561,9 @@ export default async function handler(request, response) {
       db(`service_reauth_sessions?select=email_account_id,started_at,expires_at,closed_at&started_at=gte.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&limit=5000`),
       db('referral_coupons?select=id,referrer_order_id,milestone,code,salla_coupon_id,status,expiry_date,issued_at,used_at,failure_reason,created_at,orders(order_number,customer_email)&order=created_at.desc&limit=500'),
       db('admin_notifications?select=id,category,severity,title,message,source,entity_type,entity_id,action_tab,action_ref_id,is_read,read_at,created_at&order=created_at.desc&limit=30'),
+      dashboardList('email_accounts?select=id,imap_last_checked_at&imap_app_password_enc=not.is.null&order=id.asc' +
+        (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : ''))
+        .catch(() => ({ ok:false, items:[] })),
     ]);
     if (!capacity.ok || !rotations.ok || !mappings.ok || !settings.ok || !mailLogs.ok || !stores.ok || !orders.ok || !accounts.ok || !mailSecurityEvents.ok || !deviceEvents.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات التشغيل.' });
     const orderRows = await orders.json(), compensationRows = compensations.ok ? await compensations.json() : [], deviceRows = await deviceEvents.json(), reviewRows = reviews.ok ? await reviews.json() : [];
@@ -572,15 +577,16 @@ export default async function handler(request, response) {
         counts[item.email_account_id] = (counts[item.email_account_id] || 0) + 1;
       return counts;
     }, {});
-    const accountRows = accounts.items.map(({ totp_secret, encrypted_connection, ...account }) => {
+    const directChecks = new Map(directImap.items.map(row => [row.id, row.imap_last_checked_at]));
+    const accountRows = accounts.items.map(({ totp_secret, encrypted_connection, imap_app_password_enc, ...account }) => {
       const attempts = reauthCounts[account.id] || 0;
       const quarantined = !account.is_active || Boolean(account.archived_at) || account.operational_status === 'quarantined' || (account.integrity_status && account.integrity_status !== 'healthy');
       return {
         ...account,
         totp_configured: Boolean(totp_secret),
-        imap_configured: Boolean(encrypted_connection?.imap?.host && encrypted_connection?.imap?.user && encrypted_connection?.imap?.password),
-        imap_host: String(encrypted_connection?.imap?.host || '').slice(0, 255) || null,
-        imap_user: String(encrypted_connection?.imap?.user || '').slice(0, 254) || null,
+        imap_configured: directImap.ok && directChecks.has(account.id),
+        imap_status_read_failed: !directImap.ok,
+        imap_last_checked_at: directChecks.get(account.id) ?? null,
         reauth_attempts_24h: attempts,
         active_reauth_sessions: activeReauthCounts[account.id] || 0,
         health_status: quarantined ? 'quarantined' : attempts > 3 ? 'watch' : 'excellent',
@@ -617,6 +623,67 @@ export default async function handler(request, response) {
     if (invalidField) return response.status(400).json({ code:'INVALID_ACTION_BODY', message:'حقل غير معروف أو بنية غير صالحة: '+invalidField });
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
+    if (action === 'check_imap_encryption') {
+      response.setHeader('Cache-Control', 'private, no-store');
+      const { accountId } = request.body;
+      if (typeof accountId !== 'string' || !uuid(accountId)) return response.status(400).json({ message:'معرّف الحساب غير صالح.' });
+      try {
+        const result = await db('email_accounts?select=imap_app_password_enc&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
+        if (result.ok) {
+          const rows = await result.json();
+          if (Array.isArray(rows) && !rows.length) return response.status(404).json({ message:'الحساب غير موجود.' });
+          if (Array.isArray(rows) && rows.length === 1 && Object.hasOwn(rows[0], 'imap_app_password_enc')) {
+            const status = checkImapEncryption(rows[0].imap_app_password_enc);
+            if (status === 'unavailable') return response.status(503).json({ message:'تعذّر التحقق من التشفير.' });
+            return response.status(200).json({ status, checked_at:new Date().toISOString() });
+          }
+        }
+      } catch { /* Do not forward database or cryptographic error details. */ }
+      return response.status(502).json({ message:'تعذّر قراءة حالة التشفير.' });
+    }
+    if (action === 'connect_imap') {
+      const { accountId, appPassword } = request.body || {};
+      response.setHeader('Cache-Control', 'private, no-store');
+      if (typeof accountId !== 'string' || !uuid(accountId)) return response.status(400).json({ message:'معرّف الحساب غير صالح.' });
+      const clean = String(appPassword || '').replace(/\s+/g, '');
+      if (clean.length !== 16) return response.status(400).json({ message:'كلمة مرور التطبيق يجب أن تكون 16 حرفاً.' });
+      const encKey = process.env.IMAP_ENCRYPTION_KEY;
+      if (!encKey) return response.status(500).json({ message:'مفتاح التشفير IMAP_ENCRYPTION_KEY غير مهيأ على الخادم.' });
+      try {
+        const encrypted = encryptImapSecret(clean, encKey);
+        const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId), {
+          method:'PATCH', headers:{ Prefer:'return=representation' },
+          body:JSON.stringify({ imap_app_password_enc:encrypted, imap_last_checked_at:null }),
+        });
+        if (saved.ok) {
+          const rows = await saved.json();
+          if (Array.isArray(rows) && !rows.length) return response.status(404).json({ message:'الحساب غير موجود.' });
+          if (Array.isArray(rows) && rows.length === 1 && rows[0].id === accountId.toLowerCase()) {
+            return response.status(200).json({ imap_configured:true, imap_last_checked_at:null, imap_status_read_failed:false });
+          }
+        }
+      } catch { /* Never echo database or crypto errors. */ }
+      return response.status(502).json({ message:'تعذر حفظ ربط IMAP. حدّث الصفحة للتحقق.' });
+    }
+    if (action === 'disconnect_imap') {
+      const { accountId } = request.body;
+      response.setHeader('Cache-Control', 'private, no-store');
+      if (typeof accountId !== 'string' || !uuid(accountId)) return response.status(400).json({ message:'معرّف الحساب غير صالح.' });
+      try {
+        const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId), {
+          method:'PATCH', headers:{ Prefer:'return=representation' },
+          body:JSON.stringify({ imap_app_password_enc:null, imap_last_checked_at:null }),
+        });
+        if (saved.ok) {
+          const rows = await saved.json();
+          if (Array.isArray(rows) && !rows.length) return response.status(404).json({ message:'الحساب غير موجود.' });
+          if (Array.isArray(rows) && rows.length === 1 && rows[0].id === accountId.toLowerCase()) {
+            return response.status(200).json({ imap_configured:false, imap_last_checked_at:null, imap_status_read_failed:false });
+          }
+        }
+      } catch { /* Never echo database errors. */ }
+      return response.status(502).json({ message:'تعذر تأكيد إلغاء الربط. حدّث الصفحة للتحقق.' });
+    }
     if (action === 'record_existing_gmail_confirmation') {
       if (!uuid(emailAccountId) || request.body?.confirmedManually !== true)
         return response.status(400).json({ message:'أكّد إتمام التوجيه في Gmail وحدّد الحساب المحفوظ.' });

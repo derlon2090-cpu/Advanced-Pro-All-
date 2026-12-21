@@ -1,4 +1,4 @@
-import { claimReward } from '../../lib/invite-reward.js';
+﻿import { claimReward } from '../../lib/invite-reward.js';
 import { validateOtpProof } from '../../lib/otp-proof.js';
 import { engagement, reviewInput } from '../../lib/order-engagement.js';
 import { inspectBinding } from '../../lib/device-binding.js';
@@ -19,6 +19,7 @@ import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
 import { gate, otpConsent, sendOtp, vaultPassword, publicOtp } from '../../lib/otp-gate.js';
+import { syncAccountImapIfDue } from '../../lib/gmail-imap.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
@@ -63,8 +64,8 @@ async function readCrunchyrollViolations(order, deviceVerified) {
     const rows = response.ok ? await response.json() : [];
     const recent = rows.map(({ created_at, reason }) => ({
       date: created_at,
-      reason: reason === 'DEVICE_MISMATCH' ? 'استخدام جهاز غير معتمد'
-        : reason === 'ORDER_ENUMERATION_ATTACK' ? 'محاولات استعلام مخالفة' : 'مخالفة أمنية مسجّلة',
+      reason: reason === 'DEVICE_MISMATCH' ? 'ط§ط³طھط®ط¯ط§ظ… ط¬ظ‡ط§ط² ط؛ظٹط± ظ…ط¹طھظ…ط¯'
+        : reason === 'ORDER_ENUMERATION_ATTACK' ? 'ظ…ط­ط§ظˆظ„ط§طھ ط§ط³طھط¹ظ„ط§ظ… ظ…ط®ط§ظ„ظپط©' : 'ظ…ط®ط§ظ„ظپط© ط£ظ…ظ†ظٹط© ظ…ط³ط¬ظ‘ظ„ط©',
     }));
     return { count, recent };
   } catch { return { count, recent: [] }; }
@@ -119,13 +120,13 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
   if (request.query?._route === 'update-private-password') return response.status(403).json({code:'OTP_ONLY'});
-  if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'ط§ظ„ط·ط±ظٹظ‚ط© ط؛ظٹط± ظ…ط³ظ…ظˆط­ط©.' });
   const rate = await allowed(request);
-  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
-  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
+  if (rate === null) return response.status(503).json({ message:'طھط¹ط°ط± طھط´ط؛ظٹظ„ ط­ظ…ط§ظٹط© ط§ظ„ط·ظ„ط¨ط§طھ ظ…ط¤ظ‚طھظ‹ط§.' });
+  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'ط·ظ„ط¨ط§طھ ظƒط«ظٹط±ط©طŒ ط­ط§ظˆظ„ ط¨ط¹ط¯ ط¯ظ‚ظٹظ‚ط©.' });
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return response.status(503).json({ message: 'خدمة الطلبات غير متاحة مؤقتًا.' });
+  if (!url || !key) return response.status(503).json({ message: 'ط®ط¯ظ…ط© ط§ظ„ط·ظ„ط¨ط§طھ ط؛ظٹط± ظ…طھط§ط­ط© ظ…ط¤ظ‚طھظ‹ط§.' });
   if (request.method==='GET' && request.query?._route==='invite-store') {
     const settings=await database('system_settings?select=renewal_store_url&singleton=eq.true&limit=1');
     const store=publicUrl(process.env.PUBLIC_STORE_URL || (settings.ok && (await settings.json())[0]?.renewal_store_url)) || 'https://advanced-pro.com/';
@@ -135,16 +136,16 @@ export default async function handler(request, response) {
   const ticket = presentedToken.startsWith('lt_');
   const token = ticket ? resolveLookupTicket(request, presentedToken) : cleanToken(presentedToken);
   if (ticket && !token) return response.status(410).setHeader('Cache-Control','private, no-store')
-    .json({ code:'LOOKUP_TICKET_EXPIRED', message:'انتهت صلاحية رابط الاستعلام المؤقت. أعد الاستعلام برقم الطلب.' });
-  if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
+    .json({ code:'LOOKUP_TICKET_EXPIRED', message:'ط§ظ†طھظ‡طھ طµظ„ط§ط­ظٹط© ط±ط§ط¨ط· ط§ظ„ط§ط³طھط¹ظ„ط§ظ… ط§ظ„ظ…ط¤ظ‚طھ. ط£ط¹ط¯ ط§ظ„ط§ط³طھط¹ظ„ط§ظ… ط¨ط±ظ‚ظ… ط§ظ„ط·ظ„ط¨.' });
+  if (!token) return response.status(400).json({ message: 'ط±ط§ط¨ط· ط§ظ„ط·ظ„ط¨ ط؛ظٹط± طµط§ظ„ط­.' });
 
   if (request.method === 'GET' && request.query?.view === 'summary' && !request.query?._route) {
     const select = 'order_number,reference_id,salla_reference_id,salla_order_id,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,duration_days,has_warranty,warranty_expires_at,payment_status';
     const query = new URLSearchParams({select,tracking_token:'eq.'+token,limit:'1'});
     const result = await database('orders?' + query);
-    if (!result.ok) return response.status(502).json({message:'تعذر تحميل تفاصيل الطلب.'});
+    if (!result.ok) return response.status(502).json({message:'طھط¹ط°ط± طھط­ظ…ظٹظ„ طھظپط§طµظٹظ„ ط§ظ„ط·ظ„ط¨.'});
     const [row] = await result.json();
-    if (!row) return response.status(404).json({message:'لم يتم العثور على الطلب.'});
+    if (!row) return response.status(404).json({message:'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨.'});
     if (sendAdministrativeOrderBlock(response,row)) return;
     const {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,has_warranty,warranty_expires_at} = row;
     const service_ready = row.payment_status === 'paid' && orderState(row).active &&
@@ -160,9 +161,9 @@ export default async function handler(request, response) {
   if (request.method === 'GET' && request.query?.view === 'verification') {
     const query = new URLSearchParams({ select: 'id,order_number,reference_id,salla_reference_id,salla_order_id,service_type,salla_status,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
     const result = await database('orders?' + query);
-    if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
+    if (!result.ok) return response.status(502).json({ message: 'طھط¹ط°ط± طھط­ظ…ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط·ظ„ط¨.' });
     const [order] = await result.json();
-    if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+    if (!order) return response.status(404).json({ message: 'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨.' });
     if (sendAdministrativeOrderBlock(response, order)) return;
     if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
     const { product_name, service_type } = order;
@@ -180,9 +181,9 @@ export default async function handler(request, response) {
     params.set('select', select);
     foundResponse = await database('orders?' + params);
   }
-  if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
+  if (!foundResponse.ok) return response.status(502).json({ message: 'طھط¹ط°ط± طھط­ظ…ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط·ظ„ط¨.' });
   const [order] = await foundResponse.json();
-  if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+  if (!order) return response.status(404).json({ message: 'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨.' });
   order.order_number = displayOrderNumber(order) || String(order.order_number || '').match(/^manual:(0+)$/i)?.[1] || '';
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
@@ -194,12 +195,12 @@ export default async function handler(request, response) {
     if (['request-otp','poll-otp','verify-otp-device','submit-otp-reset'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     return bindingError(response, order, strictBinding.code);
   }
-  if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
+  if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'ط·ظ„ط¨ ط؛ظٹط± ظ…ط³ظ…ظˆط­.' });
   if (request.method==='POST' && ['claim_reward','reward_status'].includes(request.body?.action) && (!request.query?._route || request.query._route==='invite-claim'))
     return claimReward(database,request,response,order);
   if (request.query?._route === 'session-logs' || request.query?._route === 'session-log-flag') {
     if (!deviceVerified) return bindingError(response, order, strictBinding.code);
-    if (request.query?.orderId && request.query.orderId !== order.id) return response.status(404).json({ message: 'الطلب غير موجود.' });
+    if (request.query?.orderId && request.query.orderId !== order.id) return response.status(404).json({ message: 'ط§ظ„ط·ظ„ط¨ ط؛ظٹط± ظ…ظˆط¬ظˆط¯.' });
     return handleOrderSessionLogs(request, response, database, order);
   }
 
@@ -243,6 +244,7 @@ export default async function handler(request, response) {
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
       return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     if (action!=='verify-otp-device' && !order.bound_stream_device_type) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (action === 'poll-otp') await syncAccountImapIfDue(database, assignment.email_account_id);
     if (action==='submit-otp-reset') {
       const proof=validateOtpProof(request.body?.proof_image);
       if (!proof.ok) return response.status(proof.status).json({code:proof.code});
@@ -301,7 +303,7 @@ export default async function handler(request, response) {
   } : { account_email: null, ...(!otp && {account_password:null}), profile_name: null, profile_pin: null };
   if (request.method === 'GET' && request.query?.view === 'credentials') {
     if (!deviceVerified) return bindingError(response, order);
-    return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل لعرض بيانات الدخول.' });
+    return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'PHONE_LAST4_REQUIRED', message:'ط£ط¯ط®ظ„ ط¢ط®ط± 4 ط£ط±ظ‚ط§ظ… ظ…ظ† ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ط§ظ„ظ…ط³ط¬ظ„ ظ„ط¹ط±ط¶ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¯ط®ظˆظ„.' });
   }
   if (request.method === 'POST' && request.query?._route === 'vault-reveal') {
     if (streaming && process.env.VERCEL_ENV === 'production' && requestHost(request) !== 'anime.advpro.app')
@@ -310,14 +312,14 @@ export default async function handler(request, response) {
     if (streaming && (request.body?.accepted!==true || request.body.consent_version!==consent.consent_version ||
       request.body.consent_text_hash!==consent.consent_text_hash)) return sendOtp(response,{status:'consent_required'});
     if (order.vault_frozen) return response.status(403).json({message:order.vault_message});
-    const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
-    if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'أدخل آخر 4 أرقام من رقم الجوال المسجل في الطلب.' });
+    const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[ظ -ظ©غ°-غ¹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
+    if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'ط£ط¯ط®ظ„ ط¢ط®ط± 4 ط£ط±ظ‚ط§ظ… ظ…ظ† ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ط§ظ„ظ…ط³ط¬ظ„ ظپظٹ ط§ظ„ط·ظ„ط¨.' });
     let firstClaimVerified = false;
     if (!deviceVerified) {
       const dna = readDna(request);
-      if (!dna) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'تعذر قراءة بيانات الجهاز. أعد فتح صفحة الطلب.' });
+      if (!dna) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'طھط¹ط°ط± ظ‚ط±ط§ط،ط© ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¬ظ‡ط§ط². ط£ط¹ط¯ ظپطھط­ طµظپط­ط© ط§ظ„ط·ظ„ط¨.' });
       const geo = deviceLocation(request);
-      if (streaming && !geo.country) return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذر تأكيد دولة الاتصال.' });
+      if (streaming && !geo.country) return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'طھط¹ط°ط± طھط£ظƒظٹط¯ ط¯ظˆظ„ط© ط§ظ„ط§طھطµط§ظ„.' });
       const binding = createDeviceBinding(request, order.id);
       const claim = await database('rpc/claim_order_first_device', { method:'POST', body:JSON.stringify({
         p_order_id:order.id, p_tracking_token:token, p_phone_last4:phoneLast4,
@@ -325,11 +327,11 @@ export default async function handler(request, response) {
           name:dna.deviceName, signals:dna.physicalSignals, browser_family:dna.detailed.browser,
           os:dna.detailed.os || dna.detailed.deviceType, city_hash:geo.cityHash, city_name:geo.cityName, country:geo.country || null },
       }) }).catch(() => null);
-      if (!claim?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز حاليًا.' });
+      if (!claim?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'طھط¹ط°ط± طھظˆط«ظٹظ‚ ط§ظ„ط¬ظ‡ط§ط² ط­ط§ظ„ظٹظ‹ط§.' });
       const result = await claim.json().catch(() => null);
-      if (result?.code === 'PHONE_LAST4_LOCKED') return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب. تواصل مع الإدارة.' });
-      if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
-      if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز. أعد المحاولة.' });
+      if (result?.code === 'PHONE_LAST4_LOCKED') return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'طھظ… ظ‚ظپظ„ ط§ظ„طھط­ظ‚ظ‚ ظ„ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨. طھظˆط§طµظ„ ظ…ط¹ ط§ظ„ط¥ط¯ط§ط±ط©.' });
+      if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'ط§ظ„ط£ط±ظ‚ط§ظ… ط§ظ„ظ…ط¯ط®ظ„ط© ظ„ط§ طھط·ط§ط¨ظ‚ ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ط§ظ„ظ…ط³ط¬ظ„ ظپظٹ ط³ظ„ط©.' });
+      if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'طھط¹ط°ط± طھظˆط«ظٹظ‚ ط§ظ„ط¬ظ‡ط§ط². ط£ط¹ط¯ ط§ظ„ظ…ط­ط§ظˆظ„ط©.' });
       setBindingCookie(request, response, binding);
       response.setHeader('x-device-bind-anchor',binding.rawToken);
       order.device_bind_token_hash = binding.tokenHash;
@@ -341,26 +343,26 @@ export default async function handler(request, response) {
     if (streaming) {
       const location = crunchyrollCountryStatus(crunchyrollNetwork(request), order.registered_country_code);
       if (location === 'unavailable') {
-        return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذّر تأكيد دولة الاتصال أو الدولة المسجّلة للطلب. أعد المحاولة من اتصالك المعتاد.' });
+        return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'طھط¹ط°ظ‘ط± طھط£ظƒظٹط¯ ط¯ظˆظ„ط© ط§ظ„ط§طھطµط§ظ„ ط£ظˆ ط§ظ„ط¯ظˆظ„ط© ط§ظ„ظ…ط³ط¬ظ‘ظ„ط© ظ„ظ„ط·ظ„ط¨. ط£ط¹ط¯ ط§ظ„ظ…ط­ط§ظˆظ„ط© ظ…ظ† ط§طھطµط§ظ„ظƒ ط§ظ„ظ…ط¹طھط§ط¯.' });
       }
       if (location === 'mismatch') {
-        return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'افتح الخزنة من دولة الجهاز الموثّق.' });
+        return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'ط§ظپطھط­ ط§ظ„ط®ط²ظ†ط© ظ…ظ† ط¯ظˆظ„ط© ط§ظ„ط¬ظ‡ط§ط² ط§ظ„ظ…ظˆط«ظ‘ظ‚.' });
       }
     }
     const verification = firstClaimVerified ? null : await database(streaming ? 'rpc/verify_crunchyroll_vault_last4' : 'rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
-    if (!firstClaimVerified && !verification?.ok) return response.status(503).json({ message:'تعذر التحقق من رقم الجوال مؤقتًا.' });
+    if (!firstClaimVerified && !verification?.ok) return response.status(503).json({ message:'طھط¹ط°ط± ط§ظ„طھط­ظ‚ظ‚ ظ…ظ† ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ظ…ط¤ظ‚طھظ‹ط§.' });
     const proof = firstClaimVerified ? {status:'verified'} : await verification.json().catch(() => null);
     if (proof?.status === 'locked') {
-      return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب بعد 3 محاولات خاطئة. تواصل مع الإدارة.' });
+      return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'طھظ… ظ‚ظپظ„ ط§ظ„طھط­ظ‚ظ‚ ظ„ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨ ط¨ط¹ط¯ 3 ظ…ط­ط§ظˆظ„ط§طھ ط®ط§ط·ط¦ط©. طھظˆط§طµظ„ ظ…ط¹ ط§ظ„ط¥ط¯ط§ط±ط©.' });
     }
-    if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'لا يوجد رقم جوال صالح مسجل لهذا الطلب. تواصل مع الدعم.' });
-    if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
+    if (proof?.status === 'unavailable') return response.status(409).json({ code:'PHONE_LAST4_UNAVAILABLE', message:'ظ„ط§ ظٹظˆط¬ط¯ ط±ظ‚ظ… ط¬ظˆط§ظ„ طµط§ظ„ط­ ظ…ط³ط¬ظ„ ظ„ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨. طھظˆط§طµظ„ ظ…ط¹ ط§ظ„ط¯ط¹ظ….' });
+    if (proof?.status !== 'verified') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:Math.max(0, Number(proof?.attempts_remaining) || 0), message:'ط§ظ„ط£ط±ظ‚ط§ظ… ط§ظ„ظ…ط¯ط®ظ„ط© ظ„ط§ طھط·ط§ط¨ظ‚ ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ط§ظ„ظ…ط³ط¬ظ„ ظپظٹ ط³ظ„ط©.' });
     if (!canRevealCredentials()) return response.status(409).json({
       code: assignedAccount ? 'CREDENTIALS_NOT_READY' : 'ORDER_PREPARING',
-      message: assignedAccount ? 'الحساب المخصص لهذا الطلب يحتاج تجهيز بيانات الدخول. حاول بعد قليل أو تواصل مع الدعم.' : 'لم يُخصّص مقعد لهذا الطلب بعد. أعد الاستعلام ليحاول النظام تخصيص حساب أم متاح.',
+      message: assignedAccount ? 'ط§ظ„ط­ط³ط§ط¨ ط§ظ„ظ…ط®طµطµ ظ„ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨ ظٹط­طھط§ط¬ طھط¬ظ‡ظٹط² ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¯ط®ظˆظ„. ط­ط§ظˆظ„ ط¨ط¹ط¯ ظ‚ظ„ظٹظ„ ط£ظˆ طھظˆط§طµظ„ ظ…ط¹ ط§ظ„ط¯ط¹ظ….' : 'ظ„ظ… ظٹظڈط®طµظ‘طµ ظ…ظ‚ط¹ط¯ ظ„ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨ ط¨ط¹ط¯. ط£ط¹ط¯ ط§ظ„ط§ط³طھط¹ظ„ط§ظ… ظ„ظٹط­ط§ظˆظ„ ط§ظ„ظ†ط¸ط§ظ… طھط®طµظٹطµ ط­ط³ط§ط¨ ط£ظ… ظ…طھط§ط­.',
     });
     const revealed = credentials();
-    if (!revealed.account_email || (!otp && !revealed.account_password)) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'الحساب الأم المخصص لا يحتوي بيانات دخول جاهزة. تواصل مع الدعم لتجهيزها.'});
+    if (!revealed.account_email || (!otp && !revealed.account_password)) return response.status(409).json({code:'CREDENTIALS_NOT_READY',message:'ط§ظ„ط­ط³ط§ط¨ ط§ظ„ط£ظ… ط§ظ„ظ…ط®طµطµ ظ„ط§ ظٹط­طھظˆظٹ ط¨ظٹط§ظ†ط§طھ ط¯ط®ظˆظ„ ط¬ط§ظ‡ط²ط©. طھظˆط§طµظ„ ظ…ط¹ ط§ظ„ط¯ط¹ظ… ظ„طھط¬ظ‡ظٹط²ظ‡ط§.'});
     if (streaming) {
       const audit=await gate(database,'consent',assignment.email_account_id,order.id,{
         ...consent, binding:order.device_bind_token_hash,device_binding_hash:order.device_bind_token_hash,
@@ -371,7 +373,7 @@ export default async function handler(request, response) {
       Object.assign(revealed,{quota:audit.quota,remaining:audit.remaining,allow_browser_login:audit.allow_browser_login});
     } else {
       const audit = await recordOrderSessionEvent(database, request, order, 'customer_credential_reveal').catch(() => null);
-      if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
+      if (!audit?.ok) return response.status(503).json({ message:'طھط¹ط°ط± طھط³ط¬ظٹظ„ ظپطھط­ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط­ط³ط§ط¨. ط­ط§ظˆظ„ ظ…ط¬ط¯ط¯ظ‹ط§.' });
     }
     await engagement(database,request,response,order,{unlock:true}).catch(()=>null);
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(60, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
@@ -382,29 +384,29 @@ export default async function handler(request, response) {
   if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
   const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
   if (request.method==='POST' && ['review','invite-claim'].includes(request.query?._route)) {
-    if (!inspectBinding(request,order).signed) return response.status(403).json({message:'افتح الطلب من جهازك الموثّق.'});
+    if (!inspectBinding(request,order).signed) return response.status(403).json({message:'ط§ظپطھط­ ط§ظ„ط·ظ„ط¨ ظ…ظ† ط¬ظ‡ط§ط²ظƒ ط§ظ„ظ…ظˆط«ظ‘ظ‚.'});
     if (request.query._route==='invite-claim') {
       const claim=await engagement(database,request,response,order,{manual:true}).catch(()=>null);
-      if (!claim || claim.reason==='salla_unavailable') return response.status(422).json({message:'تعذّر التحقق من الدعوة الآن.'});
-      return response.status(200).json({message:'تمت مراجعة الدعوة. تُحتسب الدعوات المستوفية للشروط تلقائيًا.'});
+      if (!claim || claim.reason==='salla_unavailable') return response.status(422).json({message:'طھط¹ط°ظ‘ط± ط§ظ„طھط­ظ‚ظ‚ ظ…ظ† ط§ظ„ط¯ط¹ظˆط© ط§ظ„ط¢ظ†.'});
+      return response.status(200).json({message:'طھظ…طھ ظ…ط±ط§ط¬ط¹ط© ط§ظ„ط¯ط¹ظˆط©. طھظڈط­طھط³ط¨ ط§ظ„ط¯ط¹ظˆط§طھ ط§ظ„ظ…ط³طھظˆظپظٹط© ظ„ظ„ط´ط±ظˆط· طھظ„ظ‚ط§ط¦ظٹظ‹ط§.'});
     }
     const input=reviewInput(request.body);
-    if (!input) return response.status(400).json({message:'اختر عدد النجوم واكتب تعليقًا نصيًا لا يتجاوز 240 حرفًا.'});
-    if (!state.active) return response.status(403).json({message:'الطلب غير متاح للتقييم.'});
+    if (!input) return response.status(400).json({message:'ط§ط®طھط± ط¹ط¯ط¯ ط§ظ„ظ†ط¬ظˆظ… ظˆط§ظƒطھط¨ طھط¹ظ„ظٹظ‚ظ‹ط§ ظ†طµظٹظ‹ط§ ظ„ط§ ظٹطھط¬ط§ظˆط² 240 ط­ط±ظپظ‹ط§.'});
+    if (!state.active) return response.status(403).json({message:'ط§ظ„ط·ظ„ط¨ ط؛ظٹط± ظ…طھط§ط­ ظ„ظ„طھظ‚ظٹظٹظ….'});
     const saved=await database('rpc/submit_verified_review',{method:'POST',body:JSON.stringify({
       p_order:order.id,p_binding:order.device_bind_token_hash,...input
     })});
     const result=saved.ok ? await saved.json() : null;
-    if (result==='duplicate') return response.status(409).json({message:'سبق أن استلمنا تقييم هذا الطلب.'});
-    if (result==='locked') return response.status(403).json({message:'يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.'});
-    if (result!=='saved') return response.status(503).json({message:'تعذر حفظ تقييمك حاليًا. حاول مرة أخرى.'});
+    if (result==='duplicate') return response.status(409).json({message:'ط³ط¨ظ‚ ط£ظ† ط§ط³طھظ„ظ…ظ†ط§ طھظ‚ظٹظٹظ… ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨.'});
+    if (result==='locked') return response.status(403).json({message:'ظٹطھط§ط­ ط§ظ„طھظ‚ظٹظٹظ… ط¨ط¹ط¯ 24 ط³ط§ط¹ط© ظ…ظ† ط£ظˆظ„ ظپطھط­ ظ†ط§ط¬ط­ ظ„ظ„ط®ط²ظ†ط©.'});
+    if (result!=='saved') return response.status(503).json({message:'طھط¹ط°ط± ط­ظپط¸ طھظ‚ظٹظٹظ…ظƒ ط­ط§ظ„ظٹظ‹ط§. ط­ط§ظˆظ„ ظ…ط±ط© ط£ط®ط±ظ‰.'});
     return response.status(201).setHeader('Cache-Control','private, no-store').json({
       submitted:true,rating:input.p_rating,comment:input.p_comment,quick_tags:input.p_tags
     });
   }
   if(request.method==='POST'&&request.query?._route==='review-share'){
     const sharedAt=new Date().toISOString(),saved=await database(`order_reviews?order_id=eq.${encodeURIComponent(order.id)}&rating=gte.4`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({salla_shared_at:sharedAt})});
-    return saved.ok?response.status(200).json({ok:true,sharedAt}):response.status(404).json({message:'لم يتم العثور على تقييم إيجابي.'});
+    return saved.ok?response.status(200).json({ok:true,sharedAt}):response.status(404).json({message:'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ طھظ‚ظٹظٹظ… ط¥ظٹط¬ط§ط¨ظٹ.'});
   }
 
   if (request.method === 'POST' && request.query?._route === 'reminder-email') {
@@ -413,22 +415,22 @@ export default async function handler(request, response) {
       const saved = await database('orders?id=eq.' + encodeURIComponent(order.id), {
         method:'PATCH', body:JSON.stringify({reminder_email:'',reminder_subscribed_at:null,reminder_consent_ip_hash:null})
       });
-      return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'تعذر إلغاء التذكير.'});
+      return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'طھط¹ط°ط± ط¥ظ„ط؛ط§ط، ط§ظ„طھط°ظƒظٹط±.'});
     }
     const email = String(request.body?.email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return response.status(400).json({ message: 'أدخل بريدًا إلكترونيًا صالحًا.' });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return response.status(400).json({ message: 'ط£ط¯ط®ظ„ ط¨ط±ظٹط¯ظ‹ط§ ط¥ظ„ظƒطھط±ظˆظ†ظٹظ‹ط§ طµط§ظ„ط­ظ‹ط§.' });
     const subscribedAt = new Date().toISOString(), consentHash = createHmac('sha256', deviceSecret()).update(clientIp(request)).digest('hex');
     const saved = await database(`orders?id=eq.${encodeURIComponent(order.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ reminder_email: email, reminder_subscribed_at: subscribedAt, reminder_consent_ip_hash: consentHash, updated_at: subscribedAt }) });
-    if (!saved.ok) return response.status(502).json({ message: 'تعذر حفظ بريد التذكير.' });
+    if (!saved.ok) return response.status(502).json({ message: 'طھط¹ط°ط± ط­ظپط¸ ط¨ط±ظٹط¯ ط§ظ„طھط°ظƒظٹط±.' });
     const customer = Array.isArray(order.customers) ? order.customers[0] : order.customers;
     order.customer_name = customer?.name;order.customer_email = email;order.renewal_store_url = portalSettings.renewal_store_url || null;
     const daysRemaining = order.expires_at ? Math.ceil((new Date(order.expires_at) - Date.now()) / 86400000) : 0;
     try { await sendReminderConfirmation({ order, daysRemaining, baseUrl: process.env.APP_BASE_URL || process.env.PUBLIC_APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://advpro.app' }); }
-    catch (error) { return response.status(502).json({ saved: true, message: 'تم حفظ البريد، لكن تعذر إرسال رسالة التأكيد حاليًا.' }); }
+    catch (error) { return response.status(502).json({ saved: true, message: 'طھظ… ط­ظپط¸ ط§ظ„ط¨ط±ظٹط¯طŒ ظ„ظƒظ† طھط¹ط°ط± ط¥ط±ط³ط§ظ„ ط±ط³ط§ظ„ط© ط§ظ„طھط£ظƒظٹط¯ ط­ط§ظ„ظٹظ‹ط§.' }); }
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ ok: true, emailMasked: maskEmail(email), subscribedAt });
   }
 
-  if (request.method === 'POST') return response.status(405).json({ message: 'طلب غير مدعوم.' });
+  if (request.method === 'POST') return response.status(405).json({ message: 'ط·ظ„ط¨ ط؛ظٹط± ظ…ط¯ط¹ظˆظ….' });
 
   const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
   const [reviewResponse, growth, violations] = await Promise.all([
@@ -444,13 +446,13 @@ export default async function handler(request, response) {
   if (accountEmail) await database('portal_activity_events', { method: 'POST', body: JSON.stringify({ order_id: order.id, activity_type: 'account_details_viewed', physical_core_hash: verifiedSession.physicalHash }) });
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const trustedDevice = deviceVerified ? {
-    name: String(order.locked_device_name || 'الجهاز الموثّق').replace(/[<>\r\n]/g, '').slice(0, 140),
+    name: String(order.locked_device_name || 'ط§ظ„ط¬ظ‡ط§ط² ط§ظ„ظ…ظˆط«ظ‘ظ‚').replace(/[<>\r\n]/g, '').slice(0, 140),
     os: order.locked_os_name || null,
     sessionRef: createHmac('sha256', key).update(order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,8).toUpperCase(),
     deviceId: createHmac('sha256', key).update('device:' + order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,12).toUpperCase(),
     browser: String(order.locked_browser_family || '').replace(/[<>\r\n]/g, '').slice(0, 50) || null,
     fingerprintId: order.locked_device_fingerprint_hash
-      ? `#${String(order.locked_device_fingerprint_hash).slice(0, 4).toUpperCase()}…` : null,
+      ? `#${String(order.locked_device_fingerprint_hash).slice(0, 4).toUpperCase()}â€¦` : null,
     used: 1,
     limit: 1,
     deviceReset: deviceResetStatus(order),
@@ -551,7 +553,7 @@ export default async function handler(request, response) {
   delete order.referral_coupon_unlocked_at;
   const offerStart = order.acknowledged_at || order.starts_at;
   const offerMinutes=Math.min(Math.max(Number(portalSettings.upsell_duration_minutes)||30,1),1440),offerExpiresAt=offerStart?new Date(new Date(offerStart).getTime()+offerMinutes*60000):null;
-  const upsellOffer=deviceVerified&&portalSettings.upsell_enabled&&offerExpiresAt>Date.now()&&publicUrl(portalSettings.upsell_url)?{title:portalSettings.upsell_title||'عرض خاص لعملائنا المميزين',description:portalSettings.upsell_description||'أضف منتجًا مكملًا بخصم حصري الآن',url:publicUrl(portalSettings.upsell_url),expiresAt:offerExpiresAt.toISOString()}:null;
+  const upsellOffer=deviceVerified&&portalSettings.upsell_enabled&&offerExpiresAt>Date.now()&&publicUrl(portalSettings.upsell_url)?{title:portalSettings.upsell_title||'ط¹ط±ط¶ ط®ط§طµ ظ„ط¹ظ…ظ„ط§ط¦ظ†ط§ ط§ظ„ظ…ظ…ظٹط²ظٹظ†',description:portalSettings.upsell_description||'ط£ط¶ظپ ظ…ظ†طھط¬ظ‹ط§ ظ…ظƒظ…ظ„ظ‹ط§ ط¨ط®طµظ… ط­طµط±ظٹ ط§ظ„ط¢ظ†',url:publicUrl(portalSettings.upsell_url),expiresAt:offerExpiresAt.toISOString()}:null;
   delete order.referral_code;
   delete order.security_strikes;
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({
@@ -572,4 +574,5 @@ export default async function handler(request, response) {
     review: existingReview ? { submitted: true, ...existingReview } : { submitted: false, eligible, remainingMs },
   });
 }
+
 
