@@ -1,4 +1,4 @@
-﻿<style>
+<style>
 
 .ap-shell{direction:rtl;font-family:"Cairo","IBM Plex Sans Arabic",Tahoma,Arial,sans-serif}
 
@@ -133,7 +133,7 @@ document.addEventListener('DOMContentLoaded',function(){
     live.pending=null;live.lastRead=Date.now();
     const d=state.data,k=d.kpis||{};
     const {orders,accounts,renewals:expiring,reviews:pendingReviews,compensations:pendingCompensations,security:alerts}=navCounts(d);
-    h.innerHTML='<section class="ap-shell"><nav class="ap-tabs" aria-label="أقسام لوحة الإدارة"><div class="ap-side-brand"><div class="ap-brand-mark">AP</div><div><strong>بوابة أدفانسد برو</strong><small>مركز الإدارة والتشغيل</small></div></div><div class="ap-nav-group"><span class="ap-nav-label">العمليات اليومية</span><button class="ap-tab on" data-tab="overview" data-title="نظرة عامة"><i>⌂</i>نظرة عامة</button><button class="ap-tab" data-tab="orders" data-title="الطلبات والعملاء"><i>▣</i>الطلبات والعملاء <span class="ap-count">'+orders+'</span></button><button class="ap-tab" data-tab="renewals" data-title="قرب الانتهاء والتجديدات"><i>↻</i>قرب الانتهاء والتجديدات <span class="ap-count hot">'+expiring+'</span></button><button class="ap-tab" data-tab="compensations" data-title="طلبات التعويض"><i>↺</i>طلبات التعويض <span class="ap-count danger">'+pendingCompensations+'</span></button></div><div class="ap-nav-group"><span class="ap-nav-label">المتجر والجمهور</span><button class="ap-tab" data-tab="reviews" data-title="التقييمات والاقتراحات"><i>★</i>التقييمات والاقتراحات <span class="ap-count hot">'+pendingReviews+'</span></button><button class="ap-tab" data-tab="accounts" data-title="الحسابات والمخزون"><i>◫</i>الحسابات والمخزون <span class="ap-count">'+accounts+'</span></button><button class="ap-tab" data-tab="products" data-title="المنتجات والضمان"><i>◆</i>المنتجات والضمان</button></div><div class="ap-nav-group"><span class="ap-nav-label">الحماية والنظام</span><button class="ap-tab" data-tab="dossiers" data-title="ملفات التوثيق والأدلة"><i>▤</i>ملفات التوثيق والأدلة</button><button class="ap-tab" data-tab="security" data-title="الأمان والنزاعات"><i>◉</i>الأمان والنزاعات <span class="ap-count danger">'+alerts+'</span></button><button class="ap-tab" data-tab="vault" data-title="مولّد 2FA وخزنة IMAP"><i></i>مولّد 2FA وخزنة IMAP</button><button class="ap-tab" data-tab="archives" data-title="الأرشفة والنسخ الاحتياطية"><i></i>الأرشفة والنسخ الاحتياطية</button><button class="ap-tab" data-tab="settings" data-title="الإعدادات والصيانة"><i>⚙</i>الإعدادات والصيانة</button></div><div class="ap-side-footer"><small>Advanced Pro Portal • v2.1</small><button class="ap-logout" id="apLogout">⇥ تسجيل الخروج</button></div></nav><div class="ap-workspace"><header class="ap-head"><button id="apMenuToggle" class="ap-menu-toggle" aria-label="فتح القائمة">☰</button><div><span class="ap-head-kicker">مساحة العمل</span><h1 id="apSectionTitle">نظرة عامة</h1></div><div class="ap-actions"><button id="apCommandSearch" type="button" class="ap-btn" aria-keyshortcuts="Control+k">بحث سريع <kbd dir="ltr">Ctrl+K</kbd></button><a class="ap-client-link" href="https://my.advpro.app" target="_blank" rel="noopener">فتح بوابة العملاء ↗</a><span class="ap-health" aria-live="polite" aria-busy="true"><i></i> جارٍ فحص النظام</span><button class="ap-btn" id="apRefresh">↻ تحديث البيانات</button></div></header><div class="ap-content"><div id="apTabKpis" class="ap-kpis" role="region" aria-label="مؤشرات القسم" aria-live="polite" hidden></div><main id="apPanel" class="ap-panel"></main></div></div></section><div id="apSideBackdrop" class="ap-side-backdrop"></div><div id="apModal" class="ap-modal-back"><div class="ap-modal"><div class="ap-modal-head"><h3 id="apModalTitle"></h3><button class="ap-x" id="apModalClose">×</button></div><div id="apModalBody"></div></div></div><div id="apToast" class="ap-toast"></div>';
+    h.innerHTML='<section class="ap-shell"><nav class="ap-tabs" aria-label="أقسام لوحة الإدارة"><div class="ap-side-brand"><div class="ap-brand-mark">AP</div><div><strong>بوابة أدفانسد برو</strong><small>مركز الإدارة والتشغيل</small></div></div><div class="ap-nav-group"><span class="ap-nav-label">العمليات اليومية</span><button class="ap-tab on" data-tab="overview" data-title="نظرة عامة"><i>⌂</i>نظرة عامة</button><button class="ap-tab" data-tab="orders" data-title="الطلبات والعملاء"><i>▣</i>الطلبات والعملاء <span class="ap-count">'+orders+'</span></button><button class="ap-tab" data-tab="renewals" data-title="قرب الانتهاء والتجديدات"><i>↻</i>قرب الانتهاء والتجديدات <span class="ap-count hot">'+expiring+'</span></button><button class="ap-tab" data-tab="compensations" data-title="طلبات التعويض"><i>↺</i>طلبات التعويض <span class="ap-count danger">'+pendingCompensations+'</span></button></div><div class="ap-nav-group"><span class="ap-nav-label">المتجر والجمهور</span><button class="ap-tab" data-tab="reviews" data-title="التقييمات والاقتراحات"><i>★</i>التقييمات والاقتراحات <span class="ap-count hot">'+pendingReviews+'</span></button><button class="ap-tab" data-tab="accounts" data-title="الحسابات والمخزون"><i>◫</i>الحسابات والمخزون <span class="ap-count">'+accounts+'</span></button><button class="ap-tab" data-tab="products" data-title="المنتجات والضمان"><i>◆</i>المنتجات والضمان</button></div><div class="ap-nav-group"><span class="ap-nav-label">الحماية والنظام</span><button class="ap-tab" data-tab="dossiers" data-title="ملفات التوثيق والأدلة"><i>▤</i>ملفات التوثيق والأدلة</button><button class="ap-tab" data-tab="security" data-title="الأمان والنزاعات"><i>◉</i>الأمان والنزاعات <span class="ap-count danger">'+alerts+'</span></button><button class="ap-tab" data-tab="vault" data-title="مولّد 2FA والحسابات"><i></i>مولّد 2FA والحسابات</button><button class="ap-tab" data-tab="archives" data-title="الأرشفة والنسخ الاحتياطية"><i></i>الأرشفة والنسخ الاحتياطية</button><button class="ap-tab" data-tab="settings" data-title="الإعدادات والصيانة"><i>⚙</i>الإعدادات والصيانة</button></div><div class="ap-side-footer"><small>Advanced Pro Portal • v2.1</small><button class="ap-logout" id="apLogout">⇥ تسجيل الخروج</button></div></nav><div class="ap-workspace"><header class="ap-head"><button id="apMenuToggle" class="ap-menu-toggle" aria-label="فتح القائمة">☰</button><div><span class="ap-head-kicker">مساحة العمل</span><h1 id="apSectionTitle">نظرة عامة</h1></div><div class="ap-actions"><button id="apCommandSearch" type="button" class="ap-btn" aria-keyshortcuts="Control+k">بحث سريع <kbd dir="ltr">Ctrl+K</kbd></button><a class="ap-client-link" href="https://my.advpro.app" target="_blank" rel="noopener">فتح بوابة العملاء ↗</a><span class="ap-health" aria-live="polite" aria-busy="true"><i></i> جارٍ فحص النظام</span><button class="ap-btn" id="apRefresh">↻ تحديث البيانات</button></div></header><div class="ap-content"><div id="apTabKpis" class="ap-kpis" role="region" aria-label="مؤشرات القسم" aria-live="polite" hidden></div><main id="apPanel" class="ap-panel"></main></div></div></section><div id="apSideBackdrop" class="ap-side-backdrop"></div><div id="apModal" class="ap-modal-back"><div class="ap-modal"><div class="ap-modal-head"><h3 id="apModalTitle"></h3><button class="ap-x" id="apModalClose">×</button></div><div id="apModalBody"></div></div></div><div id="apToast" class="ap-toast"></div>';
     var actions=h.querySelector('.ap-actions'),unread=Number(d.unreadNotifications||0);if(actions)actions.insertAdjacentHTML('afterbegin','<button class="ap-btn ap-notification-bell" id="apNotificationBell" type="button" aria-label="فتح التنبيهات" title="التنبيهات">🔔<span class="ap-notification-count" id="apNotificationCount">'+(unread?unread:'')+'</span></button>');
     var accountsTab=h.querySelector('[data-tab="accounts"]');if(accountsTab&&!h.querySelector('[data-tab="referrals"]'))accountsTab.insertAdjacentHTML('beforebegin','<button class="ap-tab" data-tab="referrals" data-title="الدعوات والأكواد"><i>%</i>الدعوات والأكواد <span class="ap-count">'+Number(k.referral_coupons_issued||0)+'</span></button>');
     h.querySelector('.ap-nav-label').textContent='العمليات والمتابعة';
@@ -1148,104 +1148,212 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   function renderVault(){
     const panel=document.getElementById('apPanel');
-    panel.innerHTML='<form id="apKeys" class="ap-card ap-keys" autocomplete="off">'+
-      '<h3>إضافة حساب إلى الخزنة</h3>'+
-      '<label>الموقع<input class="ap-input" name="site" required maxlength="120" placeholder="example.com"></label>'+
-      '<label>اسم الحساب أو البريد<input class="ap-input" name="account" required maxlength="180" dir="auto"></label>'+
-      '<label>مفتاح 2FA<input type="password" class="ap-input" dir="ltr" name="secret" maxlength="256" autocomplete="new-password" placeholder="Base32 · SHA1 · 30s"></label>'+
-      '<label>كلمة مرور تطبيق IMAP<input type="password" class="ap-input" name="imap" dir="ltr" maxlength="512" autocomplete="new-password"></label>'+
-      '<div class="ap-key-tools"><small class="ap-note">أدخل مفتاح المصادقة أو كلمة مرور التطبيق أو كليهما. تُحفظ القيم مشفّرة.</small><button class="ap-btn primary">حفظ الحساب</button><button class="ap-btn" type="reset" hidden>إلغاء</button></div></form>'+
-      '<section class="ap-card"><div class="ap-key-tools"><h3>الحسابات المحفوظة</h3><input class="ap-input" type="search" placeholder="بحث بالموقع أو الحساب" aria-label="بحث في الخزنة"></div><div id="apKeyList">جارٍ التحميل…</div></section>';
-    const form=panel.querySelector('form'),list=panel.querySelector('#apKeyList'),search=panel.querySelector('input[type=search]');
+    panel.innerHTML="<section class=\"ap-card av-generator\">\n<div class=\"av-intro\"><h3>مولّد 2FA الفوري</h3><p class=\"ap-note\">أدخل مفتاح الإعداد للحصول على رمز من 6 أرقام. يعمل داخل المتصفح دون حفظ.</p>\n<form id=\"avQuick\" autocomplete=\"off\"><input type=\"password\" class=\"ap-input\" dir=\"ltr\" aria-label=\"مفتاح الإعداد\" placeholder=\"Base32\" required maxlength=\"256\" autocomplete=\"new-password\"><button class=\"ap-btn primary\">توليد الرمز</button></form>\n<button class=\"ap-btn small\" id=\"avTransfer\" hidden>حفظ المفتاح مع حساب</button></div>\n<div id=\"avResult\" class=\"av-output\" aria-live=\"polite\"></div></section>\n<section class=\"ap-card av-saved\"><div class=\"av-head\"><h3>الحسابات المحفوظة <small id=\"avCount\"></small></h3><input class=\"ap-input\" type=\"search\" placeholder=\"بحث بالبريد أو رقم الحساب\" aria-label=\"بحث بالبريد أو رقم الحساب\"><button id=\"avAdd\" class=\"ap-btn primary\">＋ حفظ حساب</button></div>\n<p class=\"ap-note\">اضغط رقم الحساب لتوليد الرمز، أو افتح القفل بكلمة مرور الحساب لعرض التفاصيل.</p>\n<div id=\"avList\">جارٍ التحميل…</div></section>\n<dialog id=\"avDialog\" class=\"ap-card\" dir=\"rtl\"><div class=\"av-head\"><h3></h3><button class=\"ap-btn small\" aria-label=\"إغلاق\">×</button></div>\n<form id=\"avOpen\" autocomplete=\"off\"><label>كلمة مرور الحساب المحفوظة<input class=\"ap-input\" type=\"password\" required autocomplete=\"off\" dir=\"ltr\" maxlength=\"512\"></label><button class=\"ap-btn primary\">فتح التفاصيل</button></form>\n<form id=\"avEditor\" autocomplete=\"off\">\n<label>البريد الإلكتروني<input name=\"email\" type=\"email\" class=\"ap-input\" required dir=\"ltr\" maxlength=\"254\" autocomplete=\"off\"></label>\n<label>الموقع (اختياري)<input name=\"site\" class=\"ap-input\" maxlength=\"120\" placeholder=\"example.com\"></label>\n<label>كلمة مرور الحساب<input class=\"ap-input\" name=\"password\" type=\"password\" required dir=\"ltr\" autocomplete=\"new-password\" maxlength=\"512\"></label>\n<label>مفتاح التحقق بخطوتين 2FA<input class=\"ap-input\" name=\"secret\" type=\"password\" dir=\"ltr\" autocomplete=\"new-password\" maxlength=\"256\" placeholder=\"Base32\"></label>\n<label>كلمة مرور تطبيق IMAP<input class=\"ap-input\" name=\"imap\" type=\"password\" dir=\"ltr\" autocomplete=\"new-password\" maxlength=\"512\"></label>\n<p class=\"ap-note\">استخدم كلمة المرور المحفوظة هنا لفتح التفاصيل. أدخل مفتاح 2FA أو كلمة مرور تطبيق IMAP على الأقل.</p>\n<div class=\"av-head\"><button class=\"ap-btn primary\">حفظ الحساب</button><button class=\"ap-btn small\" type=\"button\" id=\"avShow\">إظهار القيم</button><button class=\"ap-btn small\" type=\"button\" id=\"avRemove\">حذف الحساب</button></div></form>\n<div role=\"alert\"></div></dialog>";
+    panel.querySelector('.av-generator').insertAdjacentHTML('afterend',"<section class=\"ap-card av-temp\"><h3>رابط مؤقت للمولّد</h3><p class=\"ap-note\">يفتح المولّد فقط، دون الحسابات المحفوظة. حدد مدة من دقيقة إلى 7 أيام.</p><form id=\"avIssue\"><input class=\"ap-input\" type=\"number\" id=\"avDuration\" min=\"1\" max=\"10080\" required value=\"1\" aria-label=\"مدة الصلاحية\"><select id=\"avUnit\" class=\"ap-select\" aria-label=\"وحدة المدة\"><option value=\"1\">دقيقة</option><option value=\"60\" selected>ساعة</option><option value=\"1440\">يوم</option></select><button class=\"ap-btn primary\">إنشاء رابط</button></form><div id=\"avLinks\"></div></section>");
+    const find=s=>panel.querySelector(s),quick=find('#avQuick'),result=find('#avResult'),list=find('#avList'),
+      search=find('input[type=search]'),transfer=find('#avTransfer'),dialog=find('#avDialog'),
+      openForm=find('#avOpen'),editor=find('#avEditor'),show=find('#avShow'),remove=find('#avRemove'),alertBox=find('[role=alert]');
     const endpoint='/api/admin/operations?_route=authenticator';
+    const defaultNote=editor.querySelector('.ap-note').textContent;
     const send=body=>api(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-    let entries=[],editing,version=0;
-    const clear=()=>{version++;list.querySelectorAll('.ap-key-value').forEach(el=>el.replaceChildren())};
-    async function display(entry,action,box){
-      clear();
-      const current=version;
-      async function next(){
-        const result=await send({id:entry.id,action});
-        if(current!==version||!box.isConnected||document.hidden)return;
-        const code=document.createElement('bdi'),clock=document.createElement('small');
-        code.dir='ltr';code.textContent=action==='code'?result.code:result.imap;
-        const copy=document.createElement('button'),hide=document.createElement('button');
-        copy.className=hide.className='ap-btn small';
-        copy.textContent='نسخ';hide.textContent='إخفاء';
-        copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.textContent);toast('تم النسخ')}catch{toast('تعذر النسخ',true)}};
-        hide.onclick=clear;
-        box.replaceChildren(code,clock,copy,hide);
-        const expiry=Date.now()+(action==='code'?result.seconds_remaining:20)*1000;
-        function tick(){
-          if(current!==version||!box.isConnected)return;
-          const left=Math.ceil((expiry-Date.now())/1000);
-          if(document.hidden||left<=0){
-            box.replaceChildren();
-            if(!document.hidden&&action==='code'&&Date.now()<end)next().catch(e=>toast(e.message,true));
-            return;
-          }
-          clock.textContent=left+' ث';
-          setTimeout(tick,250);
-        }
-        tick();
+    let clockOffset=0,autoTimer;
+    const syncedTime=()=>Date.now()+clockOffset;
+    let entries=[],current,unlock='',expiryTimer,cycle=0,lockTimer,loadIndex=0;
+    const share=find('#avLinks'),createLink=find('#avIssue');
+    let linkTimer;
+    function countdown(){
+      if(!share.isConnected){clearInterval(linkTimer);return}
+      for(const card of share.children){
+        const ms=Number(card.dataset.until)-syncedTime();
+        if(ms<=0){card.remove();continue}
+        const left=Math.ceil(ms/1000);
+        card.querySelector('time').textContent=[Math.floor(left/3600),Math.floor(left/60)%60,left%60].map(n=>String(n).padStart(2,'0')).join(':');
+        card.querySelector('progress').value=ms;
       }
-      const end=Date.now()+60000;
+    }
+    function addLink(link){
+      const card=document.createElement('article');
+      card.dataset.until=link.expires_at;
+      card.innerHTML='<div class="av-head"><strong>الوقت المتبقي</strong><time dir="ltr"></time></div><progress></progress><small></small><input class="ap-input" readonly dir="ltr" aria-label="رابط مؤقت"><div class="av-head"><button class="ap-btn small">نسخ الرابط</button><a class="ap-btn small" target="_blank" rel="noopener noreferrer">فتح</a><button class="ap-btn small">إلغاء صلاحية الرابط</button></div>';
+      card.querySelector('progress').max=Math.max(1,link.expires_at-link.created_at);
+      card.querySelector('small').textContent='ينتهي '+new Date(link.expires_at).toLocaleString('ar-SA-u-ca-gregory',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'})+' بتوقيت الرياض';
+      const input=card.querySelector('input'),[copy,revoke]=card.querySelectorAll('button');
+      input.value=link.url;card.querySelector('a').href=link.url;
+      copy.onclick=async()=>{try{await navigator.clipboard.writeText(link.url);toast('تم نسخ الرابط')}catch{input.select()}};
+      revoke.onclick=async()=>{
+        revoke.disabled=true;
+        try{await send({action:'revoke',id:link.id});card.remove();toast('تم إلغاء صلاحية الرابط')}
+        catch(e){toast(e.message,true);revoke.disabled=false}
+      };
+      share.prepend(card);countdown();
+    }
+    createLink.onsubmit=async e=>{
+      e.preventDefault();
+      const button=createLink.querySelector('button');
+      button.disabled=true;
+      try{
+        const minutes=Number(find('#avDuration').value)*Number(find('#avUnit').value);
+        const link=await send({action:'link',minutes});
+        if(share.isConnected)addLink(link);
+      }catch(e){toast(e.message,true)}finally{button.disabled=false}
+    };
+    async function loadLinks(){
+      try{
+        const {links}=await send({action:'links'});
+        if(!share.isConnected)return;
+        for(const link of links.reverse())addLink(link);
+      }catch(e){toast(e.message,true)}
+    }
+    linkTimer=setInterval(countdown,500);
+    loadLinks();
+    function stop(){
+      cycle++;clearTimeout(autoTimer);clearTimeout(expiryTimer);
+      list.querySelectorAll('.av-output').forEach(el=>el.replaceChildren());
+      result.innerHTML='<bdi>••• •••</bdi><small>يتجدد كل 30 ثانية</small>';
+      transfer.hidden=true;
+    }
+    function reset(){
+      clearTimeout(lockTimer);editor.querySelector('.ap-note').textContent=defaultNote;
+      openForm.reset();editor.reset();unlock='';current=null;alertBox.textContent='';
+      for(const field of ['password','secret','imap'])editor.elements[field].type='password';
+      show.textContent='إظهار القيم';
+    }
+    function close(){
+      if(dialog.open)dialog.close();
+      reset();
+    }
+    function clear(){
+      stop();close();quick.reset();
+    }
+    function open(row,key=''){
+      clear();current=row;
+      dialog.querySelector('h3').textContent=row?'الحساب #'+row.account_no:'حفظ حساب جديد';
+      openForm.hidden=!row;editor.hidden=!!row;remove.hidden=!row;
+      editor.elements.secret.value=key;
+      dialog.showModal();
+      (row?openForm.querySelector('input'):editor.elements.email).focus();
+    }
+    dialog.oncancel=e=>{e.preventDefault();close()};
+    dialog.querySelector('button').onclick=close;
+    find('#avAdd').onclick=()=>open(null);
+    transfer.onclick=()=>open(null,quick.querySelector('input').value);
+    show.onclick=()=>{
+      const reveal=editor.elements.secret.type==='password';
+      for(const field of ['password','secret','imap'])editor.elements[field].type=reveal?'text':'password';
+      show.textContent=reveal?'إخفاء القيم':'إظهار القيم';
+    };
+    async function perform(button,task){
+      const rev=cycle;
+      button.disabled=true;alertBox.textContent='';
+      try{await task(rev)}catch(e){if(rev===cycle)alertBox.textContent=e.message}
+      finally{button.disabled=false}
+    }
+    openForm.onsubmit=e=>{
+      e.preventDefault();
+      perform(openForm.querySelector('button'),async rev=>{
+        const value=openForm.querySelector('input').value;
+        openForm.reset();
+        const data=await send({action:'unlock',id:current.id,unlock:value});
+        if(rev!==cycle||!dialog.open)return;
+        unlock=value;
+        for(const [field,text] of Object.entries({email:current.email,password:value,site:data.site,secret:data.secret,imap:data.imap}))
+          editor.elements[field].value=text||'';
+        openForm.hidden=true;editor.hidden=false;
+        editor.querySelector('.ap-note').textContent='تُقفل التفاصيل بعد دقيقة. اترك حقل المفتاح أو IMAP فارغًا للاحتفاظ بالقيمة السابقة.';
+        lockTimer=setTimeout(close,60000);
+      });
+    };
+    editor.onsubmit=e=>{
+      e.preventDefault();
+      perform(editor.querySelector('button'),async rev=>{
+        const saved=await send({action:'save',id:current?.id,unlock,...Object.fromEntries(new FormData(editor))});
+        if(rev===cycle)close();
+        if(!list.isConnected)return;
+        toast('تم حفظ الحساب رقم '+saved.account_no);search.value='';await refresh();
+      });
+    };
+    remove.onclick=()=>perform(remove,async rev=>{
+      if(!confirm('حذف الحساب رقم '+current.account_no+' من الخزنة نهائيًا؟'))return;
+      await send({action:'remove',id:current.id,unlock});
+      if(rev===cycle)close();
+      await refresh();
+    });
+    /*inline-local-key*/
+    async function generate(box,make){
+      stop();
+      const rev=cycle,active=()=>rev===cycle&&box.isConnected&&!document.hidden;
+      const deadline=Date.now()+120000;
+      async function next(){
+        if(!active())return;
+        box.textContent='جارٍ التوليد…';
+        try{
+          const {code,expires_at}=await make();
+          if(!active())return;
+          if(box===result)transfer.hidden=false;
+          box.innerHTML='<bdi dir="ltr"></bdi><div><small></small><button class="ap-btn small">نسخ</button><button class="ap-btn small">إخفاء</button></div><progress max="30"></progress>';
+          box.firstElementChild.textContent=code;
+          const [copy,hide]=box.querySelectorAll('button');
+          copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('تم النسخ')}catch{toast('تعذر النسخ',true)}};
+          hide.onclick=()=>{stop();quick.reset()};
+          const end=expires_at;
+          function tick(){
+            if(!active())return;
+            if(Date.now()>=deadline){stop();quick.reset();return}
+            const left=(end-syncedTime())/1000;
+            if(left<=0){next();return}
+            box.querySelector('small').textContent=Math.ceil(left)+' ث';
+            box.querySelector('progress').value=left;
+            expiryTimer=setTimeout(tick,Math.min(200,Math.max(1,left*1000)));
+          }
+          tick();
+        }catch(e){if(active())box.textContent=e.message}
+      }
       await next();
     }
+    quick.oninput=()=>{
+      stop();
+      const value=quick.querySelector('input').value.replace(/\s+/g,'').replace(/=+$/,'');
+      if(value.length>=16)autoTimer=setTimeout(()=>quick.requestSubmit(),190);
+    };
+    quick.onsubmit=e=>{
+      e.preventDefault();
+      const key=localKey(quick.querySelector('input').value);
+      generate(result,async()=> (await key)());
+    };
     function draw(){
-      clear();
-      const filtered=entries.filter(row=>(row.site+' '+row.account_label).toLowerCase().includes(search.value.trim().toLowerCase()));
-      list.replaceChildren();
-      if(!filtered.length)list.textContent=entries.length?'لا توجد نتائج':'لا توجد حسابات محفوظة بعد';
-      for(const row of filtered){
+      if(!dialog.open&&list.querySelector('.av-output:not(:empty)'))stop();list.replaceChildren();
+      find('#avCount').textContent=entries.length;
+      const term=search.value.trim().toLowerCase().replace(/^#/,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+      for(const row of entries.filter(r=>/^\d+$/.test(term)?r.account_no===Number(term):r.email.toLowerCase().includes(term))){
         const card=document.createElement('article');
-        card.innerHTML='<div><strong>'+esc(row.site)+'</strong><br><bdi class="ap-note">'+esc(row.account_label)+'</bdi></div><div class="ap-key-tools"></div><div class="ap-key-value"></div>';
-        const tools=card.querySelector('.ap-key-tools'),box=card.lastElementChild;
-        function button(title,fn){
-          const b=document.createElement('button');
-          b.className='ap-btn small';b.textContent=title;
-          b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
-          tools.append(b);
-        }
-        if(row.has_totp)button('توليد رمز 2FA',()=>display(row,'code',box));
-        if(row.has_imap)button('عرض IMAP',()=>display(row,'reveal',box));
-        button('تعديل',()=>{
-          clear();form.reset();editing=row.id;
-          form.elements.site.value=row.site;form.elements.account.value=row.account_label;
-          form.querySelector('h3').textContent='تعديل الحساب';
-          form.querySelector('small').textContent='اترك حقول المفاتيح فارغة للاحتفاظ بالقيم المحفوظة.';
-          form.querySelector('[type=reset]').hidden=false;
-          form.elements.site.focus();
-        });
-        button('حذف',async()=>{
-          if(!confirm('حذف مفاتيح '+row.account_label+' في '+row.site+' نهائيًا من الخزنة؟'))return;
-          clear();await send({action:'remove',id:row.id});
-          if(editing===row.id)form.reset();
-          entries=entries.filter(x=>x.id!==row.id);draw();
-        });
+        card.innerHTML='<button class="av-number" dir="ltr"></button><bdi dir="ltr"></bdi><button class="ap-btn small" aria-label="فتح التفاصيل">'+icon('lock')+' التفاصيل</button><div class="av-output"></div>';
+        const [number,details]=card.querySelectorAll('button');
+        number.textContent='#'+row.account_no;
+        number.title=row.has_totp?'توليد رمز التحقق':'لم يضف مفتاح 2FA';
+        number.disabled=!row.has_totp;
+        number.onclick=()=>{quick.reset();generate(card.lastElementChild,()=>send({id:row.id,action:'code'}))};
+        details.onclick=()=>open(row);
+        card.querySelector('bdi').textContent=row.email;
         list.append(card);
       }
+      if(!list.childElementCount)list.textContent=entries.length?'لا توجد نتائج':'احفظ حسابك الأول ليظهر هنا برقم ثابت.';
     }
-    const note=form.querySelector('small').textContent;
-    form.onreset=()=>{editing=undefined;form.querySelector('h3').textContent='إضافة حساب إلى الخزنة';form.querySelector('small').textContent=note;form.querySelector('[type=reset]').hidden=true};
-    search.oninput=draw;
     async function refresh(){
-      try{entries=(await api(endpoint,{cache:'no-store'})).entries;draw()}
-      catch(e){list.textContent='تعذر تحميل الحسابات';toast(e.message,true)}
-    }
-    form.onsubmit=async event=>{
-      event.preventDefault();
-      const submit=form.querySelector('button');submit.disabled=true;
+      const index=++loadIndex;
       try{
-        await send({action:'save',id:editing,...Object.fromEntries(new FormData(form))});
-        form.reset();search.value='';toast('تم حفظ الحساب');await refresh();
-      }catch(e){toast(e.message,true)}finally{submit.disabled=false}
-    };
-    const observer=new MutationObserver(()=>{if(!form.isConnected){clear();document.removeEventListener('visibilitychange',clear);observer.disconnect()}});
-    observer.observe(document.body,{subtree:true,childList:true});
+        const start=Date.now();
+        const data=await api(endpoint,{cache:'no-store'});
+        if(Number.isFinite(data.server_time))clockOffset=data.server_time-(start+Date.now())/2;
+        if(index!==loadIndex||!list.isConnected)return;
+        entries=data.entries;draw();
+      }catch(e){list.textContent=e.message}
+    }
+    const observer=new MutationObserver(()=>{if(!quick.isConnected){clearInterval(linkTimer);observer.disconnect();document.removeEventListener('visibilitychange',clear);clear()}});
+    observer.observe(document.body,{childList:true,subtree:true});
     document.addEventListener('visibilitychange',clear);
-    refresh();
+    search.oninput=draw;stop();refresh();
   }
+
   function renderArchives(){
     const panel=document.getElementById('apPanel'),data=state.data;
     const records=data.accounts.filter(a=>a.archived_at).sort((a,b)=>Date.parse(b.archived_at)-Date.parse(a.archived_at));

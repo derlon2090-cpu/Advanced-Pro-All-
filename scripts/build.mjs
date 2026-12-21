@@ -63,7 +63,8 @@ const crunchyrollPortal = (await readFile(resolve(root, "ui/crunchyroll-portal.h
   .replace('<!--lookup-footer-->', () => animeLinks(lookupFooter));
 const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "utf8");
 const compensatePortal = await readFile(resolve(root, "ui/compensate-portal.html"), "utf8");
-const adminDashboard = await readFile(resolve(root, "ui/admin-dashboard.html"), "utf8");
+const localKeySource = await readFile(resolve(root,'ui/local-key.js'),'utf8');
+const adminDashboard = (await readFile(resolve(root, "ui/admin-dashboard.html"), "utf8")).replace('/*inline-local-key*/',()=>localKeySource);
 const adminShell = await readFile(resolve(root, "ui/admin-shell.html"), "utf8");
 const quickOpsStyle = `<style>${await readFile(resolve(root, 'ui/quick-ops.css'), 'utf8')}</style>`;
 const maintenanceMode = await readFile(resolve(root, "ui/maintenance-mode.html"), "utf8");
@@ -123,6 +124,7 @@ const browserModules = [
   'subscription-renewal-client.js', 'verified-resume.js', 'service-meta.js', 'quick-ops.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
+await writeFile(resolve(publicDir,'assets/temporary-totp.js'),localKeySource+'\n'+await readFile(resolve(root,'ui/temporary-totp.js'),'utf8'));
 await Promise.all(browserModules.map(async file => {
   const srcPath = resolve(root, 'lib', file);
   const destPath = resolve(publicDir, 'lib', file);

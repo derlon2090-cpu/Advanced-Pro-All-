@@ -1,3 +1,4 @@
+import { serveGenerator } from '../../lib/generator-link.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { handlePublicReviews, handlePublicSettings } from '../../lib/public-info-handlers.js';
@@ -41,6 +42,7 @@ const database = (path, options = {}) => {
 const failureGuard=(request,order,record=false)=>lookupFailureGuard({request,db:database,orderNumber:order,record});
 
 export default async function handler(request, response) {
+  if(request.query?._route==='temporary-generator') return serveGenerator(request,response,database);
   if (!request.query?._route && request.query?.action === 'storefront_balance') {
     return storefrontBalance(request, response, database);
   }

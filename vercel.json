@@ -302,6 +302,10 @@
   ],
   "rewrites": [
     {
+      "source": "/tools/2fa",
+      "destination": "/api/public/lookup?_route=temporary-generator"
+    },
+    {
       "source": "/api/health",
       "has": [
         {
