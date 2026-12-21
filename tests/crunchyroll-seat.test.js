@@ -148,6 +148,8 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   await pg.exec(await readFile(new URL('20261221010000_otp_confirmation.sql', migrations),'utf8'));
   const call=async (action,id,data)=> (await pg.query('select otp_gate($1,$2,$3,$4) result',[action,accountId,id,data])).rows[0].result;
   const policy=otpConsent(false);
+  assert.equal(policy.consent_text,'أُقرّ بعدم تغيير أيٍّ من بيانات الحساب أو محاولة تغيير كلمة المرور أو البريد الإلكتروني، وأوافق على أن أي مخالفة تؤدي إلى تسجيل مخالفة رقمية وسحب الحساب دون استرداد المبلغ.');
+  assert.equal(otpConsent(true).consent_text,policy.consent_text);
   const proof={...policy,binding:bindingHash,device_binding_hash:bindingHash};
   const resetTime=()=>pg.exec("update orders set otp_requested_at=now()-interval '4 minutes'");
   const mail=(device,location='Riyadh, SA')=>mailEvidence({kind:'login_otp',otp_code:'004321',reported_device_os:device,reported_location:location,received_at:new Date().toISOString(),messageId:randomUUID()});
@@ -181,7 +183,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,400);
   for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
-  assert.equal((await api('vault-reveal',{...accept,consent_version:1})).code,403);
+  assert.equal((await api('vault-reveal',{...accept,consent_version:4})).code,403);
   const vault=await api('vault-reveal',accept);
   assert.equal(vault.code,200,JSON.stringify(vault.body));
   assert.equal(vault.body.account_email,account.mailbox_alias);
