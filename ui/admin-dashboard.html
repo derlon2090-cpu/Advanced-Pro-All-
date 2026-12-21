@@ -427,7 +427,7 @@ document.addEventListener('DOMContentLoaded',function(){
       return;
     }
     state.filters[tab]=selectedKpi(tab)===filter?'':filter;
-    if(tab==='orders'){state.orderPage=0;state.query='';state.orderStatus=''}
+    if(tab==='orders'){state.orderPage=0;state.query='';state.orderStatus='';state.soonOnly=false}
     if(tab==='reviews')state.reviewFilter='all';
     if(tab==='compensations')state.compensationFilter='all';
     if(tab==='dossiers'){state.dossierSearch='';state.dossierFilter='all'}
@@ -800,11 +800,37 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   async function sendRenewal(id,b){var old=b.textContent;b.disabled=true;b.textContent='جارِ الإرسال…';try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'send_renewal_reminder',orderId:id})});toast('تم إرسال إشعار التجديد.');await reloadData()}catch(e){toast(e.message,true);b.disabled=false;b.textContent=old}}
   async function saveRenewalSettings(){var days=[],r=document.getElementById('apRenewalMessage'),b=document.getElementById('apSaveRenewalSettings');if(document.getElementById('apDay3').checked)days.push(3);if(document.getElementById('apDay1').checked)days.push(1);setSaving(b,true,'جارِ حفظ السياسة…');r.textContent='';try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'save_renewal_settings',settings:{renewal_reminders_enabled:document.getElementById('apAutoRenewal').checked,renewal_reminder_days:days}})});delete b.closest('.ap-auto-card').dataset.unsaved;r.textContent='تم حفظ سياسة التنبيهات.';setSaving(b,false,'تم الحفظ ✓');toast('تم تحديث سياسة التجديدات.')}catch(e){r.textContent=e.message;setSaving(b,false,'حفظ السياسة',true)}}
+  function sortedOrders(data,state,filter,now){
+    const claimed=new Set((data.compensations||[]).map(ticket=>ticket.order_id));
+    const query=state.query.trim().replace(/^#/,'').toLowerCase();
+    const rows=data.orders.filter(o=>{
+      const active=orderActive(o,now);
+      if(filter==='expired'&&!orderExpired(o,now))return false;
+      if(filter==='active'&&!active)return false;
+      if((filter==='shared'||filter==='private')&&(!active||orderMode(o)!==filter))return false;
+      if(filter==='instant'&&(!active||!o.auto_provisioned_at))return false;
+      if(filter==='unclaimed'&&(!active||claimed.has(o.id)))return false;
+      const status=state.orderStatus;
+      if(status==='expired'&&!orderExpired(o,now))return false;
+      if(status==='delivered'&&!active)return false;
+      if(status==='repeat_risk'&&!['repeat_flag','high_risk_repeat'].includes(o.customer_reputation?.badge))return false;
+      if(status&&!['expired','delivered','repeat_risk'].includes(status)&&o.status!==status)return false;
+      if(state.soonOnly&&!(active&&Date.parse(o.expires_at)>now&&Date.parse(o.expires_at)<=now+5*86400000))return false;
+      return !query||JSON.stringify(o).toLowerCase().includes(query);
+    });
+    return rows.sort((a,b)=>{
+      if(['short','long'].includes(state.orderSort)){
+        const x=Date.parse(a.expires_at),y=Date.parse(b.expires_at);
+        if(Number.isFinite(x)!==Number.isFinite(y))return Number.isFinite(x)?-1:1;
+        if(Number.isFinite(x)&&x!==y)return state.orderSort==='short'?x-y:y-x;
+      }
+      return (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||String(b.order_number).localeCompare(String(a.order_number),'en',{numeric:true});
+    });
+  }
   function renderOrders(){
-    var now=Date.now(),filter=selectedKpi('orders'),claimed=new Set((state.data.compensations||[]).map(ticket=>ticket.order_id));
-    var p=document.getElementById('apPanel'),rows=(state.data.orders||[]).filter(function(o){if(filter==='expired')return orderExpired(o,now);if(filter==='active')return orderActive(o,now);if(filter==='shared'||filter==='private')return orderActive(o,now)&&orderMode(o)===filter;if(filter==='instant')return ['active','delivered'].includes(o.status)&&o.auto_provisioned_at;if(filter==='unclaimed')return orderActive(o,now)&&!claimed.has(o.id);var statusMatch=!state.orderStatus||o.status===state.orderStatus||(state.orderStatus==='delivered'&&o.status==='active')||(state.orderStatus==='repeat_risk'&&['repeat_flag','high_risk_repeat'].includes(o.customer_reputation&&o.customer_reputation.badge));return statusMatch&&JSON.stringify(o).toLowerCase().includes(state.query.toLowerCase())});
+    const p=document.getElementById('apPanel'),rows=sortedOrders(state.data,state,selectedKpi('orders'),Date.now());
     const last=Math.max(0,Math.ceil(rows.length/5)-1),page=Math.min(state.orderPage||0,last);
-    p.innerHTML='<div class="ap-sheet ap-orders"><div class="ap-tools"><label class="ap-find">'+icon('search')+'<input id="apSearch" class="ap-input" placeholder="ابحث برقم الطلب أو العميل أو الجوال"></label><select id="apOrderStatus" class="ap-select"><option value="">كل الحالات</option><option value="repeat_risk">العملاء المتكررون بمخالفات</option><option value="delivered">نشط / مسلم</option><option value="pending_assignment">بانتظار التسكين</option><option value="suspended_security">موقوف أمنيًا</option><option value="suspended">مجمّد مؤقتًا</option><option value="cancelled">ملغي</option><option value="expired">منتهي</option></select><button id="apNewOrder" class="ap-btn primary">'+icon('plus')+' إضافة طلب يدوي</button></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>المنتج والحالة</th><th>الحساب والجهاز</th><th>الضمان</th><th>الإقرار والنزاهة</th><th>الإجراءات</th></tr></thead><tbody>'+((rows.slice(page*5,page*5+5).map(orderRow).join(''))||'<tr><td colspan="6" class="ap-empty">لا توجد طلبات مطابقة.</td></tr>')+'</tbody></table></div><footer class="ap-pages"><small>عرض '+Math.min(5,rows.length-page*5)+' من أصل '+rows.length+' طلب</small><div class="ap-row-actions"></div></footer></div>';
+    p.innerHTML='<div class="ap-sheet ap-orders"><div class="ap-tools"><label class="ap-find">'+icon('search')+'<input id="apSearch" class="ap-input" placeholder="ابحث برقم الطلب أو العميل أو الجوال"></label><select id="apOrderStatus" aria-label="حالة الطلب" class="ap-select"><option value="">كل الحالات</option><option value="repeat_risk">العملاء المتكررون بمخالفات</option><option value="delivered">نشط / مسلم</option><option value="pending_assignment">بانتظار التسكين</option><option value="suspended_security">موقوف أمنيًا</option><option value="suspended">مجمّد مؤقتًا</option><option value="cancelled">ملغي</option><option value="expired">منتهي</option></select><select id="apOrderSort" aria-label="ترتيب الطلبات" class="ap-select"><option value="new">الأحدث أولًا</option><option value="long">الأطول مدة متبقية</option><option value="short">الأقرب انتهاءً</option></select><button type="button" class="ap-btn" id="apSoonOnly">تنتهي خلال 5 أيام</button><button id="apNewOrder" class="ap-btn primary">'+icon('plus')+' إضافة طلب يدوي</button></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>المنتج والحالة</th><th>الحساب والجهاز</th><th>الضمان</th><th>الإقرار والنزاهة</th><th>الإجراءات</th></tr></thead><tbody>'+((rows.slice(page*5,page*5+5).map(orderRow).join(''))||'<tr><td colspan="6" class="ap-empty">لا توجد طلبات مطابقة.</td></tr>')+'</tbody></table></div><footer class="ap-pages"><small>عرض '+Math.min(5,rows.length-page*5)+' من أصل '+rows.length+' طلب</small><div class="ap-row-actions"></div></footer></div>';
     const pager=p.querySelector('.ap-pages div');
     function pageButton(text,target,disabled){
       const b=document.createElement('button');
@@ -824,7 +850,16 @@ document.addEventListener('DOMContentLoaded',function(){
       p.insertBefore(success,p.firstChild);
       success.querySelector('[data-copy-manual-delivery]').onclick=async function(){try{await navigator.clipboard.writeText(state.manualOrderSuccess.deliveryMessage);toast('تم نسخ رسالة التسليم ✓')}catch(error){toast(error.message,true)}};
     }
-    var s=document.getElementById('apSearch'),f=document.getElementById('apOrderStatus');s.value=state.query;f.value=state.orderStatus;s.oninput=function(){state.orderPage=0;state.filters.orders='';state.query=s.value;renderTabKpis('orders',state);renderOrders();document.getElementById('apSearch').focus({preventScroll:true})};f.onchange=function(){state.orderPage=0;state.filters.orders='';state.orderStatus=f.value;renderTabKpis('orders',state);renderOrders()};document.getElementById('apNewOrder').onclick=showManualOrder;bindOrderActions(p);
+    const sort=p.querySelector('#apOrderSort'),soon=p.querySelector('#apSoonOnly');
+    sort.value=state.orderSort||'new';
+    sort.onchange=()=>{state.orderSort=sort.value;state.orderPage=0;renderOrders()};
+    soon.setAttribute('aria-pressed',String(Boolean(state.soonOnly)));
+    soon.onclick=()=>{
+      state.soonOnly=!state.soonOnly;state.orderPage=0;
+      if(state.soonOnly){state.orderStatus='';state.filters.orders=''}
+      renderTabKpis('orders',state);renderOrders();
+    };
+    var s=document.getElementById('apSearch'),f=document.getElementById('apOrderStatus');s.value=state.query;f.value=state.orderStatus;s.oninput=function(){state.orderPage=0;state.filters.orders='';state.query=s.value;renderTabKpis('orders',state);renderOrders();document.getElementById('apSearch').focus({preventScroll:true})};f.onchange=function(){state.orderPage=0;state.filters.orders='';state.orderStatus=f.value;if(f.value&&f.value!=='delivered')state.soonOnly=false;renderTabKpis('orders',state);renderOrders()};document.getElementById('apNewOrder').onclick=showManualOrder;bindOrderActions(p);
   }
   function showManualOrder(){
     var today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -919,8 +954,10 @@ document.addEventListener('DOMContentLoaded',function(){
       <div class="ap-field"><strong>حالة الطلب</strong><div class="ap-row-actions">${buttons(actions.slice(0,4))}</div></div>
       <div class="ap-field" style="margin-top:14px"><strong>الصلاحيات والمدة والتسكين</strong><div class="ap-row-actions">${buttons(actions.slice(4))}</div></div>
       <label class="ap-field" style="margin-top:14px">سبب الإجراء (اختياري)<textarea id="apOrderReason" class="ap-textarea" maxlength="1000"></textarea></label>
+      <div class="ap-delete-order"><span>يمكنك استرجاع الطلب خلال 10 أيام من الحذف.</span><button type="button" class="ap-btn danger" id="apDeleteOrder">حذف الطلب</button></div>
       <p class="ap-result" id="apOrderActionResult" role="status"></p>`);
     const body=document.getElementById('apModalBody');
+    body.querySelector('#apDeleteOrder').onclick=()=>changeOrderArchive(order,false);
     if(order.service_type==='crunchyroll')mountOtpAdmin(body,'order',id);
     if(order.loyalty_balance!=null){
       body.insertAdjacentHTML('afterbegin','<button class="ap-btn" data-adjust-loyalty="'+esc(id)+'">تعديل النقاط (+/−) · الرصيد '+Number(order.loyalty_balance)+' نقطة</button>');
@@ -1000,7 +1037,7 @@ document.addEventListener('DOMContentLoaded',function(){
     toast('تم تنفيذ الإجراء وحفظه في ملف الأدلة.');
     await reloadData();
   }
-  function orderRow(o){var a=account(o),strikes=Number(o.violation_count??o.security_strikes??0),warranty=o.has_warranty?(days(o.warranty_expires_at)+' يوم متبقٍ'):'بدون ضمان';return '<tr><td><span class="ap-order">#'+esc(o.order_number)+'</span><span class="ap-sub">'+esc(customer(o))+' · '+esc(o.customer_phone||'بلا جوال')+'</span>'+reputationBadge(o)+(o.loyalty_balance==null?'':'<span class="ap-sub">✦ '+Number(o.loyalty_balance)+' نقطة</span>')+'</td><td>'+esc(o.product_name||o.service_type||'—')+'<span class="ap-badge '+(orderActive(o,Date.now())?'good':strikes?'bad':'')+'">'+esc(statusLabel(o))+'</span></td><td>'+esc(a&&a.mailbox_alias||'غير مسكّن')+'<span class="ap-sub">'+esc(viewingDevice(o))+'</span></td><td><span class="ap-badge '+(o.has_warranty?'good':'orange')+'">'+esc(warranty)+'</span></td><td><span class="ap-badge '+(o.acknowledged_at?'good':'orange')+'">'+(o.acknowledged_at?'موثّق':'بانتظار العميل')+'</span>'+(strikes?'<span class="ap-badge bad">'+strikes+' مخالفات</span>':'')+'</td><td><div class="ap-row-actions"><button class="ap-btn small" data-details="'+o.id+'">'+icon('file-text')+' التفاصيل</button><button class="ap-btn small" data-manage-order="'+o.id+'">'+icon('settings')+' إدارة</button><button class="ap-btn small" data-report="'+o.id+'">'+icon('clipboard-list')+' تقرير سلة</button></div></td></tr>'}
+  function orderRow(o){var a=account(o),strikes=Number(o.violation_count??o.security_strikes??0),warranty=o.has_warranty?(days(o.warranty_expires_at)+' يوم متبقٍ'):'بدون ضمان';return '<tr><td><span class="ap-order">#'+esc(o.order_number)+'</span><span class="ap-sub">'+esc(customer(o))+' · '+esc(o.customer_phone||'بلا جوال')+'</span>'+reputationBadge(o)+(o.loyalty_balance==null?'':'<span class="ap-sub">✦ '+Number(o.loyalty_balance)+' نقطة</span>')+'</td><td>'+esc(o.product_name||o.service_type||'—')+(o.expires_at&&orderActive(o,Date.now())?'<small class="ap-sub">متبقي '+days(o.expires_at)+' يوم</small>':'')+'<span class="ap-badge '+(orderActive(o,Date.now())?'good':strikes?'bad':'')+'">'+esc(statusLabel(o))+'</span></td><td>'+esc(a&&a.mailbox_alias||'غير مسكّن')+'<span class="ap-sub">'+esc(viewingDevice(o))+'</span></td><td><span class="ap-badge '+(o.has_warranty?'good':'orange')+'">'+esc(warranty)+'</span></td><td><span class="ap-badge '+(o.acknowledged_at?'good':'orange')+'">'+(o.acknowledged_at?'موثّق':'بانتظار العميل')+'</span>'+(strikes?'<span class="ap-badge bad">'+strikes+' مخالفات</span>':'')+'</td><td><div class="ap-row-actions"><button class="ap-btn small" data-details="'+o.id+'">'+icon('file-text')+' التفاصيل</button><button class="ap-btn small" data-manage-order="'+o.id+'">'+icon('settings')+' إدارة</button><button class="ap-btn small" data-report="'+o.id+'">'+icon('clipboard-list')+' تقرير سلة</button></div></td></tr>'}
   function bindOrderActions(root){root.querySelectorAll('[data-adjust-loyalty]').forEach(button=>button.onclick=()=>editLoyalty(button.dataset.adjustLoyalty));root.querySelectorAll('[data-manage-order]').forEach(button=>button.onclick=()=>showOrderManagement(button.dataset.manageOrder));root.querySelectorAll('[data-details]').forEach(function(b){b.onclick=function(){showDetails(b.dataset.details)}});root.querySelectorAll('[data-reset]').forEach(function(b){b.onclick=function(){showReset(b.dataset.reset)}});root.querySelectorAll('[data-report]').forEach(function(b){b.onclick=function(){copyReport(b.dataset.report,b)}})}
   function showDetails(id,match){var o=match||(state.data.orders||[]).find(function(x){return x.id===id});if(!o)return;var a=account(o);openModal('تفاصيل الطلب #'+esc(o.order_number),'<div class="ap-detail-grid"><div class="ap-detail"><small>العميل</small>'+esc(customer(o))+'</div><div class="ap-detail"><small>الجوال</small>'+esc(o.customer_phone||'—')+'</div><div class="ap-detail"><small>المنتج</small>'+esc(o.product_name||o.service_type)+'</div><div class="ap-detail"><small>الحساب</small>'+esc(a&&a.mailbox_alias||'غير مسكّن')+'</div><div class="ap-detail"><small>بداية الاشتراك</small>'+fmt(o.starts_at)+'</div><div class="ap-detail"><small>نهاية الاشتراك</small>'+fmt(o.expires_at)+'</div><div class="ap-detail"><small>الجهاز المسجل</small>'+esc(o.locked_device_name||'لم يسجل بعد')+'</div><div class="ap-detail"><small>فرصة النقل المجاني</small>'+Number(o.customer_device_resets_used??(1-Number(o.free_resets_remaining||0)))+' / 1 مستخدم</div></div><div class="ap-row-actions"><button id="apDetailsReset" class="ap-btn small">إدارة الطلب ⚙</button><button id="apPhoneVerificationReset" class="ap-btn small">عرض آخر 4 أرقام / إعادة ضبط قفل التحقق</button><button id="apOrderPreview" class="ap-btn small">معاينة الطلب</button></div><p id="apPhoneVerificationStatus" class="ap-note" role="status"></p><p id="apOrderPreviewStatus" class="ap-note" role="status"></p><div class="ap-card" style="margin-top:12px"><h3>سجل الأجهزة</h3><div id="apDeviceHistory" class="ap-note" role="status">جارٍ تحميل السجل…</div></div><div class="ap-card" style="margin-top:12px"><h3>إقرار المنتج</h3><p class="ap-note" style="white-space:pre-line">'+esc(o.acknowledgment_text||'لا يوجد نص إقرار محفوظ.')+'</p></div>');
     if(o.service_type==='crunchyroll'){
@@ -1050,7 +1087,7 @@ document.addEventListener('DOMContentLoaded',function(){
       '<div class="ap-archive-confirm"><bdi dir="ltr" data-sensitive>'+esc(account.mailbox_alias)+'</bdi><p>'+
       (seats?'لا يمكن أرشفة الحساب لأن لديه '+seats+' مقاعد مرتبطة. انقل المشتركين أو حرّر المقاعد أولًا.':
       'سيُزال الحساب من المخزون المتاح ويتوقف تسكين الطلبات عليه. سيبقى سجل الحساب محفوظًا في الأرشيف.')+
-      '</p><div class="ap-row-actions"><button class="ap-btn" id="apArchiveCancel">'+(seats?'إغلاق':'إلغاء')+'</button>'+
+      '</p>'+(seats?'':'<label class="ap-field">سبب الأرشفة (اختياري)<textarea id="apParentReason" class="ap-textarea" maxlength="240"></textarea></label>')+'<div class="ap-row-actions"><button class="ap-btn" id="apArchiveCancel">'+(seats?'إغلاق':'إلغاء')+'</button>'+
       (seats?'':'<button class="ap-btn primary" id="apArchiveConfirm">تأكيد النقل إلى الأرشيف</button>')+'</div><p role="alert"></p></div>');
     const cancel=document.getElementById('apArchiveCancel'),confirm=document.getElementById('apArchiveConfirm');
     cancel.onclick=closeModal;
@@ -1060,7 +1097,7 @@ document.addEventListener('DOMContentLoaded',function(){
       confirm.disabled=cancel.disabled=true;
       try{
         const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
-          body:JSON.stringify({action:'archive_email_account',emailAccountId:account.id})});
+          body:JSON.stringify({action:'archive_email_account',emailAccountId:account.id,reason:document.getElementById('apParentReason').value.trim()})});
         if(!result.archived)throw new Error('تعذّر تأكيد الأرشفة.');
         state.accountFocusId='';
         if(confirm.isConnected)closeModal();
@@ -1080,28 +1117,93 @@ document.addEventListener('DOMContentLoaded',function(){
       accounts.map(a=>pick(a,['id','mailbox_alias','service_type','account_mode','max_slots','is_active','subscription_expires_at','archived_at']));
     return {version:1,scope,exported_at:new Date().toISOString(),count:items.length,items};
   }
+  function changeOrderArchive(order,restore){
+    const title=restore?'استرجاع الطلب':'حذف الطلب';
+    openModal(title+' #'+esc(order.order_number),
+      '<div class="ap-archive-confirm"><strong>'+esc(order.product_name||order.service_type||'')+'</strong><p>'+
+      (restore?'سيعود الطلب إلى قائمة الطلبات بنفس تاريخ الانتهاء، دون تمديد الاشتراك.':
+        'سيتوقف الوصول إلى الطلب وينتقل إلى الأرشيف لمدة 10 أيام. يمكنك استرجاعه خلالها، ثم يُحذف نهائيًا من المنصة مع سجلاته المرتبطة.')+
+      '</p>'+(restore?'':'<label class="ap-field">سبب الحذف (اختياري)<textarea class="ap-textarea" id="apDeleteReason" maxlength="240"></textarea></label>')+
+      '<div class="ap-row-actions"><button type="button" class="ap-btn" id="apStopArchive">إلغاء</button>'+
+      '<button type="button" class="ap-btn '+(restore?'primary':'danger')+'" id="apCommitArchive">'+(restore?'تأكيد الاسترجاع':'حذف ونقل إلى الأرشيف')+'</button></div><p role="alert"></p></div>');
+    const ok=document.getElementById('apCommitArchive'),cancel=document.getElementById('apStopArchive');
+    cancel.onclick=closeModal;
+    cancel.focus();
+    ok.onclick=async()=>{
+      cancel.disabled=ok.disabled=true;
+      const payload={orderId:order.id,action:restore?'restore_order':'archive_order'};
+      if(!restore)payload.reason=document.getElementById('apDeleteReason').value.trim();
+      try{
+        const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+        if(result.outcome!==(restore?'restored':'archived'))throw new Error('لم يتم تأكيد الإجراء.');
+        if(ok.isConnected)closeModal();
+        toast(restore?'تم استرجاع الطلب.':'نُقل الطلب إلى الأرشيف لمدة 10 أيام.');
+        queueDashboardSync();
+      }catch(error){
+        cancel.disabled=ok.disabled=false;
+        if(ok.isConnected)ok.closest('.ap-archive-confirm').querySelector('[role=alert]').textContent=error.message;
+        else toast(error.message,true);
+      }
+    };
+  }
   function renderArchives(){
     const panel=document.getElementById('apPanel'),data=state.data;
     const records=data.accounts.filter(a=>a.archived_at).sort((a,b)=>Date.parse(b.archived_at)-Date.parse(a.archived_at));
+    const orders=data.archivedOrders||[];
+    const tabs=[['orders','الطلبات المحذوفة',orders.length,'file-text'],['parents','الحسابات الأم المحذوفة',records.length,'archive'],['copies','النسخ الاحتياطية',3,'diamond']];
+    const selected=state.archiveTab||'orders';
+    panel.innerHTML='<nav class="ap-vault-tabs" aria-label="أقسام الأرشيف">'+tabs.map(([key,label,count,glyph])=>
+      '<button type="button" aria-pressed="'+(key===selected)+'" data-vault="'+key+'">'+icon(glyph)+label+'<b>'+count+'</b></button>'
+    ).join('')+'</nav><div id="apVaultContent"></div>';
+    panel.querySelectorAll('[data-vault]').forEach(b=>b.onclick=()=>{
+      state.archiveTab=b.dataset.vault;
+      renderArchives();
+    });
+    const area=panel.querySelector('#apVaultContent');
+    if(selected==='copies')return renderBackupCards(area,data,records);
+    const isOrders=selected==='orders';
+    const description=isOrders?'الحذف اليدوي يمنحك 10 أيام للاسترجاع. تبقى الطلبات المنتهية 30 يومًا في القائمة، ثم 30 يومًا في الأرشيف قبل حذفها نهائيًا.':
+      'الحسابات الأم خارج المخزون المتاح. لا تنطبق عليها مهلة حذف الطلبات.';
+    area.innerHTML='<section class="ap-card ap-vault-list"><div class="ap-section-head"><h3>'+tabs[isOrders?0:1][1]+'</h3><input class="ap-input" id="apArchiveSearch" type="search" aria-label="البحث في الأرشيف" placeholder="'+(isOrders?'بحث برقم الطلب أو العميل أو المنتج':'بحث بالبريد أو الخدمة')+'"></div><p class="ap-sub">'+description+'</p>'+
+      (isOrders?'<div class="ap-review-filters">'+[['all','الكل'],['manual','حذف يدوي'],['expired','انتهاء الاشتراك']].map(([key,label])=>'<button class="ap-review-filter" data-origin="'+key+'">'+label+'</button>').join('')+'</div>':'')+
+      '<div id="apArchiveRows"></div></section>';
+    const search=area.querySelector('#apArchiveSearch'),list=area.querySelector('#apArchiveRows');
+    search.value=state['archiveQuery'+selected]||'';
+    function draw(){
+      state['archiveQuery'+selected]=search.value;
+      const q=search.value.trim().replace(/^#/,'').toLowerCase();
+      const origin=state.archiveOrigin||'all';
+      area.querySelectorAll('[data-origin]').forEach(b=>{
+        b.classList.toggle('on',b.dataset.origin===origin);
+        b.setAttribute('aria-pressed',String(b.dataset.origin===origin));
+        b.onclick=()=>{state.archiveOrigin=b.dataset.origin;draw()};
+      });
+      const rows=(isOrders?orders:records).filter(a=>{
+        if(isOrders&&origin!=='all'&&a.archive_reason!==origin)return false;
+        return [a.order_number,a.product_name,a.service_type,a.mailbox_alias,a.archive_note,a.archive_reason,isOrders?customer(a):''].join(' ').toLowerCase().includes(q);
+      });
+      list.innerHTML=rows.map(a=>{
+        const manual=a.archive_reason==='manual';
+        const why=isOrders?(manual?'حذف يدوي':'انتهاء الاشتراك'):(a.archive_reason==='all_subscriptions_expired'?'انتهاء جميع الاشتراكات':a.archive_reason==='manual_admin'?'أرشفة يدوية':a.archive_reason||'لم يُسجّل سبب');
+        const left=Date.parse(a.purge_at)-Date.now();
+        const remaining=left>0?(left<86400000?Math.ceil(left/3600000)+' ساعة':Math.ceil(left/86400000)+' يوم'):'انتهت المهلة';
+        return '<article class="ap-vault-entry"><div><strong>'+(isOrders?'#'+esc(a.order_number)+' · '+esc(customer(a)):'<bdi data-sensitive dir="ltr">'+esc(a.mailbox_alias)+'</bdi>')+'</strong><small>'+esc(a.product_name||a.service_type)+'</small></div>'+
+          '<div><small>سبب الأرشفة</small>'+esc(why)+(a.archive_note?'<small>'+esc(a.archive_note)+'</small>':'')+'</div><div><small>تاريخ الأرشفة</small>'+saudiStamp(a.archived_at)+'</div>'+
+          (isOrders?'<div><small>الحذف النهائي</small>'+saudiStamp(a.purge_at)+'</div><div><span class="ap-badge orange">'+(left>0?'متبقي ':'')+remaining+'</span><button class="ap-btn small" data-restore-order="'+esc(a.id)+'" '+(left>0?'':'disabled')+'>استرجاع الطلب</button></div>':'<span class="ap-badge">مؤرشف</span>')+'</article>';
+      }).join('')||'<p class="ap-empty">'+(q||rows.length!==(isOrders?orders:records).length?'لا توجد نتائج مطابقة.':isOrders?'لا توجد طلبات محذوفة.':'لا توجد حسابات أم مؤرشفة.')+'</p>';
+      list.querySelectorAll('[data-restore-order]').forEach(b=>b.onclick=()=>changeOrderArchive(rows.find(a=>a.id===b.dataset.restoreOrder),true));
+    }
+    search.oninput=draw;draw();
+  }
+  function renderBackupCards(panel,data,records){
     const types=[
-      ['archive','الأرشيف',records.length,'الحسابات المؤرشفة وتواريخ نقلها','archive'],
+      ['archive','أرشيف الحسابات',records.length,'الحسابات المؤرشفة وتواريخ نقلها','archive'],
       ['inventory','سجل المخزون',data.accounts.length,'كل الحسابات وباقاتها وسعتها وحالتها','users-round'],
       ['catalog','دليل المنتجات',(data.mappings||[]).length,'تصنيفات سلة ومدد الاشتراك والضمان','diamond']
     ];
     panel.innerHTML='<section class="ap-vault"><h3>نسخ احتياطية للبيانات</h3><p class="ap-sub">تنزيل ملف JSON على جهازك. تشمل سجلات الحسابات عناوين البريد، دون كلمات المرور أو رموز الدخول. احفظ الملفات في مكان آمن.</p><div class="ap-backups">'+
       types.map(([key,label,count,detail,glyph])=>'<article class="ap-card"><h3>'+icon(glyph)+label+'</h3><strong>'+count+'</strong><p class="ap-sub">'+detail+'</p><button type="button" class="ap-btn" data-export="'+key+'" '+(!count?'disabled':'')+'>تنزيل نسخة من '+label+'</button></article>').join('')+
-      '</div></section><section class="ap-card ap-vault-list"><div class="ap-section-head"><h3>الحسابات المؤرشفة</h3><input class="ap-input" id="apArchiveSearch" type="search" aria-label="البحث في الأرشيف" placeholder="بحث بالبريد أو الخدمة"></div><div id="apArchiveRows"></div></section>';
-    const search=panel.querySelector('#apArchiveSearch');
-    search.value=state.archiveSearch||'';
-    function draw(){
-      state.archiveSearch=search.value;
-      const q=search.value.trim().toLowerCase();
-      const rows=records.filter(a=>(a.mailbox_alias+' '+a.service_type).toLowerCase().includes(q));
-      panel.querySelector('#apArchiveRows').innerHTML=rows.length?rows.map(a=>
-        '<div class="ap-vault-row"><bdi data-sensitive dir="ltr">'+esc(a.mailbox_alias)+'</bdi><span>'+esc(a.service_type)+' · '+Number(a.max_slots||1)+' مقاعد</span><span>'+saudiStamp(a.archived_at)+'</span><span class="ap-badge">مؤرشف</span></div>'
-      ).join(''):'<p class="ap-empty">'+(q?'لا توجد نتائج مطابقة.':'لا توجد حسابات مؤرشفة حتى الآن.')+'</p>';
-    }
-    search.oninput=draw;draw();
+      '</div></section>';
     panel.querySelectorAll('[data-export]').forEach(button=>button.onclick=async()=>{
       button.disabled=true;
       try{
@@ -2534,7 +2636,7 @@ document.addEventListener('DOMContentLoaded',function(){
   const panelFields={
     overview:['orders','accounts','capacity','rotations','mailSecurityEvents','lastSallaWebhook','migrationStatus','compensations','kpis','sallaConnection'],
     orders:['orders','accounts','compensations'],reviews:['reviews','orders'],compensations:['compensations','orders'],
-    archives:['accounts','mappings'],accounts:['accounts','capacity','rotations','inboundVerificationConfirmations','orders'],
+    archives:['accounts','mappings','archivedOrders'],accounts:['accounts','capacity','rotations','inboundVerificationConfirmations','orders'],
     renewals:['orders','settings'],products:['mappings','settings','orders'],referrals:['referralCoupons','settings','orders'],
     security:['orders','mailSecurityEvents'],dossiers:['orders','compensations','mailSecurityEvents'],settings:['settings','sallaConnection']
   };

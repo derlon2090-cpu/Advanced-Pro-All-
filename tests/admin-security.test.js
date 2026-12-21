@@ -187,6 +187,16 @@ test('three orders from the admin form respect service, capacity and duplicate n
     {order_number:'880002',mailbox_alias:'general@example.test'},
     {order_number:'880003',mailbox_alias:null},
   ]);
+  const original=await pg.query("select id,expires_at,status from orders where order_number='880001'");
+  const order=original.rows[0];
+  const transition=async action=>(await pg.query('select admin_order_archive($1,$2) as result',[order.id,action])).rows[0].result;
+  assert.equal(await transition('archive'),'archived');
+  assert.equal(await transition('restore'),'restored');
+  assert.deepEqual((await pg.query('select id,expires_at,status from orders where id=$1',[order.id])).rows[0],order);
+  assert.equal(await transition('archive'),'archived');
+  await pg.query("update orders set archived_at=now()-interval '11 days',purge_at=now()-interval '1 day' where id=$1",[order.id]);
+  await pg.exec('select run_order_retention()');
+  assert.equal((await pg.query('select count(*) from orders where id=$1',[order.id])).rows[0].count,0);
 });
 
 test('three failed admin logins persist one permanent ban, alert and audit event', async context => {

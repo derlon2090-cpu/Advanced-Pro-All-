@@ -163,8 +163,8 @@ async function commandSearch(rawQuery) {
   const term = encodeURIComponent(query.replaceAll('_', '\\_'));
   const columns = 'id,order_number,product_name,service_type,store_id,requested_account_mode,payment_status,customer_device_resets_used,crunchyroll_tv_reset_count,customer_phone,customer_email,status,starts_at,expires_at,has_warranty,warranty_expires_at,tracking_token,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,registered_city_name,registered_country_code,free_resets_remaining,security_strikes,account_assignments(released_at,email_accounts(id,mailbox_alias,integrity_status))';
   const [numbers, names, accounts] = await Promise.all([
-    readRows(`orders?select=${columns},customers(name)&order_number=ilike.*${term}*&order=created_at.desc&limit=12`),
-    readRows(`orders?select=${columns},customers!inner(name)&customers.name=ilike.*${term}*&order=created_at.desc&limit=12`),
+    readRows(`orders?select=${columns},customers(name)&archived_at=is.null&order_number=ilike.*${term}*&order=created_at.desc&limit=12`),
+    readRows(`orders?select=${columns},customers!inner(name)&archived_at=is.null&customers.name=ilike.*${term}*&order=created_at.desc&limit=12`),
     readRows(`email_accounts?select=id,mailbox_alias,service_type,account_assignments(released_at,orders(id,order_number))&mailbox_alias=ilike.*${term}*&order=created_at.desc&limit=10`),
   ]);
   numbers.sort((a,b) => Number(b.order_number === query) - Number(a.order_number === query));
@@ -559,8 +559,8 @@ export default async function handler(request, response) {
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
-      db('orders?select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_tv_reset_count,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,account_mode,integrity_status,integrity_alerted_at))&order=created_at.desc&limit=100'),
-      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
+      dashboardList('orders?archived_at=is.null&select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_tv_reset_count,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,account_mode,integrity_status,integrity_alerted_at))&order=created_at.desc,id.desc'),
+      dashboardList('email_accounts?select=id,store_id,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,archive_reason,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,totp_secret,account_assignments(assigned_at,released_at,orders(order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
       db('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_approved_expires_at&order=created_at.desc&limit=500'),
@@ -573,7 +573,12 @@ export default async function handler(request, response) {
         .catch(() => ({ ok:false, items:[] })),
     ]);
     if (!capacity.ok || !rotations.ok || !mappings.ok || !settings.ok || !mailLogs.ok || !stores.ok || !orders.ok || !accounts.ok || !mailSecurityEvents.ok || !deviceEvents.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات التشغيل.' });
-    const orderRows = await orders.json(), compensationRows = compensations.ok ? await compensations.json() : [], deviceRows = await deviceEvents.json(), reviewRows = reviews.ok ? await reviews.json() : [];
+    const archive=await dashboardList('orders?select=id,order_number,product_name,service_type,customers(name),archived_at,archive_reason,archive_note,purge_at,expires_at,pre_archive_status&archived_at=not.is.null&order=purge_at.asc,id.asc');
+    if(!archive.ok)return response.status(502).json({message:'تعذر تحميل أرشيف الطلبات.'});
+    const hidden=new Set(archive.items.map(row=>row.id));
+    const orderRows=orders.items,deviceRows=await deviceEvents.json();
+    const compensationRows=compensations.ok?(await compensations.json()).filter(row=>!hidden.has(row.order_id)):[];
+    const reviewRows=reviews.ok?(await reviews.json()).filter(row=>!hidden.has(row.order_id)):[];
     const reauthRows = reauthSessions.ok ? await reauthSessions.json() : [];
     const reauthCounts = reauthRows.reduce((counts, item) => {
       if (item.email_account_id) counts[item.email_account_id] = (counts[item.email_account_id] || 0) + 1;
@@ -623,7 +628,7 @@ export default async function handler(request, response) {
     const migrationStatus = migrationStatusResponse?.ok ? await migrationStatusResponse.json() : {ready:false};
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, archivedOrders:archive.items, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     if (['connect_imap','check_imap_encryption','verify_imap_credentials','disconnect_imap','test_imap_connection'].includes(request.body?.action)) {
@@ -1271,6 +1276,18 @@ export default async function handler(request, response) {
         return response.status(200).json({ report, credentialsUpdated });
       }
       return response.status(502).json({ message:'تعذر حفظ المخزون.' });
+    } else if (action === 'archive_order' || action === 'restore_order') {
+      if (!uuid(orderId)) return response.status(400).json({message:'معرّف الطلب غير صالح.'});
+      const reason=String(request.body.reason||'').trim().slice(0,240);
+      const saved=await db('rpc/admin_order_archive',{method:'POST',body:JSON.stringify({
+        p_id:orderId,p_action:action==='archive_order'?'archive':'restore',p_reason:reason
+      })});
+      if(!saved.ok)return response.status(502).json({message:'تعذّر تحديث أرشيف الطلبات. لم يتم تأكيد العملية.'});
+      const outcome=await saved.json();
+      if(!['archived','restored'].includes(outcome))return response.status(409).json({
+        message:outcome==='too_late'?'انتهت مهلة الاسترجاع.':'تغيّرت حالة الطلب. تحقّق من قائمة الأرشيف.'
+      });
+      return response.status(200).json({outcome});
     } else if (action === 'archive_email_account') {
       if (!uuid(emailAccountId)) return response.status(400).json({message:'معرّف الحساب غير صالح.'});
       const path='email_accounts?id=eq.'+emailAccountId;
@@ -1289,7 +1306,7 @@ export default async function handler(request, response) {
       const stamp=new Date().toISOString();
       try {
         if(await occupied()) return response.status(409).json(conflict);
-        const saved=await patch('&archived_at=is.null&is_active=eq.'+account.is_active,{archived_at:stamp,is_active:false,archive_reason:'manual_admin'});
+        const saved=await patch('&archived_at=is.null&is_active=eq.'+account.is_active,{archived_at:stamp,is_active:false,archive_reason:String(request.body.reason||'').trim().slice(0,240)||'manual_admin'});
         if(!saved.ok||!(await saved.json()).length) return response.status(409).json({message:'لم تتم الأرشفة. تحقّق من حالة الحساب.'});
       } catch {
         return response.status(502).json({message:'تعذر التحقق من الحساب والمقاعد.'});
