@@ -142,6 +142,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     update account_assignments set status='active';
   `);
   await pg.exec(await readFile(new URL('20261220183000_otp_gate.sql', migrations),'utf8'));
+  await pg.exec(await readFile(new URL('20261220233000_otp_single_retry.sql', migrations),'utf8'));
   await pg.exec("update orders set bound_stream_device_type='apple',bound_stream_device_name='iPhone' where id=(select id from orders limit 1)");
   const call=async (action,id,data)=> (await pg.query('select otp_gate($1,$2,$3,$4) result',[action,accountId,id,data])).rows[0].result;
   const policy=otpConsent(false);
@@ -178,6 +179,20 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone'})).body.status,'ok');
   assert.doesNotMatch(JSON.stringify(vault.body),/password|seat-password|ciphertext/i);
   assert.equal((await delivery(mail('iOS'))).status,'unsolicited_otp_attempt');
+  await pg.exec('begin');
+  for (const [index,expected] of ['expired_retryable','expired_cooldown'].entries()) {
+    assert.equal((await api('request-otp')).body.status,'waiting');
+    await pg.exec("update otp_sessions set started_at=now()-interval '301 seconds',expires_at=now()-interval '1 second'");
+    if(index===1)await pg.exec("update audit_logs set created_at=now()-interval '11 minutes' where action='crunchyroll_vault_consent'");
+    for(let poll=0;poll<2;poll++){
+      const result=(await api('poll-otp')).body;
+      assert.equal(result.status,expected);
+      assert.equal(result.empty_window_retries,index+1);
+    }
+  }
+  await call('consent',orderId,proof);
+  assert.equal((await api('request-otp')).body.status,'expired_cooldown');
+  await pg.exec('rollback');
   const second=randomUUID();
   await pg.query("insert into orders(id,order_number,service_type,payment_status,status,device_bind_token_hash,expires_at) values($1,'23','crunchyroll','paid','delivered',$2,now()+interval '1 day')",[second,bindingHash]);
   await pg.query("insert into account_assignments(order_id,email_account_id,status) values($1,$2,'active')",[second,accountId]);

@@ -1,14 +1,38 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('../../portal-tools/node_modules/playwright-core');
 (async()=>{
-const b=await chromium.launch({channel:'chrome',headless:true});
+const b=await chromium.launch({channel:'chrome',headless:true,args:['--disable-gpu','--renderer-process-limit=2']});
 let page;
 try{
 page=await b.newPage({viewport:{width:390,height:844}});
-let windowStarted=false;
-page.setDefaultTimeout(15000);
+let releaseRequest;
+const holdRequest=new Promise(resolve=>{releaseRequest=resolve});
+let windowStarted=false, empty=0, scenario='waiting';
+page.setDefaultTimeout(30000);
+const cards=[];
+async function capture(state){
+  const panel=page.locator('.otp-step[data-state="'+state+'"]');
+  await panel.waitFor({state:'visible'});
+  console.log('OTP state:',state);
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Overflow in '+state);
+  if(process.env.OTP_PREVIEW)cards.push(await panel.evaluate(async el=>{
+    const clone=el.cloneNode(true);
+    clone.querySelectorAll('input').forEach(input=>{
+      const source=el.querySelector('[name="'+input.name+'"]');
+      if(source)input.setAttribute('value',source.value);
+      if(input.type==='checkbox'&&el.querySelector('[data-reset-confirm] input').checked)input.setAttribute('checked','');
+    });
+    const img=clone.querySelector('[data-proof-thumb]');
+    if(img.src.startsWith('blob:')&&!img.hidden){
+      const file=await (await fetch(img.src)).blob();
+      img.src=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file)});
+    }
+    return clone.outerHTML;
+  }));
+}
 const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.stack||e.message));
 const order={id:'fixture',order_number:'54321',service_type:'crunchyroll',product_name:'Crunchyroll',status:'delivered',salla_status:'completed',device_verified:true,credentials_available:true,auth_mode:'otp',otp_consent:{consent_version:2,consent_text_hash:'hash',consent_text:'١. الملف\n٢. التطبيق\n٣. حماية الحساب'},trusted_device:{name:'iOS'},streaming_seat:{available:true},expires_at:'2030-01-01T00:00:00Z'};
-await page.route('**/*',route=>{
+await page.route('**/*',async route=>{
+if(route.request().url()==='about:blank')return route.continue();
 const u=new URL(route.request().url());
 if(u.pathname.startsWith('/api/')){
 const action=u.searchParams.get('_route');
@@ -17,10 +41,18 @@ const d=route.request().postDataJSON();
 assert.equal(d.consent_text_hash,'hash');assert.equal(d.accepted,true);
 return route.fulfill({json:{auth_mode:'otp',account_email:'fixture@example.test',profile_name:'2',profile_pin:'0034',expiresIn:300,remaining:3,quota:3,allow_browser_login:false}});
 }
-if(action==='request-otp'){windowStarted=true;return route.fulfill({json:{status:'waiting',seconds:300}})}
-if(action==='poll-otp')return route.fulfill({json:windowStarted?{status:'revealed',otp_code:'012345'}:{status:'ready_primary'}});
+if(action==='submit-otp-reset')return route.fulfill({json:{status:'pending_admin',proof_image_attached:true}});
+if(action==='poll-otp'&&scenario==='final')return route.fulfill({json:{status:'login_confirmed_final',primary_login_used:true,reset_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:22:00Z'}});
+if(action==='request-otp'){await holdRequest;windowStarted=true;if(scenario==='timeout')empty++;return route.fulfill({json:{status:'waiting',seconds:300}})}
+if(action==='poll-otp'&&scenario==='timeout'&&windowStarted)return route.fulfill({json:{
+  status:empty===1?'expired_retryable':'expired_cooldown',empty_window_retries:empty
+}});
+if(action==='poll-otp'&&windowStarted&&scenario==='waiting')return route.fulfill({json:{status:'waiting',seconds:300}});
+if(action==='poll-otp'&&scenario==='confirmed')return route.fulfill({json:{status:'login_confirmed_reset_available',primary_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:08:00Z'}});
+if(action==='poll-otp'&&scenario==='approved')return route.fulfill({json:{status:'reset_approved_ready',primary_login_used:true}});
+if(action==='poll-otp')return route.fulfill({json:windowStarted?{status:'revealed',otp_code:'012345',reported_device_os:'iOS',reported_location:'الرياض'}:{status:'ready_primary'}});
 if(action==='verify-otp-device')return route.fulfill({json:{status:'ok'}});
-return route.fulfill({headers:{'x-device-bind-anchor':'fixture'},json:{allowed:true,order,actions:{},events:[],status:'ok'}});
+return route.fulfill({headers:{'x-device-bind-anchor':'fixture'},json:{allowed:true,order,actions:{supportWhatsapp:'966500000000'},events:[],status:'ok'}});
 }
 const f='public'+(route.request().isNavigationRequest()?'/crunchyroll.html':u.pathname);
 return fs.existsSync(f)&&fs.statSync(f).isFile()?route.fulfill({path:f}):route.abort();
@@ -30,6 +62,7 @@ try{
 let otpCalls=0;page.on('request',request=>{if(/(?:request|poll)-otp/.test(request.url()))otpCalls++});
 assert.equal(otpCalls,0);
 await page.waitForSelector('#currentDeviceMode:visible');
+await capture('locked');
 await page.click('#currentDeviceMode');
 await page.fill('#crunchyPhoneLast4','4567');
 assert.equal(await page.locator('#credentialGate button').isDisabled(),true);
@@ -37,14 +70,124 @@ await page.check('[data-vault-consent]');
 await page.click('#credentialGate button');
 assert.equal(otpCalls,0,'OTP must stay locked until the viewing device is approved');
 await page.click('#confirmDevice');
-await page.waitForTimeout(200);
+
+await page.waitForSelector('[data-state="ready_primary"] [data-request]:enabled');
 assert.ok(otpCalls>0);
+await capture('ready_primary');
+for(const width of [1280,768,320,375,390]){
+  await page.setViewportSize({width,height:844});
+  await page.mouse.move(1,1);
+  await page.evaluate(()=>document.fonts.ready);
+  await page.waitForTimeout(350);
+  const [panel,log,title,device]=await page.evaluate(()=>['.otp-step','#sessionActivity','.hero h1','.device-card'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+  assert.ok(await page.locator('#profilePin').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await page.locator('.otp-step em').evaluate(el=>el.offsetHeight<35));
+  if(width>=700){
+
+    assert.ok(Math.abs(device.bottom-log.bottom)<2,JSON.stringify({width,device,log}));
+  }
+  if(process.env.OTP_PREVIEW)await page.screenshot({path:'otp-page-'+width+'.png',fullPage:true});
+  assert.ok(log.y>=panel.y+panel.height-1 && Math.abs(log.x+log.width/2-panel.x-panel.width/2)<1);
+  assert.ok(Math.abs(title.x+title.width/2-width/2)<3);
+}
 await page.click('[data-request]');
+await page.waitForSelector('[data-sync][data-opening]:visible');
+async function assertSpinner(){
+  const spin=page.locator('[data-sync] svg');
+  await spin.evaluate(el=>{
+    const animation=getComputedStyle(el);
+    if(animation.animationName!=='otp-spin'||animation.animationPlayState!=='running')throw Error('Expected running OTP spinner, got '+animation.animationName);
+  });
+  const rotation=await spin.evaluate(el=>getComputedStyle(el).transform);
+  await page.waitForFunction(before=>getComputedStyle(document.querySelector('[data-sync] svg')).transform!==before,rotation);
+}
+await assertSpinner();
+releaseRequest();
+await page.waitForSelector('[data-state="waiting"] [data-sync]:visible');
+await assertSpinner();
+await capture('waiting');
+assert.equal(await page.isVisible('[data-request]'),false);
+scenario='success';
 await page.waitForSelector('[data-value]:visible');
-assert.equal(await page.textContent('[data-value]'),'012345');
+assert.equal(await page.textContent('[data-value]'),'012 345');
 assert.equal(await page.locator('#accountPassword').count(),0);
+await capture('revealed');
+scenario='confirmed';
+await capture('login_confirmed_reset_available');
+assert.equal(await page.textContent('[data-value]'),'');
+await page.click('[data-request]');
+await page.waitForSelector('[data-reset-form]:visible');
+await page.click('[data-reset-back]');
+await page.waitForSelector('[data-request]:visible');
+await page.click('[data-request]');
+await page.fill('[name=device_name]','ايفون ١٦ برو مكس');
+await page.fill('[name=os_version]','١٨.٢');
+await page.fill('[name=whatsapp_phone]','0500000000');
+assert.ok(await page.isDisabled('[data-reset-submit]'));
+await page.setInputFiles('[data-proof-input]',{name:'proof.png',mimeType:'image/png',buffer:await page.locator('.otp-device').screenshot()});
+await page.waitForSelector('[data-proof-thumb]:visible');
+await page.check('[data-reset-confirm] input');
+await capture('reset_form');
+await page.click('[data-apply]');
+assert.equal(await page.inputValue('[name=device_name]'),'Apple iPhone 16 Pro Max');
+await page.click('[data-reset-submit]');
+await capture('reset_pending_admin');
+async function reopen(mode){
+scenario=mode;windowStarted=false;
+await page.goto('about:blank');
+await page.goto('https://anime.advpro.app/test-order-token-0000#open=1.'+'a'.repeat(64));
+await page.click('#currentDeviceMode');
+await page.fill('#crunchyPhoneLast4','4567');
+await page.check('[data-vault-consent]');
+await page.click('#credentialGate button');
+await page.click('#confirmDevice');
+}
+await reopen('approved');
+await capture('reset_approved_ready');
+assert.ok(await page.isDisabled('[data-request]'));
+await page.check('[data-reset-approval-consent] input');
+assert.ok(await page.isEnabled('[data-request]'));
+await reopen('final');
+await capture('login_confirmed_final');
+assert.equal(await page.isVisible('[data-request]'),false);
+await reopen('timeout');
+await page.click('[data-state="ready_primary"] [data-request]:enabled');
+await page.waitForSelector('[data-state="expired_retryable"] [data-request]:enabled');
+await capture('expired_retryable');
+assert.equal(await page.isVisible('[data-support]'),false);
+await page.click('[data-request]');
+await page.waitForSelector('[data-state="expired_cooldown"] [data-support]:visible');
+assert.equal(await page.isVisible('[data-request]'),false);
+assert.equal(empty,2);
+await capture('expired_cooldown');
+await page.evaluate(()=>{window.open=url=>{window.supportURL=url}});
+await page.click('[data-support]');
+assert.ok((await page.evaluate(()=>decodeURIComponent(window.supportURL))).includes('54321'));
+if(process.env.OTP_PREVIEW){
+  await page.setViewportSize({width:884,height:1600});
+  await page.evaluate(cards=>{
+    const sheet=document.createElement('div');
+    sheet.className='otp-column';
+    sheet.style.cssText='position:absolute;top:0;right:0;z-index:99999;background:#0b0f19;display:grid;grid-template-columns:repeat(2,410px);align-items:start;width:884px;gap:26px 20px;padding:22px;direction:rtl';
+    sheet.id='preview';
+    sheet.innerHTML=[0,1,2,3,9,4,5,6,7,8,10].map(i=>'<div class="otp-column">'+cards[i]+'</div>').join('');
+    for(const column of sheet.children)column.style.gridArea='auto';
+    sheet.querySelector('progress').value=300;
+    document.body.append(sheet);
+    if(sheet.firstElementChild.clientWidth!==410)throw Error('Invalid gallery grid');
+  },cards);
+  if(process.env.OTP_DEMO_PATH){
+    const portal=fs.readFileSync('ui/crunchyroll-portal.html','utf8');
+    const css=portal.slice(portal.indexOf('.otp-column{'),portal.indexOf('</style>',portal.indexOf('.otp-column{')));
+    const face=lang=>'@font-face{font-family:Cairo;src:url(data:font/woff2;base64,'+fs.readFileSync('public/assets/fonts/Cairo-'+lang+'.woff2').toString('base64')+') format("woff2");font-weight:100 1000}';
+    const sample=await page.locator('#preview').evaluate(el=>Array.from(el.children,card=>card.outerHTML).join(''));
+    fs.writeFileSync(process.env.OTP_DEMO_PATH,'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>استلام كود الدخول</title><style>'+face('Arabic')+face('Latin')+'*{box-sizing:border-box}body{background:#0b0f19;color:#fff;margin:0;font-family:Cairo,sans-serif}'+css+'main.otp-column>.otp-column{grid-area:auto}main.otp-column{container-type:normal;margin:30px auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:20px;max-width:880px;align-items:start}h1,p{text-align:center;margin:0}h1{font-size:1.24rem;margin-top:24px}body>p{color:#acb4c8;font-size:.86rem}main p{text-align:right}</style><h1>حالات استلام كود الدخول</h1><p>معاينة ببيانات تجريبية · الأزرار للعرض فقط</p><main class="otp-column">'+sample+'</main></html>');
+  }
+  await page.waitForTimeout(1100);
+  await page.locator('#preview').screenshot({path:'otp-states.png',animations:'disabled'});
+}
 console.log('OTP browser passed');
 assert.deepEqual(pageErrors,[]);
-}catch(error){console.error(error);throw error}finally{console.log((await page.innerText('body')).slice(-800))}
-}finally{await page?.close();await b.close()}
+}catch(error){releaseRequest();console.error(error);throw error}
+}finally{await b.close()}
 })();
