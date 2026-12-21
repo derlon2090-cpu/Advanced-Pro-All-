@@ -1,4 +1,4 @@
-﻿import { encryptImapSecret, verifyImapCredentials } from '../../lib/gmail-imap.js';
+﻿import { encryptImapSecret, verifyImapCredentials, decryptImapSecret } from '../../lib/gmail-imap.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 import { checkImapEncryption, encryptionKey } from '../../lib/imap-envelope.js';
 import { DEFAULT_MAINTENANCE_MESSAGE } from '../../lib/maintenance-mode.js';
@@ -243,7 +243,7 @@ async function handleTabKpis(request, response) {
 
 
 export default async function handler(request, response) {
-  const imapAction = ['connect_imap','check_imap_encryption','disconnect_imap','verify_imap_credentials'].includes(request.body?.action);
+  const imapAction = ['connect_imap','check_imap_encryption','disconnect_imap','verify_imap_credentials','test_imap_connection'].includes(request.body?.action);
   const privateAction = imapAction || request.body?.action === 'bulk_import';
   if (privateAction) response.setHeader('Cache-Control', 'private, no-store');
   if (enforceAdminHost(request, response)) return;
@@ -623,13 +623,15 @@ export default async function handler(request, response) {
     return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
-    if (['connect_imap','check_imap_encryption','verify_imap_credentials'].includes(request.body?.action)) {
+    if (['connect_imap','check_imap_encryption','verify_imap_credentials','disconnect_imap','test_imap_connection'].includes(request.body?.action)) {
       const actionName = request.body.action;
       const connecting = actionName === 'connect_imap';
       const verifying = actionName === 'verify_imap_credentials';
+      const disconnecting = actionName === 'disconnect_imap';
+      const testingConn = actionName === 'test_imap_connection';
       const allowed = await takePublicRateLimit({
-        db, request, subject:admin.email, scope:connecting ? 'admin_imap_connect' : verifying ? 'admin_imap_verify' : 'admin_imap_check',
-        limit:connecting ? 5 : verifying ? 10 : 20, windowSeconds:60,
+        db, request, subject:admin.email, scope:connecting ? 'admin_imap_connect' : verifying ? 'admin_imap_verify' : disconnecting ? 'admin_imap_disconnect' : testingConn ? 'admin_imap_test_conn' : 'admin_imap_check',
+        limit:connecting ? 5 : (verifying || disconnecting || testingConn) ? 10 : 20, windowSeconds:60,
       });
       if (allowed !== true) {
         response.setHeader('Retry-After', '60');
@@ -672,6 +674,37 @@ export default async function handler(request, response) {
       } catch { /* Do not forward database or cryptographic error details. */ }
       return response.status(502).json({ message:'تعذّر قراءة حالة التشفير.' });
     }
+    if (action === 'test_imap_connection') {
+      response.setHeader('Cache-Control', 'private, no-store');
+      const { accountId } = request.body || {};
+      if (typeof accountId !== 'string' || !uuid(accountId)) return response.status(400).json({ ok:false, verified:false, code:'invalid_account', message:'معرّف الحساب غير صالح.' });
+      const encKey = process.env.IMAP_ENCRYPTION_KEY;
+      try { encryptionKey(encKey).fill(0); }
+      catch { return response.status(503).json({ ok:false, verified:false, code:'missing_key', message:'مفتاح التشفير غير مهيّأ على الخادم.' }); }
+      try {
+        const lookup = await db('email_accounts?select=mailbox_alias,imap_app_password_enc&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
+        if (lookup.ok) {
+          const rows = await lookup.json();
+          if (Array.isArray(rows) && !rows.length) return response.status(404).json({ ok:false, verified:false, code:'not_found', message:'الحساب غير موجود.' });
+          if (Array.isArray(rows) && rows.length === 1) {
+            const row = rows[0];
+            if (!row.imap_app_password_enc) {
+              return response.status(200).json({ ok:true, verified:false, code:'disabled', checked_at:new Date().toISOString() });
+            }
+            if (checkImapEncryption(row.imap_app_password_enc) !== 'valid') {
+              return response.status(200).json({ ok:true, verified:false, code:'decrypt_failed', checked_at:new Date().toISOString() });
+            }
+            const plainPass = decryptImapSecret(row.imap_app_password_enc, encKey);
+            if (!plainPass) {
+              return response.status(200).json({ ok:true, verified:false, code:'decrypt_failed', checked_at:new Date().toISOString() });
+            }
+            const check = await verifyImapCredentials(row.mailbox_alias, plainPass);
+            return response.status(200).json({ ok:true, verified:Boolean(check.verified), code:check.code, checked_at:check.checkedAt });
+          }
+        }
+      } catch { /* Never echo database, crypto, or IMAP errors. */ }
+      return response.status(502).json({ ok:false, verified:false, code:'connection_failed', message:'تعذّر فحص الاتصال الفعلي حالياً.' });
+    }
     if (action === 'verify_imap_credentials') {
       response.setHeader('Cache-Control', 'private, no-store');
       const { email, appPassword } = request.body || {};
@@ -698,6 +731,27 @@ export default async function handler(request, response) {
       try { encryptionKey(encKey).fill(0); }
       catch { return response.status(503).json({ message:'خدمة الربط غير متاحة حالياً.' }); }
       try {
+        const lookup = await db('email_accounts?select=id,mailbox_alias&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
+        if (!lookup.ok) return response.status(502).json({ message:'تعذّر قراءة بيانات الحساب للتحقق.' });
+        const found = await lookup.json();
+        if (Array.isArray(found) && !found.length) return response.status(404).json({ message:'الحساب غير موجود.' });
+        const alias = Array.isArray(found) && found.length === 1 && typeof found[0]?.mailbox_alias === 'string'
+          ? found[0].mailbox_alias.trim().toLowerCase()
+          : '';
+        if (!alias) return response.status(400).json({ code:'INVALID_IMAP_ACCOUNT', message:'الحساب لا يحتوي على بريد إلكتروني صالح للربط.' });
+        const verifyResult = await verifyImapCredentials(alias, appPassword);
+        if (!verifyResult.verified) {
+          if (verifyResult.code === 'auth_failed') {
+            return response.status(400).json({ code:'IMAP_AUTH_FAILED', message:'فشل التحقق: كلمة مرور التطبيق لا تطابق بريد هذا الحساب أو أن IMAP غير مفعّل.' });
+          }
+          if (verifyResult.code === 'invalid_format') {
+            return response.status(400).json({ code:'INVALID_IMAP_INPUT', message:'بريد الحساب أو كلمة مرور التطبيق غير صالحة.' });
+          }
+          if (verifyResult.code === 'timeout') {
+            return response.status(504).json({ code:'IMAP_TIMEOUT', message:'انتهت مهلة الاتصال بخادم Google IMAP. أعد المحاولة.' });
+          }
+          return response.status(502).json({ code:'IMAP_CONNECT_FAILED', message:'تعذّر التحقق من الاتصال بخادم Google IMAP حالياً.' });
+        }
         const encrypted = encryptImapSecret(appPassword, encKey);
         const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId), {
           method:'PATCH', headers:{ Prefer:'return=representation' },
