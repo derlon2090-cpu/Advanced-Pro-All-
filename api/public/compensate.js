@@ -7,6 +7,7 @@ import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder, portalForOrder } from '../../lib/service-product.js';
 import { bindingError, detailsBinding, resetFields } from '../../lib/device-binding.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
+import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
 
 const db = (path, options = {}) => {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -18,10 +19,14 @@ const secret = () => process.env.DEVICE_DNA_SECRET || process.env.ENCRYPTION_KEY
 function verifiedDevice(request, orderId) {
   const cookie = String(request.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('ap_device='));
   if (!cookie || !secret()) return null;
-  const [cookieOrderId, physicalHash, expires, supplied] = decodeURIComponent(cookie.slice(10)).split('.');
-  if (cookieOrderId !== orderId || !/^[a-f0-9]{64}$/.test(physicalHash) || Number(expires) <= Math.floor(Date.now() / 1000)) return null;
+  let decoded = '';
+  try { decoded = decodeURIComponent(cookie.slice(10)); } catch { return null; }
+  const [cookieOrderId, physicalHash, expires, supplied] = decoded.split('.');
+  if (cookieOrderId !== orderId || !/^[a-f0-9]{64}$/.test(physicalHash) || !/^[a-f0-9]{64}$/i.test(String(supplied || '')) || Number(expires) <= Math.floor(Date.now() / 1000)) return null;
   const expected = createHmac('sha256', secret()).update(`${cookieOrderId}.${physicalHash}.${expires}`).digest('hex');
-  return supplied?.length === expected.length && timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)) ? physicalHash : null;
+  const actualBuf = Buffer.from(supplied.toLowerCase(), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf) ? physicalHash : null;
 }
 
 export function compensationEligibility(order, now = new Date()) {
@@ -34,11 +39,17 @@ export function compensationEligibility(order, now = new Date()) {
 }
 
 export default async function handler(request, response) {
+  response.setHeader('Cache-Control', 'private, no-store');
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const token = cleanToken(request.query?.token || request.body?.token);
   if (!token || !(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
+  const rate = await takePublicRateLimit({ db, request, scope: request.method === 'POST' ? 'compensate_post' : 'compensate_get', limit: request.method === 'POST' ? 10 : 30, windowSeconds: 60, subject: token.slice(0, 64) });
+  if (rate === false || rate?.allowed === false || rate?.ok === false) {
+    const retryAfter = Number(rate?.retryAfter || rate?.retry_after || 60);
+    return response.status(429).setHeader('Retry-After', String(retryAfter)).json({ code: 'RATE_LIMITED', message: 'محاولات كثيرة. حاول مجدداً بعد قليل.' });
+  }
   const orderResult = await db(`orders?select=id,store_id,order_number,product_name,product_auth_mode,service_type,bound_stream_device_type,reminder_email,security_strikes,has_warranty,expires_at,starts_at,warranty_expires_at,renewal_url,referral_code,status,locked_device_name,locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,cooldown_until,${resetFields}&tracking_token=eq.${encodeURIComponent(token)}&limit=1`);
   if (!orderResult.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب.' });
   const [order] = await orderResult.json();
