@@ -144,6 +144,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   await pg.exec(await readFile(new URL('20261220183000_otp_gate.sql', migrations),'utf8'));
   await pg.exec(await readFile(new URL('20261220220000_otp_inbound_grace_diagnostics.sql', migrations),'utf8'));
   await pg.exec("update orders set bound_stream_device_type='apple',bound_stream_device_name='iPhone' where id=(select id from orders limit 1)");
+  await pg.exec(await readFile(new URL('20261221010000_otp_confirmation.sql', migrations),'utf8'));
   const call=async (action,id,data)=> (await pg.query('select otp_gate($1,$2,$3,$4) result',[action,accountId,id,data])).rows[0].result;
   const policy=otpConsent(false);
   const proof={...policy,binding:bindingHash,device_binding_hash:bindingHash};
@@ -235,8 +236,14 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal((await call('request',orderId,proof)).status,'waiting');
   assert.equal((await delivery(mail('iOS'))).status,'approved');
   assert.equal(publicOtp(await call('poll',orderId,proof)).otp_code,'004321');
-  const confirmed=()=>mailEvidence({kind:'login_confirmed',reported_device_os:'iOS',reported_location:'Riyadh, SA',received_at:new Date().toISOString(),messageId:randomUUID()});
-  assert.equal((await delivery(confirmed())).status,'login_confirmed');
+  const confirmed=(device='iOS')=>mailEvidence({kind:'login_confirmed',reported_device_os:device,reported_location:'Riyadh, SA',received_at:new Date().toISOString(),messageId:randomUUID()});
+  assert.equal((await delivery(confirmed('Windows 11'))).status,'otp_confirmation_mismatch');
+  assert.equal((await call('poll',orderId,proof)).primary_login_used,false);
+  assert.equal((await delivery(confirmed('iPhone (iOS 18)'))).status,'login_confirmed');
+  const login=await call('poll',orderId,proof);
+  assert.equal(login.verified_crunchyroll_client,'iOS');
+  assert.equal(seatStatus({...login,bound_stream_device_type:'apple'}).verified,true);
+  assert.equal(login.sealed,undefined);
   assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_reset_available');
   assert.equal((await call('request',orderId,proof)).status,'reset_confirmation_required');
   assert.equal((await call('request',orderId,{...proof,reset_confirmed:true})).status,'waiting');
@@ -248,6 +255,9 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
 });
 
 test('login mail requires trusted domain and isolated code, device and location',()=>{
+  assert.equal(classifyOtpMail({subject:'New sign-in on your Crunchyroll account',text:'Device name: iPhone (iOS 18)\nLocation: Riyadh, SA'}).reported_device_os,'iPhone (iOS 18)');
+  assert.equal(classifyOtpMail({subject:'Successful login',text:'Location: Riyadh, SA'}).drop_reason,'device_or_location_missing');
+  assert.equal(seatStatus({bound_stream_device_type:'apple',primary_login_used:false}).verified,false);
   assert.deepEqual(classifyOtpMail({subject:'Successful login',text:'Device: iOS\nLocation: Riyadh, SA'}),
     {kind:'login_confirmed',reported_device_os:'iOS',reported_location:'Riyadh, SA'});
   assert.equal(trustedSender('x@crunchyroll.com.evil','x@crunchyroll.com'),false);

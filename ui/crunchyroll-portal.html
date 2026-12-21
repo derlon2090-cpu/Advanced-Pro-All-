@@ -773,7 +773,7 @@
         proof.textContent+=' · معرّف الجهاز '+orderData.order.trusted_device.deviceId;
       }
       $('deviceLockedNote').hidden=!locked;
-      if (locked) $('deviceConfirmStatus').textContent='جهازك محفوظ. افتح البيانات وأكّد الإقرار لبدء استلام الكود.';
+      if (locked) $('deviceConfirmStatus').textContent=seat.verified?'تم اعتماد جهاز المشاهدة.':'جهازك محفوظ. افتح البيانات وأكّد الإقرار لبدء استلام الكود.';
     }
     function updateDeviceConfirmButton() {
       const order=orderData?.order,seat=order?.streaming_seat;
@@ -944,7 +944,10 @@
       $('profileName').textContent=details.profile_name||'—';
       $('profilePin').textContent=details.profile_pin||'—';
       stopOtp();
-      stopOtp=mountOtp(document,token,details,copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category);
+      stopOtp=mountOtp(document,token,details,copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
+        const seat=orderData.order.streaming_seat;
+        if(!seat.verified){seat.verified=true;renderSeat(seat)}
+      });
     }
     async function seatRequest(route, data) {
 

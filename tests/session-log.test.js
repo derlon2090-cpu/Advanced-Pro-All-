@@ -72,6 +72,22 @@ test('session log returns only real order events, masks IPs, sorts newest first 
   assert.equal(writes[1][1].entity_id, order.id);
 });
 
+test('OTP session history distinguishes device match from login and omits private evidence', async () => {
+  const db = async path => {
+    if (!path.startsWith('audit_logs?') || path.includes('customer_session_event_flagged')) return Response.json([]);
+    const actions = new URLSearchParams(path.split('?')[1]).get('action');
+    assert.ok(actions.includes('login_confirmed,') && actions.includes('approved,'));
+    return Response.json(['approved','login_confirmed'].map((action,id)=>({
+      id, action, created_at: new Date(id*1000).toISOString(),
+      metadata:{account_email:'private@example.test',sealed:'secret',message_id:'private-id'}
+    })));
+  };
+  const response = {setHeader(){},status(code){assert.equal(code,200);return this},json(data){return data}};
+  const {events}=await handleOrderSessionLogs({method:'GET'},response,db,{id:'order'});
+  assert.deepEqual(events.map(event=>event.title),['تأكيد نجاح الدخول (Crunchyroll)','مطابقة جهاز المشاهدة لكود الدخول']);
+  assert.doesNotMatch(JSON.stringify(events),/private|secret/);
+});
+
 test('request metadata comes from server headers and never exposes a full IP', () => {
   assert.equal(maskSessionIp('176.45.66.77'), '176.45.**.**');
   const details = requestSessionDetails({ headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0',
