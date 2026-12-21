@@ -17,6 +17,7 @@ import { blockForMaintenance } from '../../lib/maintenance-mode.js';
 import { decryptPassword } from '../../lib/account-credentials.js';
 import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
+import { transferLink } from '../../lib/transfer-link.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
 import { gate, otpConsent, sendOtp, vaultPassword, publicOtp } from '../../lib/otp-gate.js';
 import { syncAccountImapIfDue } from '../../lib/gmail-imap.js';
@@ -196,6 +197,14 @@ export default async function handler(request, response) {
     return bindingError(response, order, strictBinding.code);
   }
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'ط·ظ„ط¨ ط؛ظٹط± ظ…ط³ظ…ظˆط­.' });
+  if (request.method==='POST' && request.body?.action==='transfer_link') {
+    const reset = deviceResetStatus(order);
+    if (!deviceVerified || !reset.available || reset.used || !order.device_bind_token_hash || !order.customer_phone)
+      return response.status(403).json({message:'نقل الجهاز غير متاح لهذا الطلب.'});
+    const ticket = transferLink(order);
+    if (!ticket) return response.status(503).json({message:'تعذّر إنشاء الرابط الآن.'});
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({ ticket });
+  }
   if (request.method==='POST' && ['claim_reward','reward_status'].includes(request.body?.action) && (!request.query?._route || request.query._route==='invite-claim'))
     return claimReward(database,request,response,order);
   if (request.query?._route === 'session-logs' || request.query?._route === 'session-log-flag') {
@@ -596,6 +605,8 @@ export default async function handler(request, response) {
       compensationManualAvailable: compensationAvailable && !compensationEligible,
       referralUrl,
       referralProgram,
+      referralState: !deviceVerified ? 'verify' : referralProgram ? 'active'
+        : portalSettings.referral_coupon_enabled === false ? 'disabled' : growth ? 'unavailable' : 'retry',
       inviteRecovery:growth?.recovery===true,
       upsellOffer,
     },

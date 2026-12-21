@@ -326,3 +326,77 @@ test('paid orders awaiting assignment can transfer once, and the new browser is 
   assert.equal(limited.data.code, 'DEVICE_RESET_RATE_LIMITED');
   assert.equal(limited.headers['Retry-After'], '900');
 });
+
+test('a transfer link expires at ten minutes and cannot follow a changed binding', async t=>{
+  withTestEnv(t);
+  const {transferLink,validTransfer,transferId}=await import('../lib/transfer-link.js');
+  const order={id:orderId,device_bind_token_hash:hash(oldToken)};
+  const now=Date.now(),ticket=transferLink(order,now);
+  assert.equal(transferId(ticket,now),orderId);
+  assert.equal(validTransfer(order,ticket,now+599999),true);
+  assert.equal(validTransfer(order,ticket,now+600000),false);
+  assert.equal(validTransfer({...order,device_bind_token_hash:hash('new')},ticket,now),false);
+  assert.equal(validTransfer(order,ticket.replace(String(now+600000),String(now+500000)),now),false);
+  assert.equal(transferLink({id:orderId}),null);
+  assert.equal(ticket.includes(trackingToken),false);
+});
+
+test('expired orders retain only a date per numeric reference after deletion', async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await db.exec(`create role anon;create role authenticated;create role service_role;
+    create table orders(order_number text,reference_id text,salla_reference_id text,salla_order_id text,
+      status text,payment_status text,expires_at timestamptz);`);
+  await db.exec(await readFile(new URL('../supabase/migrations/20261221150000_order_expiry_receipts.sql',import.meta.url),'utf8'));
+  await db.exec(`insert into orders values
+    ('#123456','123456','234567','345678','expired','paid',now()-interval '8 days'),
+    ('999999',null,null,null,'active','paid',now()+interval '8 days');
+    delete from orders;`);
+  const {rows}=await db.query(`select archived_order_expiry('123456') as expired, archived_order_expiry('234567') as other,
+    archived_order_expiry('999999') as active, count(*) as total from order_expiry_receipts`);
+  assert.ok(rows[0].expired);
+  assert.deepEqual(rows[0].expired,rows[0].other);
+  assert.equal(rows[0].active,null);
+  assert.equal(Number(rows[0].total),3);
+});
+
+test('only the bound browser can issue a link, and the recipient needs phone verification',async t=>{
+  withTestEnv(t);
+  const {default:track}=await import('../api/public/track.js');
+  const {createDeviceBinding}=await import('../lib/device-binding.js');
+  const headers={host:'advpro.app',origin:'https://advpro.app','user-agent':ua,'x-forwarded-for':'192.0.2.1'};
+  const owner=createDeviceBinding({headers},orderId);
+  const order={id:orderId,order_number:'80',tracking_token:trackingToken,customer_phone:'0500001234',
+    status:'delivered',payment_status:'paid',expires_at:new Date(Date.now()+86400000).toISOString(),
+    locked_device_fingerprint_hash:hash('old-device'),customer_device_resets_used:0,device_bind_token_hash:owner.tokenHash};
+  let commits=0;
+  t.mock.method(globalThis,'fetch',async(url,opts={})=>{
+    const route=new URL(url).pathname.split('/').at(-1);
+    if(route==='take_public_rate_limit') return Response.json(true);
+    if(route==='orders') return Response.json([order]);
+    if(route==='customer_reset_order_device'){
+      const body=JSON.parse(opts.body);
+      assert.equal(body.p_previous_binding,owner.tokenHash);
+      assert.equal(body.p_verification_input,'1234');
+      order.device_bind_token_hash=body.p_device.token_hash;
+      order.customer_device_resets_used=1;
+      commits++;
+      return Response.json('OK');
+    }
+    return Response.json([]);
+  });
+  const issue=async cookie=>{
+    const res=responseStub();
+    await track({method:'POST',headers:{...headers,cookie},query:{token:trackingToken,_route:'transfer-link'},body:{action:'transfer_link'}},res);
+    return res;
+  };
+  assert.equal((await issue('')).code,403);
+  const issued=await issue('advpro_device_id='+owner.cookie);
+  assert.equal(issued.code,200);
+  const consume=verificationInput=>resetDevice({method:'POST',headers,body:{transferTicket:issued.data.ticket,transferConfirmed:true,verificationInput}},responseStub());
+  assert.equal((await consume('')).code,400);
+  assert.equal(commits,0);
+  assert.equal((await consume('1234')).code,200);
+  assert.equal((await consume('1234')).code,410);
+  assert.equal(commits,1);
+});

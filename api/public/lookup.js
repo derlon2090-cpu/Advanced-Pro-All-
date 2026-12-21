@@ -159,6 +159,16 @@ export default async function handler(request, response) {
     }
     [found] = await result.json();
     if (!found) {
+      // Never import a deleted, expired order from Salla again.
+      const archived = await database('rpc/archived_order_expiry', {
+        method:'POST', body:JSON.stringify({ p_number:order })
+      }).catch(()=>null);
+      if (archived?.ok) {
+        const end = await archived.json().catch(()=>null);
+        if (typeof end === 'string' && Date.parse(end) <= Date.now()) {
+          return sendSubscriptionExpired(response, { archived:true, expires_at:end, status:'expired' }, database);
+        }
+      }
       const recovery = await recoverSallaLookup({request,log,db:database,orderNumber:order,readOrder:async () => {
         const refreshed = await database(`orders?${query}`);
         if (!refreshed.ok) throw await upstreamError(refreshed);

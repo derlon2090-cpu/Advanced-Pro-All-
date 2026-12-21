@@ -176,3 +176,34 @@ test('a missing order is synchronized before the public portal decides where it 
     assert.equal(reply.body.token,undefined);
   }
 });
+
+test('an expired archive hit stops Salla reimport and shows elapsed days without order details',async t=>{
+  const {mountRenewalCard}=await import('../lib/subscription-renewal-client.js');
+  for(const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'mock'})){
+    const before=process.env[key];process.env[key]=value;
+    t.after(()=>before===undefined?delete process.env[key]:process.env[key]=before);
+  }
+  let imports=0;
+  t.mock.method(globalThis,'fetch',async (input,opts={})=>{
+    const url=new URL(input);
+    if(url.hostname==='api.salla.dev') imports++;
+    if(url.pathname.endsWith('/take_public_rate_limit'))return Response.json(true);
+    if(url.pathname.endsWith('/check_lookup_failure_guard'))return Response.json({blocked:false});
+    if(url.pathname.endsWith('/archived_order_expiry')){
+      assert.equal(JSON.parse(opts.body).p_number,'88776655');
+      return Response.json(new Date(Date.now()-8*86400000).toISOString());
+    }
+    return Response.json([]);
+  });
+  const res={status(code){this.code=code;return this},setHeader(){return this},json(body){this.body=body;return this}};
+  await lookup({method:'POST',headers:{host:'advpro.app',origin:'https://advpro.app'},body:{orderNumber:'88776655'}},res);
+  assert.equal(res.code,410);
+  assert.equal(res.body.archived,true);
+  assert.equal(res.body.product_title,null);
+  assert.equal(imports,0);
+  const title={},dl={};
+  const card={querySelector:k=>({h2:title,dl})[k],querySelectorAll:()=>[],focus(){}};
+  mountRenewalCard({querySelector:()=>card},res.body);
+  assert.equal(title.textContent,'انتهى اشتراكك منذ 8 أيام');
+  assert.equal(dl.hidden,true);
+});

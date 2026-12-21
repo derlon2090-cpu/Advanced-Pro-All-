@@ -29,12 +29,14 @@ test('order details use the unified active-state rules and premium card hierarch
   assert.match(source, /const deliveryCard = !state\.active && !state\.expired/);
   assert.match(source, /const policyCard = points\.length \?/);
   assert.match(source,/regularCards = packageCard \+ statusCard \+ \(trustedDeviceCard \|\| summaryDeviceCard\)/);
-  assert.match(source,/summaryReminderCard \+ summaryRatingCard \+ summarySessionCard/);
+  assert.match(source,/verified \? reminderCard : summaryReminderCard/);
+  assert.match(source,/const referralCard = '<section class="engagement" id="verifiedInvite">/);
+  assert.doesNotMatch(source,/cardNumber\(/);
   assert.match(source,/const crunchyOrder = identified === 'crunchyroll'/);
   assert.match(source,/const crunchyPortalLink = crunchyOrder && state\.active/);
   assert.match(source,/if \(summary\.order\?\.can_bind_device\) await showOrder\(\)/);
   assert.doesNotMatch(source,/id="summaryVerifyForm"/);
-  assert.match(source,/reminderCard \+ rating .*orderSessionLog/);
+  assert.match(source,/verified \? rating \+ .*orderSessionLog.* : summaryRatingCard \+ summarySessionCard\) \+\s*referralCard;/);
   assert.doesNotMatch(source,/VISA|Mastercard/);
   assert.match(source, /<iso-bar><\/iso-bar>/);
   assert.doesNotMatch(source, /class="support-action"/);
