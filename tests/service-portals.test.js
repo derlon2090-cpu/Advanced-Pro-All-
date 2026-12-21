@@ -146,6 +146,7 @@ test('service and warranty forms wait for submission and verify only after a mat
     const clock = { now: 10000 };
     const session = new Map();
     runInNewContext(script, {
+      matchMedia: () => ({ matches:false, addEventListener() {} }),
       Date: class extends Date { static now() { return clock.now; } },
       sessionStorage: { getItem: key => session.get(key) || null, setItem: (key, value) => session.set(key, value) },
       cleanOrder: normalizeOrderNumber, isAdministrativeOrderBlock, URLSearchParams, TypeError,

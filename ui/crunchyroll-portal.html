@@ -558,14 +558,37 @@
   content:"";width:65%;height:65%;mask:var(--tick-icon) center/contain no-repeat;background:#fff
 }
 @media(max-width:899px){
-  #dashboard .details-columns,#dashboard .details-secondary {grid-template-columns:minmax(0,1fr);gap:12px}
-  #dashboard .details-columns {grid-template-areas:"vault" "device" "otp"}
+  #dashboard .details-secondary {grid-template-columns:minmax(0,1fr);gap:9px}
+  #dashboard .details-columns {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"vault device" "otp otp";gap:9px}
+  #dashboard .details-columns>.card {padding:clamp(8px,2.4vw,16px);border-radius:13px;overflow-wrap:anywhere}
+  #dashboard .details-columns>.card h2 {font-size:clamp(12px,3.35vw,16px);flex-wrap:wrap;gap:3px 5px}
+  #dashboard .is-done:is(.vault-card,.device-card) h2:after {margin:0;font-size:10px;padding:1px 6px}
+  #dashboard .details-columns>.card :is(.vault-head,.activation-head) {margin:0 0 8px;min-height:0}
+  #dashboard #credentialFields {gap:8px}
+  #dashboard #credentialFields .cred-row {padding:7px;font-size:11px;line-height:1.55;border-radius:9px}
+  #dashboard #credentialFields .cred-value {gap:4px;font-size:11px;justify-content:center}
+  #dashboard #credentialFields .cred-value :is(#profileName,#profilePin) {font-size:12px}
+  #dashboard #credentialFields .cred-value button {margin:3px 0;width:100%;padding:4px;min-height:34px;font-size:11px}
+  #dashboard #credentialFields .cred-value #accountEmail {font-size:11px;flex-basis:100%;text-align:center}
+  #dashboard #credentialFields .credential-countdown {font-size:11px;line-height:1.5;padding:6px}
+  #dashboard .otp-column>.otp-step,#dashboard #sessionActivity {padding:13px;border-radius:13px}
+  #dashboard .otp-column>.otp-step {gap:10px}
+  #dashboard .otp-step .otp-device {flex-wrap:wrap;padding:8px;gap:5px}
+  #dashboard .otp-step :is(.otp-inner,[data-request]) {padding:9px}
+  #dashboard .otp-step [data-request] {min-height:42px}
+  #dashboard .credential-unlock-form .strict-consent {gap:5px;font-size:11px;line-height:1.5}
+  #dashboard .device-locked-note {font-size:11px;line-height:1.55;margin:7px 0}
+  #dashboard :is(.seat-mode-copy,.seat-mode-copy small,.seat-device-proof) {min-width:0;white-space:normal;overflow-wrap:anywhere}
+  #dashboard .seat-mode-copy strong {font-size:clamp(11px,3vw,14px)}
+  #dashboard .seat-mode-copy small,#dashboard .client-guard,#dashboard #deviceConfirmStatus {font-size:11px;line-height:1.5}
+  #dashboard .seat-mode-icon {width:16px;height:16px}
+  #dashboard .details-columns .otp-display span {height:40px;font-size:18px;border-radius:7px}
   #dashboard .vault-card {grid-area:vault}
   #dashboard .device-card {grid-area:device}
   #dashboard .order-strip {flex-wrap:wrap;gap:5px;white-space:normal;overflow:visible}
   #dashboard .order-strip>span {background:#ffffff0a;padding:4px 7px;border-radius:20px;border:1px solid #ffffff12}
-  #dashboard .details-columns .otp-display {gap:8px}
-  #dashboard .details-columns :is(.vault-head,.activation-head) p {display:block;font-size:13px}
+  #dashboard .details-columns .otp-display {gap:4px}
+  #dashboard .details-columns :is(.vault-head,.activation-head) p {display:block;font-size:11px;line-height:1.5}
 }
 
 #dashboard #credentialFields .cred-value {flex-direction:row;align-items:center;justify-content:flex-start;gap:8px}
@@ -599,6 +622,25 @@
   #dashboard .details-secondary details[open] summary:after {transform:rotate(225deg)}
   #dashboard .details-secondary details[open] {padding-bottom:14px}
   #dashboard .details-secondary details>:not(summary) {margin-inline:16px}
+}
+@media(max-width:599px){
+  #dashboard .vault-head #orderLabel,#dashboard #credentialGate>strong {display:none}
+  #dashboard .details-columns .credential-unlock>p {font-size:11px;line-height:1.55}
+  #dashboard .seat-mode {padding:7px 5px;gap:4px;min-height:55px}
+  #dashboard .seat-device-proof {font-size:10px}
+  #dashboard .device-confirm-panel .soft,#dashboard .credential-unlock-form button[type=submit] {font-size:11px;padding:4px;min-height:40px}
+}
+
+#dashboard #credentialFields .profile-values {display:grid;grid-template-columns:auto auto 1fr;direction:rtl;gap:6px;align-items:center}
+#dashboard #credentialFields .profile-values span {min-width:0;overflow-wrap:anywhere}
+#dashboard #credentialFields .profile-values code {display:inline}
+@media(max-width:899px){
+  #dashboard #credentialFields .profile-values {grid-template-columns:auto auto;justify-content:space-evenly;gap:3px;line-height:18px}
+  #dashboard #credentialFields .profile-values button {grid-column:1/-1}
+  #dashboard #credentialFields .cred-value button.mini {width:100%;max-width:none;align-self:stretch}
+  #dashboard .device-card.is-done .activation-head p {display:none}
+  #dashboard #credentialFields .profile-values :is(#profileName,#profilePin) {font:700 11px/18px monospace;padding:0}
+  #dashboard .details-columns>.card h2:before {white-space:nowrap;flex-shrink:0}
 }
 </style></head>
 <body class="service-page anime-page">
@@ -663,7 +705,7 @@
             <label class="strict-consent"><input type="checkbox" data-vault-consent required><span style="white-space:pre-line"></span></label>
             <button type="submit" disabled>أوافق وأفتح الخزنة</button><small class="credential-unlock-status" data-credential-status role="status"></small><small data-credential-timer></small></form></div>
           <div id="credentialFields" class="cred" hidden><span id="vaultOrderMark" aria-hidden="true"></span><div class="credential-countdown"><span data-credential-countdown role="timer"></span><span class="vault-time-track" aria-hidden="true"><span class="vault-time-fill" data-vault-progress></span></span></div><div class="watermark" id="credentialWatermark"></div><div class="cred-row"><label>انسخ البريد وأدخله في Crunchyroll</label><div class="cred-value"><code id="accountEmail">—</code><button class="mini" data-copy="accountEmail">نسخ البريد</button></div></div>
-          <div class="cred-row"><label>ملفك الخاص</label><div class="cred-value">الملف <code id="profileName">—</code> PIN <code id="profilePin">—</code><button class="mini" data-copy="profilePin">نسخ PIN</button></div><small>الدخول يتم عبر الكود بدون كلمة مرور لحماية ملفات جميع المشتركين</small></div>
+          <div class="cred-row"><label>ملفك الخاص</label><div class="cred-value profile-values"><span dir="rtl">الملف <code id="profileName">—</code></span><span dir="ltr">PIN <code id="profilePin">—</code></span><button class="mini" data-copy="profilePin">نسخ PIN</button></div><small>الدخول يتم عبر الكود بدون كلمة مرور لحماية ملفات جميع المشتركين</small></div>
           </div>
         </section>
 

@@ -71,6 +71,14 @@ let otpCalls=0;page.on('request',request=>{if(/(?:request|poll)-otp/.test(reques
 assert.equal(otpCalls,0);
 await page.waitForSelector('#currentDeviceMode:visible');
 await capture('locked');
+for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  if(process.env.OTP_PREVIEW)await page.screenshot({path:'otp-locked-'+width+'.png',fullPage:true});
+  assert.ok(await page.evaluate(()=>{
+    const cells=[...document.querySelectorAll('.otp-display span')];
+    return cells.length===4&&cells.every(c=>c.offsetTop===cells[0].offsetTop&&c.clientWidth>=22);
+  }));
+}
 await page.click('#currentDeviceMode');
 await page.fill('#crunchyPhoneLast4','4567');
 assert.equal(await page.locator('#credentialGate button').isDisabled(),true);
@@ -88,10 +96,17 @@ for(const width of [1280,768,320,375,390]){
   await page.evaluate(()=>document.fonts.ready);
   await page.waitForTimeout(350);
   const [panel,log,title,device,warranty,help,vault]=await page.evaluate(()=>['.otp-step','#sessionActivity','.hero h1','.device-card','.warranty-note','#crunchyroll-help','.vault-card'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+  if(process.env.OTP_PREVIEW)await page.screenshot({path:'otp-page-'+width+'.png',fullPage:true});
+  const overflow=await page.evaluate(()=>[...document.querySelectorAll('.details-columns>.card,.otp-step,.order-strip')].flatMap(el=>{
+    const box=el.getBoundingClientRect();
+    return Array.from(el.children).filter(c=>c.clientWidth&&c.getBoundingClientRect().width>0&&(c.getBoundingClientRect().left<box.left-1||c.getBoundingClientRect().right>box.right+1)).map(c=>c.id||c.className);
+  }));
+  assert.deepEqual(overflow,[],'Overflow at '+width+': '+overflow.join(','));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.ok(await page.locator('#profilePin').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('#profileName').offsetTop-document.querySelector('#profilePin').offsetTop)<3));
   assert.ok(await page.locator('.otp-step em').evaluate(el=>el.offsetHeight<35));
-  if(process.env.OTP_PREVIEW)await page.screenshot({path:'otp-page-'+width+'.png',fullPage:true});
+
   assert.ok(log.y>=panel.bottom-1);
   assert.ok(await page.evaluate(()=>['.session-log-heading h2','.warranty-note summary','#crunchyroll-help summary','[data-request]'].every(s=>getComputedStyle(document.querySelector(s),'::before').maskImage.includes('svg'))));
   for(const selector of ['.warranty-note','#crunchyroll-help']){
@@ -111,7 +126,7 @@ for(const width of [1280,768,320,375,390]){
     assert.ok(Math.abs(device.bottom-panel.bottom)<2 && Math.abs(vault.bottom-panel.bottom)<2);
     assert.ok([help,warranty].every(r=>Math.abs(r.y-log.y)<2&&Math.abs(r.height-log.height)<2));
   }else{
-    assert.ok(vault.bottom<=device.top&&device.bottom<=panel.top&&log.bottom<=warranty.top&&warranty.bottom<=help.top);
+    assert.ok(vault.x>device.x&&Math.abs(vault.top-device.top)<2&&vault.bottom<=panel.top&&device.bottom<=panel.top&&log.bottom<=warranty.top&&warranty.bottom<=help.top);
   }
   assert.ok(Math.abs(title.x+title.width/2-width/2)<3);
 }
