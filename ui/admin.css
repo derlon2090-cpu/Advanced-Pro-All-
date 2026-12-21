@@ -826,3 +826,18 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
  #dashboard tr[data-inventory-id] td:last-child{grid-column:1/-1}
  #dashboard [data-reset-ticket] time{white-space:normal}
 }
+
+.ap-imap-glass-modal .ap-glass-btn--danger {
+  background: rgba(220, 38, 38, 0.10);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #fecaca;
+}
+.ap-imap-glass-modal .ap-glass-btn--danger:hover {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: rgba(248, 113, 113, 0.60);
+}
+.ap-imap-glass-modal .ap-glass-btn--danger.is-confirming {
+  background: rgba(220, 38, 38, 0.28);
+  border-color: rgba(252, 165, 165, 0.85);
+  color: #fff;
+}

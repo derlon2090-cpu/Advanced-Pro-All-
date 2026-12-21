@@ -2788,6 +2788,9 @@ body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
           </svg>
           <span>تشخيص «إيسو» الذكي</span>
         </button>
+        <button type="button" class="ap-glass-btn ap-glass-btn--danger" data-ap-remove-parent-btn>
+          <span>إزالة الحساب الأم</span>
+        </button>
         <span class="ap-imap-live-msg" data-ap-live-msg role="status"></span>
       </div>
       <div class="ap-imap-iso-out" data-ap-iso-out hidden></div>
@@ -2804,10 +2807,11 @@ body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
     if (resyncBtn) {
       resyncBtn.addEventListener('click', async () => {
         if (resyncBtn.disabled) return;
+        if (!accountId) { liveMsg.textContent = 'تعذر تحديد معرّف الحساب (accountId). أعد فتح النافذة بعد تحديث الصفحة.'; return; }
         resyncBtn.disabled = true;
         liveMsg.textContent = 'جاري إعادة المزامنة وفحص الاتصال الفعلي…';
         try {
-          const data = await callOps({ action: 'test_imap_connection', accountId, email });
+          const data = await callOps({ action: 'test_imap_connection', accountId });
           if (data?.ok) {
             titleEl.textContent = REASON_MAP.ok.title;
             descEl.textContent = REASON_MAP.ok.detail;
@@ -2833,13 +2837,14 @@ body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
     if (isoBtn) {
       isoBtn.addEventListener('click', async () => {
         if (isoBtn.disabled) return;
+        if (!accountId) { isoOut.hidden = false; isoOut.textContent = 'تعذر تحديد معرّف الحساب (accountId) لتشغيل فحص إيسو.'; return; }
         isoBtn.disabled = true;
         isoOut.hidden = false;
         isoOut.textContent = 'إيسو يفحص حالة التشفير واتصال رادار IMAP…';
         try {
           const [enc, conn] = await Promise.all([
-            callOps({ action: 'check_imap_encryption', accountId, email }).catch(() => ({})),
-            callOps({ action: 'test_imap_connection', accountId, email }).catch(() => ({}))
+            callOps({ action: 'check_imap_encryption', accountId }).catch(() => ({})),
+            callOps({ action: 'test_imap_connection', accountId }).catch(() => ({}))
           ]);
           const encOk = enc?.ok !== false;
           const connCode = conn?.ok ? 'ok' : String(conn?.code || code).toLowerCase();
@@ -2852,6 +2857,65 @@ body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
           isoOut.textContent = 'تعذر إكمال تشخيص إيسو حالياً؛ تحقق من الاتصال ثم أعد المحاولة.';
         } finally {
           isoBtn.disabled = false;
+        }
+      });
+    }
+
+    const removeBtn = card.querySelector('[data-ap-remove-parent-btn]');
+    if (removeBtn) {
+      let confirmTimer = null;
+      let awaitingConfirm = false;
+      let currentLabel = 'إزالة الحساب الأم';
+      const setLabel = (txt) => {
+        const sp = removeBtn.querySelector('span');
+        if (sp) sp.textContent = txt; else removeBtn.textContent = txt;
+      };
+      const resetConfirm = () => {
+        awaitingConfirm = false;
+        removeBtn.classList.remove('is-confirming');
+        setLabel(currentLabel);
+        if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
+        document.removeEventListener('keydown', onEscCancel, true);
+      };
+      const onEscCancel = (ev) => {
+        if (ev.key === 'Escape' && awaitingConfirm) {
+          ev.stopPropagation();
+          resetConfirm();
+          liveMsg.textContent = 'تم إلغاء عملية الإزالة.';
+        }
+      };
+      removeBtn.addEventListener('click', async () => {
+        if (removeBtn.disabled) return;
+        if (!accountId) {
+          liveMsg.textContent = 'تعذر تحديد معرّف الحساب (emailAccountId). أعد فتح النافذة بعد تحديث الصفحة.';
+          return;
+        }
+        if (!awaitingConfirm) {
+          awaitingConfirm = true;
+          removeBtn.classList.add('is-confirming');
+          setLabel('تأكيد الإزالة (Esc للإلغاء)');
+          liveMsg.textContent = 'اضغط مجدداً للتأكيد: الأولى تؤرشف الحساب وتوقف IMAP، والثانية تحذفه نهائياً إن لم توجد مقاعد.';
+          document.addEventListener('keydown', onEscCancel, true);
+          confirmTimer = setTimeout(() => { if (awaitingConfirm) resetConfirm(); }, 6000);
+          return;
+        }
+        resetConfirm();
+        removeBtn.disabled = true;
+        liveMsg.textContent = 'جاري تنفيذ إزالة الحساب الأم بأمان…';
+        try {
+          const data = await callOps({ action: 'delete_email_account', emailAccountId: accountId });
+          liveMsg.textContent = (data && data.message) ? data.message : 'تعذر تنفيذ الإزالة.';
+          if (data && data.archived && !data.deleted) {
+            currentLabel = 'حذف نهائي من الأرشيف';
+            setLabel(currentLabel);
+          }
+          if (data && (data.archived || data.deleted) && typeof window.loadData === 'function') {
+            await window.loadData();
+          }
+        } catch {
+          liveMsg.textContent = 'تعذر الاتصال بالخادم أثناء إزالة الحساب الأم.';
+        } finally {
+          removeBtn.disabled = false;
         }
       });
     }
