@@ -250,7 +250,20 @@ export default async function handler(request, response) {
       return sendOtp(response,await gate(database,'cancel',assignment.email_account_id,order.id,
         {...consent,binding:order.device_bind_token_hash,window_started_at:start}));
     }
-    if (action === 'poll-otp') await syncAccountImapIfDue(database, assignment.email_account_id);
+    // Restore the persisted state first. A slow mailbox must not delay a confirmed login or reset ticket.
+    const pollWindow=async()=>{
+      const poll=()=>gate(database,'poll',assignment.email_account_id,order.id,
+        {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category});
+      const current=await poll();
+      if(!['waiting','approved','allowed_with_note','revealed'].includes(current.status) ||
+        Date.parse(current.server_now)-Date.parse(current.window_started_at)>600000) return current;
+      const sync=await syncAccountImapIfDue(database,assignment.email_account_id);
+      // Re-read after a mailbox scan, including rejected messages or a concurrent webhook.
+      const latest=sync.synced ? await poll() : current;
+      if(['error','decrypt_failed','lookup_failed','lock_failed'].includes(sync.reason) && latest.status==='waiting')
+        latest.code='MAIL_SYNC_DELAYED';
+      return latest;
+    };
     if (action==='submit-otp-reset') {
       const proof=validateOtpProof(request.body?.proof_image);
       if (!proof.ok) return response.status(proof.status).json({code:proof.code});
@@ -263,8 +276,15 @@ export default async function handler(request, response) {
       return response.status(result.status==='ineligible'?409:200).json({status:result.status,proof_image_attached:true});
     }
     if (order.primary_login_used && !order.reset_login_used) {
-      const ticketResponse=await database(`compensation_requests?select=reset_status,reset_approved_expires_at,decision_reason,proof_image_mime,raw_device_name,raw_os_version,whatsapp_phone&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=eq.otp_device_reset&limit=1`);
-      if (!ticketResponse.ok) return response.status(503).json({status:'unavailable'});
+      const ticketResponse=await database(`compensation_requests?select=reset_status,reset_approved_expires_at,decision_reason,proof_image_mime,raw_device_name,raw_os_version,whatsapp_phone&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=eq.otp_device_reset&limit=1`).catch(()=>null);
+      if (!ticketResponse?.ok) {
+        if(action==='poll-otp'){
+          const current=await pollWindow();
+          if(current.status==='login_confirmed_reset_available')
+            return sendOtp(response,{...current,status:'login_confirmed_reset_unavailable'});
+        }
+        return response.status(503).json({status:'unavailable'});
+      }
       const [ticket]=await ticketResponse.json();
       if (ticket) {
         const summary={proof_image_attached:Boolean(ticket.proof_image_mime),device_name:ticket.raw_device_name,os_version:ticket.raw_os_version,whatsapp_phone:ticket.whatsapp_phone};
@@ -273,9 +293,8 @@ export default async function handler(request, response) {
         if (ticket.reset_status==='approved_ready' && Date.parse(ticket.reset_approved_expires_at)<=Date.now()) return response.status(200).json({status:'reset_approval_expired',...summary});
         if (action==='request-otp' && ticket.reset_status!=='approved_ready') return response.status(403).json({status:'reset_confirmation_required'});
         if (action==='poll-otp' && ticket.reset_status==='approved_ready') {
-          const current=await gate(database,'poll',assignment.email_account_id,order.id,
-            {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category});
-          if (['login_confirmed_reset_available','ready_primary','consent_required'].includes(current.status)) return response.status(200).json({status:'reset_approved_ready',...summary});
+          const current=await pollWindow();
+          if (['login_confirmed_reset_available','ready_primary'].includes(current.status)) return response.status(200).json({status:'reset_approved_ready',...summary});
           return sendOtp(response,current);
         }
         if (action==='request-otp' && ticket.reset_status==='approved_ready') {
@@ -289,7 +308,8 @@ export default async function handler(request, response) {
         }
       } else if (action==='request-otp') return response.status(403).json({status:'reset_confirmation_required'});
     }
-    return sendOtp(response,await gate(database,action==='verify-otp-device'?'verify_device':action==='request-otp'?'request':'poll',assignment.email_account_id,order.id,
+    if(action==='poll-otp') return sendOtp(response,await pollWindow());
+    return sendOtp(response,await gate(database,action==='verify-otp-device'?'verify_device':'request',assignment.email_account_id,order.id,
       {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category,device_label:request.body?.device_label,reset_confirmed:request.body?.reset_confirmed===true}));
   }
   const credentialsPrepared = () => Boolean(!order.vault_frozen && state.active && assignedAccount &&
@@ -316,7 +336,9 @@ export default async function handler(request, response) {
       return response.status(403).json({ code:'PORTAL_HOST_MISMATCH' });
     if (!deviceVerified && order.device_bind_token_hash) return bindingError(response, order);
     if (streaming && (request.body?.accepted!==true || request.body.consent_version!==consent.consent_version ||
-      request.body.consent_text_hash!==consent.consent_text_hash)) return sendOtp(response,{status:'consent_required'});
+      request.body.consent_text_hash!==consent.consent_text_hash)) return response.status(403).json({
+        status:'consent_required',otp_consent:consent,message:'راجع الإقرار الحالي ووافق عليه لفتح الخزنة.'
+      });
     if (order.vault_frozen) return response.status(403).json({message:order.vault_message});
     const phoneLast4 = String(request.body?.phoneLast4 || '').replace(/[ظ -ظ©غ°-غ¹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
     if (!/^[0-9]{4}$/.test(phoneLast4)) return response.status(400).json({ code:'PHONE_LAST4_REQUIRED', message:'ط£ط¯ط®ظ„ ط¢ط®ط± 4 ط£ط±ظ‚ط§ظ… ظ…ظ† ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ط§ظ„ظ…ط³ط¬ظ„ ظپظٹ ط§ظ„ط·ظ„ط¨.' });

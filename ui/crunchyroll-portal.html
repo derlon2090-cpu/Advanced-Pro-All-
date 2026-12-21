@@ -599,12 +599,16 @@
 .otp-step[data-state="ready_primary"] .otp-ready-checks {display:grid;gap:9px;color:#d6deea}
 .otp-ready-checks p:before {content:"✓";display:inline-grid;place-items:center;width:1.45em;height:1.45em;margin-inline-end:8px;background:#3fd496;color:#122c28;border-radius:50%;font-weight:bold}
 #dashboard .otp-step[data-state="ready_primary"] {display:flex;flex-direction:column}
-#dashboard .otp-step[data-state="ready_primary"] [data-request] {
+#dashboard .otp-step:is([data-state="ready_primary"],[data-state="error"],[data-state^="blocked"],[data-state="expired_retryable"],[data-state="login_confirmed_reset_available"]) [data-request] {
   margin-block-start:auto;background:linear-gradient(175deg,#ffffff26,#ffffff0b),#ffffff09;
   border-color:#ffffff30;box-shadow:inset 0 1px 2px #ffffff20;--action:var(--key)
 }
 #dashboard .otp-step[data-state="ready_primary"] [data-request]:before {color:#ff963e;--glyph:var(--gold-key);width:1.35em;height:1.35em}
-#dashboard .otp-step[data-state="ready_primary"] [data-request]:hover {border-color:#f47521}
+#dashboard .otp-step [data-request]:hover {border-color:#f47521}
+#dashboard .otp-step:is([data-state="error"],[data-state^="blocked"],[data-state="expired_retryable"],[data-state="login_confirmed_reset_available"]) [data-request]:before {--glyph:var(--sync);color:#ffc28b}
+#dashboard .otp-step:is([data-state="blocked_country"],[data-state="blocked_device_mismatch"],[data-state="blocked_browser"]) .otp-inner {background:linear-gradient(150deg,#ffad4c1c,#e8842010);border-color:#ffaa5055}
+#dashboard .otp-step:is([data-state="blocked_country"],[data-state="blocked_device_mismatch"],[data-state="blocked_browser"]) [data-notice] {color:#ffca89}
+#dashboard .otp-step:is([data-state^="login_confirmed"],[data-state^="reset_"]) [data-device]:before {content:"✓ ";color:#45d6a3}
 #dashboard .otp-step[data-state="ready_primary"] .otp-ribbon {display:none}
 #dashboard .otp-step[data-state="ready_primary"] .otp-inner {padding:14px;border:1px solid #ffffff20;background:#ffffff0e;border-radius:11px;text-align:center}
 #dashboard .otp-step[data-state="ready_primary"] [data-notice] {color:#f1f5f9}
@@ -821,7 +825,7 @@
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261221-confirmation';
+    import { mountOtp } from '/lib/otp-client.js?v=20261221-refresh';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -833,7 +837,7 @@
     import { detectInAppBrowser } from '/lib/in-app-browser.js';
     import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';
     import { mountIso } from '/lib/iso-bar.js';
-    import { mountCredentialReveal } from '/lib/credential-reveal-client.js';
+    import { mountCredentialReveal } from '/lib/credential-reveal-client.js?v=20261221-consent';
     import { mountSessionLog } from '/lib/session-log-client.js';
     const $=id=>document.getElementById(id);
     let token='',orderData=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,stopCredentialReveal=()=>{},stopSessionLog=()=>{},sessionLogToken='';

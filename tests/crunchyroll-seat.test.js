@@ -159,7 +159,11 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     [accountId,orderId,bindingHash]);
   assert.equal((await pg.query('select status from otp_sessions where account_id=$1',[accountId])).rows[0].status,'approved');
   await pg.exec('rollback');
+  const refreshSql=await readFile(new URL('20261221123000_otp_window_refresh.sql', migrations),'utf8');
+  await pg.exec(refreshSql);
   await pg.exec(await readFile(new URL('20261221103000_otp_account_lock.sql', migrations),'utf8'));
+  await pg.exec(refreshSql);
+  let ticket=null;
   const delivery=async data=>call('mail',null,data);
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
@@ -167,6 +171,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     if(table==='orders')return Response.json([{...(await pg.query('select * from orders where id=$1',[orderId])).rows[0],
       account_assignments:[{email_account_id:accountId,status:'active',email_accounts:account}]}]);
     if(table==='verify_crunchyroll_vault_last4')return Response.json({status:'verified'});
+    if(table==='compensation_requests')return ticket==='offline'?new Response(null,{status:503}):Response.json(ticket?[ticket]:[]);
     if(table==='otp_policy')return Response.json([{allow_browser_login:false}]);
     if(table==='otp_gate'){
       const {p_action,p_order,p_data}=JSON.parse(opts.body);
@@ -183,7 +188,9 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,400);
   for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
-  assert.equal((await api('vault-reveal',{...accept,consent_version:4})).code,403);
+  const stale=await api('vault-reveal',{...accept,consent_version:4});
+  assert.equal(stale.code,403);
+  assert.deepEqual(stale.body.otp_consent,policy);
   const vault=await api('vault-reveal',accept);
   assert.equal(vault.code,200,JSON.stringify(vault.body));
   assert.equal(vault.body.account_email,account.mailbox_alias);
@@ -230,9 +237,22 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal((await delivery(mail('iOS'))).status,'approved');
   assert.equal((await call('poll',second,proof)).status,'busy_lock');
   assert.equal((await api('poll-otp')).body.otp_code,'004321');
+  assert.equal((await call('poll',second,proof)).status,'busy_lock');
+  assert.equal((await call('request',second,proof)).status,'busy_lock');
+  const before=await call('poll',orderId,proof);
+  const newer={...mailEvidence({kind:'login_otp',otp_code:'012987',reported_device_os:'iOS',reported_location:'Riyadh, SA',received_at:new Date().toISOString(),messageId:randomUUID()}),imap_uid:22};
+  assert.equal((await delivery(newer)).status,'approved');
+  assert.equal((await delivery(newer)).status,'duplicate');
+  assert.equal((await delivery({...mail('iOS'),received_at:newer.received_at,imap_uid:21})).status,'older_code');
+  assert.equal((await delivery(mail('Android'))).status,'otp_resend_mismatch');
+  const after=await call('poll',orderId,proof);
+  assert.equal(publicOtp(after).otp_code,'012987');
+  assert.equal(after.remaining,before.remaining);
+  assert.equal(after.reveal_expires_at,before.reveal_expires_at);
+  await pg.query("update otp_sessions set expires_at=now()-interval '1 second' where order_id=$1",[orderId]);
   assert.equal((await call('poll',second,proof)).status,'ready_primary');
   assert.equal((await call('request',second,proof)).status,'waiting');
-  assert.equal((await api('poll-otp')).body.otp_code,'004321');
+  assert.equal((await api('poll-otp')).body.otp_code,'012987');
   assert.equal((await call('poll',second,proof)).sealed,null);
   assert.equal((await call('poll',second,proof)).empty_window_retries,0);
   await pg.exec('rollback');
@@ -264,7 +284,15 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   for(const [device,location,status] of [['iOS','Paris, FR','blocked'],['Android','Riyadh, SA','blocked'],['iOS','Jeddah, SA','allowed_with_note']]){
     await pg.exec("update otp_sessions set expires_at=now()-interval '1 second'");
     await resetTime();await api('request-otp');
+    const prior=(await api('poll-otp')).body;
     assert.equal((await delivery(mail(device,location))).status,status);
+    if(status==='blocked'){
+      const refused=(await api('poll-otp')).body;
+      assert.equal(refused.status,device==='Android'?'blocked_device_mismatch':'blocked_country');
+      assert.equal(refused.remaining,prior.remaining);
+      assert.equal(refused.reset_login_used,false);
+      assert.doesNotMatch(JSON.stringify(refused),/004321|sealed|otp_code|Paris|Android/);
+    }
   }
   const polls=await Promise.all([api('poll-otp'),api('poll-otp')]);
   assert.equal(polls.filter(p=>p.body.otp_code==='004321').length,2);
@@ -300,8 +328,32 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal(seatStatus({...login,bound_stream_device_type:'apple'}).verified,true);
   assert.equal(login.sealed,undefined);
   assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_reset_available');
+  await pg.query("update otp_sessions set consent_hash='old' where order_id=$1",[orderId]);
+  assert.equal((await api('vault-reveal',accept)).code,200);
+  assert.equal((await api('poll-otp')).body.status,'login_confirmed_reset_available');
+  ticket='offline';
+  assert.equal((await api('poll-otp')).body.status,'login_confirmed_reset_unavailable');
+  assert.equal((await api('request-otp')).code,503);
+  ticket={reset_status:'pending_admin',proof_image_mime:'image/jpeg',raw_device_name:'iPhone',raw_os_version:'iOS 18'};
+  const review=(await api('poll-otp')).body;
+  assert.equal(review.status,'reset_pending_admin');
+  assert.equal(review.proof_image_attached,true);
+  ticket={reset_status:'rejected',decision_reason:'test'};
+  assert.equal((await api('poll-otp')).body.status,'reset_rejected');
+  ticket={reset_status:'approved_ready',reset_approved_expires_at:new Date(Date.now()-1000).toISOString()};
+  assert.equal((await api('poll-otp')).body.status,'reset_approval_expired');
+  ticket.reset_approved_expires_at=new Date(Date.now()+86400000).toISOString();
+  assert.equal((await api('poll-otp')).body.status,'reset_approved_ready');
+  assert.equal((await api('request-otp')).body.status,'reset_confirmation_required');
   assert.equal((await call('request',orderId,proof)).status,'reset_confirmation_required');
-  assert.equal((await call('request',orderId,{...proof,reset_confirmed:true})).status,'waiting');
+  const resetWindow=(await api('request-otp',{reset_confirmed:true})).body;
+  assert.equal(resetWindow.status,'waiting');
+  assert.equal(resetWindow.seconds,300);
+  assert.equal((await delivery(mail('Android'))).status,'device_mismatch_otp');
+  const mismatch=(await api('poll-otp')).body;
+  assert.equal(mismatch.status,'blocked_device_mismatch');
+  assert.equal(mismatch.reset_login_used,false);
+  assert.equal((await api('request-otp',{reset_confirmed:true})).body.status,'waiting');
   assert.equal((await delivery(mail('iOS'))).status,'approved');
   assert.equal((await delivery(confirmed())).status,'login_confirmed');
   assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_final');
