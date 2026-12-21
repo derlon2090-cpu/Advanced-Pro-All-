@@ -821,7 +821,7 @@
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261221-lock';
+    import { mountOtp } from '/lib/otp-client.js?v=20261221-confirmation';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -1292,7 +1292,7 @@
           return;
         }
         const status=document.querySelector('[data-otp-panel]').dataset.state;
-        const reason=status==='expired_cooldown'?'لم يصل كود الدخول بعد محاولتين.':status==='blocked_browser'?'وصلني تنبيه دخول من متصفح وأحتاج مراجعة النشاط.':'أحتاج مساعدة في استلام كود الدخول.';
+        const reason=status==='confirmation_timeout'?'وصلني الكود ولم يتحدث تأكيد الدخول.':status==='expired_cooldown'?'لم يصل كود الدخول بعد محاولتين.':status==='blocked_browser'?'وصلني تنبيه دخول من متصفح وأحتاج مراجعة النشاط.':'أحتاج مساعدة في استلام كود الدخول.';
         const text=reason+' رقم الطلب: '+orderData.order.order_number;
         window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');
       };

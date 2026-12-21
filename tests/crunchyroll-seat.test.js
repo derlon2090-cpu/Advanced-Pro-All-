@@ -307,6 +307,27 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.doesNotMatch(JSON.stringify((await pg.query('select metadata from audit_logs')).rows),/004321|https?:|ciphertext/);
 });
 
+test('Arabic login notice matches iOS and country without treating a code or attempt as success',()=>{
+  const subject='تسجيل دخول جديد إلى حسابك في Crunchyroll';
+  const text='قريب Khamis Mushait, SA\niOS';
+  const notice=classifyOtpMail({subject,text});
+  assert.equal(notice.kind,'login_confirmed');
+  const evidence=mailEvidence({...notice,messageId:randomUUID(),received_at:new Date().toISOString()});
+  assert.equal(evidence.family,'apple');
+  assert.equal(evidence.country,'SA');
+  for(const prefix of ['حدثت محاولة تسجيل دخول','كود الدخول: 123456','فشل تسجيل الدخول']){
+    assert.notEqual(classifyOtpMail({subject,text:prefix+'\n'+text}).kind,'login_confirmed');
+  }
+});
+
+test('a revealed code never implies login and the confirmation wait has a server-side deadline',()=>{
+  const session={status:'revealed',window_started_at:'2026-12-21T08:00:00Z',server_now:'2026-12-21T08:10:00Z'};
+  assert.equal(publicOtp(session).status,'revealed');
+  session.server_now='2026-12-21T08:10:01Z';
+  assert.deepEqual(publicOtp(session),{status:'confirmation_timeout'});
+  assert.equal(publicOtp({...session,status:'login_confirmed_reset_available'}).status,'login_confirmed_reset_available');
+});
+
 test('login mail requires trusted domain and isolated code, device and location',()=>{
   assert.equal(classifyOtpMail({subject:'New sign-in on your Crunchyroll account',text:'Device name: iPhone (iOS 18)\nLocation: Riyadh, SA'}).reported_device_os,'iPhone (iOS 18)');
   assert.equal(classifyOtpMail({subject:'Successful login',text:'Location: Riyadh, SA'}).drop_reason,'device_or_location_missing');
