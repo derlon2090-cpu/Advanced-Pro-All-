@@ -63,7 +63,7 @@ const crunchyrollPortal = (await readFile(resolve(root, "ui/crunchyroll-portal.h
   .replace('<!--lookup-footer-->', () => animeLinks(lookupFooter));
 const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "utf8");
 const compensatePortal = await readFile(resolve(root, "ui/compensate-portal.html"), "utf8");
-const localKeySource = await readFile(resolve(root,'ui/local-key.js'),'utf8');
+const localKeySource = (await Promise.all(['local-key','key-eye'].map(name=>readFile(resolve(root,'ui/'+name+'.js'),'utf8')))).join('\n');
 const adminDashboard = (await readFile(resolve(root, "ui/admin-dashboard.html"), "utf8")).replace('/*inline-local-key*/',()=>localKeySource);
 const adminShell = await readFile(resolve(root, "ui/admin-shell.html"), "utf8");
 const quickOpsStyle = `<style>${await readFile(resolve(root, 'ui/quick-ops.css'), 'utf8')}</style>`;

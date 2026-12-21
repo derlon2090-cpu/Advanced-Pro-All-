@@ -1154,6 +1154,8 @@ document.addEventListener('DOMContentLoaded',function(){
       search=find('input[type=search]'),transfer=find('#avTransfer'),dialog=find('#avDialog'),
       openForm=find('#avOpen'),editor=find('#avEditor'),show=find('#avShow'),remove=find('#avRemove'),alertBox=find('[role=alert]');
     const endpoint='/api/admin/operations?_route=authenticator';
+    attachKeyEye(quick.querySelector('input'));
+    const setEditorKey=attachKeyEye(editor.elements.secret);
     const defaultNote=editor.querySelector('.ap-note').textContent;
     const send=body=>api(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
     let clockOffset=0,autoTimer;
@@ -1215,7 +1217,7 @@ document.addEventListener('DOMContentLoaded',function(){
     function reset(){
       clearTimeout(lockTimer);editor.querySelector('.ap-note').textContent=defaultNote;
       openForm.reset();editor.reset();unlock='';current=null;alertBox.textContent='';
-      for(const field of ['password','secret','imap'])editor.elements[field].type='password';
+      for(const field of ['password','imap'])editor.elements[field].type='password';
       show.textContent='إظهار القيم';
     }
     function close(){
@@ -1238,8 +1240,9 @@ document.addEventListener('DOMContentLoaded',function(){
     find('#avAdd').onclick=()=>open(null);
     transfer.onclick=()=>open(null,quick.querySelector('input').value);
     show.onclick=()=>{
-      const reveal=editor.elements.secret.type==='password';
-      for(const field of ['password','secret','imap'])editor.elements[field].type=reveal?'text':'password';
+      const reveal=editor.elements.password.type==='password';
+      setEditorKey(reveal);
+      for(const field of ['password','imap'])editor.elements[field].type=reveal?'text':'password';
       show.textContent=reveal?'إخفاء القيم':'إظهار القيم';
     };
     async function perform(button,task){

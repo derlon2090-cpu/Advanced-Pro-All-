@@ -1,5 +1,6 @@
 const find=s=>document.querySelector(s);
 const form=find('form'),input=find('input'),output=find('output'),copy=find('section button'),msg=find('#msg');
+const setKeyVisible=attachKeyEye(input);
 const end=Number(document.body.dataset.end);
 let offset=Number(document.body.dataset.now)-Date.now();
 const syncedTime=()=>Date.now()+offset;
@@ -61,4 +62,4 @@ copy.onclick=async()=>{if(syncedTime()>=Math.min(end,expires))return;
 };
 window.addEventListener('pagehide',()=>{if(closed)return;clear();input.value=''});
 window.addEventListener('pageshow',()=>{if(syncedTime()>=end)location.reload();else check()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){check();tick()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setKeyVisible(false);else{check();tick()}});
