@@ -1715,122 +1715,456 @@ document.addEventListener('DOMContentLoaded',function(){
   function showImapSettings(id){
     const account=(state.data.accounts||[]).find(item=>item.id===id);
     if(!account)return;
-    const canDisconnect=account.imap_configured===true&&!account.imap_status_read_failed;
-    openModal('حالة IMAP — '+esc(account.mailbox_alias),
-      '<div id="apImapStatus" dir="rtl">'+imapStatusBadge(account)+
-      '<div class="ap-row-actions"><button class="ap-btn small" type="button" data-check-encryption>فحص التشفير</button>'+
-      (canDisconnect?'<button class="ap-btn small danger" type="button" data-disconnect>إلغاء ربط IMAP</button>':'')+'</div>'+
-      '<p class="ap-result" role="status"></p></div>');
-    const panel=document.getElementById('apImapStatus');
-    const check=panel.querySelector('[data-check-encryption]');
-    const button=panel.querySelector('[data-disconnect]'),message=panel.querySelector('[role=status]');
+    const DIAG_MAP={
+      imap_not_configured:{tone:'warn',shortLabel:'غير مفعّل (imap_not_configured)',title:'تعطل رادار بريد الموافقات — '+account.mailbox_alias+': imap_not_configured',detail:'لا توجد كلمة مرور تطبيق IMAP مربوطة بهذا الحساب أو تم إلغاء ربطه؛ لن يتم سحب رموز التحقق تلقائياً.',fix:'اضغط «ربط IMAP» وأدخل كلمة مرور التطبيق (16 حرفاً) من حساب Google ثم اضغط «إعادة المزامنة».'},
+      disabled:{tone:'warn',shortLabel:'غير مفعّل (imap_not_configured)',title:'تعطل رادار بريد الموافقات — '+account.mailbox_alias+': imap_not_configured',detail:'لا يوجد ربط IMAP مفعّل لهذا الحساب حالياً.',fix:'اضغط «ربط IMAP» لإضافة كلمة مرور التطبيق ثم شغّل «إعادة المزامنة».'},
+      auth_failed:{tone:'bad',shortLabel:'فشل مصادقة Gmail IMAP',title:'فشل مصادقة Gmail IMAP ('+account.mailbox_alias+': auth_failed)',detail:'رُفض تسجيل الدخول — غالباً أُلغيت كلمة مرور التطبيق أو تغيّرت كلمة مرور الحساب أو تعطّل IMAP.',fix:'أنشئ App Password جديداً من أمان Google وتأكد من تفعيل IMAP ثم أعد الربط.'},
+      decrypt_failed:{tone:'bad',shortLabel:'تعذّر فك التشفير',title:'تعذّر فك تشفير بيانات الربط (decrypt_failed)',detail:'مفتاح التشفير الحالي لا يطابق المفتاح الذي شُفّرت به كلمة مرور التطبيق.',fix:'راجع IMAP_ENCRYPTION_KEY في Vercel Production ثم أعد ربط الحساب عبر «ربط IMAP».'},
+      missing_key:{tone:'bad',shortLabel:'مفتاح التشفير غير مهيّأ',title:'مفتاح التشفير مفقود على الخادم (missing_key)',detail:'متغير IMAP_ENCRYPTION_KEY غير مضبوط أو غير صالح في بيئة الخادم.',fix:'أضف IMAP_ENCRYPTION_KEY (32 بايت Base64) في Vercel ثم أعد النشر.'},
+      timeout:{tone:'warn',shortLabel:'انتهت مهلة الاتصال',title:'انتهت مهلة الاتصال بخادم Google IMAP (timeout)',detail:'لم يستجب imap.gmail.com ضمن المهلة المحددة.',fix:'انتظر لحظات واضغط «إعادة المزامنة» للتحقق مجدداً.'},
+      connection_failed:{tone:'warn',shortLabel:'تعذّر الاتصال بخادم البريد',title:'تعذّر الاتصال بخادم Google IMAP (connection_failed)',detail:'تعذّر الوصول لخادم البريد أو إكمال فحص الاتصال في الوقت الحالي.',fix:'أعد المحاولة عبر «إعادة المزامنة»؛ وإذا تكرر الخطأ راجع سجلات Vercel.'},
+      status_read_failed:{tone:'bad',shortLabel:'تعذّر قراءة حالة الربط',title:'تعذّر قراءة حالة IMAP من قاعدة البيانات (status_read_failed)',detail:'فشل الاستعلام المباشر عن حالة التشفير أو آخر فحص في Supabase.',fix:'اضغط «فحص التشفير» أو «إعادة المزامنة» وتأكد من سلامة قاعدة البيانات.'},
+      needs_initial_check:{tone:'warn',shortLabel:'بانتظار أول فحص فعلي',title:'الحساب مربوط — بانتظار فحص الاتصال الفعلي',detail:'تم حفظ بيانات الربط لكن لم يُسجّل فحص دخول فعلي مع خادم Google IMAP بعد.',fix:'اضغط «إعادة المزامنة» أو «تشخيص إيسو الذكي» لتأكيد صلاحية الاتصال.'},
+      stale_sync:{tone:'warn',shortLabel:'مزامنة قديمة (> 24 ساعة)',title:'مرتبط — يُنصح بإعادة المزامنة (stale_sync)',detail:'مرّ أكثر من 24 ساعة على آخر فحص ناجح للاتصال الفعلي.',fix:'اضغط «إعادة المزامنة» للتأكد من استمرار عمل كلمة مرور التطبيق.'},
+      ok:{tone:'good',shortLabel:'رادار البريد يعمل بكفاءة',title:'رادار بريد الموافقات يعمل بكفاءة',detail:'الاتصال الفعلي سليم والحساب جاهز لسحب رموز التحقق تلقائياً.',fix:'لا يلزم أي إجراء حالياً.'}
+    };
     const when=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Riyadh'});
+    const syncIso=item=>item&&(item.imap_last_checked_at||item.health_checked_at)||null;
+    const formatAge=iso=>{
+      if(!iso)return 'لم تتم مزامنة بعد';
+      const ts=Date.parse(iso);
+      if(!Number.isFinite(ts))return 'غير محدد';
+      const mins=Math.max(0,Math.floor((Date.now()-ts)/60000));
+      if(mins<1)return 'الآن (أقل من دقيقة)';
+      if(mins===1)return 'منذ دقيقة';
+      if(mins===2)return 'منذ دقيقتين';
+      if(mins<60)return 'منذ '+mins+' دقيقة';
+      const hrs=Math.floor(mins/60);
+      if(hrs===1)return 'منذ ساعة';
+      if(hrs===2)return 'منذ ساعتين';
+      if(hrs<24)return 'منذ '+hrs+' ساعة';
+      const days=Math.floor(hrs/24);
+      if(days===1)return 'منذ يوم';
+      if(days===2)return 'منذ يومين';
+      return 'منذ '+days+' يوم';
+    };
+    const resolveCode=(item,override)=>{
+      if(override)return String(override).toLowerCase();
+      if(item.imap_status_read_failed)return 'status_read_failed';
+      if(item.imapDiagnostic==='needs_update')return 'decrypt_failed';
+      if(item.imapDiagnostic==='error')return 'connection_failed';
+      if(item.health_failure_reason)return String(item.health_failure_reason).trim().toLowerCase();
+      if(item.imap_configured!==true)return 'imap_not_configured';
+      if(!item.imap_last_checked_at)return 'needs_initial_check';
+      const ts=Date.parse(item.imap_last_checked_at);
+      if(Number.isFinite(ts)&&Date.now()-ts>86400000)return 'stale_sync';
+      return 'ok';
+    };
+    const getDiag=code=>{
+      if(Object.hasOwn(DIAG_MAP,code))return DIAG_MAP[code];
+      return {tone:'warn',shortLabel:'يحتاج مراجعة ('+code+')',title:'عطل في رادار بريد الموافقات — '+account.mailbox_alias+': '+code,detail:'سُجّل رمز حالة يتطلب مراجعة اتصال البريد أو إعدادات IMAP.',fix:'اضغط «تشخيص إيسو الذكي» ثم أعد المزامنة أو أعد ربط الحساب.'};
+    };
+    const ICON_SYNC='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_SHIELD='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.5-7 10-4-1.5-7-5.4-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 12l1.8 1.8 3.5-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_LINK='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    const ICON_ISO='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2l2.3 6.7L21 11l-6.7 2.3L12 20l-2.3-6.7L3 11l6.7-2.3L12 2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+    const ICON_TRASH='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const canDisconnect=account.imap_configured===true&&!account.imap_status_read_failed;
+    const removeDefaultLabel=account.archived_at?'حذف نهائي من الأرشيف':'إزالة الحساب الأم';
+
+    openModal('حالة IMAP — '+esc(account.mailbox_alias),
+      '<div id="apImapStatus" class="ap-imap-glass" dir="rtl">'+
+        '<div class="ap-imap-top">'+
+          '<div class="ap-imap-badge-slot">'+imapStatusBadge(account)+'</div>'+
+          '<div class="ap-imap-actions">'+
+            '<button class="ap-glass-btn ap-glass-btn--primary" type="button" data-ap-resync>'+ICON_SYNC+'<span>إعادة المزامنة</span></button>'+
+            '<button class="ap-glass-btn" type="button" data-check-encryption>'+ICON_SHIELD+'<span>فحص التشفير</span></button>'+
+            '<button class="ap-glass-btn" type="button" data-connect-imap>'+ICON_LINK+'<span>ربط IMAP</span></button>'+
+            (canDisconnect?'<button class="ap-glass-btn ap-glass-btn--danger" type="button" data-disconnect><span>إلغاء ربط IMAP</span></button>':'')+
+          '</div>'+
+        '</div>'+
+        '<div class="ap-imap-diag-grid">'+
+          '<section class="ap-imap-card" data-diag-box>'+
+            '<div class="ap-imap-label">حالة رادار البريد وسبب الفحص</div>'+
+            '<div class="ap-imap-diag-title" data-diag-title></div>'+
+            '<p class="ap-imap-diag-desc" data-diag-desc></p>'+
+            '<p class="ap-imap-diag-fix" data-diag-fix></p>'+
+          '</section>'+
+          '<section class="ap-imap-card ap-imap-card--meta">'+
+            '<div class="ap-imap-label">تقدير عمر المزامنة</div>'+
+            '<div class="ap-imap-age" data-sync-age></div>'+
+            '<div class="ap-imap-time" data-sync-time></div>'+
+            '<div class="ap-imap-code" data-sync-code></div>'+
+          '</section>'+
+        '</div>'+
+        '<div class="ap-imap-footer">'+
+          '<button class="ap-glass-btn ap-glass-btn--iso" type="button" data-ap-iso>'+ICON_ISO+'<span>تشخيص «إيسو» الذكي</span></button>'+
+          '<button class="ap-glass-btn ap-glass-btn--danger-soft" type="button" data-ap-remove-parent>'+ICON_TRASH+'<span>'+removeDefaultLabel+'</span></button>'+
+        '</div>'+
+        '<section class="ap-imap-iso-report" data-iso-report hidden></section>'+
+        '<p class="ap-result ap-imap-live" role="status"></p>'+
+      '</div>');
+
+    const panel=document.getElementById('apImapStatus');
+    if(!panel)return;
+    const actionsRow=panel.querySelector('.ap-imap-actions');
+    const resyncBtn=panel.querySelector('[data-ap-resync]');
+    const checkBtn=panel.querySelector('[data-check-encryption]');
+    const connectBtn=panel.querySelector('[data-connect-imap]');
+    let disconnectBtn=panel.querySelector('[data-disconnect]');
+    const isoBtn=panel.querySelector('[data-ap-iso]');
+    const removeBtn=panel.querySelector('[data-ap-remove-parent]');
+    const diagBox=panel.querySelector('[data-diag-box]');
+    const diagTitle=panel.querySelector('[data-diag-title]');
+    const diagDesc=panel.querySelector('[data-diag-desc]');
+    const diagFix=panel.querySelector('[data-diag-fix]');
+    const ageEl=panel.querySelector('[data-sync-age]');
+    const timeEl=panel.querySelector('[data-sync-time]');
+    const codeEl=panel.querySelector('[data-sync-code]');
+    const isoReport=panel.querySelector('[data-iso-report]');
+    const message=panel.querySelector('[role=status]');
+
     function showResult(label,tone,at=new Date()){
-      const badge=document.createElement('span'),time=document.createElement('time');
-      badge.className='ap-badge '+tone;
+      const badge=document.createElement('span');
+      const time=document.createElement('time');
+      badge.className='ap-badge '+(tone||'');
       badge.textContent=label;
       time.className='ap-health-meta';
-      time.dateTime=at.toISOString();
-      time.textContent=when.format(at)+' بتوقيت الرياض';
+      const validAt=at instanceof Date&&Number.isFinite(at.getTime())?at:new Date();
+      time.dateTime=validAt.toISOString();
+      time.textContent=when.format(validAt)+' بتوقيت الرياض';
       message.replaceChildren(badge,time);
     }
-    function updateDiagnostic(status){
+
+    function setBusy(busy){
+      [resyncBtn,checkBtn,connectBtn,disconnectBtn,isoBtn,removeBtn].forEach(btn=>{if(btn)btn.disabled=busy});
+    }
+
+    function getAccountRefs(){
       const current=(state.data.accounts||[]).find(item=>item.id===id);
-      for(const item of [account,current])if(item){
-        item.imapDiagnostic=status;
-        if(status!=='error'){
-          item.imap_status_read_failed=false;
-          item.imap_configured=status!=='disabled';
-          if(!item.imap_configured)item.imap_last_checked_at=null;
-        }
-      }
-      panel.querySelector('.ap-imap-info').outerHTML=imapStatusBadge(account);
+      return current&&current!==account?[account,current]:[account];
+    }
+
+    function syncBadges(){
+      const oldBadge=panel.querySelector('.ap-imap-info');
+      if(oldBadge)oldBadge.outerHTML=imapStatusBadge(account);
       for(const row of document.querySelectorAll('[data-inventory-id]')){
         const badge=row.querySelector('.ap-imap-info');
         if(row.dataset.inventoryId===String(id)&&badge)badge.outerHTML=imapStatusBadge(account);
       }
-      applyImapFilter();
-      showConfirmedGmailStatus();
+      if(typeof applyImapFilter==='function')applyImapFilter();
+      if(typeof showConfirmedGmailStatus==='function')showConfirmedGmailStatus();
     }
-    check.onclick=async function(){
-      check.disabled=connectBtn.disabled=true;
-      if(button)button.disabled=true;
+
+    function renderDiag(overrideCode){
+      const code=resolveCode(account,overrideCode);
+      const info=getDiag(code);
+      const iso=syncIso(account);
+      diagBox.dataset.tone=info.tone;
+      diagTitle.textContent=info.title;
+      diagDesc.textContent=info.detail;
+      diagFix.textContent='الإجراء المقترح: '+info.fix;
+      ageEl.textContent=formatAge(iso);
+      timeEl.textContent=iso&&Number.isFinite(Date.parse(iso))?when.format(new Date(iso))+' بتوقيت الرياض':'لم يُسجّل فحص اتصال فعلي بعد';
+      codeEl.textContent=account.mailbox_alias+' • '+code;
+    }
+
+    function updateDiagnostic(status){
+      for(const item of getAccountRefs()){
+        item.imapDiagnostic=status;
+        if(status!=='error'){
+          item.imap_status_read_failed=false;
+          item.imap_configured=status!=='disabled';
+          if(!item.imap_configured){
+            item.imap_last_checked_at=null;
+            item.health_failure_reason='imap_not_configured';
+          }else if(status==='valid'){
+            item.health_failure_reason=null;
+          }
+        }
+      }
+      syncBadges();
+      renderDiag(status==='needs_update'?'decrypt_failed':status==='disabled'?'imap_not_configured':status==='error'?'connection_failed':undefined);
+    }
+
+    function addIsoRow(parent,label,value,tone){
+      const row=document.createElement('div');
+      row.className='ap-imap-iso-row';
+      const k=document.createElement('strong');
+      k.textContent=label+': ';
+      const v=document.createElement('span');
+      if(tone)v.dataset.tone=tone;
+      v.textContent=value;
+      row.append(k,v);
+      parent.appendChild(row);
+    }
+
+    function bindDisconnect(btn){
+      if(!btn)return;
+      btn.onclick=async function(){
+        if(!confirm('إلغاء ربط IMAP وحذف كلمة مرور التطبيق للحساب '+account.mailbox_alias+'؟'))return;
+        setBusy(true);
+        message.textContent='جارٍ إلغاء الربط…';
+        try{
+          const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
+            body:JSON.stringify({action:'disconnect_imap',accountId:id})});
+          if(!result||result.imap_configured!==false||result.imap_status_read_failed!==false)throw new Error();
+          updateDiagnostic('disabled');
+          btn.remove();
+          disconnectBtn=null;
+          showResult('تم إلغاء ربط IMAP.','');
+        }catch{
+          showResult('تعذّر تأكيد إلغاء الربط. حدّث الصفحة للتحقق.','orange');
+        }finally{setBusy(false)}
+      };
+    }
+
+    function ensureDisconnectBtn(){
+      if(disconnectBtn&&document.body.contains(disconnectBtn))return;
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='ap-glass-btn ap-glass-btn--danger';
+      btn.dataset.disconnect='';
+      const sp=document.createElement('span');
+      sp.textContent='إلغاء ربط IMAP';
+      btn.appendChild(sp);
+      actionsRow.appendChild(btn);
+      disconnectBtn=btn;
+      bindDisconnect(btn);
+    }
+
+    bindDisconnect(disconnectBtn);
+    renderDiag();
+
+    resyncBtn.onclick=async function(){
+      setBusy(true);
+      resyncBtn.classList.add('is-spinning');
+      message.textContent='جارٍ إعادة المزامنة وفحص الدخول الفعلي مع Google IMAP…';
+      try{
+        const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({action:'test_imap_connection',accountId:id})});
+        const checkedAt=result&&Number.isFinite(Date.parse(result.checked_at))?new Date(result.checked_at):new Date();
+        if(result&&result.verified===true){
+          for(const item of getAccountRefs()){
+            item.imap_configured=true;
+            item.imap_status_read_failed=false;
+            item.imap_last_checked_at=checkedAt.toISOString();
+            item.imapDiagnostic='valid';
+            item.health_failure_reason=null;
+          }
+          ensureDisconnectBtn();
+          syncBadges();
+          renderDiag('ok');
+          showResult('تمت إعادة المزامنة بنجاح — الاتصال سليم','good',checkedAt);
+        }else{
+          const rawCode=String(result&&result.code||'connection_failed').toLowerCase();
+          const errCode=rawCode==='disabled'?'imap_not_configured':rawCode;
+          for(const item of getAccountRefs()){
+            item.health_failure_reason=errCode;
+            if(result&&Number.isFinite(Date.parse(result.checked_at)))item.imap_last_checked_at=checkedAt.toISOString();
+            if(errCode==='imap_not_configured')item.imap_configured=false;
+          }
+          syncBadges();
+          renderDiag(errCode);
+          showResult(getDiag(errCode).shortLabel,errCode==='imap_not_configured'?'':'orange',checkedAt);
+        }
+      }catch(error){
+        showResult(error&&error.status===429?'أعد المحاولة بعد دقيقة.':'تعذّرت إعادة المزامنة حالياً.','orange');
+      }finally{
+        resyncBtn.classList.remove('is-spinning');
+        setBusy(false);
+      }
+    };
+
+    checkBtn.onclick=async function(){
+      setBusy(true);
       message.textContent='جارٍ فحص التشفير…';
       try{
         const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({action:'check_imap_encryption',accountId:id})});
-        const labels={valid:['سليم','good'],needs_update:['يحتاج تحديث','orange'],disabled:['غير مفعّل','']};
-        if(!Object.hasOwn(labels,result.status)||!Number.isFinite(Date.parse(result.checked_at)))throw new Error();
+        const labels={valid:['التشفير سليم','good'],needs_update:['يحتاج تحديث المفتاح','orange'],disabled:['غير مفعّل','']};
+        if(!result||!Object.hasOwn(labels,result.status)||!Number.isFinite(Date.parse(result.checked_at)))throw new Error();
         const [label,tone]=labels[result.status];
         updateDiagnostic(result.status);
         showResult(label,tone,new Date(result.checked_at));
       }catch(error){
-        if(error.status!==429)updateDiagnostic('error');
-        showResult(error.status===429?'أعد المحاولة بعد دقيقة.':'تعذّر فحص التشفير. حاول مجددًا.','orange');
-      }finally{
-        check.disabled=connectBtn.disabled=false;
-        if(button)button.disabled=false;
-      }
+        if(!error||error.status!==429)updateDiagnostic('error');
+        showResult(error&&error.status===429?'أعد المحاولة بعد دقيقة.':'تعذّر فحص التشفير. حاول مجددًا.','orange');
+      }finally{setBusy(false)}
     };
-    const connectBtn=document.createElement('button');
-    connectBtn.type='button';
-    connectBtn.className='ap-btn small';
-    connectBtn.textContent='ربط IMAP';
+
     connectBtn.onclick=async function(){
       let raw=prompt('أدخل كلمة مرور التطبيق (16 حرفاً) لحساب '+account.mailbox_alias+':');
       if(!raw)return;
       let clean=raw.replace(/\s+/g,'');
       raw=null;
-      if(clean.length!==16){clean=null;showResult('كلمة مرور التطبيق يجب أن تكون 16 حرفاً.','orange');return;}
-      connectBtn.disabled=true;
-      check.disabled=true;
-      if(button)button.disabled=true;
+      if(clean.length!==16){clean=null;showResult('كلمة مرور التطبيق يجب أن تكون 16 حرفاً.','orange');return}
+      setBusy(true);
       message.textContent='جارٍ حفظ الربط…';
       try{
         const pending=api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({action:'connect_imap',accountId:id,appPassword:clean})});
         clean=null;
         const result=await pending;
-        if(result.imap_configured!==true||result.imap_status_read_failed!==false)throw new Error();
-        const current=(state.data.accounts||[]).find(item=>item.id===id);
-        for(const item of [account,current])if(item){
+        if(!result||result.imap_configured!==true||result.imap_status_read_failed!==false)throw new Error();
+        for(const item of getAccountRefs()){
           item.imap_configured=true;
           item.imap_last_checked_at=null;
           item.imap_status_read_failed=false;
+          item.imapDiagnostic=undefined;
+          item.health_failure_reason=null;
         }
-        panel.querySelector('.ap-imap-info').outerHTML=imapStatusBadge(account);
-        document.querySelectorAll('[data-inventory-id]').forEach(row=>{
-          const badge=row.querySelector('.ap-imap-info');
-          if(row.getAttribute('data-inventory-id')===id&&badge)badge.outerHTML=imapStatusBadge(account);
-        });
-        showResult('تم ربط IMAP.','good');
-      }catch{
-        showResult('تعذّر حفظ الربط.','orange');
+        ensureDisconnectBtn();
+        syncBadges();
+        renderDiag('needs_initial_check');
+        showResult('تم ربط IMAP — اضغط «إعادة المزامنة» للتحقق.','good');
+      }catch(error){
+        showResult(error&&error.message?error.message:'تعذّر حفظ الربط.','orange');
       }finally{
         clean=null;
-        connectBtn.disabled=false;
-        check.disabled=false;
-        if(button)button.disabled=false;
+        setBusy(false);
       }
     };
-    check.insertAdjacentElement('afterend',connectBtn);
-    if(!canDisconnect)return;
-    button.onclick=async function(){
-      if(!confirm('إلغاء ربط IMAP وحذف كلمة مرور التطبيق للحساب '+account.mailbox_alias+'؟'))return;
-      button.disabled=true;
-      check.disabled=connectBtn.disabled=true;
-      message.textContent='جارٍ إلغاء الربط…';
+
+    isoBtn.onclick=async function(){
+      setBusy(true);
+      isoReport.hidden=false;
+      const loadingHead=document.createElement('div');
+      loadingHead.className='ap-imap-iso-head';
+      loadingHead.textContent='إيسو يفحص سلامة التشفير واتصال رادار IMAP الفعلي…';
+      isoReport.replaceChildren(loadingHead);
+      try{
+        const [encS,connS]=await Promise.allSettled([
+          api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'check_imap_encryption',accountId:id})}),
+          api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test_imap_connection',accountId:id})})
+        ]);
+        const head=document.createElement('div');
+        head.className='ap-imap-iso-head';
+        head.textContent='تقرير تشخيص «إيسو» الذكي (ISO AI)';
+        const frag=document.createDocumentFragment();
+        frag.appendChild(head);
+
+        let encText='تعذّر الفحص';
+        let encTone='warn';
+        if(encS.status==='fulfilled'&&encS.value){
+          const st=encS.value.status;
+          if(st==='valid'){encText='سليم ومطابق للمفتاح الحالي';encTone='good'}
+          else if(st==='needs_update'){encText='يحتاج تحديث المفتاح (decrypt_failed)';encTone='bad'}
+          else if(st==='disabled'){encText='لا يوجد سر مشفّر محفوظ (غير مفعّل)';encTone='warn'}
+        }else if(encS.status==='rejected'&&encS.reason&&encS.reason.status===429){
+          encText='تجاوز حد الطلبات مؤقتاً — أعد المحاولة بعد دقيقة';
+        }
+        addIsoRow(frag,'سلامة التشفير',encText,encTone);
+
+        let finalCode=resolveCode(account);
+        let connText='تعذّر الفحص';
+        let connTone='warn';
+        if(connS.status==='fulfilled'&&connS.value){
+          const r=connS.value;
+          const ts=Number.isFinite(Date.parse(r.checked_at))?new Date(r.checked_at):new Date();
+          if(r.verified===true){
+            finalCode='ok';
+            connText='متصل وسليم مع Google IMAP';
+            connTone='good';
+            for(const item of getAccountRefs()){
+              item.imap_configured=true;
+              item.imap_status_read_failed=false;
+              item.imap_last_checked_at=ts.toISOString();
+              item.imapDiagnostic='valid';
+              item.health_failure_reason=null;
+            }
+            ensureDisconnectBtn();
+          }else{
+            const rc=String(r.code||'connection_failed').toLowerCase();
+            finalCode=rc==='disabled'?'imap_not_configured':rc;
+            connText=getDiag(finalCode).shortLabel;
+            connTone=finalCode==='imap_not_configured'?'warn':'bad';
+            for(const item of getAccountRefs()){
+              item.health_failure_reason=finalCode;
+              if(Number.isFinite(Date.parse(r.checked_at)))item.imap_last_checked_at=ts.toISOString();
+              if(finalCode==='imap_not_configured')item.imap_configured=false;
+            }
+          }
+          syncBadges();
+          renderDiag(finalCode);
+        }else if(connS.status==='rejected'&&connS.reason){
+          connText=connS.reason.status===429?'تجاوز حد الطلبات مؤقتاً — أعد المحاولة بعد دقيقة':(connS.reason.message||'تعذّر الاتصال بالخادم');
+        }
+        const diag=getDiag(finalCode);
+        addIsoRow(frag,'الاتصال الفعلي',connText,connTone);
+        addIsoRow(frag,'التشخيص والسبب',diag.title,diag.tone);
+        addIsoRow(frag,'الإجراء المقترح',diag.fix,'');
+        isoReport.replaceChildren(frag);
+      }finally{setBusy(false)}
+    };
+
+    let awaitingRemoveConfirm=false;
+    let removeTimer=null;
+    let removeLabel=removeDefaultLabel;
+    const setRemoveLabel=txt=>{
+      const sp=removeBtn.querySelector('span');
+      if(sp)sp.textContent=txt;
+    };
+    const onEsc=ev=>{
+      if(!document.body.contains(panel)){document.removeEventListener('keydown',onEsc,true);return}
+      if(ev.key==='Escape'&&awaitingRemoveConfirm){
+        ev.stopPropagation();
+        resetRemove();
+        message.textContent='تم إلغاء عملية إزالة الحساب الأم.';
+      }
+    };
+    const resetRemove=()=>{
+      awaitingRemoveConfirm=false;
+      removeBtn.classList.remove('is-confirming');
+      setRemoveLabel(removeLabel);
+      if(removeTimer){clearTimeout(removeTimer);removeTimer=null}
+      document.removeEventListener('keydown',onEsc,true);
+    };
+    removeBtn.onclick=async function(){
+      if(removeBtn.disabled)return;
+      if(!awaitingRemoveConfirm){
+        awaitingRemoveConfirm=true;
+        removeBtn.classList.add('is-confirming');
+        setRemoveLabel('تأكيد الإزالة (Esc للإلغاء)');
+        message.textContent='الضغطة الأولى تؤرشف الحساب وتوقف IMAP، والثانية تحذفه نهائياً عند خلوه من المقاعد.';
+        document.addEventListener('keydown',onEsc,true);
+        removeTimer=setTimeout(()=>{if(awaitingRemoveConfirm)resetRemove()},6000);
+        return;
+      }
+      resetRemove();
+      setBusy(true);
+      message.textContent='جارٍ تنفيذ إزالة الحساب الأم بأمان…';
       try{
         const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
-          body:JSON.stringify({action:'disconnect_imap',accountId:id})});
-        if(result.imap_configured!==false||result.imap_status_read_failed!==false)throw new Error();
-        updateDiagnostic('disabled');
-        button.remove();
-        showResult('تم إلغاء ربط IMAP.','');
-      }catch{
-        button.disabled=false;
-        showResult('تعذّر تأكيد إلغاء الربط. حدّث الصفحة للتحقق.','orange');
-      }finally{check.disabled=connectBtn.disabled=false}
+          body:JSON.stringify({action:'delete_email_account',emailAccountId:id})});
+        if(result&&result.deleted){
+          showResult(result.message||'تم حذف الحساب الأم نهائياً.','good');
+          if(typeof toast==='function')toast('تم حذف الحساب الأم نهائياً.');
+          setTimeout(()=>{closeModal();reloadData()},450);
+          return;
+        }
+        if(result&&result.archived){
+          for(const item of getAccountRefs()){
+            item.archived_at=new Date().toISOString();
+            item.is_active=false;
+            item.imap_configured=false;
+            item.imap_last_checked_at=null;
+            item.health_failure_reason='imap_not_configured';
+          }
+          removeLabel='حذف نهائي من الأرشيف';
+          setRemoveLabel(removeLabel);
+          if(disconnectBtn){disconnectBtn.remove();disconnectBtn=null}
+          syncBadges();
+          renderDiag('imap_not_configured');
+          showResult(result.message||'تمت أرشفة الحساب وإيقاف ربط IMAP.','orange');
+          await reloadData();
+          return;
+        }
+        showResult(result&&result.message?result.message:'تعذّر إتمام الإزالة.','orange');
+      }catch(error){
+        showResult(error&&error.message?error.message:'تعذّرت إزالة الحساب الأم.','orange');
+      }finally{setBusy(false)}
     };
   }
   function decorateCooldownActions(){var p=document.getElementById('apPanel');if(!p)return;(state.data.orders||[]).forEach(function(order){if(!order.cooldown_until||new Date(order.cooldown_until)<=new Date())return;var reset=p.querySelector('[data-reset="'+order.id+'"]');if(!reset||p.querySelector('[data-unlock="'+order.id+'"]'))return;reset.insertAdjacentHTML('beforebegin','<button class="ap-btn small primary" data-unlock="'+order.id+'">فك تجميد 12 ساعة</button> ');p.querySelector('[data-unlock="'+order.id+'"]').onclick=async function(){var b=this;setSaving(b,true,'جارِ فك التجميد…');try{await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'unlock_security_cooldown',orderId:order.id})});toast('تم فك التجميد الأمني للطلب.');await reloadData()}catch(e){toast(e.message,true);setSaving(b,false,'فك تجميد 12 ساعة',true)}}})}
@@ -2590,14 +2924,6 @@ document.addEventListener('DOMContentLoaded',function(){
   if(host())load();
 });
 
-window.apResyncImap = async function(accountId){
-  try {
-    const res = await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'test_imap_connection',accountId})});
-    const data = await res.json().catch(()=>({}));
-    if (typeof loadData === 'function') await loadData();
-    return data;
-  } catch { return { ok:false, message:'تعذرت إعادة المزامنة.' }; }
-};
 
 </script>
 <style>
@@ -2655,288 +2981,3 @@ body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
 .ap-notification-item{cursor:default}.ap-notification-copy{min-width:0}.ap-notification-actions{display:flex;gap:7px;align-items:center;margin-top:9px}.ap-notification-actions .ap-btn{min-height:32px;padding:5px 9px}.ap-notification-actions [data-read-notification]{margin-inline-start:auto;min-width:34px}.ap-notification-filters .ap-btn{font-size:.62rem}.ap-modal:has(.ap-notification-toolbar) .ap-notification-actions .ap-btn:not(.primary){color:#f8fafc;border-color:rgba(255,255,255,.18)}
 
 </style>
-<!-- AP_IMAP_GLASS_ENHANCER_START -->
-<script>
-(() => {
-  const REASON_MAP = {
-    imap_not_configured: {
-      title: 'تعطل رادار بريد الموافقات (imap_not_configured)',
-      detail: 'الحساب غير مربوط بكلمة مرور تطبيق IMAP أو تم إلغاء ربطه؛ لن يتم سحب رموز التحقق تلقائياً حتى يتم الربط.',
-      fix: 'اضغط «ربط IMAP» وأدخل كلمة مرور التطبيق (16 حرفاً) من حساب Google ثم اضغط «إعادة المزامنة».'
-    },
-    auth_failed: {
-      title: 'فشل مصادقة Gmail IMAP (auth_failed)',
-      detail: 'كلمة مرور التطبيق غير صحيحة أو تم إلغاؤها أو تغيّرت كلمة مرور الحساب الأم.',
-      fix: 'أنشئ App Password جديداً من أمان Google وأعد الربط عبر «ربط IMAP».'
-    },
-    decrypt_failed: {
-      title: 'تعذر فك تشفير بيانات الربط (decrypt_failed)',
-      detail: 'مفتاح التشفير في البيئة لا يطابق المفتاح الذي تم تشفير الحساب به.',
-      fix: 'اضغط «فحص التشفير» وتأكد من تطابق IMAP_ENCRYPTION_KEY في Vercel ثم أعد ربط الحساب.'
-    },
-    timeout: {
-      title: 'انتهت مهلة الاتصال بخادم البريد (timeout)',
-      detail: 'خادم imap.gmail.com لم يستجب ضمن المهلة المحددة.',
-      fix: 'اضغط «إعادة المزامنة» بعد لحظات للتأكد من استقرار الاتصال.'
-    },
-    ok: {
-      title: 'رادار بريد الموافقات يعمل بكفاءة',
-      detail: 'الاتصال مشفّر (TLSv1.2) ومهيأ لسحب رموز التحقق تلقائياً.',
-      fix: 'لا يلزم أي إجراء حالياً.'
-    }
-  };
-
-  function formatAge(iso) {
-    if (!iso) return 'لم تتم مزامنة بعد';
-    const ts = Date.parse(iso);
-    if (!Number.isFinite(ts)) return 'غير محدد';
-    const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-    if (mins < 1) return 'الآن (أقل من دقيقة)';
-    if (mins < 60) return 'منذ ' + mins + ' دقيقة';
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return 'منذ ' + hrs + ' ساعة';
-    return 'منذ ' + Math.floor(hrs / 24) + ' يوم';
-  }
-
-  function findAccountByEmail(email) {
-    const clean = String(email || '').trim().toLowerCase();
-    const pools = [
-      window.__emailAccounts,
-      window.emailAccounts,
-      window.state?.emailAccounts,
-      window.state?.accounts,
-      window.dashboardData?.email_accounts,
-      window.dashboardData?.emailAccounts
-    ].filter(Array.isArray);
-    for (const list of pools) {
-      const hit = list.find(a => String(a?.email || a?.mailbox_alias || '').toLowerCase() === clean);
-      if (hit) return hit;
-    }
-    return null;
-  }
-
-  function inferReason(modal, acc) {
-    const text = modal.textContent || '';
-    const err = String(acc?.imap_last_error || acc?.last_error || '').toLowerCase();
-    if (err.includes('imap_not_configured') || (!acc?.imap_connected && !acc?.imap_app_password_enc && text.includes('يحتاج فحص'))) {
-      return 'imap_not_configured';
-    }
-    if (err.includes('auth')) return 'auth_failed';
-    if (err.includes('decrypt')) return 'decrypt_failed';
-    if (err.includes('timeout')) return 'timeout';
-    if (text.includes('مفعّل') && !text.includes('يحتاج فحص')) return 'ok';
-    return 'imap_not_configured';
-  }
-
-  async function callOps(payload) {
-    const fn = typeof window.api === 'function' ? window.api : fetch;
-    const res = await fn('/api/admin/operations', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    return res.json().catch(() => ({}));
-  }
-
-  function enhanceModal(modal) {
-    if (!modal || modal.dataset.apImapEnhanced === '1') return;
-    const heading = [...modal.querySelectorAll('h1,h2,h3,h4,strong,div')].find(el =>
-      el.children.length === 0 && /حالةs*IMAPs*[—-]/i.test(el.textContent || '')
-    );
-    if (!heading) return;
-
-    modal.dataset.apImapEnhanced = '1';
-    modal.classList.add('ap-imap-glass-modal');
-
-    const emailMatch = (heading.textContent || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+.[a-zA-Z]{2,}/);
-    const email = emailMatch ? emailMatch[0] : '';
-    const acc = findAccountByEmail(email);
-    const accountId = acc?.id || modal.dataset.accountId || window.__activeImapAccountId || '';
-    const code = inferReason(modal, acc);
-    const info = REASON_MAP[code] || REASON_MAP.imap_not_configured;
-
-    const existingBtn = [...modal.querySelectorAll('button')].find(b => /فحص التشفير|ربط IMAP/.test(b.textContent || ''));
-    if (existingBtn && existingBtn.parentElement && !modal.querySelector('[data-ap-resync-btn]')) {
-      existingBtn.parentElement.classList.add('ap-imap-glass-actions');
-      const resyncBtn = document.createElement('button');
-      resyncBtn.type = 'button';
-      resyncBtn.className = 'ap-glass-btn ap-glass-btn--primary';
-      resyncBtn.dataset.apResyncBtn = '1';
-      resyncBtn.innerHTML = '<span class="ap-btn-ic" aria-hidden="true">↻</span><span>إعادة المزامنة</span>';
-      existingBtn.parentElement.insertBefore(resyncBtn, existingBtn);
-    }
-
-    const card = document.createElement('section');
-    card.className = 'ap-imap-diag-card';
-    card.innerHTML = `
-      <div class="ap-imap-diag-grid">
-        <div class="ap-imap-diag-box">
-          <div class="ap-imap-diag-label">حالة رادار البريد وسبب الفحص</div>
-          <div class="ap-imap-diag-title" data-ap-diag-title>${info.title}</div>
-          <p class="ap-imap-diag-desc" data-ap-diag-desc>${info.detail}</p>
-        </div>
-        <div class="ap-imap-diag-box ap-imap-diag-box--meta">
-          <div class="ap-imap-diag-label">تقدير عمر المزامنة</div>
-          <div class="ap-imap-diag-age" data-ap-sync-age>${formatAge(acc?.imap_last_checked_at)}</div>
-          <div class="ap-imap-diag-sub" data-ap-sync-code>${email ? email + ' • ' : ''}${code}</div>
-        </div>
-      </div>
-      <div class="ap-imap-iso-bar">
-        <button type="button" class="ap-glass-btn ap-glass-btn--iso" data-ap-iso-btn>
-          <svg class="ap-iso-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-          </svg>
-          <span>تشخيص «إيسو» الذكي</span>
-        </button>
-        <button type="button" class="ap-glass-btn ap-glass-btn--danger" data-ap-remove-parent-btn>
-          <span>إزالة الحساب الأم</span>
-        </button>
-        <span class="ap-imap-live-msg" data-ap-live-msg role="status"></span>
-      </div>
-      <div class="ap-imap-iso-out" data-ap-iso-out hidden></div>
-    `;
-    modal.appendChild(card);
-
-    const liveMsg = card.querySelector('[data-ap-live-msg]');
-    const isoOut = card.querySelector('[data-ap-iso-out]');
-    const ageEl = card.querySelector('[data-ap-sync-age]');
-    const titleEl = card.querySelector('[data-ap-diag-title]');
-    const descEl = card.querySelector('[data-ap-diag-desc]');
-
-    const resyncBtn = modal.querySelector('[data-ap-resync-btn]');
-    if (resyncBtn) {
-      resyncBtn.addEventListener('click', async () => {
-        if (resyncBtn.disabled) return;
-        if (!accountId) { liveMsg.textContent = 'تعذر تحديد معرّف الحساب (accountId). أعد فتح النافذة بعد تحديث الصفحة.'; return; }
-        resyncBtn.disabled = true;
-        liveMsg.textContent = 'جاري إعادة المزامنة وفحص الاتصال الفعلي…';
-        try {
-          const data = await callOps({ action: 'test_imap_connection', accountId });
-          if (data?.ok) {
-            titleEl.textContent = REASON_MAP.ok.title;
-            descEl.textContent = REASON_MAP.ok.detail;
-            ageEl.textContent = 'الآن (تم التحديث)';
-            liveMsg.textContent = 'تمت المزامنة بنجاح.';
-          } else {
-            const c = String(data?.code || 'imap_not_configured').toLowerCase();
-            const r = REASON_MAP[c] || { title: 'تعذرت المزامنة (' + c + ')', detail: data?.message || info.detail };
-            titleEl.textContent = r.title;
-            descEl.textContent = r.detail;
-            liveMsg.textContent = data?.message || 'يحتاج الحساب إلى ربط أو تحديث كلمة مرور التطبيق.';
-          }
-          if (typeof window.loadData === 'function') await window.loadData();
-        } catch {
-          liveMsg.textContent = 'تعذر الاتصال بالخادم أثناء إعادة المزامنة.';
-        } finally {
-          resyncBtn.disabled = false;
-        }
-      });
-    }
-
-    const isoBtn = card.querySelector('[data-ap-iso-btn]');
-    if (isoBtn) {
-      isoBtn.addEventListener('click', async () => {
-        if (isoBtn.disabled) return;
-        if (!accountId) { isoOut.hidden = false; isoOut.textContent = 'تعذر تحديد معرّف الحساب (accountId) لتشغيل فحص إيسو.'; return; }
-        isoBtn.disabled = true;
-        isoOut.hidden = false;
-        isoOut.textContent = 'إيسو يفحص حالة التشفير واتصال رادار IMAP…';
-        try {
-          const [enc, conn] = await Promise.all([
-            callOps({ action: 'check_imap_encryption', accountId }).catch(() => ({})),
-            callOps({ action: 'test_imap_connection', accountId }).catch(() => ({}))
-          ]);
-          const encOk = enc?.ok !== false;
-          const connCode = conn?.ok ? 'ok' : String(conn?.code || code).toLowerCase();
-          const diag = REASON_MAP[connCode] || REASON_MAP.imap_not_configured;
-          isoOut.innerHTML =
-            '<strong>تقرير إيسو (ISO AI):</strong> ' + diag.title +
-            '<br><span>• التشفير: ' + (encOk ? 'سليم' : 'يحتاج مراجعة IMAP_ENCRYPTION_KEY') + '</span>' +
-            '<br><span>• الإجراء المقترح: ' + diag.fix + '</span>';
-        } catch {
-          isoOut.textContent = 'تعذر إكمال تشخيص إيسو حالياً؛ تحقق من الاتصال ثم أعد المحاولة.';
-        } finally {
-          isoBtn.disabled = false;
-        }
-      });
-    }
-
-    const removeBtn = card.querySelector('[data-ap-remove-parent-btn]');
-    if (removeBtn) {
-      let confirmTimer = null;
-      let awaitingConfirm = false;
-      let currentLabel = 'إزالة الحساب الأم';
-      const setLabel = (txt) => {
-        const sp = removeBtn.querySelector('span');
-        if (sp) sp.textContent = txt; else removeBtn.textContent = txt;
-      };
-      const resetConfirm = () => {
-        awaitingConfirm = false;
-        removeBtn.classList.remove('is-confirming');
-        setLabel(currentLabel);
-        if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
-        document.removeEventListener('keydown', onEscCancel, true);
-      };
-      const onEscCancel = (ev) => {
-        if (ev.key === 'Escape' && awaitingConfirm) {
-          ev.stopPropagation();
-          resetConfirm();
-          liveMsg.textContent = 'تم إلغاء عملية الإزالة.';
-        }
-      };
-      removeBtn.addEventListener('click', async () => {
-        if (removeBtn.disabled) return;
-        if (!accountId) {
-          liveMsg.textContent = 'تعذر تحديد معرّف الحساب (emailAccountId). أعد فتح النافذة بعد تحديث الصفحة.';
-          return;
-        }
-        if (!awaitingConfirm) {
-          awaitingConfirm = true;
-          removeBtn.classList.add('is-confirming');
-          setLabel('تأكيد الإزالة (Esc للإلغاء)');
-          liveMsg.textContent = 'اضغط مجدداً للتأكيد: الأولى تؤرشف الحساب وتوقف IMAP، والثانية تحذفه نهائياً إن لم توجد مقاعد.';
-          document.addEventListener('keydown', onEscCancel, true);
-          confirmTimer = setTimeout(() => { if (awaitingConfirm) resetConfirm(); }, 6000);
-          return;
-        }
-        resetConfirm();
-        removeBtn.disabled = true;
-        liveMsg.textContent = 'جاري تنفيذ إزالة الحساب الأم بأمان…';
-        try {
-          const data = await callOps({ action: 'delete_email_account', emailAccountId: accountId });
-          liveMsg.textContent = (data && data.message) ? data.message : 'تعذر تنفيذ الإزالة.';
-          if (data && data.archived && !data.deleted) {
-            currentLabel = 'حذف نهائي من الأرشيف';
-            setLabel(currentLabel);
-          }
-          if (data && (data.archived || data.deleted) && typeof window.loadData === 'function') {
-            await window.loadData();
-          }
-        } catch {
-          liveMsg.textContent = 'تعذر الاتصال بالخادم أثناء إزالة الحساب الأم.';
-        } finally {
-          removeBtn.disabled = false;
-        }
-      });
-    }
-  }
-
-  function scan() {
-    document.querySelectorAll('[role="dialog"], .modal, .dialog, .ap-modal, div').forEach(el => {
-      if (el.dataset?.apImapEnhanced === '1') return;
-      if (el.querySelector && el.textContent && el.textContent.includes('حالة IMAP') && el.querySelector('button')) {
-        const rect = el.getBoundingClientRect();
-        if (rect.width > 280 && rect.width < 1100 && rect.height > 80) enhanceModal(el);
-      }
-    });
-  }
-
-  const mo = new MutationObserver(() => scan());
-  if (document.body) mo.observe(document.body, { childList: true, subtree: true });
-  document.addEventListener('DOMContentLoaded', () => {
-    mo.observe(document.body, { childList: true, subtree: true });
-    scan();
-  });
-})();
-</script>
-<!-- AP_IMAP_GLASS_ENHANCER_END -->
