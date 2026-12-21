@@ -1730,6 +1730,13 @@ document.addEventListener('DOMContentLoaded',function(){
     };
     const when=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Riyadh'});
     const syncIso=item=>item&&(item.imap_last_checked_at||item.health_checked_at)||null;
+    const readActiveSeats=item=>{
+      for(const key of ['active_assignments_count','active_seats','occupied_slots','used_slots','assigned_count']){
+        const val=item&&item[key];
+        if(typeof val==='number'&&Number.isFinite(val))return val;
+      }
+      return null;
+    };
     const formatAge=iso=>{
       if(!iso)return 'لم تتم مزامنة بعد';
       const ts=Date.parse(iso);
@@ -1769,6 +1776,7 @@ document.addEventListener('DOMContentLoaded',function(){
     const ICON_LINK='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     const ICON_ISO='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2l2.3 6.7L21 11l-6.7 2.3L12 20l-2.3-6.7L3 11l6.7-2.3L12 2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
     const ICON_TRASH='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_EYE='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.8"/></svg>';
 
     const canDisconnect=account.imap_configured===true&&!account.imap_status_read_failed;
     const removeDefaultLabel=account.archived_at?'حذف نهائي من الأرشيف':'إزالة الحساب الأم';
@@ -1784,6 +1792,21 @@ document.addEventListener('DOMContentLoaded',function(){
             (canDisconnect?'<button class="ap-glass-btn ap-glass-btn--danger" type="button" data-disconnect><span>إلغاء ربط IMAP</span></button>':'')+
           '</div>'+
         '</div>'+
+        '<form class="ap-imap-connect-box" data-connect-box hidden autocomplete="off">'+
+          '<div class="ap-imap-connect-head">'+
+            '<strong>ربط كلمة مرور التطبيق (Google App Password)</strong>'+
+            '<span class="ap-imap-counter" data-pass-counter>0 / 16</span>'+
+          '</div>'+
+          '<div class="ap-imap-pass-row">'+
+            '<input class="ap-imap-pass-input" type="password" data-pass-input autocomplete="new-password" spellcheck="false" dir="ltr" placeholder="xxxx xxxx xxxx xxxx" aria-label="كلمة مرور تطبيق Google">'+
+            '<button class="ap-glass-btn ap-imap-eye-btn" type="button" data-pass-toggle title="إظهار / إخفاء">'+ICON_EYE+'<span>إظهار</span></button>'+
+          '</div>'+
+          '<div class="ap-imap-connect-actions">'+
+            '<button class="ap-glass-btn ap-glass-btn--primary" type="submit" data-pass-submit>حفظ وربط IMAP</button>'+
+            '<button class="ap-glass-btn" type="button" data-pass-cancel>إلغاء (Esc)</button>'+
+            '<span class="ap-imap-connect-hint">تُزال المسافات تلقائياً ويُتحقق من الاتصال الفعلي قبل الحفظ.</span>'+
+          '</div>'+
+        '</form>'+
         '<div class="ap-imap-diag-grid">'+
           '<section class="ap-imap-card" data-diag-box>'+
             '<div class="ap-imap-label">حالة رادار البريد وسبب الفحص</div>'+
@@ -1795,6 +1818,7 @@ document.addEventListener('DOMContentLoaded',function(){
             '<div class="ap-imap-label">تقدير عمر المزامنة</div>'+
             '<div class="ap-imap-age" data-sync-age></div>'+
             '<div class="ap-imap-time" data-sync-time></div>'+
+            '<div class="ap-imap-seats-pill" data-seats-pill hidden></div>'+
             '<div class="ap-imap-code" data-sync-code></div>'+
           '</section>'+
         '</div>'+
@@ -1813,6 +1837,12 @@ document.addEventListener('DOMContentLoaded',function(){
     const checkBtn=panel.querySelector('[data-check-encryption]');
     const connectBtn=panel.querySelector('[data-connect-imap]');
     let disconnectBtn=panel.querySelector('[data-disconnect]');
+    const connectBox=panel.querySelector('[data-connect-box]');
+    const passInput=panel.querySelector('[data-pass-input]');
+    const passCounter=panel.querySelector('[data-pass-counter]');
+    const passToggle=panel.querySelector('[data-pass-toggle]');
+    const passSubmit=panel.querySelector('[data-pass-submit]');
+    const passCancel=panel.querySelector('[data-pass-cancel]');
     const isoBtn=panel.querySelector('[data-ap-iso]');
     const removeBtn=panel.querySelector('[data-ap-remove-parent]');
     const diagBox=panel.querySelector('[data-diag-box]');
@@ -1821,6 +1851,7 @@ document.addEventListener('DOMContentLoaded',function(){
     const diagFix=panel.querySelector('[data-diag-fix]');
     const ageEl=panel.querySelector('[data-sync-age]');
     const timeEl=panel.querySelector('[data-sync-time]');
+    const seatsPill=panel.querySelector('[data-seats-pill]');
     const codeEl=panel.querySelector('[data-sync-code]');
     const isoReport=panel.querySelector('[data-iso-report]');
     const message=panel.querySelector('[role=status]');
@@ -1838,7 +1869,8 @@ document.addEventListener('DOMContentLoaded',function(){
     }
 
     function setBusy(busy){
-      [resyncBtn,checkBtn,connectBtn,disconnectBtn,isoBtn,removeBtn].forEach(btn=>{if(btn)btn.disabled=busy});
+      [resyncBtn,checkBtn,connectBtn,disconnectBtn,isoBtn,removeBtn,passSubmit,passCancel,passToggle].forEach(btn=>{if(btn)btn.disabled=busy});
+      if(passInput)passInput.disabled=busy;
     }
 
     function getAccountRefs(){
@@ -1861,12 +1893,20 @@ document.addEventListener('DOMContentLoaded',function(){
       const code=resolveCode(account,overrideCode);
       const info=getDiag(code);
       const iso=syncIso(account);
+      const seats=readActiveSeats(account);
       diagBox.dataset.tone=info.tone;
       diagTitle.textContent=info.title;
       diagDesc.textContent=info.detail;
       diagFix.textContent='الإجراء المقترح: '+info.fix;
       ageEl.textContent=formatAge(iso);
       timeEl.textContent=iso&&Number.isFinite(Date.parse(iso))?when.format(new Date(iso))+' بتوقيت الرياض':'لم يُسجّل فحص اتصال فعلي بعد';
+      if(seats!==null){
+        seatsPill.hidden=false;
+        seatsPill.dataset.tone=seats>0?'warn':'good';
+        seatsPill.textContent=seats>0?'المقاعد النشطة: '+seats+' (انقل المشتركين قبل الإزالة)':'المقاعد النشطة: 0 (جاهز للأرشفة/الإزالة)';
+      }else{
+        seatsPill.hidden=true;
+      }
       codeEl.textContent=account.mailbox_alias+' • '+code;
     }
 
@@ -1900,12 +1940,80 @@ document.addEventListener('DOMContentLoaded',function(){
       parent.appendChild(row);
     }
 
+    function updatePassCounter(){
+      const clean=String(passInput.value||'').replace(/\s+/g,'');
+      const len=clean.length;
+      passCounter.textContent=len+' / 16';
+      passCounter.dataset.state=len===16?'good':len>16?'bad':'';
+    }
+
+    function closeConnectBox(announce){
+      connectBox.hidden=true;
+      passInput.value='';
+      passInput.type='password';
+      const sp=passToggle.querySelector('span');
+      if(sp)sp.textContent='إظهار';
+      updatePassCounter();
+      document.removeEventListener('keydown',onConnectEsc,true);
+      if(announce)message.textContent='تم إغلاق نموذج ربط IMAP.';
+    }
+
+    function onConnectEsc(ev){
+      if(!document.body.contains(panel)){document.removeEventListener('keydown',onConnectEsc,true);return}
+      if(ev.key==='Escape'&&!connectBox.hidden){
+        ev.stopPropagation();
+        closeConnectBox(true);
+      }
+    }
+
+    passInput.addEventListener('input',updatePassCounter);
+    passToggle.onclick=function(){
+      const show=passInput.type==='password';
+      passInput.type=show?'text':'password';
+      const sp=passToggle.querySelector('span');
+      if(sp)sp.textContent=show?'إخفاء':'إظهار';
+      passInput.focus();
+    };
+    passCancel.onclick=function(){closeConnectBox(true)};
+
+    let awaitingDisconnect=false;
+    let disconnectTimer=null;
+    const onDisconnectEsc=ev=>{
+      if(!document.body.contains(panel)){document.removeEventListener('keydown',onDisconnectEsc,true);return}
+      if(ev.key==='Escape'&&awaitingDisconnect){
+        ev.stopPropagation();
+        resetDisconnect();
+        message.textContent='تم إلغاء عملية فصل IMAP.';
+      }
+    };
+    function resetDisconnect(){
+      awaitingDisconnect=false;
+      if(disconnectTimer){clearTimeout(disconnectTimer);disconnectTimer=null}
+      document.removeEventListener('keydown',onDisconnectEsc,true);
+      if(disconnectBtn){
+        disconnectBtn.classList.remove('is-confirming');
+        const sp=disconnectBtn.querySelector('span');
+        if(sp)sp.textContent='إلغاء ربط IMAP';
+      }
+    }
+
     function bindDisconnect(btn){
       if(!btn)return;
       btn.onclick=async function(){
-        if(!confirm('إلغاء ربط IMAP وحذف كلمة مرور التطبيق للحساب '+account.mailbox_alias+'؟'))return;
+        if(btn.disabled)return;
+        if(!awaitingDisconnect){
+          awaitingDisconnect=true;
+          btn.classList.add('is-confirming');
+          const sp=btn.querySelector('span');
+          if(sp)sp.textContent='تأكيد إلغاء الربط (Esc للإلغاء)';
+          message.textContent='اضغط مرة أخرى لتأكيد حذف كلمة مرور التطبيق وفصل IMAP للحساب '+account.mailbox_alias+'.';
+          document.addEventListener('keydown',onDisconnectEsc,true);
+          disconnectTimer=setTimeout(()=>{if(awaitingDisconnect)resetDisconnect()},6000);
+          return;
+        }
+        resetDisconnect();
         setBusy(true);
-        message.textContent='جارٍ إلغاء الربط…';
+        message.textContent='جارٍ إلغاء الربط وحذف كلمة مرور التطبيق…';
         try{
           const result=await api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
             body:JSON.stringify({action:'disconnect_imap',accountId:id})});
@@ -1913,7 +2021,7 @@ document.addEventListener('DOMContentLoaded',function(){
           updateDiagnostic('disabled');
           btn.remove();
           disconnectBtn=null;
-          showResult('تم إلغاء ربط IMAP.','');
+          showResult('تم إلغاء ربط IMAP بنجاح.','');
         }catch{
           showResult('تعذّر تأكيد إلغاء الربط. حدّث الصفحة للتحقق.','orange');
         }finally{setBusy(false)}
@@ -1994,33 +2102,47 @@ document.addEventListener('DOMContentLoaded',function(){
       }finally{setBusy(false)}
     };
 
-    connectBtn.onclick=async function(){
-      let raw=prompt('أدخل كلمة مرور التطبيق (16 حرفاً) لحساب '+account.mailbox_alias+':');
-      if(!raw)return;
-      let clean=raw.replace(/\s+/g,'');
-      raw=null;
-      if(clean.length!==16){clean=null;showResult('كلمة مرور التطبيق يجب أن تكون 16 حرفاً.','orange');return}
+    connectBtn.onclick=function(){
+      if(!connectBox.hidden){closeConnectBox(false);return}
+      connectBox.hidden=false;
+      updatePassCounter();
+      document.addEventListener('keydown',onConnectEsc,true);
+      passInput.focus();
+    };
+
+    connectBox.onsubmit=async function(ev){
+      ev.preventDefault();
+      let clean=String(passInput.value||'').replace(/\s+/g,'');
+      if(clean.length!==16){
+        clean=null;
+        showResult('كلمة مرور التطبيق يجب أن تتكون من 16 حرفاً بدون مسافات.','orange');
+        passInput.focus();
+        return;
+      }
       setBusy(true);
-      message.textContent='جارٍ حفظ الربط…';
+      message.textContent='جارٍ التحقق من كلمة مرور التطبيق وحفظ الربط…';
       try{
         const pending=api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({action:'connect_imap',accountId:id,appPassword:clean})});
         clean=null;
+        passInput.value='';
+        updatePassCounter();
         const result=await pending;
         if(!result||result.imap_configured!==true||result.imap_status_read_failed!==false)throw new Error();
         for(const item of getAccountRefs()){
           item.imap_configured=true;
-          item.imap_last_checked_at=null;
+          item.imap_last_checked_at=result.imap_last_checked_at||null;
           item.imap_status_read_failed=false;
           item.imapDiagnostic=undefined;
           item.health_failure_reason=null;
         }
+        closeConnectBox(false);
         ensureDisconnectBtn();
         syncBadges();
-        renderDiag('needs_initial_check');
-        showResult('تم ربط IMAP — اضغط «إعادة المزامنة» للتحقق.','good');
+        renderDiag(result.imap_last_checked_at?'ok':'needs_initial_check');
+        showResult('تم ربط IMAP بنجاح — اضغط «إعادة المزامنة» للتحقق الفوري.','good');
       }catch(error){
-        showResult(error&&error.message?error.message:'تعذّر حفظ الربط.','orange');
+        showResult(error&&error.message?error.message:'تعذّر التحقق من كلمة مرور التطبيق أو حفظ الربط.','orange');
       }finally{
         clean=null;
         setBusy(false);
@@ -2127,7 +2249,10 @@ document.addEventListener('DOMContentLoaded',function(){
         awaitingRemoveConfirm=true;
         removeBtn.classList.add('is-confirming');
         setRemoveLabel('تأكيد الإزالة (Esc للإلغاء)');
-        message.textContent='الضغطة الأولى تؤرشف الحساب وتوقف IMAP، والثانية تحذفه نهائياً عند خلوه من المقاعد.';
+        const seats=readActiveSeats(account);
+        message.textContent=seats>0
+          ?'تنبيه: يوجد '+seats+' مقعد نشط على هذا الحساب؛ سيمنع الخادم الحذف حتى تُحرّر المقاعد.'
+          :'الضغطة الأولى تؤرشف الحساب وتوقف IMAP، والثانية تحذفه نهائياً عند خلوه من المقاعد.';
         document.addEventListener('keydown',onEsc,true);
         removeTimer=setTimeout(()=>{if(awaitingRemoveConfirm)resetRemove()},6000);
         return;

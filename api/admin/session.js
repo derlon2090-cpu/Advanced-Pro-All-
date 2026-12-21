@@ -1,9 +1,23 @@
 import { authenticatedAdmin, clearSession, configured } from "../../lib/admin-auth.js";
 import { enforceAdminHost } from "../../lib/host-routing.js";
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { guardAdminRequest, isCrossOriginAdminRequest } from '../../lib/admin-security.js';
 import { setHtmlSecurityHeaders } from '../../lib/security-headers.js';
+
+
+let cachedDashboardVersion = null;
+async function getDashboardVersion() {
+  if (cachedDashboardVersion) return cachedDashboardVersion;
+  try {
+    const raw = await readFile(resolve(process.cwd(), 'dist/admin-dashboard.js'), 'utf8');
+    cachedDashboardVersion = createHash('sha256').update(raw).digest('hex').slice(0, 8);
+  } catch {
+    cachedDashboardVersion = '1';
+  }
+  return cachedDashboardVersion;
+}
 
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
@@ -32,7 +46,7 @@ export default async function handler(request, response) {
   if (page) {
     const template = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
     const view = configured() && authenticatedAdmin(request, identity) ? 'dashboard' : 'login';
-    const scriptTag = view === 'dashboard' ? '<script src="/api/admin/session?_route=dashboard-js"></script>' : '';
+    const scriptTag = view === 'dashboard' ? `<script src="/api/admin/session?_route=dashboard-js&v=${await getDashboardVersion()}"></script>` : '';
     const html = template.replace('data-admin-view=""', `data-admin-view="${view}"`).replace('<!--admin-dashboard-script-->', () => scriptTag);
     return setHtmlSecurityHeaders(response).status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   }

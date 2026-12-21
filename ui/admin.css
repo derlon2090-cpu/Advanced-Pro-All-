@@ -851,3 +851,102 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
   font-size: 12px;
 }
 #apImapStatus.ap-imap-glass .ap-imap-live:empty { display: none; }
+
+/* AP_IMAP_PRO_UPGRADE_CSS */
+#apImapStatus.ap-imap-glass {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+#apImapStatus.ap-imap-glass .ap-glass-btn--danger.is-confirming {
+  background: rgba(220, 38, 38, 0.30);
+  border-color: rgba(252, 165, 165, 0.88);
+  color: #fff;
+}
+#apImapStatus.ap-imap-glass .ap-imap-connect-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+#apImapStatus.ap-imap-glass .ap-imap-connect-box[hidden] { display: none !important; }
+#apImapStatus.ap-imap-glass .ap-imap-connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+#apImapStatus.ap-imap-glass .ap-imap-counter {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+#apImapStatus.ap-imap-glass .ap-imap-counter[data-state="good"] {
+  background: rgba(16, 185, 129, 0.20);
+  color: #6ee7b7;
+}
+#apImapStatus.ap-imap-glass .ap-imap-counter[data-state="bad"] {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+#apImapStatus.ap-imap-glass .ap-imap-pass-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-pass-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(2, 6, 23, 0.55);
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
+}
+#apImapStatus.ap-imap-glass .ap-imap-pass-input:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.72);
+}
+#apImapStatus.ap-imap-glass .ap-imap-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#apImapStatus.ap-imap-glass .ap-imap-connect-hint {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+#apImapStatus.ap-imap-glass .ap-imap-seats-pill {
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  background: rgba(148, 163, 184, 0.14);
+  color: #e2e8f0;
+}
+#apImapStatus.ap-imap-glass .ap-imap-seats-pill[data-tone="good"] {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+#apImapStatus.ap-imap-glass .ap-imap-seats-pill[data-tone="warn"] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}

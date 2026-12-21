@@ -670,6 +670,10 @@
     {
       "path": "/api/cron/salla-reconcile",
       "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/email-radar-heartbeat",
+      "schedule": "0 */6 * * *"
     }
   ]
 }
