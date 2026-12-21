@@ -324,6 +324,11 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'dispute-report') return disputeReportHandler(request, response);
   const route = request.query?._route;
+  if (route === 'inbound-diagnostics' && request.method === 'GET') {
+    const result = await db('inbound_diagnostics?select=received_at,from_header,resolved_target_email,classification,matched_order_id,drop_reason&order=received_at.desc,id.desc&limit=20');
+    if (!result.ok) return response.status(502).json({ message:'تعذر قراءة سجل البريد الوارد.' });
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({ rows:await result.json() });
+  }
   if (route === 'inbound-emails' && request.method === 'GET') {
     const [result, accountsResult, assignmentsResult, confirmations] = await Promise.all([
       db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=1000'),
