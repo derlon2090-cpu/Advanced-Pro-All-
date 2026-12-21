@@ -76,7 +76,13 @@ test('confirmed Gmail intake is single only and displays the selected inventory 
   const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
   const picker=html.slice(html.indexOf('function enhanceConfirmedGmailPicker()'),html.indexOf('function enhanceConfirmedGmailPicker()')+2200);
   assert.match(picker,/apAddConfirmedGmail/);
-  assert.doesNotMatch(picker,/otpBulk|otpImport|استيراد جماعي/);
+  assert.doesNotMatch(picker,/otpBulk|otpImport|استيراد جماعي|type="password"/);
+  assert.doesNotMatch(html,/apConfirmedGmailPassword/);
+  assert.match(picker,/ap-imap-preview[\s\S]*aria-disabled="true"/);
+  assert.doesNotMatch(picker,/<input|contenteditable/);
+  const save=html.slice(html.indexOf("closest('#apAddConfirmedGmail')"),html.indexOf('const savedSelect='));
+  assert.match(save,/entries:email,serviceType:'crunchyroll'/);
+  assert.doesNotMatch(save,/password/i);
   const select={value:''},output={replaceChildren(){}};
   const state={data:{accounts:[{mailbox_alias:'user@gmail.com',service_type:'crunchyroll',imap_configured:true}]}};
   const show=runInNewContext('('+html.slice(html.indexOf('function showConfirmedGmailStatus()'),html.indexOf('function enhanceConfirmedGmailPicker()'))+')',{

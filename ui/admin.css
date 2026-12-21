@@ -556,3 +556,11 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 #apConfirmedGmailStatus:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;gap:.35em .7em;margin:0;line-height:1.6}
 #apConfirmedGmailStatus[hidden]{display:none}
 #dashboard #apConfirmedGmailPicker .ap-grid>.ap-field{align-content:start}
+
+#dashboard #apConfirmedGmailPicker .ap-imap-preview .ap-input{
+  display:flex;align-items:center;gap:.55em;min-height:42px;cursor:not-allowed;color:#acbbcd;box-shadow:none
+}
+.ap-imap-preview svg{flex:none}
+.ap-imap-preview .ap-input bdi{margin-inline-start:auto;white-space:nowrap;font-size:.84em;font-variant-numeric:tabular-nums}
+.ap-imap-preview small{color:#acbbcd;line-height:1.55}
+@media(max-width:1000px){#dashboard #apConfirmedGmailPicker .ap-grid{grid-template-columns:minmax(0,1fr)}}
