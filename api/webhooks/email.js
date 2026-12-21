@@ -101,21 +101,10 @@ export default async function handler(request, response) {
     if (mail.kind==='ignored_other') { await diagnostic(mail.drop_reason||null); return response.status(202).json({ok:false}); }
     const evidence=mailEvidence(mail);
     if (!evidence) { await diagnostic('otp_regex_miss'); return response.status(400).json({ok:false}); }
-    if (mail.kind==='login_otp') {
-      const buffered=await db('rpc/buffer_pre_window_otp',{method:'POST',body:JSON.stringify({p_account:account.id,p_data:evidence})}).catch(()=>null);
-      const result=buffered?.ok ? await buffered.json() : null;
-      if (result?.status==='buffered') {
-        await diagnostic(null,result.order_id);
-        return response.status(200).json({ok:true,buffered:true});
-      }
-    }
     const result=await gate(db,'mail',account.id,null,evidence);
-    const sessions=await db('otp_sessions?'+new URLSearchParams({select:'order_id',account_id:'eq.'+account.id,
-      expires_at:'gt.'+new Date().toISOString(),limit:'1'})).catch(()=>null);
-    const [session]=sessions?.ok ? await sessions.json() : [];
     await diagnostic(['approved','allowed_with_note','revealed','login_confirmed'].includes(result.status)?null:
       result.status==='blocked_browser'?'blocked_browser':result.status==='unsolicited_otp_attempt'?'no_active_window':result.status,
-      session?.order_id);
+      result.order_id);
     return response.status(result.status==='unavailable'?503:200).json({ok:result.status!=='unavailable'});
   }
   const auth = request.headers.authorization || "";

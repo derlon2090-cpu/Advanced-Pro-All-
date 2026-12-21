@@ -7,9 +7,11 @@ import { isConfirmedCrunchyrollLogin, recordConfirmedCrunchyrollLogin } from '..
 test('Crunchyroll session history follows the OTP card', async () => {
   const page = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
   const start = page.indexOf('<section class="otp-step"');
-  const end = page.indexOf('<div id="crunchyExpiryLayer"', start);
+  const row=page.indexOf('<div class="details-secondary">', start);
+  const end=page.indexOf('<section class="glass-note warranty-note"', row);
+  assert.ok(row>start);
   assert.ok(start > 0 && end > start);
-  assert.match(page.slice(start, end), /<section id="sessionActivity"[^>]*><\/section>/);
+  assert.match(page.slice(row, end), /<section id="sessionActivity"[^>]*><\/section>/);
 });
 
 test('only an explicit post-approval provider notice confirms Crunchyroll login', () => {

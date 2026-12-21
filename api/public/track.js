@@ -192,7 +192,7 @@ export default async function handler(request, response) {
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') {
-    if (['request-otp','poll-otp','verify-otp-device','submit-otp-reset'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (['request-otp','poll-otp','cancel-otp','verify-otp-device','submit-otp-reset'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     return bindingError(response, order, strictBinding.code);
   }
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'ط·ظ„ط¨ ط؛ظٹط± ظ…ط³ظ…ظˆط­.' });
@@ -239,11 +239,17 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
-  if (['request-otp','poll-otp','verify-otp-device','submit-otp-reset'].includes(action)) {
+  if (['request-otp','poll-otp','cancel-otp','verify-otp-device','submit-otp-reset'].includes(action)) {
     if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
       return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     if (action!=='verify-otp-device' && !order.bound_stream_device_type) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if(action==='cancel-otp'){
+      const start=request.body?.window_started_at;
+      if(typeof start!=='string'||!Number.isFinite(Date.parse(start)))return response.status(400).json({status:'invalid_window'});
+      return sendOtp(response,await gate(database,'cancel',assignment.email_account_id,order.id,
+        {...consent,binding:order.device_bind_token_hash,window_started_at:start}));
+    }
     if (action === 'poll-otp') await syncAccountImapIfDue(database, assignment.email_account_id);
     if (action==='submit-otp-reset') {
       const proof=validateOtpProof(request.body?.proof_image);

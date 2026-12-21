@@ -6,7 +6,7 @@ try{
 page=await b.newPage({viewport:{width:390,height:844}});
 let releaseRequest;
 const holdRequest=new Promise(resolve=>{releaseRequest=resolve});
-let windowStarted=false, empty=0, scenario='waiting';
+let vaultOpens=0,windowStarted=false, empty=0, scenario='waiting';
 page.setDefaultTimeout(30000);
 const cards=[];
 async function capture(state){
@@ -37,6 +37,7 @@ const u=new URL(route.request().url());
 if(u.pathname.startsWith('/api/')){
 const action=u.searchParams.get('_route');
 if(action==='vault-reveal'){
+  vaultOpens++;
 const d=route.request().postDataJSON();
 assert.equal(d.consent_text_hash,'hash');assert.equal(d.accepted,true);
 return route.fulfill({json:{auth_mode:'otp',account_email:'fixture@example.test',profile_name:'2',profile_pin:'0034',expiresIn:300,remaining:3,quota:3,allow_browser_login:false}});
@@ -44,11 +45,17 @@ return route.fulfill({json:{auth_mode:'otp',account_email:'fixture@example.test'
 if(action==='submit-otp-reset')return route.fulfill({json:{status:'pending_admin',proof_image_attached:true}});
 if(action==='poll-otp'&&scenario==='alert')return route.fulfill({json:{status:'blocked_browser',message:'وصل إشعار بدخول من متصفح. استخدم تطبيق Crunchyroll الرسمي على جهازك المعتمد.'}});
 if(action==='poll-otp'&&scenario==='final')return route.fulfill({json:{status:'login_confirmed_final',primary_login_used:true,reset_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:22:00Z'}});
-if(action==='request-otp'){await holdRequest;windowStarted=true;if(scenario==='timeout')empty++;return route.fulfill({json:{status:'waiting',seconds:300}})}
+if(action==='cancel-otp'){
+  assert.equal(route.request().postDataJSON().window_started_at,'2026-12-21T08:00:00Z');
+  windowStarted=false;
+  return route.fulfill({json:{status:'ready_primary'}});
+}
+if(action==='poll-otp'&&scenario==='shared')return route.fulfill({status:409,json:{status:'busy_lock',retry_after_seconds:105}});
+if(action==='request-otp'){await holdRequest;windowStarted=true;if(scenario==='timeout')empty++;return route.fulfill({json:{status:'waiting',seconds:180,window_started_at:'2026-12-21T08:00:00Z'}})}
 if(action==='poll-otp'&&scenario==='timeout'&&windowStarted)return route.fulfill({json:{
   status:empty===1?'expired_retryable':'expired_cooldown',empty_window_retries:empty
 }});
-if(action==='poll-otp'&&windowStarted&&scenario==='waiting')return route.fulfill({json:{status:'waiting',seconds:300}});
+if(action==='poll-otp'&&windowStarted&&scenario==='waiting')return route.fulfill({json:{status:'waiting',seconds:180,window_started_at:'2026-12-21T08:00:00Z'}});
 if(action==='poll-otp'&&scenario==='confirmed')return route.fulfill({json:{status:'login_confirmed_reset_available',primary_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:08:00Z'}});
 if(action==='poll-otp'&&scenario==='approved')return route.fulfill({json:{status:'reset_approved_ready',primary_login_used:true}});
 if(action==='poll-otp')return route.fulfill({json:windowStarted?{status:'revealed',otp_code:'012345',reported_device_os:'iOS',reported_location:'الرياض'}:{status:'ready_primary'}});
@@ -80,15 +87,20 @@ for(const width of [1280,768,320,375,390]){
   await page.mouse.move(1,1);
   await page.evaluate(()=>document.fonts.ready);
   await page.waitForTimeout(350);
-  const [panel,log,title,device]=await page.evaluate(()=>['.otp-step','#sessionActivity','.hero h1','.device-card'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+  const [panel,log,title,device,warranty,help,vault]=await page.evaluate(()=>['.otp-step','#sessionActivity','.hero h1','.device-card','.warranty-note','#crunchyroll-help','.vault-card'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
   assert.ok(await page.locator('#profilePin').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('#profileName').offsetTop-document.querySelector('#profilePin').offsetTop)<3));
   assert.ok(await page.locator('.otp-step em').evaluate(el=>el.offsetHeight<35));
-  if(width>=700){
-
-    assert.ok(Math.abs(device.bottom-log.bottom)<2,JSON.stringify({width,device,log}));
-  }
   if(process.env.OTP_PREVIEW)await page.screenshot({path:'otp-page-'+width+'.png',fullPage:true});
-  assert.ok(log.y>=panel.y+panel.height-1 && Math.abs(log.x+log.width/2-panel.x-panel.width/2)<1);
+  assert.ok(log.y>=panel.bottom-1);
+  assert.ok(await page.evaluate(()=>['.session-log-heading h2','.warranty-note h2','#crunchyroll-help summary','[data-request]'].every(s=>getComputedStyle(document.querySelector(s),'::before').maskImage.includes('svg'))));
+  if(width>=900){
+    assert.ok(vault.x>device.x&&device.x>panel.x&&log.x>warranty.x&&warranty.x>help.x);
+    assert.ok(Math.abs(device.bottom-panel.bottom)<2 && Math.abs(vault.bottom-panel.bottom)<2);
+    assert.ok([help,warranty].every(r=>Math.abs(r.y-log.y)<2&&Math.abs(r.height-log.height)<2));
+  }else{
+    assert.ok(vault.bottom<=device.top&&device.bottom<=panel.top&&log.bottom<=warranty.top&&warranty.bottom<=help.top);
+  }
   assert.ok(Math.abs(title.x+title.width/2-width/2)<3);
 }
 await page.click('[data-request]');
@@ -113,6 +125,7 @@ await page.waitForSelector('[data-value]:visible');
 assert.equal(await page.textContent('[data-value]'),'012 345');
 assert.equal(await page.locator('#accountPassword').count(),0);
 await capture('revealed');
+assert.match(await page.innerText('[data-code-countdown]'),/\d\d:\d\d/);
 scenario='confirmed';
 await capture('login_confirmed_reset_available');
 assert.equal(await page.textContent('[data-value]'),'');
@@ -151,7 +164,16 @@ assert.ok(await page.isEnabled('[data-request]'));
 await reopen('final');
 await capture('login_confirmed_final');
 assert.equal(await page.isVisible('[data-request]'),false);
+await reopen('shared');
+await capture('busy_lock');
+assert.ok(await page.isDisabled('[data-request]'));
+assert.match(await page.innerText('[data-detail]'),/01:4[45]/);
+scenario='waiting';
+await page.click('[data-state="ready_primary"] [data-request]:enabled');
+await page.click('[data-state="waiting"] [data-cancel-window]');
+await page.waitForSelector('[data-state="ready_primary"] [data-request]:enabled');
 await reopen('timeout');
+const beforeRetry=vaultOpens;
 await page.click('[data-state="ready_primary"] [data-request]:enabled');
 await page.waitForSelector('[data-state="expired_retryable"] [data-request]:enabled');
 await capture('expired_retryable');
@@ -160,6 +182,7 @@ await page.click('[data-request]');
 await page.waitForSelector('[data-state="expired_cooldown"] [data-support]:visible');
 assert.equal(await page.isVisible('[data-request]'),false);
 assert.equal(empty,2);
+assert.equal(vaultOpens,beforeRetry);
 await capture('expired_cooldown');
 await page.evaluate(()=>{window.open=url=>{window.supportURL=url}});
 await page.click('[data-support]');
@@ -177,9 +200,9 @@ if(process.env.OTP_PREVIEW){
     sheet.className='otp-column';
     sheet.style.cssText='position:absolute;top:0;right:0;z-index:99999;background:#0b0f19;display:grid;grid-template-columns:repeat(2,410px);align-items:start;width:884px;gap:26px 20px;padding:22px;direction:rtl';
     sheet.id='preview';
-    sheet.innerHTML=[0,1,2,3,9,4,5,6,7,8,10,11].map(i=>'<div class="otp-column">'+cards[i]+'</div>').join('');
+    sheet.innerHTML=[0,1,2,3,10,4,5,6,7,8,9,11,12].map(i=>'<div class="otp-column">'+cards[i]+'</div>').join('');
     for(const column of sheet.children)column.style.gridArea='auto';
-    sheet.querySelector('progress').value=300;
+    sheet.querySelector('progress').value=180;
     document.body.append(sheet);
     if(sheet.firstElementChild.clientWidth!==410)throw Error('Invalid gallery grid');
   },cards);

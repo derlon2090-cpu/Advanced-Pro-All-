@@ -156,6 +156,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     [accountId,orderId,bindingHash]);
   assert.equal((await pg.query('select status from otp_sessions where account_id=$1',[accountId])).rows[0].status,'approved');
   await pg.exec('rollback');
+  await pg.exec(await readFile(new URL('20261221103000_otp_account_lock.sql', migrations),'utf8'));
   const delivery=async data=>call('mail',null,data);
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
@@ -208,6 +209,30 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal((await api('request-otp')).body.status,'waiting');
   assert.equal((await call('request',second,proof)).status,'busy_lock');
   assert.equal((await api('request-otp')).code,200);
+  await pg.exec('begin');
+  const first=(await api('poll-otp')).body;
+  assert.ok(first.seconds<=180 && first.seconds>0);
+  assert.equal((await call('poll',second,proof)).status,'busy_lock');
+  assert.equal((await api('cancel-otp',{window_started_at:first.window_started_at})).body.status,'ready_primary');
+  const late={...mail('iOS'),received_at:new Date(Date.now()-1500).toISOString()};
+  const next=await call('request',second,proof);
+  assert.equal(next.status,'waiting');
+  assert.equal((await delivery(late)).status,'unsolicited_otp_attempt');
+  assert.equal((await call('poll',second,proof)).status,'waiting');
+  await call('cancel',second,{...proof,window_started_at:next.window_started_at});
+  const reopened=(await api('request-otp')).body;
+  assert.equal(reopened.status,'waiting');
+  assert.equal((await api('cancel-otp',{window_started_at:first.window_started_at})).body.status,'waiting');
+  await pg.query("select pg_sleep(0.005)");
+  assert.equal((await delivery(mail('iOS'))).status,'approved');
+  assert.equal((await call('poll',second,proof)).status,'busy_lock');
+  assert.equal((await api('poll-otp')).body.otp_code,'004321');
+  assert.equal((await call('poll',second,proof)).status,'ready_primary');
+  assert.equal((await call('request',second,proof)).status,'waiting');
+  assert.equal((await api('poll-otp')).body.otp_code,'004321');
+  assert.equal((await call('poll',second,proof)).sealed,null);
+  assert.equal((await call('poll',second,proof)).empty_window_retries,0);
+  await pg.exec('rollback');
   await pg.exec('begin');
   const alert=mailEvidence({kind:'login_confirmed',reported_device_os:'Safari iOS',reported_location:'Riyadh, SA',received_at:new Date().toISOString(),messageId:randomUUID()});
   assert.equal((await delivery(alert)).status,'blocked_browser');
