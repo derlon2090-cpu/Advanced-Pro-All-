@@ -630,3 +630,49 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 .ap-imap-summary-pill.is-partial{border-color:rgba(251,191,36,.4);color:#fde68a;background:rgba(251,191,36,.08)}
 .ap-imap-summary-pill.is-good{border-color:rgba(74,222,128,.4);color:#86efac;background:rgba(74,222,128,.08)}
 /* ap-imap-v3-end */
+
+/* IMAP card status, reason & actions (flat, non-breaking) */
+.imap-status-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.imap-reason {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #94a3b8;
+  opacity: 0.92;
+}
+.imap-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.imap-actions-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.imap-actions-bar button.danger,
+.imap-actions-bar button[data-imap-action="remove-parent"] {
+  border-color: rgba(220, 38, 38, 0.65);
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.08);
+}
+.imap-actions-bar button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
