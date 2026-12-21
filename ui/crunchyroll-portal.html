@@ -646,8 +646,20 @@
   #dashboard #credentialFields .profile-values :is(#profileName,#profilePin) {font:700 11px/18px monospace;padding:0}
   #dashboard .details-columns>.card h2:before {white-space:nowrap;flex-shrink:0}
 }
+.anime-page #portalLoading {display:none}
+.anime-page #sessionExpiredNotice {display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 0 18px;border:1px solid #f49a4b50;border-radius:16px;background:linear-gradient(110deg,#ffffff08,#f4752117);color:#ffd0a0;text-align:right}
+#sessionExpiredNotice svg {flex:none;width:25px;height:25px;color:#ff9e50}
+#sessionExpiredNotice strong {display:block;font-size:1rem}
+#sessionExpiredNotice span {display:block;color:#d1d8e3;font-size:.85rem;line-height:1.8}
+html.opening-order:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="details"]) #portalLoading {
+  display:grid;position:fixed;inset:0;z-index:1000;
+}
+html.opening-order:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="details"]) .anime-page > .service-shell {
+  display:none;
+}
 </style></head>
 <body class="service-page anime-page">
+  <!--order-loading-->
   <main class="service-shell">
     <div id="detailsMast" class="details-mast" dir="rtl" hidden><header class="details-mast-inner"><div class="details-wordmark"><img src="/assets/bawaba-favicon.png" alt=""><span>أدفانسد برو<small lang="en" dir="ltr">ADVANCED PRO</small></span></div><button id="detailsSwitchOrder" type="button">استعلام عن طلب آخر <span aria-hidden="true">←</span></button></header></div>
     <div class="single-home">
@@ -663,6 +675,10 @@
     <section class="stage order-stage-layout" style="--verification-width:760px">
       <!--order-progress-->
       <div id="entry" class="single-card" data-order-entry>
+        <div id="sessionExpiredNotice" role="status" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <div><strong>انتهت جلسة عرض الطلب</strong><span>لحماية بياناتك، أُغلقت التفاصيل بعد 15 دقيقة. أدخل رقم طلبك مرة أخرى للمتابعة.</span></div>
+        </div>
         <form id="accessForm">
           <div id="verifiedResumeMount"></div>
           <div class="lookup-pair">
@@ -833,6 +849,7 @@
     import { bindingHeaders } from '/lib/device-bind-client.js';
     import { ServiceIcon, serviceMeta } from '/lib/service-meta.js';
     import { mountVerifiedResume, saveVerifiedResume } from '/lib/verified-resume.js';
+    import { orderSession } from '/lib/crunchyroll-session.js';
     import { normalizeOrderNumber as cleanOrder } from '/lib/order-number.js';
     import { detectInAppBrowser } from '/lib/in-app-browser.js';
     import { mountCustomerSecurityLog } from '/lib/customer-security-log.js';
@@ -917,6 +934,11 @@
       $('restockNoticeStatus').textContent='';
       message.removeAttribute('data-lookup-pending');
       if (!orderNumber) { message.textContent = 'أدخل رقم طلب صالحًا.'; return; }
+      $('sessionExpiredNotice').hidden=true;
+      if(history.state?.orderSessionExpired) {
+        history.replaceState({},'',location.pathname);
+        $('orderNumber').setAttribute('aria-describedby','accessMessage');
+      }
       const now=Date.now();
       if(now-lastLookupAt<2000){message.textContent='انتظر ثانيتين قبل إعادة الاستعلام.';return}
       lastLookupAt=now;
@@ -1018,9 +1040,19 @@
       mountAnimeBar(payload.order);
       show('dashboard');
     }
+    let stopOrderSession=()=>{};
+    function endOrderSession(){
+      $('dashboard').hidden=true;
+      stopOtp();
+      stopSessionLog();
+      location.replace((location.hostname==='anime.advpro.app'?'/':'/crunchyroll')+'#session-expired');
+    }
     async function openPortal(beforeReveal) {
       try {
-        const resumed = await resumeOrderDetails(token, '/api/public/track?token=' + encodeURIComponent(token));
+        const session=await orderSession(token);
+        const requireProof=session.expired()&&!beforeReveal;
+        const resumed = await resumeOrderDetails(token, '/api/public/track?token=' + encodeURIComponent(token), {requireProof});
+        if(requireProof&&!resumed) return endOrderSession();
         if (!resumed) {
           setOrderProgress('search');
           const preview = await previewOrder(token);
@@ -1032,8 +1064,12 @@
           token = verifiedToken;
         }
         const payload = resumed || await revealVerified(fetchOrder);
+        const fresh=Boolean(beforeReveal||requireProof);
+        if(!fresh&&session.expired())return endOrderSession();
         if (payload.order?.first_vault_ready && !payload.order.device_verified && isCrunchyrollOrder(payload.order)) {
           await beforeReveal?.();
+          stopOrderSession();
+          stopOrderSession=session.watch(endOrderSession,fresh);
           showFirstVault(payload);
           return;
         }
@@ -1051,6 +1087,8 @@
             .find(item=>item.querySelector('small')?.textContent==='فرصة نقل الجهاز')?.remove();
         }
         await beforeReveal?.();
+        stopOrderSession();
+        stopOrderSession=session.watch(endOrderSession,fresh);
         show('dashboard');
         void confirmOrderOpened();
 
@@ -1060,6 +1098,7 @@
         show('entry');
         $('accessMessage').textContent = error.message;
       } finally {
+        document.documentElement.classList.remove('opening-order');
         setOrderProgress();
       }
     }
@@ -1539,6 +1578,7 @@
 
     const mountResume=()=>mountVerifiedResume({container:$('verifiedResumeMount'),input:$('orderNumber'),onResume:()=>$('accessForm').requestSubmit()});
     const resetOrder=()=>{
+      stopOrderSession();
       $('detailsFooter').dispose?.();$('detailsFooter').orderToken=null;
       clearInterval(seatHoldTimer);
       document.body.classList.remove('is-subscription-expired');
@@ -1566,7 +1606,18 @@
     $('detailsSwitchOrder').onclick=$('switchOrder').onclick;
     const inApp = typeof detectInAppBrowser === 'function' ? detectInAppBrowser() : null;
     if (inApp) { const notice=document.createElement('p'); notice.className='client-guard'; notice.setAttribute('role','status'); notice.textContent='لثبات اشتراكك، افتح الرابط في Safari أو Chrome قبل ربط جهازك. استخدم قائمة التطبيق ثم «فتح في المتصفح». والخروج الآن يحافظ على فرصة الربط.'; $('accessForm').before(notice); }
-    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){token=directToken;openPortal()}else if(queryOrder){$('orderNumber').value='#'+queryOrder;syncClearOrder();requestAnimationFrame(()=>$('accessForm').requestSubmit())}else mountResume()
+    const segments=location.pathname.split('/').filter(Boolean),directToken=location.hostname==='anime.advpro.app'?segments[0]:segments[1],queryOrder=cleanOrder(new URLSearchParams(location.search).get('order'));
+    if(directToken&&/^[a-zA-Z0-9_-]{16,128}$/.test(directToken)){
+      token=directToken;openPortal();
+    }else if(location.hash==='#session-expired'||history.state?.orderSessionExpired){
+      history.replaceState({orderSessionExpired:true},'',location.pathname);
+      $('sessionExpiredNotice').hidden=false;
+      $('orderNumber').value='';
+      $('orderNumber').setAttribute('aria-describedby','sessionExpiredNotice accessMessage');
+      syncClearOrder();
+    }else if(queryOrder){
+      $('orderNumber').value='#'+queryOrder;syncClearOrder();requestAnimationFrame(()=>$('accessForm').requestSubmit());
+    }else mountResume();
   </script>
 </body>
 </html>

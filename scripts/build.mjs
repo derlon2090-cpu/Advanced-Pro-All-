@@ -38,6 +38,8 @@ const lookupBehavior = singleOrderHome.replace(lookupStyle, '');
 const singleOrderHomeShell = await readFile(resolve(root, "ui/single-order-home-shell.html"), "utf8");
 const orderTrack = await readFile(resolve(root, "ui/order-track.html"), "utf8");
 const orderTrackShell = await readFile(resolve(root, "ui/order-track-shell.html"), "utf8");
+const orderLoading = orderTrackShell.match(/<div id="portalLoading"[\s\S]*?<\/div>/)?.[0];
+if (!orderLoading) throw new Error('Missing order loading screen');
 const lookupHero = singleOrderHomeShell.match(/<section class="split-top">[\s\S]*?<\/section>/)?.[0];
 if (!lookupHero) throw new Error("Missing lookup hero");
 const lookupNav = singleOrderHomeShell.match(/<header class="portal-nav"[\s\S]*?<\/header>/)?.[0];
@@ -53,9 +55,10 @@ const animeLinks = html => html
     'href="https://advpro.app/$1?from=anime"')
   .replaceAll('الشروط والضمان', 'قوانين كرانشي رول');
 const animeNav = animeLinks(lookupNav)
-  .replace('</span></a>', '</span><img class="crunchy-mark" src="/icons/crunchyroll.svg" alt="كرانشي رول"></a>');
+  .replace('</span></a>', '</span><i class="brand-divider" aria-hidden="true"></i><img class="crunchy-mark" src="/icons/crunchyroll.svg" alt="كرانشي رول"></a>');
 const crunchyrollPortal = (await readFile(resolve(root, "ui/crunchyroll-portal.html"), "utf8"))
-  .replace('</head>', () => lookupStyle + '</head>')
+  .replace('</head>', () => lookupStyle + trackLoadingStyle + '</head>')
+  .replace('<!--order-loading-->', () => orderLoading)
   .replace('<!--lookup-nav-->', () => animeNav)
   .replace('<!--lookup-footer-->', () => animeLinks(lookupFooter));
 const chatgptPortal = await readFile(resolve(root, "ui/chatgpt-portal.html"), "utf8");
@@ -85,7 +88,10 @@ const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
   .replace("</head>", () => orderProgressStyle + navigationStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
   .replace("<!--order-progress-->", () => orderProgress)
   .replace("<!--lookup-footer-->", () => lookupFooter);
-const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname))${progressBoot}</script>`;
+const serviceSearchBoot = (host, prefix) => `<script>if(new RegExp('^'+(location.hostname==='${host}'?'':'/${prefix}')+'/[a-zA-Z0-9_-]{16,128}/?$').test(location.pathname)){
+  ${progressBoot};
+  ${prefix==='crunchyroll' ? "document.documentElement.classList.add('opening-order')" : ''}
+}</script>`;
 const browserIcon = '<link rel="icon" type="image/png" sizes="any" href="/assets/bawaba-favicon.png"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/manifest.json"><meta name="theme-color" content="#070b14"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
 await mkdir(publicDir, { recursive: true });
 // Keep a minimal copy of the public policy in the loader for network failures.
@@ -108,6 +114,7 @@ for (const entry of await readdir(resolve(publicDir, 'assets'))) {
 await mkdir(resolve(publicDir, "icons"), { recursive: true });
 await cp(resolve(root, "assets/icons/crunchyroll.svg"), resolve(publicDir, "icons/crunchyroll.svg"));
 const browserModules = [
+  'crunchyroll-session.js',
   'iso.css', 'iso-bar.js', 'iso-guide.js',
   'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'otp-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js', 'maintenance-status.js',

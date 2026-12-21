@@ -3,6 +3,7 @@ import { normalizeOrderNumber } from '../lib/order-number.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
+import { transform } from 'esbuild';
 
 const source = (await readFile(new URL('../ui/quick-view.js', import.meta.url), 'utf8'))
   .replace("import { normalizeOrderNumber } from './order-number.js';", '');
@@ -57,9 +58,10 @@ test('rules heading and footer label agree for each portal', () => {
 
 test('full information pages share responsive footer links and icon styles with both portals', async () => {
   const css = await readFile(new URL('../ui/portal-navigation.css', import.meta.url), 'utf8');
+  const compiled = await transform(css, {loader:'css', minify:true, charset:'utf8'});
   for (const page of ['home', 'crunchyroll', 'status', 'privacy-security', 'terms-warranty', 'support']) {
     const html = await readFile(new URL('../public/' + page + '.html', import.meta.url), 'utf8');
-    assert.ok(html.includes(css), page);
+    assert.ok(html.includes(compiled.code.trim()), page);
     assert.equal((html.match(/<a [^>]*data-quick-view="/g) || []).length, 4, page);
   }
 });

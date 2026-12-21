@@ -159,7 +159,7 @@ test('order handoff uses an existing device binding and recovers from a failed p
   const proof = '1234567890.' + 'a'.repeat(64);
   const requests = [], saved = [];
   let anchor = 'bound-anchor';
-  let responseFor = () => ({ ok: true, status: 200, json: async () => ({ order: { device_verified: true } }) });
+  let responseFor = () => ({ ok: true, status: 200, headers: { get: () => 'fresh-anchor' }, json: async () => ({ order: { device_verified: true } }) });
   const resume = runInNewContext(
     source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nresumeOrderDetails;',
     {
@@ -183,6 +183,14 @@ test('order handoff uses an existing device binding and recovers from a failed p
   assert.equal(requests.length, 1);
   assert.equal(requests[0]['x-device-bind-anchor'], 'bound-anchor');
   assert.equal(requests[0]['x-order-details-proof'], undefined);
+
+  requests.length = 0;
+  assert.equal((await resume('canonical-token-123456', endpoint, {requireProof:true})).order.device_verified, true);
+  assert.deepEqual(saved, [['canonical-token-123456', 'fresh-anchor']]);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0]['x-order-details-proof'],proof);
+  assert.equal(requests[0]['x-device-bind-anchor'],undefined);
+  saved.length=0;
 
   requests.length = 0;
   anchor = '';
@@ -364,6 +372,21 @@ test('main lookup waits for verified details and session history before opening 
   assert.equal(consume(canonical), null);
 });
 
+test('Crunchyroll direct orders use the inquiry loader before the lookup form renders', async () => {
+  const [track,anime]=await Promise.all(['track','crunchyroll'].map(name=>
+    readFile(new URL(`../public/${name}.html`,import.meta.url),'utf8')));
+  const loader=html=>html.match(/<div id="portalLoading"[\s\S]*?<\/div>/)?.[0];
+  assert.ok(loader(track));
+  assert.equal(loader(anime),loader(track));
+  assert.equal(anime.match(/id="portalLoading"/g)?.length,1);
+  const loadingStyle = anime.indexOf('#portalLoading{min-height:100dvh');
+  assert.ok(loadingStyle >= 0 && loadingStyle < anime.indexOf('id="portalLoading"'));
+  assert.match(anime, /<\/span><i class="brand-divider" aria-hidden="true"><\/i><img class="crunchy-mark"/);
+  assert.doesNotMatch(track, /class="brand-divider"/);
+  assert.ok(anime.indexOf('id="portalLoading"') < anime.indexOf('id="entry"'));
+  assert.match(anime,/prefers-reduced-motion:reduce\)\{#portalLoading img\{animation:none/);
+});
+
 test('order document shows a small logo before prepared details render', async () => {
   const html = await readFile(new URL('../public/track.html', import.meta.url), 'utf8');
   const source = await readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8');
@@ -371,7 +394,7 @@ test('order document shows a small logo before prepared details render', async (
   assert.match(html, /id="portalLoading"[^>]*><img[^>]*width="48" height="48"/);
   assert.ok(html.indexOf('#portalLoading{min-height:100dvh') < html.indexOf('id="portalLoading"'));
   assert.match(html, /#portalLoading img\{display:block;width:48px;height:48px;object-fit:contain/);
-  assert.match(html, /#portal:has\(> \*\) \+ #portalLoading\{display:none\}/);
+  assert.match(html, /#portal:has\(>\s*\*\)\s*\+\s*#portalLoading\{display:none\}/);
   assert.match(source, /const prepared = consumePreparedOrder\(token\);[\s\S]*?await loadVerifiedOrder\(false, prepared\.payload\)/);
   assert.doesNotMatch(html, /verification-orbit|جارٍ التحقق من الطلب…/);
 });

@@ -210,9 +210,9 @@ test('compact footer, four digit transfer, and information pages are built', asy
     readFile(new URL('../ui/lookup-footer.html', import.meta.url), 'utf8'),
     ...['status','privacy-security','terms-warranty','support'].map(name => readFile(new URL(`../public/${name}.html`, import.meta.url), 'utf8')),
   ]);
-  assert.match(home, /data-state="loading"/);
+  assert.match(home, /\.single-card\[data-state=(?:"loading"|loading)\]/);
   assert.match(home, /id="lookupTracker"/);
-  assert.ok(home.indexOf('.portal-nav {') < home.indexOf('<body>'), 'lookup styles must load before the first paint');
+  assert.match(home.split('<body>')[0], /\.portal-nav\s*\{/, 'lookup styles must load before the first paint');
   assert.match(lookupSource, /جاري فتح البوابة/);
   assert.match(progress, /data-device-compare/);
   assert.equal((progress.match(/data-transfer-digit/g) || []).length, 4);

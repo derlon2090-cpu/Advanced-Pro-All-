@@ -284,6 +284,12 @@ html[data-order-progress="details"] .anime-page:not(.order-details-open):has(.cr
 .anime-page .service-shell { overflow:clip; }
 .anime-page:not(.order-details-open) .hero { display:none; }
 .anime-page:not(.order-details-open) .stage { width:100%; margin:0; padding:0; }
+.anime-page .portal-brand .brand-divider {
+  flex:0 0 1px;
+  height:clamp(26px, 4vw, 32px);
+  margin-inline:2px;
+  background:linear-gradient(transparent, #c8d4ea80 24% 76%, transparent);
+}
 .anime-page .portal-brand .crunchy-mark { width:34px; height:34px; object-fit:contain; }
 .anime-page .portal-nav a { text-decoration:none; }
 .anime-page .portal-mobile-menu summary::-webkit-details-marker { display:none; }

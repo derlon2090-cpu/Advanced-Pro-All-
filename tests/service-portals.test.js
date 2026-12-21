@@ -154,6 +154,7 @@ test('service and warranty forms wait for submission and verify only after a mat
       document: { getElementById: element, querySelector: selector => selector === '.hero-copy h1'
         ? { prepend: icon => assert.equal(icon, file) } : element(selector), querySelectorAll: () => [] },
       location: { hostname: host, pathname: '/', search: '?order=123456' },
+      history: {state:null},
       localStorage: { getItem: () => 'browser-anchor' },
       requestAnimationFrame() {},
       setTimeout(callback, ms) { clock.now+=ms; callback(); },
@@ -278,9 +279,51 @@ test('Crunchyroll finishes the progress bar only after the prepared portal is re
   assert.equal(tracker.hidden,true);
 });
 
+test('Crunchyroll order sessions expire after 15 minutes across reloads, restored tabs and new lookups', async () => {
+  const source = await readFile(new URL('../lib/crunchyroll-session.js', import.meta.url),'utf8');
+  const stored = new Map(), history = {state:null,replaceState(value){this.state=value}};
+  let now=1000000, next, expired=0;
+  const document=new EventTarget(), window=new EventTarget();
+  const session = runInNewContext(source.replace('export async function','async function')+'\norderSession;', {
+    history,document,window,crypto,TextEncoder,Date:{now:()=>now},
+    localStorage:{getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value)},
+    setTimeout(fn,ms){next={fn,ms};return 1},clearTimeout(){next=null}
+  });
+  const expire=()=>expired++;
+  const first=await session('order-a');
+  const stop=first.watch(expire);
+  assert.equal(next.ms,900000);
+  stop();
+  const oldTab=history.state;
+  now+=500;
+  (await session('order-a')).watch(expire,true)();
+  history.state=oldTab;
+  now+=898500;
+  const refreshed=await session('order-a');
+  refreshed.watch(expire);
+  assert.equal(next.ms,1000);
+  assert.equal([...stored.values()][0],'1900500');
+  now+=1000;
+  window.dispatchEvent(new Event('pageshow'));
+  assert.equal(expired,1);
+  assert.equal(next,null);
+  history.state=null;
+  assert.equal((await session('order-a')).expired(),false);
+  now+=500;
+  assert.equal((await session('order-b')).expired(),false);
+  const reopened=await session('order-a');
+  assert.equal(reopened.expired(),true);
+  reopened.watch(expire,true);
+  assert.equal(next.ms,900000);
+  now+=900000;
+  next.fn();
+  assert.equal(expired,2);
+  assert.doesNotMatch(JSON.stringify([...stored]),/order-a/);
+});
+
 test('Crunchyroll opens without polling a legacy mailbox before consent', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
-  const start = source.indexOf('    async function openPortal(beforeReveal)');
+  const start = source.indexOf('    let stopOrderSession=');
   const end = source.indexOf('    function renderOrderNumber(', start);
   assert.ok(start > 0 && end > start);
   assert.match(source, /<section id="sessionActivity" aria-label="سجل الجلسة"><\/section>/);
@@ -290,10 +333,14 @@ test('Crunchyroll opens without polling a legacy mailbox before consent', async 
   const payload = { order: { device_verified: true, service_type: 'crunchyroll' } };
   const openPortal = runInNewContext(source.slice(start, end) + '\nopenPortal;', {
     token: 'fixture-token', resumeOrderDetails: async () => payload,
+    orderSession: async () => ({expired:()=>false,watch:()=>()=>{}}),
     isCrunchyrollOrder: () => true, saveVerifiedResume: async () => {},
     fetchOrderRequest: async () => { throw new Error('Network request before consent'); },
     renderDashboard: () => events.push('render'),
-    mountCustomerSecurityLog: () => {}, document: { querySelector: () => null },
+    mountCustomerSecurityLog: () => {}, document: {
+      querySelector: () => null,
+      documentElement: { classList: { remove: name => events.push('remove ' + name) } },
+    },
     $: () => ({ querySelector: () => null }),
     show: view => events.push('show ' + view), confirmOrderOpened: () => {},
     setOrderProgress: () => {},
@@ -301,5 +348,5 @@ test('Crunchyroll opens without polling a legacy mailbox before consent', async 
   const opening = openPortal(() => events.push('lookup complete'));
   await new Promise(resolve => setImmediate(resolve));
   await opening;
-  assert.deepEqual(events, ['render', 'lookup complete', 'show dashboard']);
+  assert.deepEqual(events, ['render', 'lookup complete', 'show dashboard', 'remove opening-order']);
 });
