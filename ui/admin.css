@@ -531,20 +531,10 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
  #dashboard #apMaintenanceForm .ap-maint-actions{flex-direction:column;align-items:stretch}
 }
 
-#dashboard .ap-mailbox-line,#apImapStatus{display:flex;align-items:center;flex-wrap:wrap;gap:.4em .65em;direction:rtl}
+#dashboard .ap-mailbox-line{display:flex;align-items:center;flex-wrap:wrap;gap:.4em .65em;direction:rtl}
 #dashboard .ap-mailbox-line>bdi{overflow-wrap:anywhere;white-space:normal}
 .ap-imap-info{display:inline-flex;flex-direction:column;align-items:flex-start;min-width:0}
 .ap-imap-info .ap-health-meta{white-space:normal;line-height:1.5;margin-top:.2em}
-#apImapStatus{gap:var(--gap,1em);justify-content:space-between}
-#apImapStatus .ap-row-actions{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
-#apImapStatus [role=status]{display:flex;flex:1 0 100%;min-height:3.8em;box-sizing:border-box;flex-wrap:wrap;align-items:center;align-content:center;gap:.4em .75em;margin:0;border-top:1px solid var(--line);padding-block-start:.65em}
-#apImapStatus .ap-badge{white-space:normal;overflow-wrap:anywhere}
-#apImapStatus time.ap-health-meta{margin:0;line-height:1.6}
-@media(max-width:600px){
-  #apImapStatus .ap-row-actions{width:100%}
-  #apImapStatus .ap-btn.small{flex:1 1 8em;min-height:2.8rem;white-space:normal}
-  #apImapStatus [role=status]{min-height:5em}
-}
 
 #apImapFilters{display:flex;flex-wrap:wrap;align-items:center;gap:.5em;margin-block:1em .5em}
 #dashboard #apImapFilters [aria-pressed=true]{color:var(--orange);border-color:currentColor}
@@ -950,3 +940,5 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
   background: rgba(245, 158, 11, 0.18);
   color: #fde68a;
 }
+#apImapStatus.ap-imap-glass .ap-badge{white-space:normal;overflow-wrap:anywhere}
+#apImapStatus.ap-imap-glass time.ap-health-meta{margin:0;line-height:1.6}

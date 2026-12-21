@@ -1735,6 +1735,9 @@ document.addEventListener('DOMContentLoaded',function(){
         const val=item&&item[key];
         if(typeof val==='number'&&Number.isFinite(val))return val;
       }
+      if(item&&Array.isArray(item.account_assignments)){
+        return item.account_assignments.filter(a=>a&&!a.released_at).length;
+      }
       return null;
     };
     const formatAge=iso=>{

@@ -594,6 +594,7 @@ export default async function handler(request, response) {
         imap_configured: directImap.ok && directChecks.has(account.id),
         imap_status_read_failed: !directImap.ok,
         imap_last_checked_at: directChecks.get(account.id) ?? null,
+        active_assignments_count: Array.isArray(account.account_assignments) ? account.account_assignments.filter(a => !a.released_at).length : 0,
         reauth_attempts_24h: attempts,
         active_reauth_sessions: activeReauthCounts[account.id] || 0,
         health_status: quarantined ? 'quarantined' : attempts > 3 ? 'watch' : 'excellent',
