@@ -71,3 +71,20 @@ test('admin loads the protected dashboard and rejects incomplete data',async()=>
   data={};
   await assert.rejects(read(),/غير مكتملة/);
 });
+
+test('confirmed Gmail intake is single only and displays the selected inventory status',async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const picker=html.slice(html.indexOf('function enhanceConfirmedGmailPicker()'),html.indexOf('function enhanceConfirmedGmailPicker()')+2200);
+  assert.match(picker,/apAddConfirmedGmail/);
+  assert.doesNotMatch(picker,/otpBulk|otpImport|استيراد جماعي/);
+  const select={value:''},output={replaceChildren(){}};
+  const state={data:{accounts:[{mailbox_alias:'user@gmail.com',service_type:'crunchyroll',imap_configured:true}]}};
+  const show=runInNewContext('('+html.slice(html.indexOf('function showConfirmedGmailStatus()'),html.indexOf('function enhanceConfirmedGmailPicker()'))+')',{
+    state,document:{getElementById:id=>id==='apConfirmedGmailSelect'?select:output},
+    imapStatusBadge:item=>item.imap_configured?'enabled':'disabled'
+  });
+  show();assert.equal(output.hidden,true);
+  select.value='USER@gmail.com';show();assert.match(output.innerHTML,/enabled/);
+  state.data.accounts[0].imap_configured=false;show();assert.match(output.innerHTML,/disabled/);
+  select.value='new@gmail.com';show();assert.match(output.textContent,/لم يُدرج/);
+});

@@ -552,3 +552,7 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 #apImapFilters .ap-note{flex-basis:100%}
 #dashboard tr[data-inventory-id][hidden],#apImapFilters [hidden]{display:none!important}
 @media(max-width:520px){#apImapFilters .ap-btn{flex:1 1 42%;min-height:2.75rem}}
+
+#apConfirmedGmailStatus:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;gap:.35em .7em;margin:0;line-height:1.6}
+#apConfirmedGmailStatus[hidden]{display:none}
+#dashboard #apConfirmedGmailPicker .ap-grid>.ap-field{align-content:start}
