@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@vercel/functions": "^4.0.5",
+    "imapflow": "^2.15.1",
     "libphonenumber-js": "^1.13.18",
     "postal-mime": "^4.2.1"
   }

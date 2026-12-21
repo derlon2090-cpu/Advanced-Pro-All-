@@ -530,3 +530,13 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
  #dashboard #apSettingsWorkspace form button[type=submit]{width:100%}
  #dashboard #apMaintenanceForm .ap-maint-actions{flex-direction:column;align-items:stretch}
 }
+
+#dashboard .ap-mailbox-line,#apImapStatus{display:flex;align-items:center;flex-wrap:wrap;gap:.4em .65em;direction:rtl}
+#dashboard .ap-mailbox-line>bdi{overflow-wrap:anywhere;white-space:normal}
+.ap-imap-info{display:inline-flex;flex-direction:column;align-items:flex-start;min-width:0}
+.ap-imap-info .ap-health-meta{white-space:normal;line-height:1.5;margin-top:.2em}
+#apImapStatus{gap:var(--gap,1em);justify-content:space-between}
+#apImapStatus .ap-row-actions{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
+#apImapStatus [role=status]{flex-basis:100%;margin:0}
+#apImapStatus [role=status]:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:.65em}
+#apImapStatus time.ap-health-meta{margin:0;line-height:1.6}
