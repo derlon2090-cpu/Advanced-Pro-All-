@@ -37,3 +37,32 @@ test('the OTP form and admin ticket use the protected proof route', async () => 
   assert.match(admin,/otp-reset-proof/);
   assert.match(admin,/data-otp-removed/);
 });
+
+test('Crunchyroll reset submission reaches the manual compensation queue once with a server timestamp',async t=>{
+  const {PGlite}=await import('@electric-sql/pglite');
+  const pg=new PGlite();
+  t.after(()=>pg.close());
+  const migration=async name=>readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8');
+  const base=await migration('020_customer_reputation_and_compensation.sql');
+  const proof=await migration('20261220210000_otp_reset_proof.sql');
+  await pg.exec(`
+    create table orders(id uuid primary key, primary_login_used boolean, reset_login_used boolean,
+      vault_frozen boolean,payment_status text,expires_at timestamptz,status text);
+    create table email_accounts(id uuid primary key);
+    create table audit_logs(actor_type text,action text,entity_type text,entity_id uuid,metadata jsonb);
+    ${base.slice(0,base.indexOf(');')+2)}
+    alter table compensation_requests add column evidence_image_hash text;
+    ${proof.slice(proof.indexOf('alter table'),proof.indexOf('create or replace function public.resolve_otp_reset_request'))}
+  `);
+  const id='00000000-0000-4000-8000-000000000001';
+  await pg.query("insert into orders values ($1,true,false,false,'paid',now()+interval '1 day','active')",[id]);
+  for(let i=0;i<2;i++){
+    const {rows}=await pg.query("select submit_otp_reset_request($1,'proof','image/png','hash','mobile','os','0500000000') as ticket",[id]);
+    assert.equal(rows[0].ticket.status,'pending_admin');
+  }
+  const {rows}=await pg.query("select * from compensation_requests where order_id=$1 and created_at between now()-interval '1 minute' and now()",[id]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].ticket_category,'otp_device_reset');
+  assert.equal(rows[0].status,'submitted');
+  assert.equal(rows[0].review_mode,'manual_review');
+});

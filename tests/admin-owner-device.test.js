@@ -42,12 +42,21 @@ test('owner Windows device receives one-year trust and signs in again without an
   }
 
   let owner = null, denied = 0, userLookups = 0, orderVersion = 1;
+  let seatChecks=[],archived=null;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'unused', user: { email: 'owner@example.com' } });
     if (url.pathname === '/auth/v1/user') { userLookups++; return Response.json({ email: 'owner@example.com' }); }
-    if (url.pathname.endsWith('/email_accounts')) return Response.json([{crunchyroll_profiles:[]}]);
+    if(url.pathname.endsWith('/account_assignments')) return Response.json(seatChecks.shift()?[{id:'seat'}]:[]);
+    if(url.pathname.endsWith('/email_accounts')){
+      if(options.method==='PATCH'){
+        archived=body.archived_at;
+        assert.equal(body.is_active,!archived);
+        return Response.json([{id:'account'}]);
+      }
+      return Response.json([{crunchyroll_profiles:[],is_active:true,archived_at:null,archive_reason:null}]);
+    }
     if (url.pathname.endsWith('/orders')) {
       assert.equal(url.searchParams.get('limit'),'1');
       assert.equal(url.searchParams.get('select'),'id,updated_at');
@@ -121,6 +130,19 @@ test('owner Windows device receives one-year trust and signs in again without an
   assert.equal(profiles.statusCode,200);
   assert.deepEqual(profiles.body,{profiles:[]});
   assert.equal(profiles.getHeader('cache-control'),'private, no-store');
+  async function archive(checks){
+    seatChecks=checks;
+    const result=responseStub();
+    await operations({method:'POST',headers:requestHeaders(windows,cookies),query:{},
+      body:{action:'archive_email_account',emailAccountId:profileQuery.accountId}},result);
+    return result.statusCode;
+  }
+  assert.equal(await archive([true]),409);
+  assert.equal(archived,null);
+  assert.equal(await archive([false,true]),409);
+  assert.equal(archived,null);
+  assert.equal(await archive([false,false]),200);
+  assert.ok(Date.parse(archived));
   const unauthorized = responseStub();
   await operations({method:'GET', headers:requestHeaders(windows,trustedOnly), query:profileQuery},unauthorized);
   assert.equal(unauthorized.statusCode,401);

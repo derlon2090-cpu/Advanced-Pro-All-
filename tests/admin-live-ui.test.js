@@ -74,23 +74,25 @@ test('admin loads the protected dashboard and rejects incomplete data',async()=>
 
 test('confirmed Gmail intake is single only and displays the selected inventory status',async()=>{
   const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
-  const picker=html.slice(html.indexOf('function enhanceConfirmedGmailPicker()'),html.indexOf('function enhanceConfirmedGmailPicker()')+2200);
+  const picker=html.slice(html.indexOf('function enhanceConfirmedGmailPicker()'),html.indexOf('new MutationObserver(enhanceConfirmedGmailPicker)'));
   assert.match(picker,/apAddConfirmedGmail/);
-  assert.doesNotMatch(picker,/otpBulk|otpImport|استيراد جماعي|type="password"/);
+  assert.doesNotMatch(picker,/otpBulk|otpImport|استيراد جماعي|contenteditable/);
   assert.doesNotMatch(html,/apConfirmedGmailPassword/);
-  assert.match(picker,/ap-imap-preview[\s\S]*aria-disabled="true"/);
-  assert.doesNotMatch(picker,/<input|contenteditable/);
-  const save=html.slice(html.indexOf("closest('#apAddConfirmedGmail')"),html.indexOf('const savedSelect='));
+  assert.match(picker,/id="apConfirmedImapPass" type="password"/);
+  assert.equal(picker.match(/<input/g)?.length,1);
+  const save=html.slice(html.indexOf("closest('#apAddConfirmedGmail')"),html.indexOf('var savedSelect='));
   assert.match(save,/entries:email,serviceType:'crunchyroll'/);
-  assert.doesNotMatch(save,/password/i);
+  assert.doesNotMatch(save.split("action:'bulk_import'")[1].split('\n')[0],/password|cleanImap/i);
+  assert.match(save,/action:'connect_imap',accountId:savedAccount.id,appPassword:cleanImap/);
   const select={value:''},output={replaceChildren(){}};
   const state={data:{accounts:[{mailbox_alias:'user@gmail.com',service_type:'crunchyroll',imap_configured:true}]}};
-  const show=runInNewContext('('+html.slice(html.indexOf('function showConfirmedGmailStatus()'),html.indexOf('function enhanceConfirmedGmailPicker()'))+')',{
-    state,document:{getElementById:id=>id==='apConfirmedGmailSelect'?select:output},
+  const show=runInNewContext(html.slice(html.indexOf('function findActiveCrunchyrollAccount('),html.indexOf('var confirmedImapState ='))+';showConfirmedGmailStatus',{
+    state,document:{getElementById:id=>id==='apConfirmedGmailSelect'?select:id==='apConfirmedGmailStatus'?output:null},
     imapStatusBadge:item=>item.imap_configured?'enabled':'disabled'
   });
   show();assert.equal(output.hidden,true);
   select.value='USER@gmail.com';show();assert.match(output.innerHTML,/enabled/);
   state.data.accounts[0].imap_configured=false;show();assert.match(output.innerHTML,/disabled/);
+  state.data.accounts[0].archived_at=new Date().toISOString();show();assert.match(output.textContent,/لم يُدرج/);
   select.value='new@gmail.com';show();assert.match(output.textContent,/لم يُدرج/);
 });

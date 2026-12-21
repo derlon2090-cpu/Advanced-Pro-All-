@@ -1271,6 +1271,36 @@ export default async function handler(request, response) {
         return response.status(200).json({ report, credentialsUpdated });
       }
       return response.status(502).json({ message:'تعذر حفظ المخزون.' });
+    } else if (action === 'archive_email_account') {
+      if (!uuid(emailAccountId)) return response.status(400).json({message:'معرّف الحساب غير صالح.'});
+      const path='email_accounts?id=eq.'+emailAccountId;
+      const lookup=await db(path+'&select=is_active,archived_at,archive_reason');
+      if (!lookup.ok) return response.status(502).json({message:'تعذر التحقق من حالة الحساب.'});
+      const [account]=await lookup.json();
+      if (!account) return response.status(404).json({message:'الحساب غير موجود.'});
+      if (account.archived_at) return response.status(200).json({archived:true});
+      const conflict={message:'الحساب مرتبط بمقاعد لم تُحرّر بعد. انقل المشتركين أو حرّر المقاعد أولًا.'};
+      const occupied=async()=>{
+        const check=await db('account_assignments?select=id&email_account_id=eq.'+emailAccountId+'&released_at=is.null&limit=1');
+        if(!check.ok) throw new Error('Assignment check failed');
+        return (await check.json()).length>0;
+      };
+      const patch=(filter,body)=>db(path+filter+'&select=id',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
+      const stamp=new Date().toISOString();
+      try {
+        if(await occupied()) return response.status(409).json(conflict);
+        const saved=await patch('&archived_at=is.null&is_active=eq.'+account.is_active,{archived_at:stamp,is_active:false,archive_reason:'manual_admin'});
+        if(!saved.ok||!(await saved.json()).length) return response.status(409).json({message:'لم تتم الأرشفة. تحقّق من حالة الحساب.'});
+      } catch {
+        return response.status(502).json({message:'تعذر التحقق من الحساب والمقاعد.'});
+      }
+      // Catch an assignment that finished while the account was being withdrawn.
+      try {
+        if(!await occupied()) return response.status(200).json({archived:true});
+      } catch { conflict.message='تعذر تأكيد خلو الحساب من المقاعد. أُلغيت الأرشفة.'; }
+      const reverted=await patch('&archived_at=eq.'+encodeURIComponent(stamp),account);
+      if(!reverted.ok||!(await reverted.json()).length) return response.status(502).json({message:'تعذّر التراجع عن الأرشفة. راجع الحساب والمقاعد فورًا.'});
+      return response.status(409).json(conflict);
     } else if (action === 'archive_expired') {
       result = await db('rpc/archive_expired_email_accounts', { method: 'POST', body: '{}' });
       if (result.ok) return response.status(200).json({ archived: await result.json() });

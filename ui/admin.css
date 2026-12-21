@@ -640,3 +640,65 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 .imap-modal .imap-actions-bar button,
 [data-imap-panel] .imap-actions-bar button { white-space:nowrap; padding:5px 10px; font-size:12px; }
 
+
+/* Account actions and archive workspace */
+#dashboard [data-inventory-id] td:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;width:22em;min-width:22em;align-items:stretch}
+#dashboard [data-inventory-id] td:last-child>.ap-btn{margin:0;white-space:normal;line-height:1.55;min-height:36px;padding:.55em .65em;justify-content:center;text-align:center}
+#dashboard [data-inventory-id] td:last-child>:is(.ap-archive-one,[data-rotate],[data-shared-rotation]){grid-column:1/-1}
+#dashboard [data-inventory-id] .ap-archive-one{order:10;background:#fa812312;color:#ffad70;border-color:#a65d30}
+#dashboard [data-inventory-id] .ap-archive-one:hover{background:#fa812329}
+.ap-archive-confirm{display:grid;gap:1em}
+.ap-archive-confirm [role=alert]{color:#ff9087}
+.ap-backups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:var(--pad)}
+#dashboard .ap-backups article,#dashboard .ap-vault-list{background:linear-gradient(135deg,#27334399,#141e2ce6);border:1px solid #435166b0;box-shadow:inset 0 1px #ffffff0a,0 8px 24px #02060d22;backdrop-filter:blur(16px)}
+.ap-backups article{display:flex;flex-direction:column;gap:.8em}
+#dashboard .ap-backups article h3{display:flex;align-items:center;gap:.7em;margin:0}
+.ap-backups .ap-icon{color:var(--orange)}
+.ap-backups strong{font-size:2em}
+.ap-backups .ap-btn{margin-top:auto;justify-content:center}
+.ap-vault-list .ap-section-head{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+#dashboard #apArchiveSearch{width:min(22em,100%)}
+.ap-vault-row{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr auto;align-items:center;gap:1em;padding:1.1em 0;border-top:1px solid var(--line)}
+.ap-vault-row bdi{text-align:right}
+#dashboard .ap-quick-reply-card .ap-review-filters{flex-wrap:wrap}
+#dashboard [data-reset-ticket] time{white-space:nowrap}
+@media(min-width:1021px){
+ #dashboard .ap-tabs{height:100dvh;display:grid;grid-template-rows:auto 4fr 4fr 4fr auto;gap:0}
+ #dashboard .ap-tabs .ap-side-brand{height:min(var(--bar),9dvh);padding-inline:6%}
+ #dashboard .ap-tabs .ap-nav-group{min-height:0;grid-template-rows:auto repeat(4,minmax(0,1fr));gap:2px;padding:0 5%}
+ #dashboard .ap-tabs .ap-nav-label{padding:.26em .85em;font-size:min(.84em,1.75dvh)}
+ #dashboard .ap-tabs .ap-tab{min-height:0;padding:0 .7em;gap:.55em;line-height:1.3;font-size:min(1em,2.18dvh)}
+ #dashboard .ap-tabs .ap-side-footer{padding:min(1dvh,12px) 6%;margin:0}
+ #dashboard .ap-tabs .ap-logout{min-height:0;padding:.3em .8em;line-height:1.4}
+ #dashboard .ap-tabs .ap-count{padding-block:.08em;min-height:0}
+}
+@media(min-width:1021px) and (max-height:615px){
+ #dashboard .ap-tabs .ap-nav-label,#dashboard .ap-tabs .ap-side-brand small{display:none}
+ #dashboard .ap-tabs .ap-nav-group{grid-template-rows:repeat(4,minmax(29px,1fr));padding-block:2px;min-height:126px}
+ #dashboard .ap-tabs .ap-tab{font-size:13px}
+}
+@media(max-width:850px){
+ .ap-backups,.ap-vault-row{grid-template-columns:minmax(0,1fr)}
+ .ap-vault-row{gap:.4em;justify-items:start}
+ #dashboard [data-inventory-id] td:last-child>.ap-btn{min-height:44px}
+}
+@media(max-width:1199px){
+ #dashboard[data-page=accounts] .ap-table:has([data-inventory-id]),#dashboard[data-page=accounts] tbody:has([data-inventory-id]){display:block;min-width:0;width:100%}
+ #dashboard .ap-table:has([data-inventory-id]) thead{display:none}
+ #dashboard tr[data-inventory-id]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--pad);gap:1em;border-top:1px solid var(--line)}
+ #dashboard tr[data-inventory-id] td{min-width:0;width:auto;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+ #dashboard tr[data-inventory-id] td:is(:first-child,:last-child){grid-column:1/-1}
+ #dashboard tr[data-inventory-id] td:last-child{border-top:1px solid var(--line);padding-top:1em}
+ #dashboard tr[data-inventory-id] td:nth-child(2):before{content:"الخدمة"}
+ #dashboard tr[data-inventory-id] td:nth-child(3):before{content:"السعة"}
+ #dashboard tr[data-inventory-id] td:nth-child(4):before{content:"صحة الحساب"}
+ #dashboard tr[data-inventory-id] td:nth-child(5):before{content:"آخر تدوير"}
+ #dashboard tr[data-inventory-id] td:nth-child(6):before{content:"الحالة"}
+ #dashboard tr[data-inventory-id] td:before{display:block;color:var(--soft);margin-bottom:.35em}
+ #dashboard tr[data-inventory-id] td:nth-child(6){grid-column:span 2}
+}
+@media(max-width:600px){
+ #dashboard tr[data-inventory-id]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard tr[data-inventory-id] td:last-child{grid-column:1/-1}
+ #dashboard [data-reset-ticket] time{white-space:normal}
+}
