@@ -4,141 +4,672 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
-    "api/admin/session.js": { "includeFiles": "dist/admin.html" },
-    "api/public/lookup.js": { "includeFiles": "public/*.html" }
+    "api/admin/session.js": {
+      "includeFiles": "dist/admin*"
+    },
+    "api/public/lookup.js": {
+      "includeFiles": "public/*.html"
+    }
   },
-  "headers": [{
-    "source": "/:path*",
-    "headers": [
-      { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, private" },
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "X-Frame-Options", "value": "DENY" },
-      { "key": "Referrer-Policy", "value": "no-referrer" },
-      { "key": "Pragma", "value": "no-cache" },
-      { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
-      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" }
-    ]
-  }, {
-    "source": "/salla-points-widget.js",
-    "headers": [{"key":"Cache-Control","value":"private, max-age=120, stale-while-revalidate=60"}]
-  }, {
-    "source": "/lib/salla-product-points.js",
-    "headers": [{"key":"Cache-Control","value":"private, max-age=86400, stale-while-revalidate=604800"}]
-  }, {
-    "source": "/lib/salla-account-menu.js",
-    "headers": [{"key":"Cache-Control","value":"private, max-age=86400, stale-while-revalidate=604800"}]
-  }, {
-    "source": "/assets/fonts/:font*.woff2",
-    "headers": [{"key":"Cache-Control","value":"public, max-age=86400, stale-while-revalidate=604800"}]
-  }, {
-    "source": "/icons/crunchyroll.svg",
-    "headers": [{"key":"Cache-Control","value":"public, max-age=2592000, immutable"}]
-  }, {
-    "source": "/assets/icons/services/:icon*.svg",
-    "headers": [{"key":"Cache-Control","value":"public, max-age=2592000, stale-while-revalidate=86400"}]
-  }],
-  "redirects": [
-    { "source": "/:path*", "has": [{ "type": "host", "value": "www.advpro.app" }], "destination": "https://advpro.app/:path*", "statusCode": 301 },
-    { "source": "/my", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
-    { "source": "/my/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
-    { "source": "/loyalty", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
-    { "source": "/loyalty/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://my.advpro.app", "statusCode": 301 },
-    { "source": "/crunchyroll/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://anime.advpro.app/:path*", "statusCode": 301 },
-    { "source": "/crunchyroll", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://anime.advpro.app/", "statusCode": 301 },
-    { "source": "/chatgpt/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://gpt.advpro.app/:path*", "statusCode": 301 },
-    { "source": "/chatgpt", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://gpt.advpro.app/", "statusCode": 301 },
-    { "source": "/compensate/:path*", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://warranty.advpro.app/:path*", "statusCode": 301 },
-    { "source": "/compensate", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "https://warranty.advpro.app/", "statusCode": 301 },
-    { "source": "/:path*", "has": [{ "type": "host", "value": "crunchyroll.advpro.app" }], "destination": "https://anime.advpro.app/:path*", "statusCode": 301 },
-    { "source": "/:path*", "has": [{ "type": "host", "value": "chatgpt.advpro.app" }], "destination": "https://gpt.advpro.app/:path*", "statusCode": 301 },
-    { "source": "/:path*", "has": [{ "type": "host", "value": "compensate.advpro.app" }], "destination": "https://warranty.advpro.app/:path*", "statusCode": 301 }
-  ],
-  "rewrites": [
-    { "source": "/api/health", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/api/public/lookup?_route=health" },
-    { "source": "/api/health", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/api/public/lookup?_route=health" },
-    { "source": "/api/health", "destination": "/api/admin/operations?_route=health" },
-    { "source": "/api/salla/callback", "destination": "/api/webhooks/salla?_route=oauth-callback" },
-    { "source": "/api/webhooks/inbound-email", "destination": "/api/webhooks/email" },
-    { "source": "/api/admin/inbound-emails/:id/confirm", "destination": "/api/admin/operations?_route=inbound-email-confirm&id=:id" },
-    { "source": "/api/admin/gmail-accounts/:id/mode", "destination": "/api/admin/operations?_route=gmail-account-mode&id=:id" },
-    { "source": "/api/admin/inbound-emails", "destination": "/api/admin/operations?_route=inbound-emails" },
-    { "source": "/api/public/customer/hub", "destination": "/api/public/lookup?_route=hub" },
-    { "source": "/api/public/customer/claim-referral", "destination": "/api/public/lookup?_route=claim-referral" },
-    { "source": "/api/public/customer/rate-order", "destination": "/api/public/lookup?_route=rate-order" },
-    { "source": "/api/public/customer/redeem-points", "destination": "/api/public/lookup?_route=redeem-points" },
-    { "source": "/api/public/customer/storefront-points", "destination": "/api/public/lookup?_route=storefront-points" },
-    { "source": "/api/public/network-status", "destination": "/api/public/lookup?_route=network-status" },
-    { "source": "/api/admin/products/sync-salla-points", "destination": "/api/admin/operations?_route=sync-salla-points" },
-    { "source": "/api/admin/logout", "destination": "/api/admin/session?_route=logout" },
-    { "source": "/api/admin/orders/sync-salla", "destination": "/api/admin/operations?_route=sync-salla-orders" },
-    { "source": "/api/admin/loyalty", "destination": "/api/admin/operations?_route=loyalty" },
-    { "source": "/", "has": [{ "type": "host", "value": "my.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=hub" },
-    { "source": "/api/public/orders/restock-notify", "destination": "/api/public/lookup?_route=restock-notify" },
-    { "source": "/api/public/crunchyroll/lookup", "destination": "/api/public/crunchyroll?_route=access" },
-    { "source": "/api/public/chatgpt/lookup", "destination": "/api/public/chatgpt?_route=access" },
-    { "source": "/api/public/chatgpt/code", "destination": "/api/public/chatgpt?_route=code" },
-    { "source": "/api/public/activity", "destination": "/api/public/track?_route=activity" },
-    { "source": "/api/public/reviews", "destination": "/api/public/lookup?_route=reviews" },
-    { "source": "/api/public/system-settings", "destination": "/api/public/lookup?_route=system-settings" },
-    { "source": "/api/public/portal-status", "destination": "/api/public/lookup?_route=system-settings" },
-    { "source": "/api/public/verify-device", "destination": "/api/public/track?_route=verify-device" },
-    { "source": "/api/public/orders/reset-device", "destination": "/api/public/track?_route=reset-device" },
-    { "source": "/api/public/orders/update-private-password", "destination": "/api/public/track?_route=update-private-password" },
-    { "source": "/api/public/crunchyroll/access", "destination": "/api/public/crunchyroll?_route=access" },
-    { "source": "/api/public/crunchyroll/swap-screen", "destination": "/api/public/crunchyroll?_route=swap-screen" },
-    { "source": "/api/public/crunchyroll/reset-screen", "destination": "/api/public/crunchyroll?_route=reset-screen" },
-    { "source": "/api/public/crunchyroll/troubleshoot", "destination": "/api/public/crunchyroll?_route=troubleshoot" },
-    { "source": "/api/public/chatgpt/access", "destination": "/api/public/chatgpt?_route=access" },
-    { "source": "/api/public/chatgpt/totp", "destination": "/api/public/chatgpt?_route=totp" },
-    { "source": "/api/public/track/:token/reminder-email", "destination": "/api/public/track?_route=reminder-email&token=:token" },
-    { "source": "/api/public/track/:token/review", "destination": "/api/public/track?_route=review&token=:token" },
-    { "source": "/api/public/track/:token/review-share", "destination": "/api/public/track?_route=review-share&token=:token" },
-    { "source": "/api/public/track/:token/session-logs", "destination": "/api/public/track?_route=session-logs&token=:token" },
-    { "source": "/api/public/track/:token/session-logs/flag", "destination": "/api/public/track?_route=session-log-flag&token=:token" },
-    { "source": "/api/public/orders/:orderId/session-logs", "destination": "/api/public/track?_route=session-logs&orderId=:orderId" },
-    { "source": "/api/public/orders/:orderId/session-logs/:logId/flag", "destination": "/api/public/track?_route=session-log-flag&orderId=:orderId&logId=:logId" },
-    { "source": "/api/public/compensate/:token", "destination": "/api/public/compensate?token=:token" },
-    { "source": "/api/admin/reviews/:id", "destination": "/api/admin/operations?_route=reviews&id=:id" },
-    { "source": "/api/admin/compensations/:id", "destination": "/api/admin/operations?_route=compensations&id=:id" },
-    { "source": "/api/admin/products/sync-salla", "destination": "/api/admin/operations?_route=sync-salla" },
-    { "source": "/api/admin/dispute-report", "destination": "/api/admin/operations?_route=dispute-report" },
-    { "source": "/api/admin/orders/:orderNumber/action", "destination": "/api/admin/operations?_route=order-action&orderNumber=:orderNumber" },
-    { "source": "/api/admin/orders/:id/reset-device", "destination": "/api/admin/operations?_route=reset-device&orderId=:id" },
-    { "source": "/api/admin/notifications", "destination": "/api/admin/operations?_route=notifications" },
-    { "source": "/api/admin/notifications/read", "destination": "/api/admin/operations?_route=notifications" },
-    { "source": "/api/admin/dossiers/:id/print", "destination": "/api/admin/operations?_route=dossiers&orderId=:id&format=print" },
-    { "source": "/api/admin/dossiers/:id", "destination": "/api/admin/operations?_route=dossiers&orderId=:id" },
-    { "source": "/api/admin/dossiers", "destination": "/api/admin/operations?_route=dossiers" },
-    { "source": "/api/admin", "destination": "/api/admin/session?_route=not-found" },
-    { "source": "/api/admin/:path((?!(?:login|logout|session|operations)$).*)", "destination": "/api/admin/session?_route=not-found" },
-    { "source": "/api/cron/renewal-reminders", "destination": "/api/cron?job=renewal-reminders" },
-    { "source": "/api/cron/mail-retention", "destination": "/api/cron?job=mail-retention" },
-    { "source": "/api/cron/daily-digest", "destination": "/api/cron?job=daily-digest" },
-    { "source": "/api/cron/inventory-health", "destination": "/api/cron?job=inventory-health" },
-    { "source": "/api/cron/salla-token-refresh", "destination": "/api/cron?job=salla-token-refresh" },
-    { "source": "/api/cron/salla-reconcile", "destination": "/api/cron?job=salla-reconcile" },
-    { "source": "/api/cron/email-radar-heartbeat", "destination": "/api/cron?job=email-radar-heartbeat" },
+  "headers": [
+    {
+      "source": "/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, private"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Pragma",
+          "value": "no-cache"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Permitted-Cross-Domain-Policies",
+          "value": "none"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "microphone=(), usb=(), serial=(), hid=(), bluetooth=()"
+        }
+      ]
+    },
+    {
+      "source": "/salla-points-widget.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, max-age=120, stale-while-revalidate=60"
+        }
+      ]
+    },
+    {
+      "source": "/lib/salla-product-points.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/lib/salla-account-menu.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/assets/fonts/:font*.woff2",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/icons/crunchyroll.svg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/assets/icons/services/:icon*.svg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
     {
       "source": "/admin/:path*",
-      "has": [{ "type": "host", "value": { "re": "^(advpro\\.app|anime\\.advpro\\.app|gpt\\.advpro\\.app|warranty\\.advpro\\.app)$" } }],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/track/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/compensate/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.advpro.app"
+        }
+      ],
+      "destination": "https://advpro.app/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/my",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://my.advpro.app",
+      "statusCode": 301
+    },
+    {
+      "source": "/my/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://my.advpro.app",
+      "statusCode": 301
+    },
+    {
+      "source": "/loyalty",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://my.advpro.app",
+      "statusCode": 301
+    },
+    {
+      "source": "/loyalty/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://my.advpro.app",
+      "statusCode": 301
+    },
+    {
+      "source": "/crunchyroll/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://anime.advpro.app/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/crunchyroll",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://anime.advpro.app/",
+      "statusCode": 301
+    },
+    {
+      "source": "/chatgpt/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://gpt.advpro.app/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/chatgpt",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://gpt.advpro.app/",
+      "statusCode": 301
+    },
+    {
+      "source": "/compensate/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://warranty.advpro.app/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/compensate",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "https://warranty.advpro.app/",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "crunchyroll.advpro.app"
+        }
+      ],
+      "destination": "https://anime.advpro.app/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "chatgpt.advpro.app"
+        }
+      ],
+      "destination": "https://gpt.advpro.app/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "compensate.advpro.app"
+        }
+      ],
+      "destination": "https://warranty.advpro.app/:path*",
+      "statusCode": 301
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/health",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=health"
+    },
+    {
+      "source": "/api/health",
+      "has": [
+        {
+          "type": "host",
+          "value": "anime.advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=health"
+    },
+    {
+      "source": "/api/health",
+      "destination": "/api/admin/operations?_route=health"
+    },
+    {
+      "source": "/api/salla/callback",
+      "destination": "/api/webhooks/salla?_route=oauth-callback"
+    },
+    {
+      "source": "/api/webhooks/inbound-email",
+      "destination": "/api/webhooks/email"
+    },
+    {
+      "source": "/api/admin/inbound-emails/:id/confirm",
+      "destination": "/api/admin/operations?_route=inbound-email-confirm&id=:id"
+    },
+    {
+      "source": "/api/admin/gmail-accounts/:id/mode",
+      "destination": "/api/admin/operations?_route=gmail-account-mode&id=:id"
+    },
+    {
+      "source": "/api/admin/inbound-emails",
+      "destination": "/api/admin/operations?_route=inbound-emails"
+    },
+    {
+      "source": "/api/public/customer/hub",
+      "destination": "/api/public/lookup?_route=hub"
+    },
+    {
+      "source": "/api/public/customer/claim-referral",
+      "destination": "/api/public/lookup?_route=claim-referral"
+    },
+    {
+      "source": "/api/public/customer/rate-order",
+      "destination": "/api/public/lookup?_route=rate-order"
+    },
+    {
+      "source": "/api/public/customer/redeem-points",
+      "destination": "/api/public/lookup?_route=redeem-points"
+    },
+    {
+      "source": "/api/public/customer/storefront-points",
+      "destination": "/api/public/lookup?_route=storefront-points"
+    },
+    {
+      "source": "/api/public/network-status",
+      "destination": "/api/public/lookup?_route=network-status"
+    },
+    {
+      "source": "/api/admin/products/sync-salla-points",
+      "destination": "/api/admin/operations?_route=sync-salla-points"
+    },
+    {
+      "source": "/api/admin/logout",
+      "destination": "/api/admin/session?_route=logout"
+    },
+    {
+      "source": "/api/admin/orders/sync-salla",
+      "destination": "/api/admin/operations?_route=sync-salla-orders"
+    },
+    {
+      "source": "/api/admin/loyalty",
+      "destination": "/api/admin/operations?_route=loyalty"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "my.advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=portal-page&portal=hub"
+    },
+    {
+      "source": "/api/public/orders/restock-notify",
+      "destination": "/api/public/lookup?_route=restock-notify"
+    },
+    {
+      "source": "/api/public/crunchyroll/lookup",
+      "destination": "/api/public/crunchyroll?_route=access"
+    },
+    {
+      "source": "/api/public/chatgpt/lookup",
+      "destination": "/api/public/chatgpt?_route=access"
+    },
+    {
+      "source": "/api/public/chatgpt/code",
+      "destination": "/api/public/chatgpt?_route=code"
+    },
+    {
+      "source": "/api/public/activity",
+      "destination": "/api/public/track?_route=activity"
+    },
+    {
+      "source": "/api/public/reviews",
+      "destination": "/api/public/lookup?_route=reviews"
+    },
+    {
+      "source": "/api/public/system-settings",
+      "destination": "/api/public/lookup?_route=system-settings"
+    },
+    {
+      "source": "/api/public/portal-status",
+      "destination": "/api/public/lookup?_route=system-settings"
+    },
+    {
+      "source": "/api/public/verify-device",
+      "destination": "/api/public/track?_route=verify-device"
+    },
+    {
+      "source": "/api/public/orders/reset-device",
+      "destination": "/api/public/track?_route=reset-device"
+    },
+    {
+      "source": "/api/public/orders/update-private-password",
+      "destination": "/api/public/track?_route=update-private-password"
+    },
+    {
+      "source": "/api/public/crunchyroll/access",
+      "destination": "/api/public/crunchyroll?_route=access"
+    },
+    {
+      "source": "/api/public/crunchyroll/swap-screen",
+      "destination": "/api/public/crunchyroll?_route=swap-screen"
+    },
+    {
+      "source": "/api/public/crunchyroll/reset-screen",
+      "destination": "/api/public/crunchyroll?_route=reset-screen"
+    },
+    {
+      "source": "/api/public/crunchyroll/troubleshoot",
+      "destination": "/api/public/crunchyroll?_route=troubleshoot"
+    },
+    {
+      "source": "/api/public/chatgpt/access",
+      "destination": "/api/public/chatgpt?_route=access"
+    },
+    {
+      "source": "/api/public/chatgpt/totp",
+      "destination": "/api/public/chatgpt?_route=totp"
+    },
+    {
+      "source": "/api/public/track/:token/reminder-email",
+      "destination": "/api/public/track?_route=reminder-email&token=:token"
+    },
+    {
+      "source": "/api/public/track/:token/review",
+      "destination": "/api/public/track?_route=review&token=:token"
+    },
+    {
+      "source": "/api/public/track/:token/review-share",
+      "destination": "/api/public/track?_route=review-share&token=:token"
+    },
+    {
+      "source": "/api/public/track/:token/session-logs",
+      "destination": "/api/public/track?_route=session-logs&token=:token"
+    },
+    {
+      "source": "/api/public/track/:token/session-logs/flag",
+      "destination": "/api/public/track?_route=session-log-flag&token=:token"
+    },
+    {
+      "source": "/api/public/orders/:orderId/session-logs",
+      "destination": "/api/public/track?_route=session-logs&orderId=:orderId"
+    },
+    {
+      "source": "/api/public/orders/:orderId/session-logs/:logId/flag",
+      "destination": "/api/public/track?_route=session-log-flag&orderId=:orderId&logId=:logId"
+    },
+    {
+      "source": "/api/public/compensate/:token",
+      "destination": "/api/public/compensate?token=:token"
+    },
+    {
+      "source": "/api/admin/reviews/:id",
+      "destination": "/api/admin/operations?_route=reviews&id=:id"
+    },
+    {
+      "source": "/api/admin/compensations/:id",
+      "destination": "/api/admin/operations?_route=compensations&id=:id"
+    },
+    {
+      "source": "/api/admin/products/sync-salla",
+      "destination": "/api/admin/operations?_route=sync-salla"
+    },
+    {
+      "source": "/api/admin/dispute-report",
+      "destination": "/api/admin/operations?_route=dispute-report"
+    },
+    {
+      "source": "/api/admin/orders/:orderNumber/action",
+      "destination": "/api/admin/operations?_route=order-action&orderNumber=:orderNumber"
+    },
+    {
+      "source": "/api/admin/orders/:id/reset-device",
+      "destination": "/api/admin/operations?_route=reset-device&orderId=:id"
+    },
+    {
+      "source": "/api/admin/notifications",
+      "destination": "/api/admin/operations?_route=notifications"
+    },
+    {
+      "source": "/api/admin/notifications/read",
+      "destination": "/api/admin/operations?_route=notifications"
+    },
+    {
+      "source": "/api/admin/dossiers/:id/print",
+      "destination": "/api/admin/operations?_route=dossiers&orderId=:id&format=print"
+    },
+    {
+      "source": "/api/admin/dossiers/:id",
+      "destination": "/api/admin/operations?_route=dossiers&orderId=:id"
+    },
+    {
+      "source": "/api/admin/dossiers",
+      "destination": "/api/admin/operations?_route=dossiers"
+    },
+    {
+      "source": "/api/admin",
+      "destination": "/api/admin/session?_route=not-found"
+    },
+    {
+      "source": "/api/admin/:path((?!(?:login|logout|session|operations)$).*)",
+      "destination": "/api/admin/session?_route=not-found"
+    },
+    {
+      "source": "/api/cron/renewal-reminders",
+      "destination": "/api/cron?job=renewal-reminders"
+    },
+    {
+      "source": "/api/cron/mail-retention",
+      "destination": "/api/cron?job=mail-retention"
+    },
+    {
+      "source": "/api/cron/daily-digest",
+      "destination": "/api/cron?job=daily-digest"
+    },
+    {
+      "source": "/api/cron/inventory-health",
+      "destination": "/api/cron?job=inventory-health"
+    },
+    {
+      "source": "/api/cron/salla-token-refresh",
+      "destination": "/api/cron?job=salla-token-refresh"
+    },
+    {
+      "source": "/api/cron/salla-reconcile",
+      "destination": "/api/cron?job=salla-reconcile"
+    },
+    {
+      "source": "/api/cron/email-radar-heartbeat",
+      "destination": "/api/cron?job=email-radar-heartbeat"
+    },
+    {
+      "source": "/admin/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": {
+            "re": "^(advpro\\.app|anime\\.advpro\\.app|gpt\\.advpro\\.app|warranty\\.advpro\\.app)$"
+          }
+        }
+      ],
       "destination": "/api/public/lookup?_route=not-found"
     },
     {
       "source": "/admin",
-      "has": [{ "type": "host", "value": { "re": "^(advpro\\.app|anime\\.advpro\\.app|gpt\\.advpro\\.app|warranty\\.advpro\\.app)$" } }],
+      "has": [
+        {
+          "type": "host",
+          "value": {
+            "re": "^(advpro\\.app|anime\\.advpro\\.app|gpt\\.advpro\\.app|warranty\\.advpro\\.app)$"
+          }
+        }
+      ],
       "destination": "/api/public/lookup?_route=not-found"
     },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "waleed.advpro.app" }], "destination": "/api/admin/session?_route=admin-page" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "anime.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=anime" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "gpt.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=gpt" },
-    { "source": "/:path((?!api/|assets/|lib/).*)", "has": [{ "type": "host", "value": "warranty.advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=warranty" },
-    { "source": "/:path((?!api/|assets/|lib/|salla-points-widget[.]js$).*)", "has": [{ "type": "host", "value": "advpro.app" }], "destination": "/api/public/lookup?_route=portal-page&portal=home" }
+    {
+      "source": "/:path((?!api/|assets/|lib/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "waleed.advpro.app"
+        }
+      ],
+      "destination": "/api/admin/session?_route=admin-page"
+    },
+    {
+      "source": "/:path((?!api/|assets/|lib/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "anime.advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=portal-page&portal=anime"
+    },
+    {
+      "source": "/:path((?!api/|assets/|lib/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "gpt.advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=portal-page&portal=gpt"
+    },
+    {
+      "source": "/:path((?!api/|assets/|lib/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "warranty.advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=portal-page&portal=warranty"
+    },
+    {
+      "source": "/:path((?!api/|assets/|lib/|salla-points-widget[.]js$).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "advpro.app"
+        }
+      ],
+      "destination": "/api/public/lookup?_route=portal-page&portal=home"
+    }
   ],
   "crons": [
-    { "path": "/api/cron/renewal-reminders", "schedule": "0 13 * * *" },
-    { "path": "/api/cron/mail-retention", "schedule": "0 14 * * *" },
-    { "path": "/api/cron/inventory-health", "schedule": "0 10 * * *" },
-    { "path": "/api/cron/salla-token-refresh", "schedule": "0 3 * * *" },
-    { "path": "/api/cron/salla-reconcile", "schedule": "30 3 * * *" }
+    {
+      "path": "/api/cron/renewal-reminders",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/mail-retention",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/inventory-health",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/salla-token-refresh",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/salla-reconcile",
+      "schedule": "30 3 * * *"
+    }
   ]
 }

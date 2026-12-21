@@ -21,7 +21,7 @@ export default async function handler(request, response) {
   if (request.query?.job === 'salla-token-refresh') {
     if (!process.env.CRON_SECRET || request.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return response.status(401).json({ error:'Unauthorized' });
     try { return response.status(200).json({ ok:Boolean(await autoRefreshSallaToken()) }); }
-    catch (error) { return response.status(502).json({ ok:false, error:String(error.message || error).slice(0,200) }); }
+    catch { console.error('salla_token_refresh_failed'); return response.status(502).json({ ok:false, error:'Token refresh unavailable' }); }
   }
   return response.status(404).json({ error: 'Unknown cron job' });
 }

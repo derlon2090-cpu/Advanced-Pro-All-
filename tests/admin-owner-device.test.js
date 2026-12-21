@@ -186,8 +186,8 @@ test('owner Windows device receives one-year trust and signs in again without an
 
 test('generated admin page displays the server-selected view without a session overlay', async () => {
   const html = await readFile(new URL('../dist/admin.html', import.meta.url), 'utf8');
-  assert.match(html, /#admin\[data-admin-view="dashboard"\] #login\{display:none\}/);
-  assert.match(html, /#admin\[data-admin-view="dashboard"\] #dashboard\{display:block\}/);
+  assert.match(html, /#admin\[data-admin-view="?dashboard"?\]\s*#login\s*\{\s*display:\s*none\s*;?\s*\}/);
+  assert.match(html, /#admin\[data-admin-view="?dashboard"?\]\s*#dashboard\s*\{\s*display:\s*block\s*;?\s*\}/);
   assert.doesNotMatch(html, /جارِ التحقق من الجلسة/);
   const scripts = await Promise.all([...html.matchAll(/src="(\/assets\/inline-[a-f0-9]+\.js)"/g)]
     .map(([, path]) => readFile(new URL('../public' + path, import.meta.url), 'utf8')));

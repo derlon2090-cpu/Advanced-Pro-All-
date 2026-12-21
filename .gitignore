@@ -8,3 +8,10 @@ site.tar.gz
 .vercel/
 node_modules/
 supabase/.temp/
+*.pem
+*.key
+*.pfx
+*.bak
+otp_files*.txt
+_audit*
+erswaehsOneDrive*

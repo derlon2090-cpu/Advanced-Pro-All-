@@ -4,3 +4,14 @@
 !.env.example
 /public/
 /dist/
+*.pem
+*.key
+*.pfx
+*.log
+*.bak
+*.tar.gz
+otp_files*.txt
+_audit*
+erswaehsOneDrive*
+tests/
+INBOUND_AUDIT_AR.md

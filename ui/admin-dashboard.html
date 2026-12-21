@@ -1928,7 +1928,7 @@ document.addEventListener('DOMContentLoaded',function(){
       var reasons={
         auth_failed:'فشل الدخول: تأكد من كلمة مرور التطبيق وتفعيل IMAP في Gmail.',
         timeout:'انتهت مهلة الاتصال بخادم Google IMAP. أعد المحاولة.',
-        missing_key:'مفتاح التشفير IMAP_ENCRYPTION_KEY غير مهيّأ على الخادم.',
+        missing_key:'مفتاح التشفير غير مهيّأ على الخادم.',
         invalid_format:'صيغة البريد أو كلمة مرور التطبيق غير صالحة.',
         connection_failed:'تعذّر الاتصال بخادم Google IMAP حالياً.'
       };
@@ -2025,7 +2025,7 @@ document.addEventListener('DOMContentLoaded',function(){
           decrypt_failed:'تعذّر فك التشفير — أعد ربط الحساب بكلمة مرور تطبيق صالحة.',
           disabled:'لا يوجد ربط IMAP مفعّل لهذا الحساب.',
           timeout:'انتهت مهلة الاتصال بخادم Google IMAP. أعد المحاولة.',
-          missing_key:'مفتاح التشفير IMAP_ENCRYPTION_KEY غير مهيّأ على الخادم.',
+          missing_key:'مفتاح التشفير غير مهيّأ على الخادم.',
           connection_failed:'تعذّر الاتصال بخادم Google IMAP حالياً.'
         };
         setActiveImapMsg((reasons[res&&res.code]||'فشل فحص الاتصال الفعلي.')+(ts?' · '+ts:''),res&&res.code==='disabled'?'muted':'bad');

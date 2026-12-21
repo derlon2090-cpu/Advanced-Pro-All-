@@ -8,6 +8,7 @@ import { setHtmlSecurityHeaders } from '../../lib/security-headers.js';
 export default async function handler(request, response) {
   if (enforceAdminHost(request, response)) return;
   const page = request.query?._route === 'admin-page' && ['GET', 'HEAD'].includes(request.method);
+  const dashboardJs = request.query?._route === 'dashboard-js' && ['GET', 'HEAD'].includes(request.method);
   const identity=await guardAdminRequest(request, response, { page, issueBrowser: page, allowOwnerRecovery:page });
   if (!identity) return;
   if (request.query?._route === 'logout') {
@@ -16,10 +17,23 @@ export default async function handler(request, response) {
     clearSession(response);
     return response.status(200).json({ ok: true });
   }
+  if (dashboardJs) {
+    if (!configured() || !authenticatedAdmin(request, identity)) {
+      return response.status(401).setHeader('Cache-Control', 'private, no-store').setHeader('X-Content-Type-Options', 'nosniff').json({ message: 'جلسة غير صالحة.' });
+    }
+    const script = await readFile(resolve(process.cwd(), 'dist/admin-dashboard.js'), 'utf8');
+    response.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return response.status(200).send(request.method === 'HEAD' ? '' : script);
+  }
   if (page) {
     const template = await readFile(resolve(process.cwd(), 'dist/admin.html'), 'utf8');
     const view = configured() && authenticatedAdmin(request, identity) ? 'dashboard' : 'login';
-    const html = template.replace('data-admin-view=""', `data-admin-view="${view}"`);
+    const scriptTag = view === 'dashboard' ? '<script src="/api/admin/session?_route=dashboard-js"></script>' : '';
+    const html = template.replace('data-admin-view=""', `data-admin-view="${view}"`).replace('<!--admin-dashboard-script-->', () => scriptTag);
     return setHtmlSecurityHeaders(response).status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   }
   if (request.query?._route === 'not-found') return response.status(404).json({ message: 'Not Found' });

@@ -259,7 +259,10 @@ export default async function handler(request, response) {
     if(!found.ok)return response.status(503).json({message:'تعذّر تحميل الصورة'});
     const [row]=await found.json();
     if(!row?.proof_image_data)return response.status(404).json({message:'الصورة غير موجودة'});
-    const raw=row.proof_image_data.split(',')[1];
+    const raw=typeof row.proof_image_data==='string'&&row.proof_image_data.includes(',')?row.proof_image_data.split(',')[1]:'';
+    if(!raw)return response.status(404).json({message:'الصورة غير موجودة'});
+    const allowedProofMimes = ['image/png','image/jpeg','image/webp'];
+    if (!allowedProofMimes.includes(row.proof_image_mime)) return response.status(415).json({message:'نوع الصورة غير مدعوم'});
     response.setHeader('Content-Type',row.proof_image_mime);
     response.setHeader('Content-Disposition',request.query.download==='1'?'attachment; filename="otp-reset-proof.'+(row.proof_image_mime==='image/png'?'png':row.proof_image_mime==='image/jpeg'?'jpg':'webp')+'"':'inline');
     response.setHeader('Cache-Control','private, no-store');
@@ -682,7 +685,7 @@ export default async function handler(request, response) {
       try { encryptionKey(encKey).fill(0); }
       catch { return response.status(503).json({ ok:false, verified:false, code:'missing_key', message:'مفتاح التشفير غير مهيّأ على الخادم.' }); }
       try {
-        const lookup = await db('email_accounts?select=mailbox_alias,imap_app_password_enc&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
+        const lookup = await db('email_accounts?select=mailbox_alias,service_type,is_active,archived_at,imap_app_password_enc&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
         if (lookup.ok) {
           const rows = await lookup.json();
           if (Array.isArray(rows) && !rows.length) return response.status(404).json({ ok:false, verified:false, code:'not_found', message:'الحساب غير موجود.' });
@@ -690,6 +693,9 @@ export default async function handler(request, response) {
             const row = rows[0];
             if (!row.imap_app_password_enc) {
               return response.status(200).json({ ok:true, verified:false, code:'disabled', checked_at:new Date().toISOString() });
+            }
+            if (!row.is_active || row.archived_at || row.service_type !== 'crunchyroll' || !isGmailAddress(String(row.mailbox_alias || '').trim())) {
+              return response.status(200).json({ ok:true, verified:false, code:'invalid_format', checked_at:new Date().toISOString() });
             }
             if (checkImapEncryption(row.imap_app_password_enc) !== 'valid') {
               return response.status(200).json({ ok:true, verified:false, code:'decrypt_failed', checked_at:new Date().toISOString() });
@@ -731,14 +737,16 @@ export default async function handler(request, response) {
       try { encryptionKey(encKey).fill(0); }
       catch { return response.status(503).json({ message:'خدمة الربط غير متاحة حالياً.' }); }
       try {
-        const lookup = await db('email_accounts?select=id,mailbox_alias&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
+        const lookup = await db('email_accounts?select=id,mailbox_alias,service_type,is_active,archived_at&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
         if (!lookup.ok) return response.status(502).json({ message:'تعذّر قراءة بيانات الحساب للتحقق.' });
         const found = await lookup.json();
         if (Array.isArray(found) && !found.length) return response.status(404).json({ message:'الحساب غير موجود.' });
-        const alias = Array.isArray(found) && found.length === 1 && typeof found[0]?.mailbox_alias === 'string'
-          ? found[0].mailbox_alias.trim().toLowerCase()
-          : '';
-        if (!alias) return response.status(400).json({ code:'INVALID_IMAP_ACCOUNT', message:'الحساب لا يحتوي على بريد إلكتروني صالح للربط.' });
+        const row = Array.isArray(found) && found.length === 1 ? found[0] : null;
+        if (row && (!row.is_active || row.archived_at || row.service_type !== 'crunchyroll')) {
+          return response.status(400).json({ code:'INVALID_IMAP_ACCOUNT', message:'يمكن ربط IMAP فقط لحسابات Crunchyroll النشطة.' });
+        }
+        const alias = row && typeof row.mailbox_alias === 'string' ? row.mailbox_alias.trim().toLowerCase() : '';
+        if (!alias || !isGmailAddress(alias)) return response.status(400).json({ code:'INVALID_IMAP_ACCOUNT', message:'الحساب لا يحتوي على بريد Gmail صالح للربط.' });
         const verifyResult = await verifyImapCredentials(alias, appPassword);
         if (!verifyResult.verified) {
           if (verifyResult.code === 'auth_failed') {
@@ -867,7 +875,7 @@ export default async function handler(request, response) {
       const resendCheck = !process.env.RESEND_API_KEY ? { ok:false, configured:false, detail:'مفتاح الإرسال غير مضبوط' } : await fetch('https://api.resend.com/domains',{ headers:{ authorization:`Bearer ${process.env.RESEND_API_KEY}` } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'الإرسال متصل':`رفض Resend (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال بخدمة الإرسال' }));
       const imapResult = await db('email_accounts?select=mailbox_alias,encrypted_connection&service_type=eq.crunchyroll&archived_at=is.null&limit=1');
       const [imapAccount] = imapResult.ok ? await imapResult.json() : [];
-      const imapRaw = imapAccount ? await pingImapAccount(imapAccount).catch(error=>({ ok:false, reason:String(error.message||error) })) : { ok:null, reason:'لا يوجد صندوق مضبوط' };
+      const imapRaw = imapAccount ? await pingImapAccount(imapAccount).catch(()=>({ ok:false, reason:'connection_error' })) : { ok:null, reason:'لا يوجد صندوق مضبوط' };
       const imapCheck = { ok:imapRaw.ok === true, configured:imapRaw.ok !== null, detail:imapRaw.ok === true?'صندوق الموافقات متصل':imapRaw.reason || 'تعذر الاتصال' };
       const checks = { database:databaseCheck, salla:sallaCheck, mail:{ ok:resendCheck.ok && (imapCheck.ok || !imapCheck.configured), detail:`إرسال: ${resendCheck.detail} — IMAP: ${imapCheck.detail}`, resend:resendCheck, imap:imapCheck }, alerts:{ ok:true, detail:'جرس لوحة الإدارة جاهز' } };
       const allOk = Object.values(checks).every(item=>item.ok);
@@ -1113,12 +1121,8 @@ export default async function handler(request, response) {
         }
       }
     } else if (action === 'save_imap_settings') {
-      if(!/^[0-9a-f-]{36}$/i.test(String(emailAccountId||'')))return response.status(400).json({message:'معرّف الحساب غير صالح.'});
-      const host=String(settings?.imap_host||'').trim().toLowerCase(),user=String(settings?.imap_user||'').trim(),password=String(settings?.imap_password||''),port=Math.min(Math.max(Number(settings?.imap_port)||993,1),65535);
-      if(!/^[a-z0-9.-]+$/.test(host)||host.length>255||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user)||password.length<6)return response.status(400).json({message:'أكمل مضيف IMAP والبريد وكلمة مرور تطبيق صالحة.'});
-      const found=await db(`email_accounts?select=id,encrypted_connection&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);const [account]=found.ok?await found.json():[];if(!account)return response.status(404).json({message:'الحساب غير موجود.'});
-      const connection={...(account.encrypted_connection||{}),imap:{host,port,user,password:encryptPassword(password)}};
-      result=await db(`email_accounts?id=eq.${encodeURIComponent(emailAccountId)}`,{method:'PATCH',body:JSON.stringify({encrypted_connection:connection,operational_status:'available',health_failure_reason:null})});
+      response.setHeader('Cache-Control', 'private, no-store');
+      return response.status(410).json({ code:'LEGACY_IMAP_DISABLED', message:'تم إيقاف إعدادات IMAP القديمة؛ استخدم ربط IMAP الموثّق والمشفّر في قسم الحسابات.' });
     } else if (action === 'save_account_mode') {
       if(!/^[0-9a-f-]{36}$/i.test(String(emailAccountId||'')))return response.status(400).json({message:'معرّف الحساب غير صالح.'});
       const accountMode=settings?.account_mode==='private'?'private':'shared';
@@ -1193,7 +1197,7 @@ export default async function handler(request, response) {
         : response.status(409).json({message:'الحساب غير صالح لهذا الإجراء.'});
     } else if (action === 'rotate_password_notify') {
       if(!emailAccountId||String(newPassword||'').length<6||String(newPassword).length>200)return response.status(400).json({message:'أدخل كلمة مرور جديدة من 6 أحرف على الأقل.'});
-      let encrypted;try{encrypted=encryptPassword(String(newPassword))}catch(error){return response.status(503).json({message:error.message})}
+      let encrypted;try{encrypted=encryptPassword(String(newPassword))}catch{return response.status(503).json({message:'تعذّر تشفير كلمة المرور؛ تأكد من تهيئة مفتاح التشفير على الخادم.'})}
       const accountResult=await db(`email_accounts?select=id,mailbox_alias,service_type,account_mode,credential_scope,encrypted_connection&id=eq.${encodeURIComponent(emailAccountId)}&limit=1`);if(!accountResult.ok)return response.status(502).json({message:'تعذر تحميل الحساب.'});const [target]=await accountResult.json();if(!target)return response.status(404).json({message:'الحساب غير موجود.'});
       if(target.account_mode!=='private'||target.service_type!=='crunchyroll'||target.credential_scope!=='crunchyroll_native')return response.status(403).json({message:'تغيير كلمة المرور متاح لحساب Crunchyroll الخاص فقط. الحسابات المشتركة وGoogle وChatGPT محمية من التغيير.'});
       const updatedConnection={...(target.encrypted_connection||{}),password:encrypted};

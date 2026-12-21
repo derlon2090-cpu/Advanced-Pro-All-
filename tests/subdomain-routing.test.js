@@ -61,7 +61,7 @@ test('direct main-domain order URL returns a complete document with root-relativ
   assert.equal(headers.get('location'), undefined);
   assert.match(result.body, /<script type="module" src="\/lib\/order-progress\.js"><\/script>/);
   assert.match(result.body, /href="\/assets\/bawaba-favicon\.png"/);
-  assert.match(await referencedScriptText(result.body), /directOrderMatch/);
+  assert.ok((await referencedScriptText(result.body)).includes('location.pathname.match(/^\\/([a-zA-Z0-9_-]{16,256})\\/?$/)'));
   for (const [, attribute, target] of result.body.matchAll(/\b(href|src)="([^"]+)"/g)) {
     if (!/\.(?:css|js|png|jpe?g|svg|ico)(?:[?#]|$)/i.test(target)) continue;
     if (/^(?:https?:|#|data:|mailto:|tel:)/.test(target)) continue;

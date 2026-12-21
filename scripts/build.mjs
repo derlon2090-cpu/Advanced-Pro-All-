@@ -98,6 +98,13 @@ if (Buffer.byteLength(widget.code) >= 6000) throw Error('Storefront widget excee
 
 await writeFile(resolve(publicDir, 'customer-hub.html'), withHoneypot(await readFile(resolve(root, 'ui/customer-hub.html'), 'utf8')), 'utf8');
 await cp(resolve(root, "assets"), resolve(publicDir, "assets"), { recursive: true });
+/* advpro-minify-assets */
+for (const entry of await readdir(resolve(publicDir, 'assets'))) {
+  if (!entry.endsWith('.css')) continue;
+  const cssPath = resolve(publicDir, 'assets', entry);
+  try { const cssMin = await transform(await readFile(cssPath, 'utf8'), { loader:'css', minify:true, charset:'utf8' }); await writeFile(cssPath, cssMin.code, 'utf8'); }
+  catch (err) { console.warn('css_minify_skip:', entry); }
+}
 await mkdir(resolve(publicDir, "icons"), { recursive: true });
 await cp(resolve(root, "assets/icons/crunchyroll.svg"), resolve(publicDir, "icons/crunchyroll.svg"));
 const browserModules = [
@@ -109,7 +116,19 @@ const browserModules = [
   'subscription-renewal-client.js', 'verified-resume.js', 'service-meta.js', 'quick-ops.js',
 ];
 await mkdir(resolve(publicDir, "lib"), { recursive: true });
-await Promise.all(browserModules.map(file => cp(resolve(root, "lib", file), resolve(publicDir, "lib", file))));
+await Promise.all(browserModules.map(async file => {
+  const srcPath = resolve(root, 'lib', file);
+  const destPath = resolve(publicDir, 'lib', file);
+  if (file.endsWith('.js')) {
+    const out = await transform(await readFile(srcPath, 'utf8'), { loader:'js', minify:true, sourcemap:false, legalComments:'none', drop:['debugger'], charset:'utf8' });
+    await writeFile(destPath, out.code, 'utf8');
+  } else if (file.endsWith('.css')) {
+    const out = await transform(await readFile(srcPath, 'utf8'), { loader:'css', minify:true, charset:'utf8' });
+    await writeFile(destPath, out.code, 'utf8');
+  } else {
+    await cp(srcPath, destPath);
+  }
+}));
 const storefront = file => readFile(resolve(root, 'ui/storefront',file),'utf8');
 await writeFile(resolve(publicDir, 'lib/salla-product-points.js'), widget.code);
 const css = async file => (await transform(await storefront(file), {loader:'css', minify:true, charset:'utf8'})).code;
@@ -133,9 +152,10 @@ const boot = await transform(await storefront('boot.js'), {
 });
 if (Buffer.byteLength(boot.code) >= 6000) throw Error('Storefront loader exceeds 6 KB');
 await writeFile(resolve(publicDir,'salla-points-widget.js'),boot.code);
-await cp(resolve(root, 'ui/customer-hub.js'), resolve(publicDir, 'lib/customer-hub.js'));
-await cp(resolve(root, 'ui/salla-storefront-loyalty.js'), resolve(publicDir, 'lib/salla-storefront-loyalty.js'));
-await cp(resolve(root, 'ui/quick-view.js'), resolve(publicDir, 'lib/quick-view.js'));
+for (const [srcFile, destFile] of [['ui/customer-hub.js','lib/customer-hub.js'],['ui/salla-storefront-loyalty.js','lib/salla-storefront-loyalty.js'],['ui/quick-view.js','lib/quick-view.js']]) {
+  const out = await transform(await readFile(resolve(root, srcFile), 'utf8'), { loader:'js', minify:true, sourcemap:false, legalComments:'none', drop:['debugger'], charset:'utf8' });
+  await writeFile(resolve(publicDir, destFile), out.code, 'utf8');
+}
 const currentPage = page("استعلام الطلب | أدفانسد برو", singleOrderHomeShell).replace('</head>', [
   '<meta property="og:title" content="دعوة خاصة من أدفانسد برو">',
   '<meta property="og:description" content="اكتشف الاشتراكات الرقمية في متجر أدفانسد برو واستلم بيانات طلبك عبر بوابتك الآمنة.">',
@@ -161,7 +181,28 @@ const finishPage = (source, boot, injected, headStyle = '') => withHoneypot(sour
   .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + lookupBehavior, lookupStyle)), "utf8");
-await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", adminAdditions + "<style>" + await readFile(resolve(root, "ui/admin.css"), "utf8") + "</style>"), "utf8");
+let cleanAdminAdditions = adminAdditions;
+const adminScripts = [...adminAdditions.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+const adminHasUnsafe = adminScripts.some(([, attrs]) => /\bsrc\s*=|\btype\s*=\s*["']module["']|\bid\s*=|\bdata-/i.test(attrs));
+if (!adminHasUnsafe && adminScripts.length > 0) {
+  const minParts = [];
+  for (const [, , sCode] of adminScripts) {
+    if (!sCode.trim()) continue;
+    const out = await transform(sCode, { loader:'js', minify:true, sourcemap:false, legalComments:'none', drop:['debugger'], charset:'utf8' });
+    minParts.push(out.code);
+  }
+  await writeFile(resolve(dist, 'admin-dashboard.js'), minParts.join(';\n'), 'utf8');
+  const lastIdx = adminScripts.length - 1;
+  cleanAdminAdditions = '';
+  let cursor = 0;
+  adminScripts.forEach((m, idx) => {
+    cleanAdminAdditions += adminAdditions.slice(cursor, m.index);
+    cleanAdminAdditions += idx === lastIdx ? '<!--admin-dashboard-script-->' : '';
+    cursor = m.index + m[0].length;
+  });
+  cleanAdminAdditions += adminAdditions.slice(cursor);
+}
+await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", cleanAdminAdditions + "<style>" + await readFile(resolve(root, "ui/admin.css"), "utf8") + "</style>"), "utf8");
 await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle + trackLoadingStyle), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
@@ -185,9 +226,20 @@ for (const file of [...(await readdir(publicDir)).filter(name => name.endsWith('
       if (syntax.error) throw syntax.error;
       if (syntax.status !== 0) throw new Error("Invalid browser module in " + file + "\n" + syntax.stderr);
     }
-    const digest = createHash('sha256').update(code).digest('hex');
-    await writeFile(resolve(publicDir, 'assets', `inline-${digest}.js`), code, 'utf8');
-    rewritten = rewritten.replace(match[0], `<script${attributes} src="/assets/inline-${digest}.js"></script>`);
+    const isJsonScript = /\btype\s*=\s*["'](?:application\/(?:ld\+)?json)["']/i.test(attributes);
+    if (isJsonScript) continue;
+    const minInline = await transform(code, { loader:'js', minify:true, sourcemap:false, legalComments:'none', drop:['debugger'], charset:'utf8' });
+    const finalCode = minInline.code;
+    const digest = createHash('sha256').update(finalCode).digest('hex');
+    await writeFile(resolve(publicDir, 'assets', `inline-${digest}.js`), finalCode, 'utf8');
+    rewritten = rewritten.replace(match[0], () => `<script${attributes} src="/assets/inline-${digest}.js"></script>`);
+  }
+  const stylePattern = /<style\b([^>]*)>([\s\S]*?)<\/style>/gi;
+  for (const styleMatch of [...rewritten.matchAll(stylePattern)]) {
+    const [, sAttrs, sCode] = styleMatch;
+    if (!sCode.trim()) continue;
+    try { const minCss = await transform(sCode, { loader:'css', minify:true, charset:'utf8' }); rewritten = rewritten.replace(styleMatch[0], () => `<style${sAttrs}>${minCss.code}</style>`); }
+    catch { console.warn('inline_css_minify_skip:', file); }
   }
   if (rewritten !== html) await writeFile(file, rewritten, 'utf8');
 }
