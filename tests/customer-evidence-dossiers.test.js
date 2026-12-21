@@ -41,7 +41,7 @@ test('deep hardening includes atomic capacity, webhook idempotency, refund relea
   assert.match(migration,/update public\.account_assignments set released_at=now\(\)/i);
   assert.match(salla,/processed_webhook_events/);
   assert.match(salla,/revoke_salla_order/);
-  assert.match(imap,/imap_total_timeout/);
+  assert.match(imap,/Promise\.race\([\s\S]*deadline\s*=\s*setTimeout\([\s\S]*socket\.destroy\(\)[\s\S]*reject\(new Error\('timeout'\)\)[\s\S]*?,\s*8000\)/);
   assert.match(imap,/8000/);
   assert.match(chatgpt,/_route === 'totp'[\s\S]*scope:'chatgpt_totp', limit:1, windowSeconds:8/);
   assert.match(await text('supabase/migrations/20261220183000_otp_gate.sql'),/t\+interval '300 seconds'/);
