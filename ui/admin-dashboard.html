@@ -2655,3 +2655,224 @@ body:has(#apMaintenanceForm) #apToast{bottom:auto;top:18px;z-index:9999}
 .ap-notification-item{cursor:default}.ap-notification-copy{min-width:0}.ap-notification-actions{display:flex;gap:7px;align-items:center;margin-top:9px}.ap-notification-actions .ap-btn{min-height:32px;padding:5px 9px}.ap-notification-actions [data-read-notification]{margin-inline-start:auto;min-width:34px}.ap-notification-filters .ap-btn{font-size:.62rem}.ap-modal:has(.ap-notification-toolbar) .ap-notification-actions .ap-btn:not(.primary){color:#f8fafc;border-color:rgba(255,255,255,.18)}
 
 </style>
+<!-- AP_IMAP_GLASS_ENHANCER_START -->
+<script>
+(() => {
+  const REASON_MAP = {
+    imap_not_configured: {
+      title: 'تعطل رادار بريد الموافقات (imap_not_configured)',
+      detail: 'الحساب غير مربوط بكلمة مرور تطبيق IMAP أو تم إلغاء ربطه؛ لن يتم سحب رموز التحقق تلقائياً حتى يتم الربط.',
+      fix: 'اضغط «ربط IMAP» وأدخل كلمة مرور التطبيق (16 حرفاً) من حساب Google ثم اضغط «إعادة المزامنة».'
+    },
+    auth_failed: {
+      title: 'فشل مصادقة Gmail IMAP (auth_failed)',
+      detail: 'كلمة مرور التطبيق غير صحيحة أو تم إلغاؤها أو تغيّرت كلمة مرور الحساب الأم.',
+      fix: 'أنشئ App Password جديداً من أمان Google وأعد الربط عبر «ربط IMAP».'
+    },
+    decrypt_failed: {
+      title: 'تعذر فك تشفير بيانات الربط (decrypt_failed)',
+      detail: 'مفتاح التشفير في البيئة لا يطابق المفتاح الذي تم تشفير الحساب به.',
+      fix: 'اضغط «فحص التشفير» وتأكد من تطابق IMAP_ENCRYPTION_KEY في Vercel ثم أعد ربط الحساب.'
+    },
+    timeout: {
+      title: 'انتهت مهلة الاتصال بخادم البريد (timeout)',
+      detail: 'خادم imap.gmail.com لم يستجب ضمن المهلة المحددة.',
+      fix: 'اضغط «إعادة المزامنة» بعد لحظات للتأكد من استقرار الاتصال.'
+    },
+    ok: {
+      title: 'رادار بريد الموافقات يعمل بكفاءة',
+      detail: 'الاتصال مشفّر (TLSv1.2) ومهيأ لسحب رموز التحقق تلقائياً.',
+      fix: 'لا يلزم أي إجراء حالياً.'
+    }
+  };
+
+  function formatAge(iso) {
+    if (!iso) return 'لم تتم مزامنة بعد';
+    const ts = Date.parse(iso);
+    if (!Number.isFinite(ts)) return 'غير محدد';
+    const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+    if (mins < 1) return 'الآن (أقل من دقيقة)';
+    if (mins < 60) return 'منذ ' + mins + ' دقيقة';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return 'منذ ' + hrs + ' ساعة';
+    return 'منذ ' + Math.floor(hrs / 24) + ' يوم';
+  }
+
+  function findAccountByEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    const pools = [
+      window.__emailAccounts,
+      window.emailAccounts,
+      window.state?.emailAccounts,
+      window.state?.accounts,
+      window.dashboardData?.email_accounts,
+      window.dashboardData?.emailAccounts
+    ].filter(Array.isArray);
+    for (const list of pools) {
+      const hit = list.find(a => String(a?.email || a?.mailbox_alias || '').toLowerCase() === clean);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function inferReason(modal, acc) {
+    const text = modal.textContent || '';
+    const err = String(acc?.imap_last_error || acc?.last_error || '').toLowerCase();
+    if (err.includes('imap_not_configured') || (!acc?.imap_connected && !acc?.imap_app_password_enc && text.includes('يحتاج فحص'))) {
+      return 'imap_not_configured';
+    }
+    if (err.includes('auth')) return 'auth_failed';
+    if (err.includes('decrypt')) return 'decrypt_failed';
+    if (err.includes('timeout')) return 'timeout';
+    if (text.includes('مفعّل') && !text.includes('يحتاج فحص')) return 'ok';
+    return 'imap_not_configured';
+  }
+
+  async function callOps(payload) {
+    const fn = typeof window.api === 'function' ? window.api : fetch;
+    const res = await fn('/api/admin/operations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return res.json().catch(() => ({}));
+  }
+
+  function enhanceModal(modal) {
+    if (!modal || modal.dataset.apImapEnhanced === '1') return;
+    const heading = [...modal.querySelectorAll('h1,h2,h3,h4,strong,div')].find(el =>
+      el.children.length === 0 && /حالةs*IMAPs*[—-]/i.test(el.textContent || '')
+    );
+    if (!heading) return;
+
+    modal.dataset.apImapEnhanced = '1';
+    modal.classList.add('ap-imap-glass-modal');
+
+    const emailMatch = (heading.textContent || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+.[a-zA-Z]{2,}/);
+    const email = emailMatch ? emailMatch[0] : '';
+    const acc = findAccountByEmail(email);
+    const accountId = acc?.id || modal.dataset.accountId || window.__activeImapAccountId || '';
+    const code = inferReason(modal, acc);
+    const info = REASON_MAP[code] || REASON_MAP.imap_not_configured;
+
+    const existingBtn = [...modal.querySelectorAll('button')].find(b => /فحص التشفير|ربط IMAP/.test(b.textContent || ''));
+    if (existingBtn && existingBtn.parentElement && !modal.querySelector('[data-ap-resync-btn]')) {
+      existingBtn.parentElement.classList.add('ap-imap-glass-actions');
+      const resyncBtn = document.createElement('button');
+      resyncBtn.type = 'button';
+      resyncBtn.className = 'ap-glass-btn ap-glass-btn--primary';
+      resyncBtn.dataset.apResyncBtn = '1';
+      resyncBtn.innerHTML = '<span class="ap-btn-ic" aria-hidden="true">↻</span><span>إعادة المزامنة</span>';
+      existingBtn.parentElement.insertBefore(resyncBtn, existingBtn);
+    }
+
+    const card = document.createElement('section');
+    card.className = 'ap-imap-diag-card';
+    card.innerHTML = `
+      <div class="ap-imap-diag-grid">
+        <div class="ap-imap-diag-box">
+          <div class="ap-imap-diag-label">حالة رادار البريد وسبب الفحص</div>
+          <div class="ap-imap-diag-title" data-ap-diag-title>${info.title}</div>
+          <p class="ap-imap-diag-desc" data-ap-diag-desc>${info.detail}</p>
+        </div>
+        <div class="ap-imap-diag-box ap-imap-diag-box--meta">
+          <div class="ap-imap-diag-label">تقدير عمر المزامنة</div>
+          <div class="ap-imap-diag-age" data-ap-sync-age>${formatAge(acc?.imap_last_checked_at)}</div>
+          <div class="ap-imap-diag-sub" data-ap-sync-code>${email ? email + ' • ' : ''}${code}</div>
+        </div>
+      </div>
+      <div class="ap-imap-iso-bar">
+        <button type="button" class="ap-glass-btn ap-glass-btn--iso" data-ap-iso-btn>
+          <svg class="ap-iso-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+          <span>تشخيص «إيسو» الذكي</span>
+        </button>
+        <span class="ap-imap-live-msg" data-ap-live-msg role="status"></span>
+      </div>
+      <div class="ap-imap-iso-out" data-ap-iso-out hidden></div>
+    `;
+    modal.appendChild(card);
+
+    const liveMsg = card.querySelector('[data-ap-live-msg]');
+    const isoOut = card.querySelector('[data-ap-iso-out]');
+    const ageEl = card.querySelector('[data-ap-sync-age]');
+    const titleEl = card.querySelector('[data-ap-diag-title]');
+    const descEl = card.querySelector('[data-ap-diag-desc]');
+
+    const resyncBtn = modal.querySelector('[data-ap-resync-btn]');
+    if (resyncBtn) {
+      resyncBtn.addEventListener('click', async () => {
+        if (resyncBtn.disabled) return;
+        resyncBtn.disabled = true;
+        liveMsg.textContent = 'جاري إعادة المزامنة وفحص الاتصال الفعلي…';
+        try {
+          const data = await callOps({ action: 'test_imap_connection', accountId, email });
+          if (data?.ok) {
+            titleEl.textContent = REASON_MAP.ok.title;
+            descEl.textContent = REASON_MAP.ok.detail;
+            ageEl.textContent = 'الآن (تم التحديث)';
+            liveMsg.textContent = 'تمت المزامنة بنجاح.';
+          } else {
+            const c = String(data?.code || 'imap_not_configured').toLowerCase();
+            const r = REASON_MAP[c] || { title: 'تعذرت المزامنة (' + c + ')', detail: data?.message || info.detail };
+            titleEl.textContent = r.title;
+            descEl.textContent = r.detail;
+            liveMsg.textContent = data?.message || 'يحتاج الحساب إلى ربط أو تحديث كلمة مرور التطبيق.';
+          }
+          if (typeof window.loadData === 'function') await window.loadData();
+        } catch {
+          liveMsg.textContent = 'تعذر الاتصال بالخادم أثناء إعادة المزامنة.';
+        } finally {
+          resyncBtn.disabled = false;
+        }
+      });
+    }
+
+    const isoBtn = card.querySelector('[data-ap-iso-btn]');
+    if (isoBtn) {
+      isoBtn.addEventListener('click', async () => {
+        if (isoBtn.disabled) return;
+        isoBtn.disabled = true;
+        isoOut.hidden = false;
+        isoOut.textContent = 'إيسو يفحص حالة التشفير واتصال رادار IMAP…';
+        try {
+          const [enc, conn] = await Promise.all([
+            callOps({ action: 'check_imap_encryption', accountId, email }).catch(() => ({})),
+            callOps({ action: 'test_imap_connection', accountId, email }).catch(() => ({}))
+          ]);
+          const encOk = enc?.ok !== false;
+          const connCode = conn?.ok ? 'ok' : String(conn?.code || code).toLowerCase();
+          const diag = REASON_MAP[connCode] || REASON_MAP.imap_not_configured;
+          isoOut.innerHTML =
+            '<strong>تقرير إيسو (ISO AI):</strong> ' + diag.title +
+            '<br><span>• التشفير: ' + (encOk ? 'سليم' : 'يحتاج مراجعة IMAP_ENCRYPTION_KEY') + '</span>' +
+            '<br><span>• الإجراء المقترح: ' + diag.fix + '</span>';
+        } catch {
+          isoOut.textContent = 'تعذر إكمال تشخيص إيسو حالياً؛ تحقق من الاتصال ثم أعد المحاولة.';
+        } finally {
+          isoBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  function scan() {
+    document.querySelectorAll('[role="dialog"], .modal, .dialog, .ap-modal, div').forEach(el => {
+      if (el.dataset?.apImapEnhanced === '1') return;
+      if (el.querySelector && el.textContent && el.textContent.includes('حالة IMAP') && el.querySelector('button')) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 280 && rect.width < 1100 && rect.height > 80) enhanceModal(el);
+      }
+    });
+  }
+
+  const mo = new MutationObserver(() => scan());
+  if (document.body) mo.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', () => {
+    mo.observe(document.body, { childList: true, subtree: true });
+    scan();
+  });
+})();
+</script>
+<!-- AP_IMAP_GLASS_ENHANCER_END -->
