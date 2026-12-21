@@ -1096,7 +1096,7 @@ document.addEventListener('DOMContentLoaded',function(){
     bar.id='apImapFilters';
     bar.setAttribute('role','group');
     bar.setAttribute('aria-label','تصفية المخزون حسب حالة IMAP');
-    bar.innerHTML=Object.entries({all:'الكل',on:'IMAP مفعّل',off:'غير مفعّل',review:'يحتاج فحص <small class="imap-reason" style="opacity:.8">لم يُتحقق من الاتصال الفعلي أو انتهت صلاحية الفحص</small>'}).map(([key,label])=>
+    bar.innerHTML=Object.entries({all:'الكل',on:'IMAP مفعّل',off:'غير مفعّل',review:'يحتاج فحص'}).map(([key,label])=>
       '<button type="button" class="ap-btn small" data-imap-filter="'+key+'">'+label+' <bdi></bdi></button>').join('')+
       '<small class="ap-note" role="status" hidden>لا توجد حسابات مطابقة لهذا الفلتر.</small>';
     bar.onclick=event=>{
@@ -1112,7 +1112,7 @@ document.addEventListener('DOMContentLoaded',function(){
   function imapStatusBadge(account){
     const unknown=account.imap_status_read_failed || typeof account.imap_configured!=='boolean';
     const status=unknown||imapInventoryStatus(account)==='review'?'warning':account.imap_configured?'configured':'off';
-    const label={warning:unknown?'تعذّر قراءة الحالة':'يحتاج فحص <small class="imap-reason" style="opacity:.8">لم يُتحقق من الاتصال الفعلي أو انتهت صلاحية الفحص</small>',off:'غير مفعّل',configured:account.imapDiagnostic==='valid'?'سليم':'مفعّل'}[status];
+    const label={warning:unknown?'تعذّر قراءة الحالة':'يحتاج فحص',off:'غير مفعّل',configured:account.imapDiagnostic==='valid'?'سليم':'مفعّل'}[status];
     const tone={warning:'orange',off:'',configured:'good'}[status];
     const checked=account.imap_configured && Number.isFinite(Date.parse(account.imap_last_checked_at))
       ? '<small class="ap-health-meta">آخر فحص: <time datetime="'+new Date(account.imap_last_checked_at).toISOString()+'">'+
