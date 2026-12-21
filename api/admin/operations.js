@@ -1,5 +1,6 @@
 ﻿import { encryptImapSecret } from '../../lib/gmail-imap.js';
-import { checkImapEncryption } from '../../lib/imap-envelope.js';
+import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
+import { checkImapEncryption, encryptionKey } from '../../lib/imap-envelope.js';
 import { DEFAULT_MAINTENANCE_MESSAGE } from '../../lib/maintenance-mode.js';
 import { handleSharedPasswordRotation } from '../../lib/shared-password-rotation.js';
 import { dossierTimeline, loadDossierHistory } from '../../lib/customer-evidence-timeline.js';
@@ -242,6 +243,9 @@ async function handleTabKpis(request, response) {
 
 
 export default async function handler(request, response) {
+  const imapAction = ['connect_imap','check_imap_encryption','disconnect_imap'].includes(request.body?.action);
+  const privateAction = imapAction || request.body?.action === 'bulk_import';
+  if (privateAction) response.setHeader('Cache-Control', 'private, no-store');
   if (enforceAdminHost(request, response)) return;
   if (['POST','PUT','PATCH','DELETE'].includes(request.method) && isCrossOriginAdminRequest(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   const identity = await guardAdminRequest(request, response);
@@ -619,8 +623,25 @@ export default async function handler(request, response) {
     return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:confirmations.ok ? confirmations.items : null, sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
+    if (['connect_imap','check_imap_encryption'].includes(request.body?.action)) {
+      const connecting = request.body.action === 'connect_imap';
+      const allowed = await takePublicRateLimit({
+        db, request, subject:admin.email, scope:connecting ? 'admin_imap_connect' : 'admin_imap_check',
+        limit:connecting ? 5 : 20, windowSeconds:60,
+      });
+      if (allowed !== true) {
+        response.setHeader('Retry-After', '60');
+        return response.status(allowed === false ? 429 : 503).json({ message:'تعذّر تنفيذ الطلب الآن. أعد المحاولة بعد دقيقة.' });
+      }
+    }
+    if (request.body?.action === 'connect_imap') {
+      const value = request.body.appPassword;
+      if (typeof value !== 'string' || !/^[a-zA-Z0-9]{16}$/.test(value.replace(/\s+/g, ''))) {
+        return response.status(400).json({ code:'INVALID_IMAP_INPUT', message:'بيانات الربط غير صالحة.' });
+      }
+    }
     const invalidField=validateActionBody(request.body,adminActionSchemas);
-    if (invalidField) return response.status(400).json({ code:'INVALID_ACTION_BODY', message:'حقل غير معروف أو بنية غير صالحة: '+invalidField });
+    if (invalidField) return response.status(400).json({ code:'INVALID_ACTION_BODY', message:privateAction ? 'بيانات الطلب غير صالحة.' : 'حقل غير معروف أو بنية غير صالحة: '+invalidField });
     const { action, emailAccountId, orderId, mapping, settings, bulk, manualOrder, newPassword, totpSecret } = request.body || {};
     let result;
     if (action === 'check_imap_encryption') {
@@ -645,12 +666,11 @@ export default async function handler(request, response) {
       const { accountId, appPassword } = request.body || {};
       response.setHeader('Cache-Control', 'private, no-store');
       if (typeof accountId !== 'string' || !uuid(accountId)) return response.status(400).json({ message:'معرّف الحساب غير صالح.' });
-      const clean = String(appPassword || '').replace(/\s+/g, '');
-      if (clean.length !== 16) return response.status(400).json({ message:'كلمة مرور التطبيق يجب أن تكون 16 حرفاً.' });
       const encKey = process.env.IMAP_ENCRYPTION_KEY;
-      if (!encKey) return response.status(500).json({ message:'مفتاح التشفير IMAP_ENCRYPTION_KEY غير مهيأ على الخادم.' });
+      try { encryptionKey(encKey).fill(0); }
+      catch { return response.status(503).json({ message:'خدمة الربط غير متاحة حالياً.' }); }
       try {
-        const encrypted = encryptImapSecret(clean, encKey);
+        const encrypted = encryptImapSecret(appPassword, encKey);
         const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId), {
           method:'PATCH', headers:{ Prefer:'return=representation' },
           body:JSON.stringify({ imap_app_password_enc:encrypted, imap_last_checked_at:null }),
@@ -1164,6 +1184,7 @@ export default async function handler(request, response) {
         }
         return response.status(200).json({ report, credentialsUpdated });
       }
+      return response.status(502).json({ message:'تعذر حفظ المخزون.' });
     } else if (action === 'archive_expired') {
       result = await db('rpc/archive_expired_email_accounts', { method: 'POST', body: '{}' });
       if (result.ok) return response.status(200).json({ archived: await result.json() });
