@@ -483,7 +483,7 @@ document.addEventListener('DOMContentLoaded',function(){
     const url='/api/admin/operations?_route=otp-admin'+(id?'&orderId='+encodeURIComponent(id):view==='security'?'&security=1':'');
     const save=async payload=>api(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
     const labels={approved:'مقبول',allowed_with_note:'مقبول · اختلاف المدينة',blocked:'محجوب · الجهاز أو الدولة',
-      browser_login_attempt:'محاولة متصفح محجوبة',forbidden_email_action:'محاولة تغيير بيانات الحساب',
+      browser_login_notice:'إشعار دخول من متصفح · تنبيه فقط',browser_login_attempt:'محاولة متصفح محجوبة',forbidden_email_action:'محاولة تغيير بيانات الحساب',
       unsolicited_otp_attempt:'طلب كود خارج البوابة',unsolicited_hijack_attempt:'تغيير حساب خارج البوابة',
       crunchyroll_vault_consent:'إقرار الخزنة',otp_exceptional_reset:'تصفير إداري استثنائي',otp_unfreeze:'فك التجميد',login_confirmed:'تأكيد الدخول',device_mismatch_otp:'حجب لجهاز مختلف',reset_device_mismatch:'رفض تصفير على جهاز مختلف'};
     try{

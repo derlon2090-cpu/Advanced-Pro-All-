@@ -80,6 +80,18 @@ begin
     'server_now',t,'confirmed_at',o.otp_confirmed_at,'reported_location',o.otp_confirmed_location,
     'verified_crunchyroll_client',o.verified_crunchyroll_client);
   if p_action='mail' then
+    -- An informational browser notice is not a request for an OTP.
+    if p_data->>'kind'='login_confirmed' and not policy.allow_browser_login
+      and (p_data->>'browser')::boolean then
+      update otp_sessions set status='blocked_browser', sealed=null, reveal_expires_at=null,
+        device=null,location=null where account_id=p_account and order_id=target;
+      insert into audit_logs(actor_type,action,entity_type,entity_id,metadata)
+        values('system','browser_login_notice','order',target,evidence);
+      insert into admin_notifications(dedupe_key,category,severity,title,message,source,entity_type,entity_id)
+        values('otp:'||(p_data->>'message_id'),'security','warning','تنبيه دخول من متصفح',
+          concat_ws(' · ',o.order_number,p_data->>'reported_device_os',p_data->>'reported_location'),'otp','order',target);
+      return '{"status":"blocked_browser"}'::jsonb;
+    end if;
     if p_data->>'kind'='login_confirmed' then
       if s.order_id is distinct from target or s.status not in ('approved','allowed_with_note','revealed') then
         return summary||'{"status":"ignored_other"}'::jsonb;
@@ -112,8 +124,8 @@ begin
     end if;
     if o.primary_login_used and (p_data->>'reported_device_os' is distinct from o.verified_crunchyroll_client
       or (p_data->>'family') is distinct from o.verified_device_os_family
-      or (p_data->>'country') is distinct from o.verified_country) and not danger then event:='device_mismatch_otp'; end if;
-    blocked:=danger or (event='browser_login_attempt' and o.browser_strikes>=2);
+      or (p_data->>'country') is distinct from o.verified_country) and not danger and event<>'browser_login_attempt' then event:='device_mismatch_otp'; end if;
+    blocked:=danger;
     select metadata into proof from audit_logs where entity_id=target and action='crunchyroll_vault_consent'
       and metadata->>'account_id'=p_account::text and created_at<=arrived order by created_at desc limit 1;
     evidence:=evidence||jsonb_build_object('browser_strikes',o.browser_strikes,'consent_ip',proof->>'consent_ip',
@@ -196,6 +208,9 @@ begin
   end if;
   if s.order_id is distinct from target or s.binding is distinct from o.device_bind_token_hash
     or s.consent_hash is distinct from (proof->>'consent_text_hash') then return summary||'{"status":"ready_primary"}'::jsonb; end if;
+  if s.status='blocked_browser' then
+    return summary||jsonb_build_object('status','blocked_browser','notice_only',s.device is null);
+  end if;
   if s.status='login_confirmed' then return summary||jsonb_build_object('status',case when o.reset_login_used then 'login_confirmed_final' else 'login_confirmed_reset_available' end,
     'reported_device_os',o.verified_crunchyroll_client,'reported_location',o.otp_confirmed_location); end if;
   if s.status='expired' then

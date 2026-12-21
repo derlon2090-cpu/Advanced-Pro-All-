@@ -208,6 +208,17 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal((await api('request-otp')).body.status,'waiting');
   assert.equal((await call('request',second,proof)).status,'busy_lock');
   assert.equal((await api('request-otp')).code,200);
+  await pg.exec('begin');
+  const alert=mailEvidence({kind:'login_confirmed',reported_device_os:'Safari iOS',reported_location:'Riyadh, SA',received_at:new Date().toISOString(),messageId:randomUUID()});
+  assert.equal((await delivery(alert)).status,'blocked_browser');
+  assert.equal((await delivery(alert)).status,'duplicate');
+  const warned=(await api('poll-otp')).body;
+  assert.equal(warned.status,'blocked_browser');
+  assert.match(warned.message,/إشعار/);
+  assert.equal(warned.browser_strikes,0);
+  assert.equal(warned.remaining,3);
+  assert.doesNotMatch(JSON.stringify(warned),/004321|sealed|otp_code|تجميد/);
+  await pg.exec('rollback');
   const attempt=mail('Safari iOS');
   assert.equal((await delivery(attempt)).status,'browser_login_attempt');
   assert.equal((await delivery(attempt)).status,'duplicate');
@@ -216,9 +227,11 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal(denied.remaining,2);
   assert.doesNotMatch(JSON.stringify(denied),/004321|sealed|otp_code|https?:/);
   await resetTime();await api('request-otp');await delivery(mail('Chrome Windows'));
-  assert.equal((await api('poll-otp')).body.status,'frozen');
+  const repeat=(await api('poll-otp')).body;
+  assert.equal(repeat.status,'blocked_browser');
+  assert.doesNotMatch(JSON.stringify(repeat),/004321|sealed|otp_code|تجميد/);
   assert.deepEqual((await pg.query('select browser_strikes,vault_frozen,warranty_voided,has_warranty from orders where id=$1',[orderId])).rows[0],
-    {browser_strikes:2,vault_frozen:true,warranty_voided:true,has_warranty:false});
+    {browser_strikes:2,vault_frozen:false,warranty_voided:false,has_warranty:true});
   await call('unfreeze',orderId,{});await call('reset_quota',orderId,{});
   for(const [device,location,status] of [['iOS','Paris, FR','blocked'],['Android','Riyadh, SA','blocked'],['iOS','Jeddah, SA','allowed_with_note']]){
     await pg.exec("update otp_sessions set expires_at=now()-interval '1 second'");

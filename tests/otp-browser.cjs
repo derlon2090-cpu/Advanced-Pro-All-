@@ -42,6 +42,7 @@ assert.equal(d.consent_text_hash,'hash');assert.equal(d.accepted,true);
 return route.fulfill({json:{auth_mode:'otp',account_email:'fixture@example.test',profile_name:'2',profile_pin:'0034',expiresIn:300,remaining:3,quota:3,allow_browser_login:false}});
 }
 if(action==='submit-otp-reset')return route.fulfill({json:{status:'pending_admin',proof_image_attached:true}});
+if(action==='poll-otp'&&scenario==='alert')return route.fulfill({json:{status:'blocked_browser',message:'وصل إشعار بدخول من متصفح. استخدم تطبيق Crunchyroll الرسمي على جهازك المعتمد.'}});
 if(action==='poll-otp'&&scenario==='final')return route.fulfill({json:{status:'login_confirmed_final',primary_login_used:true,reset_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:22:00Z'}});
 if(action==='request-otp'){await holdRequest;windowStarted=true;if(scenario==='timeout')empty++;return route.fulfill({json:{status:'waiting',seconds:300}})}
 if(action==='poll-otp'&&scenario==='timeout'&&windowStarted)return route.fulfill({json:{
@@ -163,6 +164,12 @@ await capture('expired_cooldown');
 await page.evaluate(()=>{window.open=url=>{window.supportURL=url}});
 await page.click('[data-support]');
 assert.ok((await page.evaluate(()=>decodeURIComponent(window.supportURL))).includes('54321'));
+await reopen('alert');
+await capture('blocked_browser');
+assert.doesNotMatch(await page.innerText('.otp-step'),/تجميد|إلغاء الضمان/);
+assert.ok(await page.isEnabled('[data-request]'));
+assert.ok(await page.isVisible('[data-support]'));
+assert.equal(await page.textContent('[data-value]'),'');
 if(process.env.OTP_PREVIEW){
   await page.setViewportSize({width:884,height:1600});
   await page.evaluate(cards=>{
@@ -170,7 +177,7 @@ if(process.env.OTP_PREVIEW){
     sheet.className='otp-column';
     sheet.style.cssText='position:absolute;top:0;right:0;z-index:99999;background:#0b0f19;display:grid;grid-template-columns:repeat(2,410px);align-items:start;width:884px;gap:26px 20px;padding:22px;direction:rtl';
     sheet.id='preview';
-    sheet.innerHTML=[0,1,2,3,9,4,5,6,7,8,10].map(i=>'<div class="otp-column">'+cards[i]+'</div>').join('');
+    sheet.innerHTML=[0,1,2,3,9,4,5,6,7,8,10,11].map(i=>'<div class="otp-column">'+cards[i]+'</div>').join('');
     for(const column of sheet.children)column.style.gridArea='auto';
     sheet.querySelector('progress').value=300;
     document.body.append(sheet);

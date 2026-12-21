@@ -274,8 +274,8 @@ export default async function handler(request, response) {
     const id=request.query.orderId;
     if(id && !uuid(id))return response.status(400).json({message:'رقم غير صالح'});
     if(request.method==='GET'){
-      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
-        request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
+      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,browser_login_notice,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
+        request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,browser_login_notice,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
       const result=await db(path);
       if(!result.ok)return response.status(503).json({message:'تعذّر تحميل سجل الأكواد.'});
       const summary=id?await db('orders?select=primary_login_used,reset_login_used,verified_crunchyroll_client&id=eq.'+id+'&limit=1'):null;

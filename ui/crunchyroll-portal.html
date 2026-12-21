@@ -1125,7 +1125,9 @@
           else footer?.querySelector('.launch button')?.click();
           return;
         }
-        const text='لم يصل كود الدخول بعد محاولتين. رقم الطلب: '+orderData.order.order_number;
+        const status=document.querySelector('[data-otp-panel]').dataset.state;
+        const reason=status==='expired_cooldown'?'لم يصل كود الدخول بعد محاولتين.':status==='blocked_browser'?'وصلني تنبيه دخول من متصفح وأحتاج مراجعة النشاط.':'أحتاج مساعدة في استلام كود الدخول.';
+        const text=reason+' رقم الطلب: '+orderData.order.order_number;
         window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');
       };
       stopOtp=mountOtp(document,token,details,copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category);
