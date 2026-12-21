@@ -378,7 +378,7 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
   let stored=payload;
   const serverKey=key.toString('base64');
   for (const [key,value] of Object.entries({
-    IMAP_ENCRYPTION_KEY:serverKey,
+    IMAP_ENCRYPTION_KEY:serverKey, CREDENTIALS_ENCRYPTION_KEY:'isolated-credential-key',
     SUPABASE_URL:'https://database.example', SUPABASE_SERVICE_ROLE_KEY:'test-service',
     ADMIN_EMAILS:'owner@example.com', ADMIN_SESSION_SECRET:'isolated-session-key',
     DEVICE_BINDING_SECRET:'isolated-device-key', VERCEL_ENV:'production',
@@ -393,11 +393,20 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
     'user-agent':'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
     cookie:trusted.cookie+'; '+signed.headers.get('set-cookie').split(';')[0]};
   const id='11111111-1111-4111-8111-111111111111', writes=[];
-  let mode='success';
+  let mode='success',rateAllowed=true;
+  const buckets=[],imports=[];
   context.mock.method(globalThis,'fetch',async(input,options)=>{
     const url=new URL(input);
     if(url.pathname.endsWith('/check_admin_owner_device'))return Response.json('trusted');
     if(url.pathname.endsWith('/check_admin_login_block'))return Response.json(false);
+    if(url.pathname.endsWith('/take_public_rate_limit')){
+      buckets.push(JSON.parse(options.body));
+      return Response.json(rateAllowed);
+    }
+    if(url.pathname.endsWith('/email_accounts')&&options.method==='POST'){
+      imports.push(JSON.parse(options.body));
+      return mode==='error'?Response.json({message:'private-marker'},{status:500}):Response.json([{id}]);
+    }
     if(url.pathname.endsWith('/email_accounts')&&options.method==='GET'){
       reads.push(url.search);
       if(mode==='error')return Response.json({message:'private-marker'},{status:500});
@@ -413,10 +422,38 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
   async function send(body,requestHeaders=headers){
     const res=responseStub();
     await operations({method:'POST',headers:requestHeaders,body:{action:'disconnect_imap',accountId:id,...body}},res);
-    assert.doesNotMatch(JSON.stringify(res.body),/private-marker|imap_app_password_enc/);
+    assert.equal(res.getHeader('Cache-Control'),'private, no-store');
+    const serialized=JSON.stringify(res.body);
+    assert.doesNotMatch(serialized,/private-marker|imap_app_password_enc|imap:v1:|IMAP_ENCRYPTION_KEY|appPassword/);
+    assert.ok(!serialized.includes(serverKey) && !serialized.includes(payload));
     return res;
   }
+  rateAllowed=false;
+  for(const action of ['check_imap_encryption','connect_imap']){
+    const limited=await send({action});
+    assert.equal(limited.statusCode,429);
+    assert.equal(limited.getHeader('Retry-After'),'60');
+  }
+  assert.deepEqual(buckets.map(b=>[b.p_scope,b.p_limit,b.p_window_seconds]),[['admin_imap_check',20,60],['admin_imap_connect',5,60]]);
+  assert.ok(buckets.every(bucket=>/^[a-f0-9]{64}$/.test(bucket.p_key_hash)));
+  rateAllowed=null;
+  assert.equal((await send({action:'check_imap_encryption'})).statusCode,503);
+  rateAllowed=true;
+  const connect={action:'connect_imap'};
+  assert.equal((await send(connect)).statusCode,400);
+  for (const value of [null,1234567890123456,false,{},['a'.repeat(16)],'a'.repeat(15),'a'.repeat(17),'a'.repeat(15)+'!', 'a'.repeat(15)+'é','a'.repeat(15)+'١']){
+    const denied=await send({...connect,appPassword:value});
+    assert.equal(denied.statusCode,400);
+    assert.equal(denied.body.code,'INVALID_IMAP_INPUT');
+    if(typeof value==='string')assert.ok(!JSON.stringify(denied.body).includes(value));
+  }
+  assert.equal((await send({...connect,accountId:'invalid'})).statusCode,400);
+  assert.equal((await send({...connect,'private-marker':'private-marker'})).statusCode,400);
+  assert.equal((await send(connect,{...headers,origin:'https://untrusted.example'})).statusCode,403);
+  assert.ok((await send(connect,{...headers,cookie:''})).statusCode>=400);
+  assert.deepEqual(writes,[]);
   const check={action:'check_imap_encryption'};
+  assert.equal((await send({...check,'private-marker':'private-marker'})).statusCode,400);
   assert.equal((await send(check,{...headers,origin:'https://untrusted.example'})).statusCode,403);
   assert.ok((await send(check,{...headers,cookie:''})).statusCode>=400);
   assert.equal((await send({...check,accountId:'invalid'})).statusCode,400);
@@ -456,14 +493,41 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
   assert.equal((await send({})).statusCode,404);
   mode='error';
   assert.equal((await send({})).statusCode,502);
+
+  const bulk={storeId:id,serviceType:'crunchyroll',entries:'fixture@gmail.com',accountMode:'shared'};
+  const stock=async data=>{
+    const response=responseStub();
+    await operations({method:'POST',headers,body:{action:'bulk_import',bulk:data}},response);
+    assert.equal(response.getHeader('Cache-Control'),'private, no-store');
+    assert.doesNotMatch(JSON.stringify(response.body),/private-marker|imap_app_password_enc|imap:v1:|imapAppPassword/);
+    return response;
+  };
+  for(const value of ['short','a'.repeat(17),'a'.repeat(15)+'!']){
+    assert.equal((await stock({...bulk,imapAppPassword:value})).statusCode,400);
+  }
+  assert.equal(imports.length,0);
+  assert.equal((await stock(bulk)).statusCode,502);
+  mode='success';
+  const saved=await stock(bulk);
+  assert.equal(saved.statusCode,200);
+  assert.equal(saved.body.report.inserted_count,1);
+  assert.equal(imports.at(-1)[0].mailbox_alias,bulk.entries);
+  for(const row of [imports.at(-1)[0],writes.at(-1)[1]]){
+    assert.ok(!Object.hasOwn(row,'imap_app_password_enc')&&!Object.hasOwn(row,'imap_last_checked_at'));
+  }
 });
 
 test('IMAP badge distinguishes missing, disconnected and configured states without a password form',async()=>{
   const source=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
   const {runInNewContext}=await import('node:vm');
-  const badge=runInNewContext('('+source.slice(source.indexOf('function imapStatusBadge('),source.indexOf('function renderAccounts()'))+')',{esc:String,fmt:String});
+  const [badge,category]=runInNewContext(source.slice(source.indexOf('function imapInventoryStatus('),source.indexOf('function renderAccounts()'))+';[imapStatusBadge,imapInventoryStatus]',{esc:String,fmt:String});
   const linked={imap_configured:true,imap_last_checked_at:'2026-12-21T12:00:00Z'};
-  assert.match(badge(linked),/is-configured.*2026-12-21/);
+  assert.equal(category(linked),'on');
+  assert.equal(category({imap_configured:false}),'off');
+  for(const reason of [{imap_status_read_failed:true},{imap_fail_count:1},{imapDiagnostic:'needs_update'}]){
+    assert.equal(category({...linked,...reason}),'review');
+  }
+  assert.match(badge(linked),/is-configured.*2026-12-21.*بتوقيت الرياض/);
   assert.match(badge({...linked,imap_status_read_failed:true}),/is-warning/);
   assert.match(badge({imap_configured:false}),/is-off/);
   assert.doesNotMatch(source,/imap_app_password_enc|imap_password|save_imap_settings/);
