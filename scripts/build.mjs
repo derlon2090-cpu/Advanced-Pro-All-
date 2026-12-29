@@ -55,7 +55,7 @@ const animeLinks = html => html
     'href="https://advpro.app/$1?from=anime"')
   .replaceAll('الشروط والضمان', 'قوانين كرانشي رول');
 const animeNav = animeLinks(lookupNav)
-  .replace('</span></a>', '</span><i class="brand-divider" aria-hidden="true"></i><img class="crunchy-mark" src="/icons/crunchyroll.svg" alt="كرانشي رول"></a>');
+  .replace('</span></a>', '</span><i class="brand-divider" aria-hidden="true"></i><img class="crunchy-mark" src="/assets/luffy-avatar.webp" width="36" height="36" alt="لوفي"></a>');
 const crunchyrollPortal = (await readFile(resolve(root, "ui/crunchyroll-portal.html"), "utf8"))
   .replace('</head>', () => lookupStyle + trackLoadingStyle + '</head>')
   .replace('<!--order-loading-->', () => orderLoading)
