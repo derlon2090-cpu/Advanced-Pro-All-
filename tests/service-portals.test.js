@@ -34,7 +34,7 @@ test('customer portals display the verified device and hide pending credentials'
   for (const source of [crunchyroll, chatgpt, track]) {
     assert.match(source, /(?:الجهاز|جهاز التحكم) الموثّق/);
   }
-  assert.match(crunchyroll, /id="resetAllowance" dir="ltr"/);
+  assert.doesNotMatch(crunchyroll, /id="resetAllowance"/);
   assert.match(crunchyroll, /id="primaryDeviceDescription"/);
   assert.doesNotMatch(crunchyroll, /id="returnToOrder"|العودة لتفاصيل الطلب|\$\('returnToOrder'\)/);
   const name = runInNewContext(crunchyroll.slice(crunchyroll.indexOf('    function currentViewingName('),crunchyroll.indexOf('    let deviceChoice = null;')) + '\ncurrentViewingName;');
@@ -241,7 +241,8 @@ test('Crunchyroll keeps only the OTP card and the legal consent', async () => {
   const source = await readFile(new URL('../ui/crunchyroll-portal.html', import.meta.url), 'utf8');
   assert.match(source, /data-otp-panel data-state="locked"/);
   assert.match(source, /فتح الخزنة والموافقة على الإقرار/);
-  assert.match(source, /data-reset-confirm/);
+  assert.doesNotMatch(source,/data-reset-confirm/);
+  assert.match(source,/data-login-record/);
   assert.doesNotMatch(source, /id="approvalCard"|deviceResetShortcut|deviceResetControls|selfResetForm/);
   assert.doesNotMatch(source, /التفعيل الفوري والموافقة الحية|تعذر تحديث حالة الموافقة|تحديث حالة الموافقة/);
 });

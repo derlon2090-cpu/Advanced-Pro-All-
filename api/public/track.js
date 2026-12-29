@@ -1,5 +1,8 @@
+import { protectJson } from '../../lib/proof-redaction.js';
+import { orderReport } from '../../lib/proof-report.js';
+import { observed, sessionProof, signTicket, checkTicket, normalizeDevice, clean } from '../../lib/session-proof.js';
+import { signedOrderBinding } from '../../lib/device-binding.js';
 ﻿import { claimReward } from '../../lib/invite-reward.js';
-import { validateOtpProof } from '../../lib/otp-proof.js';
 import { engagement, reviewInput } from '../../lib/order-engagement.js';
 import { inspectBinding } from '../../lib/device-binding.js';
 import { isoHandler } from '../../lib/iso-api.js';
@@ -9,7 +12,7 @@ import { normalizeNetworkCountry } from '../../lib/network-country.js';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { orderState } from '../../lib/order-state.js';
 import { displayOrderNumber } from '../../lib/order-number.js';
-import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import activityHandler from '../../lib/activity-api.js';
 import verifyDeviceHandler, { resetDevice, readDna, location as deviceLocation } from '../../lib/verify-device-api.js';
 import { sendReminderConfirmation } from '../../lib/renewal-email.js';
@@ -40,7 +43,7 @@ const database = (path, options = {}) => {
 };
 async function trackLocation(request, order, deviceVerified, streaming) {
   const network = crunchyrollNetwork(request);
-  const country = deviceVerified ? network.country : null;
+  const country = deviceVerified ? observed(request).country : null;
   const registeredCountry = deviceVerified ? normalizeNetworkCountry(order.registered_country_code) : null;
   let sallaMatches = null;
   if (streaming && country && !network.risk) {
@@ -65,8 +68,8 @@ async function readCrunchyrollViolations(order, deviceVerified) {
     const rows = response.ok ? await response.json() : [];
     const recent = rows.map(({ created_at, reason }) => ({
       date: created_at,
-      reason: reason === 'DEVICE_MISMATCH' ? 'ط§ط³طھط®ط¯ط§ظ… ط¬ظ‡ط§ط² ط؛ظٹط± ظ…ط¹طھظ…ط¯'
-        : reason === 'ORDER_ENUMERATION_ATTACK' ? 'ظ…ط­ط§ظˆظ„ط§طھ ط§ط³طھط¹ظ„ط§ظ… ظ…ط®ط§ظ„ظپط©' : 'ظ…ط®ط§ظ„ظپط© ط£ظ…ظ†ظٹط© ظ…ط³ط¬ظ‘ظ„ط©',
+      reason: reason === 'DEVICE_MISMATCH' ? 'استخدام جهاز غير معتمد'
+        : reason === 'ORDER_ENUMERATION_ATTACK' ? 'محاولات استعلام مخالفة' : 'مخالفة أمنية مسجّلة',
     }));
     return { count, recent };
   } catch { return { count, recent: [] }; }
@@ -77,8 +80,9 @@ const legacyDeviceSecrets = () => [process.env.DEVICE_DNA_SECRET, process.env.EN
 const deviceSession = (request, orderId) => {
   const cookie = String(request.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('ap_device='));
   if (!cookie || !deviceSecret()) return false;
-  const value = decodeURIComponent(cookie.slice('ap_device='.length)), parts = value.split('.');
-  if (parts.length !== 4) return false;
+  let parts;
+  try {parts=decodeURIComponent(cookie.slice(10)).split('.')} catch {return null}
+  if (parts.length !== 4 || !/^\d+$/.test(parts[2]) || !/^[a-f0-9]{64}$/.test(parts[3])) return false;
   const [sessionOrderId, physicalHash, expires, supplied] = parts;
   if (sessionOrderId !== orderId || !/^[a-f0-9]{64}$/.test(physicalHash) || Number(expires) <= Math.floor(Date.now() / 1000)) return false;
   const valid = [deviceSecret(), ...legacyDeviceSecrets()].filter(Boolean).some(secret => {
@@ -103,6 +107,8 @@ const sameOriginWrite = request => {
 };
 
 export default async function handler(request, response) {
+  protectJson(response);
+  if(request.query?._route==='submit-otp-reset')return response.status(410).json({code:'ROUTE_REMOVED'});
   const requestId = randomUUID();
   response.setHeader('x-request-id', requestId);
   response.once?.('finish', () => {
@@ -121,13 +127,13 @@ export default async function handler(request, response) {
   }
   if (request.query?._route === 'reset-device') return resetDevice(request, response);
   if (request.query?._route === 'update-private-password') return response.status(403).json({code:'OTP_ONLY'});
-  if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'ط§ظ„ط·ط±ظٹظ‚ط© ط؛ظٹط± ظ…ط³ظ…ظˆط­ط©.' });
+  if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
   const rate = await allowed(request);
-  if (rate === null) return response.status(503).json({ message:'طھط¹ط°ط± طھط´ط؛ظٹظ„ ط­ظ…ط§ظٹط© ط§ظ„ط·ظ„ط¨ط§طھ ظ…ط¤ظ‚طھظ‹ط§.' });
-  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'ط·ظ„ط¨ط§طھ ظƒط«ظٹط±ط©طŒ ط­ط§ظˆظ„ ط¨ط¹ط¯ ط¯ظ‚ظٹظ‚ط©.' });
+  if (rate === null) return response.status(503).json({ message:'تعذر تشغيل حماية الطلبات مؤقتًا.' });
+  if (!rate) return response.status(429).setHeader('Retry-After', '60').json({ message: 'طلبات كثيرة، حاول بعد دقيقة.' });
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return response.status(503).json({ message: 'ط®ط¯ظ…ط© ط§ظ„ط·ظ„ط¨ط§طھ ط؛ظٹط± ظ…طھط§ط­ط© ظ…ط¤ظ‚طھظ‹ط§.' });
+  if (!url || !key) return response.status(503).json({ message: 'خدمة الطلبات غير متاحة مؤقتًا.' });
   if (request.method==='GET' && request.query?._route==='invite-store') {
     const settings=await database('system_settings?select=renewal_store_url&singleton=eq.true&limit=1');
     const store=publicUrl(process.env.PUBLIC_STORE_URL || (settings.ok && (await settings.json())[0]?.renewal_store_url)) || 'https://advanced-pro.com/';
@@ -136,17 +142,19 @@ export default async function handler(request, response) {
   const presentedToken = String(request.query?.token || request.body?.token || '');
   const ticket = presentedToken.startsWith('lt_');
   const token = ticket ? resolveLookupTicket(request, presentedToken) : cleanToken(presentedToken);
-  if (ticket && !token) return response.status(410).setHeader('Cache-Control','private, no-store')
-    .json({ code:'LOOKUP_TICKET_EXPIRED', message:'ط§ظ†طھظ‡طھ طµظ„ط§ط­ظٹط© ط±ط§ط¨ط· ط§ظ„ط§ط³طھط¹ظ„ط§ظ… ط§ظ„ظ…ط¤ظ‚طھ. ط£ط¹ط¯ ط§ظ„ط§ط³طھط¹ظ„ط§ظ… ط¨ط±ظ‚ظ… ط§ظ„ط·ظ„ط¨.' });
-  if (!token) return response.status(400).json({ message: 'ط±ط§ط¨ط· ط§ظ„ط·ظ„ط¨ ط؛ظٹط± طµط§ظ„ط­.' });
+  if (ticket && !token) return response.status(403).setHeader('Cache-Control','private, no-store')
+    .json({ code:'LOOKUP_TICKET_EXPIRED', message:'انتهت صلاحية رابط الاستعلام المؤقت. أعد الاستعلام برقم الطلب.' });
+  if (!token) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
 
+  if(request.query?.ticket!==undefined&&['summary','verification'].includes(request.query?.view))
+    return response.status(403).json({code:'INVALID_TICKET'});
   if (request.method === 'GET' && request.query?.view === 'summary' && !request.query?._route) {
     const select = 'order_number,reference_id,salla_reference_id,salla_order_id,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,duration_days,has_warranty,warranty_expires_at,payment_status';
     const query = new URLSearchParams({select,tracking_token:'eq.'+token,limit:'1'});
     const result = await database('orders?' + query);
-    if (!result.ok) return response.status(502).json({message:'طھط¹ط°ط± طھط­ظ…ظٹظ„ طھظپط§طµظٹظ„ ط§ظ„ط·ظ„ط¨.'});
+    if (!result.ok) return response.status(502).json({message:'تعذر تحميل تفاصيل الطلب.'});
     const [row] = await result.json();
-    if (!row) return response.status(404).json({message:'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨.'});
+    if (!row) return response.status(404).json({message:'لم يتم العثور على الطلب.'});
     if (sendAdministrativeOrderBlock(response,row)) return;
     const {order_number,product_name,service_type,portal_type,status,salla_status,starts_at,expires_at,has_warranty,warranty_expires_at} = row;
     const service_ready = row.payment_status === 'paid' && orderState(row).active &&
@@ -162,9 +170,9 @@ export default async function handler(request, response) {
   if (request.method === 'GET' && request.query?.view === 'verification') {
     const query = new URLSearchParams({ select: 'id,order_number,reference_id,salla_reference_id,salla_order_id,service_type,salla_status,' + expiryFields, tracking_token: 'eq.' + token, limit: '1' });
     const result = await database('orders?' + query);
-    if (!result.ok) return response.status(502).json({ message: 'طھط¹ط°ط± طھط­ظ…ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط·ظ„ط¨.' });
+    if (!result.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
     const [order] = await result.json();
-    if (!order) return response.status(404).json({ message: 'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨.' });
+    if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
     if (sendAdministrativeOrderBlock(response, order)) return;
     if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
     const { product_name, service_type } = order;
@@ -174,32 +182,56 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,reference_id,salla_reference_id,product_name,product_auth_mode,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,auth_mode,service_type,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,vault_frozen,otp_reason,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,primary_login_used,reset_login_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
-  const choiceFields = ',crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_device_permanently_locked';
+  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,primary_login_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
+  const choiceFields = ',proof_verdict,declared_device_normalized,device_locked_at,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_device_permanently_locked';
   const params = new URLSearchParams({ select:select + choiceFields, tracking_token:'eq.' + token, limit:'1' });
   let foundResponse = await database('orders?' + params);
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
     params.set('select', select);
     foundResponse = await database('orders?' + params);
   }
-  if (!foundResponse.ok) return response.status(502).json({ message: 'طھط¹ط°ط± طھط­ظ…ظٹظ„ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط·ظ„ط¨.' });
+  if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
-  if (!order) return response.status(404).json({ message: 'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ ط§ظ„ط·ظ„ط¨.' });
+  if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
   order.order_number = displayOrderNumber(order) || String(order.order_number || '').match(/^manual:(0+)$/i)?.[1] || '';
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const strictBinding = detailsBinding(request, response, order), verifiedSession = strictBinding.legacy ? deviceSession(request, order.id) : strictBinding.ok && !strictBinding.unbound ? { physicalHash: order.locked_device_fingerprint_hash } : null;
   let deviceVerified = Boolean(verifiedSession);
+  const context=observed(request);
+  const physical=verifiedSession?.physicalHash || (deviceVerified && order.device_bind_token_hash);
+  const proofHash=sessionProof(order,physical);
+  const fingerprint=signedOrderBinding(request,order.id)||deviceSession(request,order.id)?.physicalHash;
+  if(request.method==='GET' && fingerprint && order.proof_verdict){
+    const logged=await database('rpc/proof_track',{method:'POST',body:JSON.stringify({oid:order.id,fp:fingerprint})});
+    if(!logged.ok)return response.status(503).json({code:'PROOF_UNAVAILABLE'});
+  }
+  const review=request.query?.ticket??request.body?.ticket;
+  if(review!==undefined && !checkTicket(review,order.id,proofHash))return response.status(403).json({code:'INVALID_TICKET'});
+  if(request.query?._route==='order-proof'){
+    if(request.method!=='POST'||!deviceVerified||!sameOriginWrite(request)||!checkTicket(review,order.id,proofHash))
+      return response.status(403).json({code:'INVALID_TICKET'});
+    return orderReport(database,order.id,response,proofHash);
+  }
+  const challenges=()=>({ticket:signTicket(order.id,proofHash),evidence_nonce:signTicket(order.id,proofHash,'evidence')});
+  if(request.query?._route==='proof-challenge'){
+    if(!proofHash||request.method!=='POST'||!deviceVerified||!sameOriginWrite(request))return response.status(403).json({code:'DEVICE_MISMATCH'});
+    return response.status(200).json(challenges());
+  }
+  const publicProof=deviceVerified?{location:context.location,observed_context:context.observed_context,verdict:order.proof_verdict||'UNVERIFIED',
+    declared_device_normalized:order.declared_device_normalized,...challenges()}:null;
+  delete order.proof_verdict;
+  delete order.declared_device_normalized;
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') {
-    if (['request-otp','poll-otp','cancel-otp','verify-otp-device','submit-otp-reset'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (['request-otp','poll-otp','cancel-otp','verify-otp-device'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     return bindingError(response, order, strictBinding.code);
   }
-  if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'ط·ظ„ط¨ ط؛ظٹط± ظ…ط³ظ…ظˆط­.' });
+  if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
   if (request.method==='POST' && request.body?.action==='transfer_link') {
     const reset = deviceResetStatus(order);
-    if (!deviceVerified || !reset.available || reset.used || !order.device_bind_token_hash || !order.customer_phone)
+    if (order.primary_login_used || !deviceVerified || !reset.available || reset.used || !order.device_bind_token_hash || !order.customer_phone)
       return response.status(403).json({message:'نقل الجهاز غير متاح لهذا الطلب.'});
     const ticket = transferLink(order);
     if (!ticket) return response.status(503).json({message:'تعذّر إنشاء الرابط الآن.'});
@@ -209,7 +241,7 @@ export default async function handler(request, response) {
     return claimReward(database,request,response,order);
   if (request.query?._route === 'session-logs' || request.query?._route === 'session-log-flag') {
     if (!deviceVerified) return bindingError(response, order, strictBinding.code);
-    if (request.query?.orderId && request.query.orderId !== order.id) return response.status(404).json({ message: 'ط§ظ„ط·ظ„ط¨ ط؛ظٹط± ظ…ظˆط¬ظˆط¯.' });
+    if (request.query?.orderId && request.query.orderId !== order.id) return response.status(404).json({ message: 'الطلب غير موجود.' });
     return handleOrderSessionLogs(request, response, database, order);
   }
 
@@ -248,23 +280,45 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
-  if (['request-otp','poll-otp','cancel-otp','verify-otp-device','submit-otp-reset'].includes(action)) {
+  if (['request-otp','poll-otp','status-otp','cancel-otp','verify-otp-device'].includes(action)) {
     if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
       return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     if (action!=='verify-otp-device' && !order.bound_stream_device_type) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    const session={...consent,binding:order.device_bind_token_hash,session_proof_hash:proofHash};
+    if(action==='verify-otp-device'){
+      if(!request.body?.device_category)return response.status(403).json({status:'locked'});
+      if(order.device_locked_at)return response.status(409).json({decision_reason:'device_declaration_locked'});
+      const category=request.body?.device_category,raw=clean(request.body?.device_label,81);
+      const current=request.body?.mode==='current' && context.observed_family===category;
+      if(!['apple','android','console','chromeos','tv','linux','windows'].includes(category)||raw.length<3||raw.length>80)
+        return response.status(400).json({message:'حدّد الفئة واكتب الطراز والإصدار من 3 إلى 80 حرفًا.'});
+      const purpose=name=>'model:'+createHash('sha256').update(JSON.stringify([category,raw,name])).digest('hex');
+      const supplied=clean(request.body?.normalized);
+      const reviewed=checkTicket(request.body?.preview_ticket,order.id,proofHash,purpose(supplied));
+      const normalized=current?raw:reviewed?supplied:await normalizeDevice(raw);
+      if(request.body?.preview===true)return response.status(200).json({normalized,preview_ticket:signTicket(order.id,proofHash,purpose(normalized))});
+      if(!current && (request.body?.final_confirmed!==true || normalized!==request.body?.normalized))
+        return response.status(400).json({message:'راجع اسم الجهاز وأكّد اختياره النهائي.'});
+      const result=await gate(database,'verify_device',assignment.email_account_id,order.id,{
+        ...session,device_category:category,device_label:normalized,declared_device_raw:raw});
+      if(result.decision_reason==='device_declaration_locked')return response.status(409).json(result);
+      return sendOtp(response,result);
+    }
     if(action==='cancel-otp'){
       const start=request.body?.window_started_at;
       if(typeof start!=='string'||!Number.isFinite(Date.parse(start)))return response.status(400).json({status:'invalid_window'});
       return sendOtp(response,await gate(database,'cancel',assignment.email_account_id,order.id,
-        {...consent,binding:order.device_bind_token_hash,window_started_at:start}));
+        {...session,window_started_at:start}));
     }
-    // Restore the persisted state first. A slow mailbox must not delay a confirmed login or reset ticket.
+    // Restore the persisted state first. A slow mailbox must not delay a confirmed login.
     const pollWindow=async()=>{
-      const poll=()=>gate(database,'poll',assignment.email_account_id,order.id,
-        {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category});
+      const statusOnly=action==='status-otp';
+      const poll=()=>gate(database,statusOnly?'status':'poll',assignment.email_account_id,order.id,
+        {...session,device_category:request.body?.device_category});
       const current=await poll();
-      if(!['waiting','approved','allowed_with_note','revealed'].includes(current.status) ||
+      if(statusOnly && current.status!=='confirmation_pending')return current;
+      if(!['waiting','approved','allowed_with_note','revealed','confirmation_pending'].includes(current.status) ||
         Date.parse(current.server_now)-Date.parse(current.window_started_at)>600000) return current;
       const sync=await syncAccountImapIfDue(database,assignment.email_account_id);
       // Re-read after a mailbox scan, including rejected messages or a concurrent webhook.
@@ -273,53 +327,9 @@ export default async function handler(request, response) {
         latest.code='MAIL_SYNC_DELAYED';
       return latest;
     };
-    if (action==='submit-otp-reset') {
-      const proof=validateOtpProof(request.body?.proof_image);
-      if (!proof.ok) return response.status(proof.status).json({code:proof.code});
-      const device=String(request.body?.device_name||'').trim(),os=String(request.body?.os_version||'').trim(),phone=String(request.body?.whatsapp_phone||'').trim();
-      if (!order.primary_login_used || order.reset_login_used || device.length<2 || device.length>60 || os.length<2 || os.length>20 || !/^\+?[0-9]{8,15}$/.test(phone) || request.body?.reset_confirmed!==true)
-        return response.status(400).json({code:'INVALID_RESET_REQUEST'});
-      const saved=await database('rpc/submit_otp_reset_request',{method:'POST',body:JSON.stringify({p_order_id:order.id,p_proof:proof.data,p_mime:proof.mime,p_hash:proof.hash,p_device:device,p_os:os,p_whatsapp:phone})});
-      if (!saved.ok) return response.status(502).json({code:'RESET_REQUEST_UNAVAILABLE'});
-      const result=await saved.json();
-      return response.status(result.status==='ineligible'?409:200).json({status:result.status,proof_image_attached:true});
-    }
-    if (order.primary_login_used && !order.reset_login_used) {
-      const ticketResponse=await database(`compensation_requests?select=reset_status,reset_approved_expires_at,decision_reason,proof_image_mime,raw_device_name,raw_os_version,whatsapp_phone&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=eq.otp_device_reset&limit=1`).catch(()=>null);
-      if (!ticketResponse?.ok) {
-        if(action==='poll-otp'){
-          const current=await pollWindow();
-          if(current.status==='login_confirmed_reset_available')
-            return sendOtp(response,{...current,status:'login_confirmed_reset_unavailable'});
-        }
-        return response.status(503).json({status:'unavailable'});
-      }
-      const [ticket]=await ticketResponse.json();
-      if (ticket) {
-        const summary={proof_image_attached:Boolean(ticket.proof_image_mime),device_name:ticket.raw_device_name,os_version:ticket.raw_os_version,whatsapp_phone:ticket.whatsapp_phone};
-        if (ticket.reset_status==='pending_admin') return response.status(200).json({status:'reset_pending_admin',...summary});
-        if (ticket.reset_status==='rejected') return response.status(200).json({status:'reset_rejected',reason:ticket.decision_reason,...summary});
-        if (ticket.reset_status==='approved_ready' && Date.parse(ticket.reset_approved_expires_at)<=Date.now()) return response.status(200).json({status:'reset_approval_expired',...summary});
-        if (action==='request-otp' && ticket.reset_status!=='approved_ready') return response.status(403).json({status:'reset_confirmation_required'});
-        if (action==='poll-otp' && ticket.reset_status==='approved_ready') {
-          const current=await pollWindow();
-          if (['login_confirmed_reset_available','ready_primary'].includes(current.status)) return response.status(200).json({status:'reset_approved_ready',...summary});
-          return sendOtp(response,current);
-        }
-        if (action==='request-otp' && ticket.reset_status==='approved_ready') {
-          if (request.body?.reset_confirmed!==true) return response.status(400).json({status:'reset_confirmation_required'});
-          const renewed=await gate(database,'consent',assignment.email_account_id,order.id,{
-            ...consent,binding:order.device_bind_token_hash,device_binding_hash:order.device_bind_token_hash,
-            device_fingerprint:order.locked_device_fingerprint_hash,consent_type:'approved_otp_reset',
-            order_number:order.order_number,reset_confirmed:true
-          });
-          if (renewed.status!=='ok') return sendOtp(response,renewed);
-        }
-      } else if (action==='request-otp') return response.status(403).json({status:'reset_confirmation_required'});
-    }
-    if(action==='poll-otp') return sendOtp(response,await pollWindow());
-    return sendOtp(response,await gate(database,action==='verify-otp-device'?'verify_device':'request',assignment.email_account_id,order.id,
-      {...consent,binding:order.device_bind_token_hash,device_category:request.body?.device_category,device_label:request.body?.device_label,reset_confirmed:request.body?.reset_confirmed===true}));
+    if(action==='poll-otp'||action==='status-otp') return sendOtp(response,await pollWindow());
+    return sendOtp(response,await gate(database,'request',assignment.email_account_id,order.id,
+      {...session,...context}));
   }
   const credentialsPrepared = () => Boolean(!order.vault_frozen && state.active && assignedAccount &&
     !['expired','revoked'].includes(assignment?.status) &&
@@ -354,9 +364,9 @@ export default async function handler(request, response) {
     let firstClaimVerified = false;
     if (!deviceVerified) {
       const dna = readDna(request);
-      if (!dna) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'طھط¹ط°ط± ظ‚ط±ط§ط،ط© ط¨ظٹط§ظ†ط§طھ ط§ظ„ط¬ظ‡ط§ط². ط£ط¹ط¯ ظپطھط­ طµظپط­ط© ط§ظ„ط·ظ„ط¨.' });
+      if (!dna) return response.status(400).json({ code:'DEVICE_PROOF_REQUIRED', message:'تعذر قراءة بيانات الجهاز. أعد فتح صفحة الطلب.' });
       const geo = deviceLocation(request);
-      if (streaming && !geo.country) return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'طھط¹ط°ط± طھط£ظƒظٹط¯ ط¯ظˆظ„ط© ط§ظ„ط§طھطµط§ظ„.' });
+      if (streaming && !geo.country) return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذر تأكيد دولة الاتصال.' });
       const binding = createDeviceBinding(request, order.id);
       const claim = await database('rpc/claim_order_first_device', { method:'POST', body:JSON.stringify({
         p_order_id:order.id, p_tracking_token:token, p_phone_last4:phoneLast4,
@@ -364,11 +374,11 @@ export default async function handler(request, response) {
           name:dna.deviceName, signals:dna.physicalSignals, browser_family:dna.detailed.browser,
           os:dna.detailed.os || dna.detailed.deviceType, city_hash:geo.cityHash, city_name:geo.cityName, country:geo.country || null },
       }) }).catch(() => null);
-      if (!claim?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'طھط¹ط°ط± طھظˆط«ظٹظ‚ ط§ظ„ط¬ظ‡ط§ط² ط­ط§ظ„ظٹظ‹ط§.' });
+      if (!claim?.ok) return response.status(503).json({ code:'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز حاليًا.' });
       const result = await claim.json().catch(() => null);
-      if (result?.code === 'PHONE_LAST4_LOCKED') return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'طھظ… ظ‚ظپظ„ ط§ظ„طھط­ظ‚ظ‚ ظ„ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨. طھظˆط§طµظ„ ظ…ط¹ ط§ظ„ط¥ط¯ط§ط±ط©.' });
-      if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'ط§ظ„ط£ط±ظ‚ط§ظ… ط§ظ„ظ…ط¯ط®ظ„ط© ظ„ط§ طھط·ط§ط¨ظ‚ ط±ظ‚ظ… ط§ظ„ط¬ظˆط§ظ„ ط§ظ„ظ…ط³ط¬ظ„ ظپظٹ ط³ظ„ط©.' });
-      if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'طھط¹ط°ط± طھظˆط«ظٹظ‚ ط§ظ„ط¬ظ‡ط§ط². ط£ط¹ط¯ ط§ظ„ظ…ط­ط§ظˆظ„ط©.' });
+      if (result?.code === 'PHONE_LAST4_LOCKED') return response.status(423).json({ code:'PHONE_LAST4_LOCKED', message:'تم قفل التحقق لهذا الطلب. تواصل مع الإدارة.' });
+      if (result?.code === 'PHONE_LAST4_INVALID') return response.status(401).json({ code:'PHONE_LAST4_INVALID', attemptsRemaining:result.attempts_remaining, message:'الأرقام المدخلة لا تطابق رقم الجوال المسجل في سلة.' });
+      if (result?.code !== 'OK') return response.status(409).json({ code:result?.code || 'TEMP_UNAVAILABLE', message:'تعذر توثيق الجهاز. أعد المحاولة.' });
       setBindingCookie(request, response, binding);
       response.setHeader('x-device-bind-anchor',binding.rawToken);
       order.device_bind_token_hash = binding.tokenHash;
@@ -380,10 +390,10 @@ export default async function handler(request, response) {
     if (streaming) {
       const location = crunchyrollCountryStatus(crunchyrollNetwork(request), order.registered_country_code);
       if (location === 'unavailable') {
-        return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'طھط¹ط°ظ‘ط± طھط£ظƒظٹط¯ ط¯ظˆظ„ط© ط§ظ„ط§طھطµط§ظ„ ط£ظˆ ط§ظ„ط¯ظˆظ„ط© ط§ظ„ظ…ط³ط¬ظ‘ظ„ط© ظ„ظ„ط·ظ„ط¨. ط£ط¹ط¯ ط§ظ„ظ…ط­ط§ظˆظ„ط© ظ…ظ† ط§طھطµط§ظ„ظƒ ط§ظ„ظ…ط¹طھط§ط¯.' });
+        return response.status(403).json({ code:'GEO_COUNTRY_UNAVAILABLE', message:'تعذّر تأكيد دولة الاتصال أو الدولة المسجّلة للطلب. أعد المحاولة من اتصالك المعتاد.' });
       }
       if (location === 'mismatch') {
-        return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'ط§ظپطھط­ ط§ظ„ط®ط²ظ†ط© ظ…ظ† ط¯ظˆظ„ط© ط§ظ„ط¬ظ‡ط§ط² ط§ظ„ظ…ظˆط«ظ‘ظ‚.' });
+        return response.status(403).json({ code:'GEO_COUNTRY_MISMATCH', message:'افتح الخزنة من دولة الجهاز الموثّق.' });
       }
     }
     const verification = firstClaimVerified ? null : await database(streaming ? 'rpc/verify_crunchyroll_vault_last4' : 'rpc/verify_order_phone_last4', { method:'POST', body:JSON.stringify({ p_order_id:order.id, p_last4:phoneLast4 }) }).catch(() => null);
@@ -404,13 +414,15 @@ export default async function handler(request, response) {
       const audit=await gate(database,'consent',assignment.email_account_id,order.id,{
         ...consent, binding:order.device_bind_token_hash,device_binding_hash:order.device_bind_token_hash,
         device_fingerprint:order.locked_device_fingerprint_hash,consent_ip:clientIp(request),consent_type:'vault',
-        order_number:order.order_number
+        order_number:order.order_number,country:context.country,city:context.city,observed_context:context.observed_context,
+        session_proof_hash:sessionProof(order,order.locked_device_fingerprint_hash||order.device_bind_token_hash),
+        browser_ref:createHash('sha256').update('ap_device:'+order.id+':'+order.device_bind_token_hash).digest('hex')
       });
       if(audit.status!=='ok') return sendOtp(response,audit);
       Object.assign(revealed,{quota:audit.quota,remaining:audit.remaining,allow_browser_login:audit.allow_browser_login});
     } else {
       const audit = await recordOrderSessionEvent(database, request, order, 'customer_credential_reveal').catch(() => null);
-      if (!audit?.ok) return response.status(503).json({ message:'طھط¹ط°ط± طھط³ط¬ظٹظ„ ظپطھط­ ط¨ظٹط§ظ†ط§طھ ط§ظ„ط­ط³ط§ط¨. ط­ط§ظˆظ„ ظ…ط¬ط¯ط¯ظ‹ط§.' });
+      if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
     }
     await engagement(database,request,response,order,{unlock:true}).catch(()=>null);
     const sessionSeconds = streaming && reauthExpiresAt ? Math.max(1, Math.min(60, Math.floor((new Date(reauthExpiresAt) - Date.now()) / 1000))) : 60;
@@ -421,29 +433,29 @@ export default async function handler(request, response) {
   if (!portalSettingsResponse.ok) portalSettingsResponse = await database('system_settings?select=renewal_store_url,salla_review_url,support_whatsapp,upsell_enabled,upsell_title,upsell_description,upsell_url,upsell_duration_minutes&singleton=eq.true&limit=1');
   const portalSettings = portalSettingsResponse.ok ? (await portalSettingsResponse.json())[0] || {} : {};
   if (request.method==='POST' && ['review','invite-claim'].includes(request.query?._route)) {
-    if (!inspectBinding(request,order).signed) return response.status(403).json({message:'ط§ظپطھط­ ط§ظ„ط·ظ„ط¨ ظ…ظ† ط¬ظ‡ط§ط²ظƒ ط§ظ„ظ…ظˆط«ظ‘ظ‚.'});
+    if (!inspectBinding(request,order).signed) return response.status(403).json({message:'افتح الطلب من جهازك الموثّق.'});
     if (request.query._route==='invite-claim') {
       const claim=await engagement(database,request,response,order,{manual:true}).catch(()=>null);
-      if (!claim || claim.reason==='salla_unavailable') return response.status(422).json({message:'طھط¹ط°ظ‘ط± ط§ظ„طھط­ظ‚ظ‚ ظ…ظ† ط§ظ„ط¯ط¹ظˆط© ط§ظ„ط¢ظ†.'});
-      return response.status(200).json({message:'طھظ…طھ ظ…ط±ط§ط¬ط¹ط© ط§ظ„ط¯ط¹ظˆط©. طھظڈط­طھط³ط¨ ط§ظ„ط¯ط¹ظˆط§طھ ط§ظ„ظ…ط³طھظˆظپظٹط© ظ„ظ„ط´ط±ظˆط· طھظ„ظ‚ط§ط¦ظٹظ‹ط§.'});
+      if (!claim || claim.reason==='salla_unavailable') return response.status(422).json({message:'تعذّر التحقق من الدعوة الآن.'});
+      return response.status(200).json({message:'تمت مراجعة الدعوة. تُحتسب الدعوات المستوفية للشروط تلقائيًا.'});
     }
     const input=reviewInput(request.body);
-    if (!input) return response.status(400).json({message:'ط§ط®طھط± ط¹ط¯ط¯ ط§ظ„ظ†ط¬ظˆظ… ظˆط§ظƒطھط¨ طھط¹ظ„ظٹظ‚ظ‹ط§ ظ†طµظٹظ‹ط§ ظ„ط§ ظٹطھط¬ط§ظˆط² 240 ط­ط±ظپظ‹ط§.'});
-    if (!state.active) return response.status(403).json({message:'ط§ظ„ط·ظ„ط¨ ط؛ظٹط± ظ…طھط§ط­ ظ„ظ„طھظ‚ظٹظٹظ….'});
+    if (!input) return response.status(400).json({message:'اختر عدد النجوم واكتب تعليقًا نصيًا لا يتجاوز 240 حرفًا.'});
+    if (!state.active) return response.status(403).json({message:'الطلب غير متاح للتقييم.'});
     const saved=await database('rpc/submit_verified_review',{method:'POST',body:JSON.stringify({
       p_order:order.id,p_binding:order.device_bind_token_hash,...input
     })});
     const result=saved.ok ? await saved.json() : null;
-    if (result==='duplicate') return response.status(409).json({message:'ط³ط¨ظ‚ ط£ظ† ط§ط³طھظ„ظ…ظ†ط§ طھظ‚ظٹظٹظ… ظ‡ط°ط§ ط§ظ„ط·ظ„ط¨.'});
-    if (result==='locked') return response.status(403).json({message:'ظٹطھط§ط­ ط§ظ„طھظ‚ظٹظٹظ… ط¨ط¹ط¯ 24 ط³ط§ط¹ط© ظ…ظ† ط£ظˆظ„ ظپطھط­ ظ†ط§ط¬ط­ ظ„ظ„ط®ط²ظ†ط©.'});
-    if (result!=='saved') return response.status(503).json({message:'طھط¹ط°ط± ط­ظپط¸ طھظ‚ظٹظٹظ…ظƒ ط­ط§ظ„ظٹظ‹ط§. ط­ط§ظˆظ„ ظ…ط±ط© ط£ط®ط±ظ‰.'});
+    if (result==='duplicate') return response.status(409).json({message:'سبق أن استلمنا تقييم هذا الطلب.'});
+    if (result==='locked') return response.status(403).json({message:'يتاح التقييم بعد 24 ساعة من أول فتح ناجح للخزنة.'});
+    if (result!=='saved') return response.status(503).json({message:'تعذر حفظ تقييمك حاليًا. حاول مرة أخرى.'});
     return response.status(201).setHeader('Cache-Control','private, no-store').json({
       submitted:true,rating:input.p_rating,comment:input.p_comment,quick_tags:input.p_tags
     });
   }
   if(request.method==='POST'&&request.query?._route==='review-share'){
     const sharedAt=new Date().toISOString(),saved=await database(`order_reviews?order_id=eq.${encodeURIComponent(order.id)}&rating=gte.4`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({salla_shared_at:sharedAt})});
-    return saved.ok?response.status(200).json({ok:true,sharedAt}):response.status(404).json({message:'ظ„ظ… ظٹطھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰ طھظ‚ظٹظٹظ… ط¥ظٹط¬ط§ط¨ظٹ.'});
+    return saved.ok?response.status(200).json({ok:true,sharedAt}):response.status(404).json({message:'لم يتم العثور على تقييم إيجابي.'});
   }
 
   if (request.method === 'POST' && request.query?._route === 'reminder-email') {
@@ -452,22 +464,22 @@ export default async function handler(request, response) {
       const saved = await database('orders?id=eq.' + encodeURIComponent(order.id), {
         method:'PATCH', body:JSON.stringify({reminder_email:'',reminder_subscribed_at:null,reminder_consent_ip_hash:null})
       });
-      return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'طھط¹ط°ط± ط¥ظ„ط؛ط§ط، ط§ظ„طھط°ظƒظٹط±.'});
+      return saved.ok ? response.status(200).json({ok:true}) : response.status(502).json({message:'تعذر إلغاء التذكير.'});
     }
     const email = String(request.body?.email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return response.status(400).json({ message: 'ط£ط¯ط®ظ„ ط¨ط±ظٹط¯ظ‹ط§ ط¥ظ„ظƒطھط±ظˆظ†ظٹظ‹ط§ طµط§ظ„ط­ظ‹ط§.' });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return response.status(400).json({ message: 'أدخل بريدًا إلكترونيًا صالحًا.' });
     const subscribedAt = new Date().toISOString(), consentHash = createHmac('sha256', deviceSecret()).update(clientIp(request)).digest('hex');
     const saved = await database(`orders?id=eq.${encodeURIComponent(order.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ reminder_email: email, reminder_subscribed_at: subscribedAt, reminder_consent_ip_hash: consentHash, updated_at: subscribedAt }) });
-    if (!saved.ok) return response.status(502).json({ message: 'طھط¹ط°ط± ط­ظپط¸ ط¨ط±ظٹط¯ ط§ظ„طھط°ظƒظٹط±.' });
+    if (!saved.ok) return response.status(502).json({ message: 'تعذر حفظ بريد التذكير.' });
     const customer = Array.isArray(order.customers) ? order.customers[0] : order.customers;
     order.customer_name = customer?.name;order.customer_email = email;order.renewal_store_url = portalSettings.renewal_store_url || null;
     const daysRemaining = order.expires_at ? Math.ceil((new Date(order.expires_at) - Date.now()) / 86400000) : 0;
     try { await sendReminderConfirmation({ order, daysRemaining, baseUrl: process.env.APP_BASE_URL || process.env.PUBLIC_APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://advpro.app' }); }
-    catch (error) { return response.status(502).json({ saved: true, message: 'طھظ… ط­ظپط¸ ط§ظ„ط¨ط±ظٹط¯طŒ ظ„ظƒظ† طھط¹ط°ط± ط¥ط±ط³ط§ظ„ ط±ط³ط§ظ„ط© ط§ظ„طھط£ظƒظٹط¯ ط­ط§ظ„ظٹظ‹ط§.' }); }
+    catch (error) { return response.status(502).json({ saved: true, message: 'تم حفظ البريد، لكن تعذر إرسال رسالة التأكيد حاليًا.' }); }
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({ ok: true, emailMasked: maskEmail(email), subscribedAt });
   }
 
-  if (request.method === 'POST') return response.status(405).json({ message: 'ط·ظ„ط¨ ط؛ظٹط± ظ…ط¯ط¹ظˆظ….' });
+  if (request.method === 'POST') return response.status(405).json({ message: 'طلب غير مدعوم.' });
 
   const accountEmail = null, accountPassword = null, profileName = null, profilePin = null;
   const [reviewResponse, growth, violations] = await Promise.all([
@@ -483,7 +495,7 @@ export default async function handler(request, response) {
   if (accountEmail) await database('portal_activity_events', { method: 'POST', body: JSON.stringify({ order_id: order.id, activity_type: 'account_details_viewed', physical_core_hash: verifiedSession.physicalHash }) });
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
   const trustedDevice = deviceVerified ? {
-    name: String(order.locked_device_name || 'ط§ظ„ط¬ظ‡ط§ط² ط§ظ„ظ…ظˆط«ظ‘ظ‚').replace(/[<>\r\n]/g, '').slice(0, 140),
+    name: String(order.locked_device_name || 'الجهاز الموثّق').replace(/[<>\r\n]/g, '').slice(0, 140),
     os: order.locked_os_name || null,
     sessionRef: createHmac('sha256', key).update(order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,8).toUpperCase(),
     deviceId: createHmac('sha256', key).update('device:' + order.id + ':' + (order.device_bind_token_hash || verifiedSession.physicalHash)).digest('hex').slice(0,12).toUpperCase(),
@@ -496,6 +508,12 @@ export default async function handler(request, response) {
   } : null;
   if (streaming && deviceVerified) {
     order.streaming_seat = seatStatus(order);
+    if(assignment?.email_account_id && order.bound_stream_device_type && state.active && proofHash && !cooldownActive){
+      const summary=await gate(database,'status',assignment.email_account_id,order.id,
+        {binding:order.device_bind_token_hash,session_proof_hash:proofHash});
+      if(summary.report_available||summary.otp_delivered_at||['login_confirmed','code_confirmed_and_logged','confirmation_pending','confirmation_conflict'].includes(summary.status))
+        order.streaming_seat.step3=publicOtp(summary);
+    }
     order.streaming_seat.available = Boolean(assignedAccount && order.payment_status === 'paid' && !['failed','suspended_security'].includes(order.status));
     order.streaming_seat.tv_reset_used = Number(order.crunchyroll_tv_reset_count || 0);
     order.streaming_seat.locked_device = order.crunchyroll_device_permanently_locked ? {
@@ -516,7 +534,7 @@ export default async function handler(request, response) {
     recoveriesUsed: Number(order.crunchyroll_approval_recoveries_used || 0),
   };
   order.geo_status = await trackLocation(request, order, deviceVerified, streaming);
-  order.same_device_reset = { used: Number(order.tv_reset_count || 0), limit: 1 };
+  delete order.reset_login_used;
   delete order.tv_reset_count;
   delete order.crunchyroll_approval_consumed_at;
   delete order.crunchyroll_approval_count;
@@ -581,6 +599,8 @@ export default async function handler(request, response) {
   delete order.cooldown_until;
   order.device_verified = deviceVerified;
   order.reauth_required = isCrunchyrollOrder(order) && deviceVerified && !reauthActive;
+  delete order.device_locked_at;
+  order.session_proof=publicProof;
   order.trusted_device = trustedDevice;
   const compensationAvailable = Boolean(deviceVerified && order.has_warranty && order.warranty_expires_at && new Date(order.warranty_expires_at) > new Date());
   const compensationEligible = compensationAvailable && Number(order.security_strikes || 0) === 0;
@@ -590,7 +610,7 @@ export default async function handler(request, response) {
   delete order.referral_coupon_unlocked_at;
   const offerStart = order.acknowledged_at || order.starts_at;
   const offerMinutes=Math.min(Math.max(Number(portalSettings.upsell_duration_minutes)||30,1),1440),offerExpiresAt=offerStart?new Date(new Date(offerStart).getTime()+offerMinutes*60000):null;
-  const upsellOffer=deviceVerified&&portalSettings.upsell_enabled&&offerExpiresAt>Date.now()&&publicUrl(portalSettings.upsell_url)?{title:portalSettings.upsell_title||'ط¹ط±ط¶ ط®ط§طµ ظ„ط¹ظ…ظ„ط§ط¦ظ†ط§ ط§ظ„ظ…ظ…ظٹط²ظٹظ†',description:portalSettings.upsell_description||'ط£ط¶ظپ ظ…ظ†طھط¬ظ‹ط§ ظ…ظƒظ…ظ„ظ‹ط§ ط¨ط®طµظ… ط­طµط±ظٹ ط§ظ„ط¢ظ†',url:publicUrl(portalSettings.upsell_url),expiresAt:offerExpiresAt.toISOString()}:null;
+  const upsellOffer=deviceVerified&&portalSettings.upsell_enabled&&offerExpiresAt>Date.now()&&publicUrl(portalSettings.upsell_url)?{title:portalSettings.upsell_title||'عرض خاص لعملائنا المميزين',description:portalSettings.upsell_description||'أضف منتجًا مكملًا بخصم حصري الآن',url:publicUrl(portalSettings.upsell_url),expiresAt:offerExpiresAt.toISOString()}:null;
   delete order.referral_code;
   delete order.security_strikes;
   return response.status(200).setHeader('Cache-Control', 'private, no-store').json({

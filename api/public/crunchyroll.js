@@ -1,3 +1,4 @@
+import { protectJson } from '../../lib/proof-redaction.js';
 import { randomBytes } from 'node:crypto';
 import { expiryFields, isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { normalizeOrderNumber } from '../../lib/order-number.js';
@@ -108,11 +109,13 @@ async function handleAccess(request, response) {
       if (result && !result.assigned && !result.email_account_id) await recoverActiveCrunchyrollAssignment(db, order);
     }
   }
-  const ticket = issueLookupTicket(request, order.tracking_token);
+  const ticket = issueLookupTicket(request, order.tracking_token,order.id);
   return sendDeviceCheckedLookup(request, response, order, { token: ticket, redirectTo: `/${encodeURIComponent(ticket)}` });
 }
 
 export default async function handler(request, response) {
+  protectJson(response);
+  // Only authenticated vault-reveal in track records vault_opened_at. A lookup is not an opening.
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   const host = String(request.headers.host || '').split(':')[0].toLowerCase();

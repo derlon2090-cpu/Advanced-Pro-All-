@@ -1,10 +1,11 @@
+import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
+import { protectJson } from '../../lib/proof-redaction.js';
+import { clean, checkTicket, signTicket, sessionProof } from '../../lib/session-proof.js';
+import { evidencePhash } from '../../lib/evidence-hash.js';
 import { isSubscriptionExpired, sendAdministrativeOrderBlock, sendSubscriptionExpired } from '../../lib/subscription-expiry.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { reputationForOrder } from '../../lib/customer-reputation.js';
 import { blockForMaintenance } from '../../lib/maintenance-mode.js';
-import { sendOperationalEmail } from '../../lib/operational-email.js';
-import { decryptPassword } from '../../lib/account-credentials.js';
-import { isCrunchyrollOrder, portalForOrder } from '../../lib/service-product.js';
 import { bindingError, detailsBinding, resetFields } from '../../lib/device-binding.js';
 import { disallowedMutationOrigin } from '../../lib/request-origin.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
@@ -21,7 +22,9 @@ function verifiedDevice(request, orderId) {
   if (!cookie || !secret()) return null;
   let decoded = '';
   try { decoded = decodeURIComponent(cookie.slice(10)); } catch { return null; }
-  const [cookieOrderId, physicalHash, expires, supplied] = decoded.split('.');
+  const parts=decoded.split('.');
+  if(parts.length!==4 || !/^\d+$/.test(parts[2]))return null;
+  const [cookieOrderId, physicalHash, expires, supplied] = parts;
   if (cookieOrderId !== orderId || !/^[a-f0-9]{64}$/.test(physicalHash) || !/^[a-f0-9]{64}$/i.test(String(supplied || '')) || Number(expires) <= Math.floor(Date.now() / 1000)) return null;
   const expected = createHmac('sha256', secret()).update(`${cookieOrderId}.${physicalHash}.${expires}`).digest('hex');
   const actualBuf = Buffer.from(supplied.toLowerCase(), 'utf8');
@@ -39,13 +42,16 @@ export function compensationEligibility(order, now = new Date()) {
 }
 
 export default async function handler(request, response) {
-  response.setHeader('Cache-Control', 'private, no-store');
+  protectJson(response);
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
-  const token = cleanToken(request.query?.token || request.body?.token);
+  const presented=String(request.query?.token||request.body?.token||'');
+  const token=presented.startsWith('lt_')?resolveLookupTicket(request,presented):cleanToken(presented);
+  if(!token&&presented.startsWith('lt_'))return response.status(403).json({code:'INVALID_TICKET'});
   if (!token || !(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) return response.status(400).json({ message: 'رابط الطلب غير صالح.' });
   const rate = await takePublicRateLimit({ db, request, scope: request.method === 'POST' ? 'compensate_post' : 'compensate_get', limit: request.method === 'POST' ? 10 : 30, windowSeconds: 60, subject: token.slice(0, 64) });
+  if(rate===null)return response.status(503).json({code:'RATE_UNAVAILABLE'});
   if (rate === false || rate?.allowed === false || rate?.ok === false) {
     const retryAfter = Number(rate?.retryAfter || rate?.retry_after || 60);
     return response.status(429).setHeader('Retry-After', String(retryAfter)).json({ code: 'RATE_LIMITED', message: 'محاولات كثيرة. حاول مجدداً بعد قليل.' });
@@ -57,6 +63,14 @@ export default async function handler(request, response) {
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const binding = detailsBinding(request, response, order), deviceAllowed = binding.legacy ? verifiedDevice(request, order.id) : binding.ok;
+  const proof=sessionProof(order,binding.legacy?deviceAllowed:deviceAllowed&&(order.locked_device_fingerprint_hash||order.device_bind_token_hash));
+  const invitation=request.headers?.['x-logout-review']??request.body?.logout_review;
+  if(invitation!==undefined&&(!checkTicket(invitation,order.id,proof,'logout-review')||order.service_type!=='crunchyroll'))
+    return response.status(403).json({message:'انتهت صلاحية رابط المراجعة أو لم يتطابق الجهاز.'});
+  const ticket=request.body?.ticket??request.query?.ticket;
+  if((ticket!==undefined||request.method==='POST') && (!checkTicket(ticket,order.id,proof)||
+    (request.method==='POST'&&!checkTicket(request.body?.evidence_nonce,order.id,proof,'evidence'))))
+    return response.status(403).json({code:'INVALID_TICKET',message:'انتهت صلاحية الرابط. أعد تحميل الصفحة.'});
   if (binding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (!deviceAllowed) {
     if (request.method === 'POST') await Promise.allSettled([
@@ -72,11 +86,12 @@ export default async function handler(request, response) {
     warrantyExpiresAt: order.warranty_expires_at || null,
     renewalUrl: order.renewal_url || null,
   });
-  const previousResult = await db(`compensation_requests?select=id,status,review_mode,customer_note,decision_reason,created_at,reviewed_at&order_id=eq.${encodeURIComponent(order.id)}&device_mismatch_blocked=eq.false&order=created_at.desc&limit=1`);
-  const [previousRequest] = previousResult.ok ? await previousResult.json() : [];
+  const previousResult = await db(`compensation_requests?select=id,status,review_mode,customer_note,decision_reason,created_at,reviewed_at&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=eq.compensation&device_mismatch_blocked=eq.false&order=created_at.desc&limit=1`);
+  if(!previousResult.ok)return response.status(503).json({message:'تعذّر التحقق من الطلبات السابقة.'});
+  const [previousRequest] = await previousResult.json();
   if (request.method === 'GET') {
     return response.status(200).setHeader('Cache-Control', 'private, no-store').json({
-      eligible,
+      ticket:signTicket(order.id,proof),evidence_nonce:signTicket(order.id,proof,'evidence'),eligible,
       errorCode,
       ineligibleReason: eligibilityReason,
       order: {
@@ -98,7 +113,13 @@ export default async function handler(request, response) {
   if (previousRequest && ['submitted', 'approved'].includes(previousRequest.status)) return response.status(409).json({ message: previousRequest.status === 'approved' ? 'تم تعويض هذا الطلب سابقًا.' : 'يوجد طلب تعويض قيد المراجعة لهذا الطلب بالفعل.' });
   const reason = String(request.body?.reason || '');
   if (!['password_changed', 'account_not_working', 'signed_out', 'verification_code', 'other'].includes(reason)) return response.status(400).json({ message: 'اختر سبب المشكلة.' });
-  const note = String(request.body?.note || '').trim().slice(0, 1000) || null;
+  const device=clean(request.body?.device_model,81);
+  const category=request.body?.device_category;
+  if((invitation!==undefined&&reason!=='signed_out')||(reason==='signed_out'&&order.service_type==='crunchyroll'&&
+    (!['apple','android','console','tv','windows','linux','chromeos','other'].includes(category)||device.length<3||device.length>80)))
+    return response.status(400).json({message:'اختر فئة جهازك وأدخل الطراز والإصدار.'});
+  const declaration=reason==='signed_out'&&order.service_type==='crunchyroll'?'الجهاز المصرّح به (غير موثّق): '+category+' / '+device:'';
+  const note=[declaration,String(request.body?.note||'').trim()].filter(Boolean).join(' — ').slice(0,1000)||null;
   const evidence = String(request.body?.evidenceImage || '');
   const match = evidence.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) return response.status(400).json({ message: 'أرفق لقطة شاشة بصيغة PNG أو JPG أو WEBP.' });
@@ -116,45 +137,20 @@ export default async function handler(request, response) {
   ]);
   if (!ordersResult.ok || !requestsResult.ok || !devicesResult.ok) return response.status(502).json({ message: 'تعذر فحص سجل النزاهة التراكمي.' });
   const orders = await ordersResult.json(), requests = await requestsResult.json(), deviceEvents = await devicesResult.json();
-  const duplicateEvidenceResult = await db(`compensation_requests?select=id&evidence_image_hash=eq.${evidenceHash}&limit=1`);
-  const duplicateEvidence = duplicateEvidenceResult.ok && (await duplicateEvidenceResult.json()).length > 0;
+  const phash=await evidencePhash(imageBytes);
+  if(!phash)return response.status(400).json({code:'INVALID_PROOF_IMAGE'});
   const reputation = reputationForOrder(order.id, orders, requests, deviceEvents);
-  const previousAuto = requests.filter(item => item.order_id === order.id && item.review_mode === 'auto_approved' && item.status === 'approved').length;
-  const autoEligible = Number(order.security_strikes || 0) === 0 && !reputation.requires_manual_compensation && previousAuto < 2 && !duplicateEvidence;
   const createdResult = await db('compensation_requests', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
-    order_id: order.id, reason, customer_note: note,
-    review_mode: autoEligible ? 'auto_approved' : 'manual_review',
+    order_id: order.id, reason, customer_note: note,raw_device_name:declaration?device:null,
+    review_mode:'manual_review', evidence_image_phash:phash,evidence_nonce:request.body.evidence_nonce.split('.')[1],
     status: 'submitted', strikes_at_request: Number(order.security_strikes || 0),
     cumulative_strikes: reputation.cumulative_strikes,
     cumulative_orders: reputation.total_orders,
     cumulative_compensations: reputation.cumulative_compensations,
     reputation_badge: reputation.badge, evidence_image_url:evidence, evidence_image_hash:evidenceHash, customer_email:String(request.body?.email || order.reminder_email || order.customer_email || '').trim().toLowerCase().slice(0,254) || null,
   }) });
-  if (!createdResult.ok) return response.status(502).json({ message: 'تعذر تسجيل طلب التعويض.' });
-  const [created] = await createdResult.json();
-  if (!autoEligible) return response.status(202).json({ ok: true, status: 'manual_review', referenceId: created.id, duplicateEvidence, message: duplicateEvidence ? 'تم استلام طلبك وتحويله للمراجعة اليدوية من فريق الجودة، وسيصلك إشعار فور الاعتماد. تم رصد استخدام سابق لبصمة الصورة.' : 'تم استلام طلبك وتحويله للمراجعة اليدوية من فريق الجودة، وسيصلك إشعار فور الاعتماد.', reputation });
-  const replacement = await db('rpc/auto_replace_order_account', { method: 'POST', body: JSON.stringify({ p_request_id: created.id }) });
-  if (!replacement.ok) return response.status(202).json({ ok: true, status: 'manual_review', referenceId: created.id, message: 'تم تسجيل الطلب، وتعذر إكمال الاستبدال الآلي. حُوّل الطلب للمراجعة اليدوية.', reputation });
-  const [decision] = await replacement.json();
-  if(decision?.approved){const to=String(request.body?.email||order.reminder_email||order.customer_email||'').trim();if(to){const portal=`${process.env.APP_BASE_URL||process.env.PUBLIC_APP_URL||process.env.NEXT_PUBLIC_APP_URL||'https://advpro.app'}/track/${encodeURIComponent(token)}`;await sendOperationalEmail({to,subject:`تم اعتماد تعويضك وتفعيل الحساب البديل — الطلب #${order.order_number}`,html:`<div dir="rtl"><h2>تم التعويض بنجاح ✓</h2><p>تم تفعيل حساب بديل لطلبك. افتح بطاقة الاشتراك من جهازك المعتمد لعرض البيانات الجديدة.</p><a href="${portal}">فتح بطاقة الاشتراك</a></div>`,text:`تم تفعيل حساب بديل للطلب #${order.order_number}. افتح بطاقتك: ${portal}`}).catch(()=>null)}}
-  let credentials = null;
-  if (decision?.approved && !isCrunchyrollOrder(order) && order.service_type!=='crunchyroll' && order.product_auth_mode!=='otp' && order.auth_mode!=='otp') {
-    const assignmentResult = await db(`account_assignments?select=status,customer_expires_at,email_accounts(mailbox_alias,auth_mode,service_type,encrypted_connection)&order_id=eq.${encodeURIComponent(order.id)}&released_at=is.null&limit=1`);
-    const [assignment] = assignmentResult.ok ? await assignmentResult.json() : [];
-    const account = Array.isArray(assignment?.email_accounts) ? assignment.email_accounts[0] : assignment?.email_accounts;
-    credentials = account && account.auth_mode!=='otp' && account.service_type!=='crunchyroll' && assignment.status === 'active' && assignment.customer_expires_at && Date.parse(assignment.customer_expires_at) > Date.now()
-      ? { email: account.mailbox_alias || null, password: decryptPassword(account.encrypted_connection?.password || account.encrypted_connection) } : null;
-  }
-  if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
-  const queued = !decision?.approved && decision?.reason === 'no_healthy_capacity';
-  return response.status(decision?.approved ? 200 : 202).json({
-    ok: true,
-    status: decision?.approved ? 'auto_approved' : queued ? 'queued' : 'manual_review',
-    reason: decision?.reason,
-    message: queued ? 'لا يتوفر حساب بديل في المخزون الآن. تم حفظ طلبك في طابور التعويض وسيُعالج فور توفر حساب مناسب.' : undefined,
-    credentials,
-    referenceId: created.id,
-    portalUrl: decision?.approved ? portalForOrder(order, token) : undefined,
-    reputation,
-  });
+  if(!createdResult.ok)return response.status(createdResult.status===409?409:502).json({message:'تعذّر تسجيل الطلب أو سبق إرساله.'});
+  const [created]=await createdResult.json();
+  return response.status(202).json({ok:true,status:'manual_review',referenceId:created.id,duplicateEvidence:created.decision_reason==='duplicate_evidence',decision_reason:created.decision_reason,
+    message:'تم استلام الإثبات للمراجعة اليدوية.',reputation});
 }

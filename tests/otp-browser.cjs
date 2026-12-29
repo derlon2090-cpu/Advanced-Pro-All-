@@ -1,6 +1,17 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require(require.resolve('playwright-core',{paths:[__dirname,__dirname+'/../../portal-tools',__dirname+'/../../../portal-tools']}));
 (async()=>{
-const b=await chromium.launch({channel:'chrome',headless:true,args:['--disable-gpu','--renderer-process-limit=2']});
+const forge=require('node-forge'),pk=forge.pki,keys=pk.rsa.generateKeyPair(2048);
+const cert=pk.createCertificate(),name=[{name:'commonName',value:'TEST ONLY'}];
+cert.publicKey=keys.publicKey;cert.serialNumber='01';cert.setSubject(name);cert.setIssuer(name);
+cert.validity.notAfter=new Date(Date.now()+3600000);cert.sign(keys.privateKey,forge.md.sha256.create());
+process.env.PROOF_P12_PASSWORD='fixture';
+process.env.DEVICE_BINDING_SECRET='fixture-test';
+process.env.PROOF_P12_BASE64=forge.util.encode64(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,[cert],'fixture',{algorithm:'3des'})).getBytes());
+const {signedPdf}=await import('../lib/proof-pdf.js');
+const documentBytes=await signedPdf('fixture',{order_id:'fixture',order_number:'54321',profile_number:2,customer_name:'اختبار'},[],
+  [{order_id:'fixture',device:'iOS',location:'الرياض',login:'2026-12-21T13:08:00Z'}],{status:'MATCH'},'a'.repeat(64));
+assert.ok(documentBytes.includes('/ByteRange'));
+const b=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),headless:true,args:['--disable-gpu','--renderer-process-limit=2']});
 let page;
 try{
 page=await b.newPage({viewport:{width:390,height:844}});
@@ -16,16 +27,6 @@ async function capture(state){
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Overflow in '+state);
   if(process.env.OTP_PREVIEW)cards.push(await panel.evaluate(async el=>{
     const clone=el.cloneNode(true);
-    clone.querySelectorAll('input').forEach(input=>{
-      const source=el.querySelector('[name="'+input.name+'"]');
-      if(source)input.setAttribute('value',source.value);
-      if(input.type==='checkbox'&&el.querySelector('[data-reset-confirm] input').checked)input.setAttribute('checked','');
-    });
-    const img=clone.querySelector('[data-proof-thumb]');
-    if(img.src.startsWith('blob:')&&!img.hidden){
-      const file=await (await fetch(img.src)).blob();
-      img.src=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file)});
-    }
     return clone.outerHTML;
   }));
 }
@@ -44,7 +45,14 @@ if(scenario==='stale')scenario='restored';
 assert.equal(d.consent_text_hash,scenario==='restored'?'current':'hash');assert.equal(d.accepted,true);
 return route.fulfill({json:{auth_mode:'otp',account_email:'fixture@example.test',profile_name:'2',profile_pin:'0034',expiresIn:300,remaining:3,quota:3,allow_browser_login:false}});
 }
-if(action==='submit-otp-reset')return route.fulfill({json:{status:'pending_admin',proof_image_attached:true}});
+if(action==='submit-otp-reset')throw Error('Unexpected public reset request');
+if(action==='proof-challenge')return route.fulfill({json:{ticket:'record-fixture'}});
+if(action==='order-proof'){
+  assert.equal(route.request().postDataJSON().ticket,'record-fixture');
+  return route.fulfill({contentType:'application/pdf',body:documentBytes});
+}
+if(action==='poll-otp'&&scenario.startsWith('login_confirmed_reset_'))return route.fulfill({json:{
+  status:scenario,otp_code:'123456',message:'تصفير',reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:22:00Z'}});
 if(action==='poll-otp'&&scenario==='alert')return route.fulfill({json:{status:'blocked_browser',message:'وصل إشعار بدخول من متصفح. استخدم تطبيق Crunchyroll الرسمي على جهازك المعتمد.'}});
 if(action==='poll-otp'&&scenario==='final')return route.fulfill({json:{status:'login_confirmed_final',primary_login_used:true,reset_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:22:00Z'}});
 if(action==='cancel-otp'){
@@ -58,12 +66,16 @@ if(action==='poll-otp'&&scenario==='timeout'&&windowStarted)return route.fulfill
   status:empty===1?'expired_retryable':'expired_cooldown',empty_window_retries:empty
 }});
 if(action==='poll-otp'&&windowStarted&&scenario==='waiting')return route.fulfill({json:{status:'waiting',seconds:180,window_started_at:'2026-12-21T08:00:00Z'}});
-if(action==='poll-otp'&&scenario==='confirmed')return route.fulfill({json:{status:'login_confirmed_reset_available',primary_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:08:00Z'}});
-if(action==='poll-otp'&&scenario==='approved')return route.fulfill({json:{status:'reset_approved_ready',primary_login_used:true}});
+if(action==='poll-otp'&&scenario==='countdown'){
+  scenario='by_expiry';
+  return route.fulfill({json:{status:'revealed',otp_code:'123456',otp_expires_at:new Date(Date.now()+2000),server_now:new Date(),report_available:true}});
+}
+if(action==='poll-otp'&&scenario==='by_expiry')return route.fulfill({json:{status:'code_confirmed_and_logged',confirmed_at:new Date(),report_available:true}});
+if(action==='poll-otp'&&scenario==='confirmed')return route.fulfill({json:{status:'login_confirmed',primary_login_used:true,reported_device_os:'iOS',reported_location:'الرياض',confirmed_at:'2026-12-21T13:08:00Z'}});
+if(action==='poll-otp'&&scenario==='approved')return route.fulfill({json:{status:'ready_primary',primary_login_used:true}});
 if(action==='poll-otp'&&scenario==='updated')return route.fulfill({json:{status:'revealed',otp_code:'987654',reported_device_os:'iOS'}});
 if(action==='poll-otp'&&scenario==='down')return route.fulfill({status:503,json:{status:'unavailable'}});
 if(action==='poll-otp'&&scenario==='mismatch')return route.fulfill({status:403,json:{status:'blocked_device_mismatch'}});
-if(action==='poll-otp'&&scenario==='ticket-down')return route.fulfill({json:{status:'login_confirmed_reset_unavailable'}});
 if(action==='poll-otp')return route.fulfill({json:windowStarted?{status:'revealed',otp_code:'012345',reported_device_os:'iOS',reported_location:'الرياض'}:{status:'ready_primary'}});
 if(action==='verify-otp-device')return route.fulfill({json:{status:'ok'}});
 return route.fulfill({headers:{'x-device-bind-anchor':'fixture'},json:{allowed:true,order,actions:{supportWhatsapp:'966500000000'},events:[],status:'ok'}});
@@ -163,25 +175,11 @@ await page.waitForFunction(()=>document.querySelector('[data-value]').textConten
 assert.ok(await page.isVisible('[data-updated]'));
 assert.match(await page.innerText('[data-code-countdown]'),/\d\d:\d\d/);
 scenario='confirmed';
-await capture('login_confirmed_reset_available');
+await capture('login_confirmed');
 assert.equal(await page.textContent('[data-value]'),'');
-await page.click('[data-request]');
-await page.waitForSelector('[data-reset-form]:visible');
-await page.click('[data-reset-back]');
-await page.waitForSelector('[data-request]:visible');
-await page.click('[data-request]');
-await page.fill('[name=device_name]','ايفون ١٦ برو مكس');
-await page.fill('[name=os_version]','١٨.٢');
-await page.fill('[name=whatsapp_phone]','0500000000');
-assert.ok(await page.isDisabled('[data-reset-submit]'));
-await page.setInputFiles('[data-proof-input]',{name:'proof.png',mimeType:'image/png',buffer:await page.locator('.otp-device').screenshot()});
-await page.waitForSelector('[data-proof-thumb]:visible');
-await page.check('[data-reset-confirm] input');
-await capture('reset_form');
-await page.click('[data-apply]');
-assert.equal(await page.inputValue('[name=device_name]'),'Apple iPhone 16 Pro Max');
-await page.click('[data-reset-submit]');
-await capture('reset_pending_admin');
+assert.equal(await page.isVisible('[data-request]'),false);
+await page.waitForSelector('[data-login-record] [data-download-proof]:visible');
+assert.doesNotMatch(await page.innerText('[data-otp-panel]'),/تصفير|محاولة إضافية/);
 async function reopen(mode){
 scenario=mode;windowStarted=false;
 await page.goto('about:blank');
@@ -192,27 +190,50 @@ await page.check('[data-vault-consent]');
 await page.click('#credentialGate button');
 await page.click('#confirmDevice');
 }
-await reopen('approved');
-await capture('reset_approved_ready');
-assert.match(await page.innerText('[data-request]'),/5 دقائق/);
-assert.ok(await page.isDisabled('[data-request]'));
-await page.check('[data-reset-approval-consent] input');
-assert.ok(await page.isEnabled('[data-request]'));
-await reopen('final');
-await capture('login_confirmed_final');
+async function verifyRecord(){
+  const panel=page.locator('[data-otp-panel]');
+  await page.waitForSelector('[data-state="login_confirmed"] [data-download-proof]:visible');
+  assert.equal(await panel.locator('[data-download-proof]').count(),1);
+  assert.equal(await panel.locator('[data-request]').isVisible(),false);
+  assert.equal(await panel.locator('[data-value]').textContent(),'');
+  const text=await panel.innerText();
+  assert.doesNotMatch(text,/تصفير|محاولة إضافية|123456/);
+  for(const fragment of ['54321','المقعد 2','الرياض','iOS','تم تأكيد'])assert.ok(text.includes(fragment),fragment);
+  const [download]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-download-proof]').click()]);
+  assert.deepEqual(fs.readFileSync(await download.path()),documentBytes);
+  console.log('Verified PDF:',scenario);
+}
+if(process.env.OTP_RECORD_PREVIEW){
+  const panel=page.locator('[data-otp-panel]');
+  for(const width of [320,1280,390]){
+    await page.setViewportSize({width,height:900});
+    await panel.screenshot({path:process.env.OTP_RECORD_PREVIEW.replace('mobile',width===390?'mobile':String(width)),animations:'disabled'});
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Record overflow at '+width);
+  }
+}
+await verifyRecord();
+for(const mode of ['final','login_confirmed_reset_available','login_confirmed_reset_unavailable']){
+  await reopen(mode);
+  await verifyRecord();
+}
+await reopen('countdown');
+await page.waitForSelector('[data-state="revealed"] [data-code-countdown]:visible');
+assert.match(await page.innerText('[data-code-countdown]'),/ينتهي خلال 00:0[12]/);
+await page.waitForSelector('[data-state="login_confirmed"] [data-download-proof]:visible');
+assert.match(await page.innerText('[data-otp-panel]'),/تم تأكيد وصول الكود والدخول/);
+assert.equal(await page.textContent('[data-value]'),'');
 assert.equal(await page.isVisible('[data-request]'),false);
+console.log('Verified automatic expiry');
+await reopen('approved');
+await capture('ready_primary');
+assert.ok(await page.isEnabled('[data-request]'));
+assert.doesNotMatch(await page.innerText('[data-otp-panel]'),/تصفير|محاولة إضافية/);
 await reopen('down');
 await page.waitForSelector('[data-state="error"] [data-request]:enabled');
 assert.match(await page.locator('[data-request]').evaluate(button=>getComputedStyle(button).backgroundImage),/linear-gradient/);
 scenario='confirmed';
 await page.click('[data-request]');
-await page.waitForSelector('[data-state="login_confirmed_reset_available"] [data-request]:enabled');
-await reopen('ticket-down');
-await page.waitForSelector('[data-state="login_confirmed_reset_unavailable"] [data-request]:enabled');
-assert.match(await page.innerText('[data-notice]'),/تم تأكيد دخولك/);
-scenario='approved';
-await page.click('[data-request]');
-await page.waitForSelector('[data-state="reset_approved_ready"]');
+await page.waitForSelector('[data-state="login_confirmed"] [data-download-proof]:visible');
 scenario='stale';
 await page.goto('about:blank');
 await page.goto('https://anime.advpro.app/test-order-token-0000#open=1.'+'a'.repeat(64));

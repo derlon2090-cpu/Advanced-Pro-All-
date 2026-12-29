@@ -626,7 +626,7 @@
 </style>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
-    const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,256})\/?$/);
+    const directOrderMatch = location.pathname.match(/^\/([a-zA-Z0-9_-]{16,430})\/?$/);
     if (!directOrderMatch && !location.pathname.startsWith('/track/') && !location.pathname.startsWith('/compensate/')) return;
     const { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, resumeOrderDetails, returnToOrderLookup, mountDeviceTransfer, consumePreparedOrder } = await import('/lib/order-progress.js');
     const { bindingHeaders } = await import('/lib/device-bind-client.js');
@@ -781,6 +781,7 @@
         </div>
         <div id="credentialFields" hidden><small class="credential-countdown" data-credential-countdown></small></div>
       </section>` : '';
+      const verifiedContext=order.session_proof;
       const trustedDevice = order.trusted_device || {};
       const trustedName = verified ? describeDevice(order).name : '';
       const deviceDescription = [trustedName, trustedDevice.os, trustedDevice.browser]
@@ -789,13 +790,14 @@
       const transferAvailable = transferRemaining > 0 && (trustedDevice.deviceReset?.available ?? true);
       const transferCount = `<bdi dir="ltr">${transferRemaining}/1</bdi>`;
       const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card" aria-label="الجهاز الموثّق">
+          ${verifiedContext?'<div>الموقع: '+escapeHtml(verifiedContext.location)+'<br>السياق المرصود: '+escapeHtml(verifiedContext.observed_context)+' · تأكيد الجلسة: <bdi>'+escapeHtml(verifiedContext.verdict)+'</bdi></div>':''}
         <div class="trusted-device-head"><h2>الجهاز الحالي</h2></div>
         <div class="trusted-device-copy"><span>الجهاز <bdi>${escapeHtml(deviceDescription)}</bdi></span>
           ${trustedDevice.deviceId ? '<span>معرّف الجهاز <bdi dir="ltr">' + escapeHtml(trustedDevice.deviceId) + '</bdi></span>' : ''}
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi dir="ltr">' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
           ${trustedDevice.browser ? '<span>نوع المتصفح <bdi dir="ltr">' + escapeHtml(trustedDevice.browser) + '</bdi></span>' : ''}
         </div>
-        ${directCompensation ? '' : '<button type="button" id="transferLink" class="glass-option" '+(transferAvailable ? '' : 'disabled')+'>فرص النقل المتبقية '+transferCount+'</button><div id="transferResult" role="status" hidden></div>'}
+        ${directCompensation || order.streaming_seat?.step3 || order.primary_login_used ? '' : '<button type="button" id="transferLink" class="glass-option" '+(transferAvailable ? '' : 'disabled')+'>فرص النقل المتبقية '+transferCount+'</button><div id="transferResult" role="status" hidden></div>'}
       </section>` : '';
       const verifyLink = '<small>تظهر البيانات تلقائيًا عند تسجيل الجهاز لهذا الطلب.</small>';
       const summaryDeviceCard = !trustedDeviceCard ? '<section class="trusted-device-card"><div class="trusted-device-head"><h2>الجهاز الحالي</h2></div><p>'+(verified ? 'تعذّر عرض معلومات الجهاز حاليًا.' : order.can_bind_device ? 'جارٍ تسجيل هذا الجهاز وفتح تفاصيل الطلب…' : 'تظهر بيانات الجهاز بعد تأكيد الطلب.')+'</p></section>' : '';
@@ -807,7 +809,7 @@
       const renewalCard = renewalUrl && renewalUrgent ? '<section class="renewal-card urgent renewal-priority"><span class="card-watermark" aria-hidden="true">↻</span><h2>' + (remaining > 0 ? 'اشتراكك ينتهي خلال 72 ساعة' : state.label.includes('مسترد') ? 'أعد الاشتراك الآن' : 'انتهى اشتراكك') + '</h2><p>' + (remaining > 0 && order.service_type === 'crunchyroll' ? 'التجديد المبكر يساعدك على الاحتفاظ بنفس ملفك وقائمة المتابعة وسجل المشاهدة، بحسب توفر الملف عند التجديد.' : 'جدّد الآن لتفادي انقطاع الخدمة.') + '</p>' + (order.renewal_discount_code ? '<div class="discount-row"><span>كود خصم خاص: <strong>' + escapeHtml(order.renewal_discount_code) + '</strong></span>' + copyButton(order.renewal_discount_code, 'نسخ الكود') + '</div>' : '') + '<a class="renewal-button" target="_blank" rel="noopener" href="' + escapeHtml(renewalUrl) + '">' + (remaining > 0 ? 'جدّد نفس ملفك ←' : 'إعادة الاشتراك ←') + '</a></section>' : '';
       const reminderCard = '<section class="reminder-card"><span class="card-watermark" aria-hidden="true">✉</span><h2>تذكير التجديد</h2><details class="reminder-options"><summary class="glass-option">' + (order.reminder_email_masked ? 'إدارة التذكير بالبريد' : order.status === 'awaiting_restock' ? 'تذكيري عند جاهزية الاشتراك' : 'تذكيري قبل نهاية الاشتراك') + '</summary><div id="reminderEnabled" class="reminder-enabled" ' + (order.reminder_email_masked ? '' : 'hidden') + '><span>تم تفعيل التذكير ✓  <bdi dir="ltr">' + escapeHtml(order.reminder_email_masked || '') + '</bdi></span><button id="changeReminder" type="button">تعديل</button><button id="cancelReminder" type="button">إلغاء</button></div><form id="reminderEmailForm" class="reminder-form" ' + (order.reminder_email_masked ? 'hidden' : '') + '><input id="reminderEmailInput" type="email" inputmode="email" dir="ltr" maxlength="254" required autocomplete="email" placeholder="أدخل البريد الإلكتروني" aria-label="البريد الإلكتروني للتذكير"><button type="submit">تفعيل التذكير</button></form><p id="reminderEmailStatus" class="reminder-status" role="status"></p></details></section>';
       const showCompensation = directCompensation && (actions.compensationEligible || actions.compensationManualAvailable);
-      const compensationCard = showCompensation ? '<section class="compensation-card"><h2>مشكلة في الحساب؟</h2><p>'+(actions.compensationEligible?'سجلك الحالي نظيف وضمانك سارٍ. أرفق لقطة شاشة حقيقية، وسيفحص النظام السجل والصورة قبل الاستبدال.':'ضمانك سارٍ، لكن الطلب يحتاج مراجعة بشرية بسبب السجل الأمني. أرفق الإثبات وسيصل الطلب للإدارة دون استبدال آلي.')+'</p><button id="compensationOpen" class="compensation-open" type="button">'+(actions.compensationEligible?'طلب استبدال فوري':'إرسال طلب للمراجعة')+'</button><form id="compensationForm" class="compensation-form" hidden><select id="compensationReason" required><option value="">اختر سبب المشكلة</option><option value="password_changed">تغيّرت كلمة المرور</option><option value="account_not_working">الحساب لا يعمل</option><option value="signed_out">تم تسجيل خروجي</option><option value="other">مشكلة أخرى</option></select><label class="compensation-file">لقطة شاشة للإثبات — PNG/JPG/WEBP حتى 5MB<input id="compensationEvidence" type="file" accept="image/png,image/jpeg,image/webp" required></label><img id="compensationPreview" class="compensation-preview" alt="معاينة صورة الإثبات"><input id="compensationEmail" type="email" maxlength="254" placeholder="بريدك للإشعار (اختياري)"><textarea id="compensationNote" maxlength="1000" placeholder="ملاحظة إضافية (اختياري)"></textarea><button type="submit">فحص الأهلية وإرسال الطلب</button></form><p id="compensationResult" role="status"></p></section>' : '';
+      const compensationCard = showCompensation ? '<section class="compensation-card"><h2>مشكلة في الحساب؟</h2><p>'+(actions.compensationEligible?'سجلك الحالي نظيف وضمانك سارٍ. أرفق لقطة شاشة حقيقية، وسيفحص النظام السجل والصورة قبل الاستبدال.':'ضمانك سارٍ، لكن الطلب يحتاج مراجعة بشرية بسبب السجل الأمني. أرفق الإثبات وسيصل الطلب للإدارة دون استبدال آلي.')+'</p><button id="compensationOpen" class="compensation-open" type="button">'+(actions.compensationEligible?'طلب مراجعة التعويض':'إرسال طلب للمراجعة')+'</button><form id="compensationForm" class="compensation-form" hidden><select id="compensationReason" required><option value="">اختر سبب المشكلة</option><option value="password_changed">تغيّرت كلمة المرور</option><option value="account_not_working">الحساب لا يعمل</option><option value="signed_out">تم تسجيل خروجي</option><option value="other">مشكلة أخرى</option></select><div id="logoutDetails" hidden><label class="field">فئة جهاز المشاهدة<select id="logoutDevice"><option value="">اختر الجهاز</option><option value="apple">Apple</option><option value="android">Android</option><option value="console">منصة ألعاب</option><option value="tv">تلفزيون</option><option value="windows">Windows</option><option value="linux">Linux</option><option value="chromeos">ChromeOS</option><option value="other">جهاز آخر</option></select></label><label class="field">الطراز والإصدار<input id="logoutModel" minlength="3" maxlength="80" autocomplete="off" placeholder="مثال: iPhone 16 Pro · iOS 18.2"></label></div><label class="compensation-file">لقطة شاشة للإثبات — PNG/JPG/WEBP حتى 5MB<input id="compensationEvidence" type="file" accept="image/png,image/jpeg,image/webp" required></label><img id="compensationPreview" class="compensation-preview" alt="معاينة صورة الإثبات"><input id="compensationEmail" type="email" maxlength="254" placeholder="بريدك للإشعار (اختياري)"><textarea id="compensationNote" maxlength="1000" placeholder="ملاحظة إضافية (اختياري)"></textarea><button type="submit">فحص الأهلية وإرسال الطلب</button></form><p id="compensationResult" role="status"></p></section>' : '';
       const offer = actions.upsellOffer;
       const upsellCard = offer?.url && offer?.expiresAt
         ? '<section class="upsell-card"><span class="card-watermark" aria-hidden="true">✧</span><h2>'+escapeHtml(offer.title || 'عرض خاص لعملائنا المميزين')+'</h2><p>'+escapeHtml(offer.description || 'أضف منتجًا مكملًا بخصم حصري الآن')+'</p><strong id="offerCountdown" class="offer-countdown" data-expires="'+escapeHtml(offer.expiresAt)+'">--:--</strong><a target="_blank" rel="noopener" href="'+escapeHtml(offer.url)+'">استفد من العرض الآن ↗</a></section>'
@@ -918,7 +920,11 @@
           onHide() { credentialFields.innerHTML = countdownMarkup; },
         });
       }
-      if (directCompensation) mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
+      if(verifiedContext && order.streaming_seat){
+        const card=portal.querySelector('.trusted-device-card');
+        if(card)import('/lib/proof-client.js').then(({mountLoginRecord})=>mountLoginRecord(card,token,order.streaming_seat.step3));
+      }
+      if (directCompensation && !order.streaming_seat?.step3 && !order.primary_login_used) mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
       stopSessionLog();
       stopSessionLog = mountSessionLog(portal.querySelector('#orderSessionLog'), token, order.id, preparedSessionEvents);
       preparedSessionEvents = null;
@@ -974,7 +980,22 @@
       mountCards({token,review,verified,actions,supportHref,copyToClipboard});
       const compensationOpen = document.getElementById('compensationOpen'), compensationForm = document.getElementById('compensationForm');
       if (compensationOpen && compensationForm) {
-        compensationOpen.onclick = () => { compensationOpen.hidden = true; compensationForm.hidden = false; };
+        const deviceCategory=document.getElementById('logoutDevice'),deviceModel=document.getElementById('logoutModel');
+        const issue=document.getElementById('compensationReason');
+        issue.onchange=()=>{
+          const show=issue.value==='signed_out'&&order.service_type==='crunchyroll';
+          document.getElementById('logoutDetails').hidden=!show;
+          for(const field of [deviceCategory,deviceModel]){
+            field.disabled=!show;
+            field.required=show;
+          }
+        };
+        issue.onchange();
+        compensationOpen.onclick = async () => {
+          try{const {challenge}=await import('/lib/proof-client.js');Object.assign(order.session_proof,await challenge(token))}catch{alert('أعد فتح الطلب من جهازك الموثّق.');return}
+          const instruction=document.createElement('p');
+          instruction.textContent='أظهر رقم الطلب ووقت الجهاز ورمز التحقق في اللقطة: '+order.session_proof?.evidence_nonce?.slice(-6);
+          compensationForm.prepend(instruction); compensationOpen.hidden = true; compensationForm.hidden = false; };
         const evidenceInput=document.getElementById('compensationEvidence'),preview=document.getElementById('compensationPreview');let evidenceData='';
         evidenceInput.onchange=()=>{const file=evidenceInput.files&&evidenceInput.files[0];evidenceData='';preview.classList.remove('show');if(!file)return;if(file.size>5*1024*1024){document.getElementById('compensationResult').textContent='حجم الصورة يتجاوز 5MB.';evidenceInput.value='';return}const reader=new FileReader();reader.onload=()=>{evidenceData=String(reader.result||'');preview.src=evidenceData;preview.classList.add('show')};reader.readAsDataURL(file)};
         compensationForm.onsubmit = async event => {
@@ -986,7 +1007,7 @@
           if (!evidenceData) { resultBox.textContent = 'أرفق لقطة شاشة توضح المشكلة.'; return; }
           submit.disabled = true; submit.textContent = 'جارِ فحص السجل والتسكين…'; resultBox.textContent = '';
           try {
-            const response = await fetch('/api/public/compensate/' + encodeURIComponent(token), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ reason, note, email, evidenceImage:evidenceData }) });
+            const response = await fetch('/api/public/compensate/' + encodeURIComponent(token), { method:'POST', headers:await bindingHeaders(token,{'content-type':'application/json'}), body:JSON.stringify({ reason, note, email, device_category:deviceCategory.disabled?undefined:deviceCategory.value,device_model:deviceModel.disabled?undefined:deviceModel.value,ticket:order.session_proof?.ticket,evidence_nonce:order.session_proof?.evidence_nonce,evidenceImage:evidenceData }) });
             const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.message || 'تعذر إرسال طلب التعويض.');
             compensationForm.hidden = true; resultBox.className = 'compensation-result' + (result.status === 'manual_review' ? ' manual' : '');
             resultBox.textContent = result.status === 'auto_approved' ? 'تم التحقق من سجلك واعتماد التعويض آليًا! تم تفعيل حسابك البديل الآن.' : (result.message || 'تم استلام طلبك وتحويله للمراجعة البشرية الإلزامية بناءً على سجل النزاهة التراكمي.');
@@ -1001,7 +1022,7 @@
       const response = await fetch('/api/public/lookup', { method:'POST', headers:{'content-type':'application/json'},
         body:JSON.stringify({orderNumber}) });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.generalDetails || !/^lt_[A-Za-z0-9_-]{70,240}$/.test(data.trackingToken || ''))
+      if (!response.ok || !data.generalDetails || !/^lt_[A-Za-z0-9_-]{70,420}$/.test(data.trackingToken || ''))
         throw new Error(data.message || 'تعذر تحديث رابط الطلب. أعد الاستعلام.');
       token = data.trackingToken;
       if (generalView) history.replaceState(history.state, '', '/' + encodeURIComponent(token) + '?view=summary');

@@ -70,12 +70,12 @@ const quickOpsStyle = `<style>${await readFile(resolve(root, 'ui/quick-ops.css')
 const maintenanceMode = await readFile(resolve(root, "ui/maintenance-mode.html"), "utf8");
 const palette = "<style>:root{--bg:#071A35!important;--panel:#0A1428!important;--line:#1B3158!important;--blue:#C2410C!important;--cyan:#9A3412!important;--accent:#C2410C!important}body{background:radial-gradient(circle at 85% 0,#9A341233,transparent 32rem),#071A35!important}.top .logo{display:flex!important;align-items:center!important;gap:11px!important;min-width:0}.top .logo>span{display:block;min-width:0;line-height:1.2}.top .logo strong{display:inline-block;color:#F8FAFC}.top .logo b{color:#FB923C}.top .logo .logo-art{width:42px!important;height:42px!important;aspect-ratio:1/1!important;object-fit:cover!important;object-position:50% 37%!important;flex:0 0 42px!important;border-radius:11px!important;display:block!important}.tag.gpt,.status{color:#FDBA74!important;background:#9A341233!important;border-color:#C2410C66!important}.chip{color:#FDBA74!important;background:#9A34121f!important;border-color:#C2410C55!important}.bar i{background:#C2410C!important}</style>";
 const currentHomeBoot = "<script>if(location.pathname==='/')document.documentElement.classList.add('current-home')</script>";
-const currentTrackBoot = "<script>if(location.pathname.startsWith('/track/')||location.pathname.startsWith('/compensate/')||/^\\/[a-zA-Z0-9_-]{16,256}\\/?$/.test(location.pathname))document.documentElement.classList.add('current-track')</script>";
+const currentTrackBoot = "<script>if(location.pathname.startsWith('/track/')||location.pathname.startsWith('/compensate/')||/^\\/[a-zA-Z0-9_-]{16,430}\\/?$/.test(location.pathname))document.documentElement.classList.add('current-track')</script>";
 const progressBoot = "document.documentElement.dataset.orderProgress=location.hash.startsWith('#open=')?'details':'search'";
-const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,256}\\/?$/.test(location.pathname))${progressBoot}</script>`;
+const trackSearchBoot = `<script>if(/^\\/(?:track|compensate)\\/[^/]+/.test(location.pathname)||/^\\/[a-zA-Z0-9_-]{16,430}\\/?$/.test(location.pathname))${progressBoot}</script>`;
 // Match the browser canvas to the page background. Using the orange hero color
 // here caused a bright flash while the portal CSS was still being parsed.
-const portalThemeColor = "#070b14";
+const portalThemeColor = "#071a35";
 const localFont = `<link rel="preload" href="/assets/fonts/Cairo-Arabic.woff2" as="font" type="font/woff2" crossorigin><style>
 @font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Arabic.woff2') format('woff2');font-style:normal;font-weight:400 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
 @font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Latin.woff2') format('woff2');font-style:normal;font-weight:400 900;font-display:swap;unicode-range:U+0000-024F,U+2000-206F}
@@ -84,6 +84,7 @@ html,body,button,input,select,textarea{font-family:Cairo,Tahoma,Arial,sans-serif
 const withLocalFont = html => html.includes('Cairo-Arabic.woff2') ? html : html.replace('</head>', localFont + '</head>');
 const withHoneypot = html => html.includes('src="/lib/honeypot-client.js') ? html : html.replace('</head>', '<script type="module" src="/lib/honeypot-client.js?v=4"></script></head>');
 const withOrderProgress = (html, boot = "") => withHoneypot(withLocalFont(html))
+  .replace(/<meta name="theme-color"[^>]*>/g,'')
   .replace(/<meta name="viewport" content="[^"]*">/, `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="only light"><meta name="theme-color" content="${portalThemeColor}">`)
   .replace("</head>", `<style>html:root { color-scheme: only light; background-color: ${portalThemeColor}; }</style></head>`)
   .replace("</head>", () => orderProgressStyle + navigationStyle + boot + '<script type="module" src="/lib/order-progress.js"></script><script type="module" src="/lib/quick-view.js"></script></head>')
@@ -117,7 +118,7 @@ await cp(resolve(root, "assets/icons/crunchyroll.svg"), resolve(publicDir, "icon
 const browserModules = [
   'crunchyroll-session.js',
   'iso.css', 'iso-bar.js', 'iso-guide.js',
-  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'otp-client.js', 'customer-security-log.js',
+  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'otp-client.js','otp-status.js','proof-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js', 'maintenance-status.js',
   'network-country.js', 'official-app-launch.js', 'order-number.js', 'order-state.js', 'order-progress.js',
   'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js', 'review-tags.js', 'order-cards.js',
@@ -186,8 +187,9 @@ const adminAdditions = adminDashboard
   .replaceAll("location.pathname==='/admin'", "true")
   .replaceAll("location.href='/admin'", "location.href='/'");
 const finishPage = (source, boot, injected, headStyle = '') => withHoneypot(source
-  .replace("</head>", browserIcon + localFont + boot + palette + quickOpsStyle + headStyle + "</head>")
-  .replace("</body>", injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
+  .replace("</head>", browserIcon + localFont + '<style>html.current-home body,html.current-track body{visibility:hidden}</style>' + boot + palette + quickOpsStyle + headStyle + "</head>")
+  .replace(/html\.current-home body\s*\{\s*visibility:\s*visible\s*!important;?\s*\}/g, '')
+  .replace("</body>", '<style>html.current-home body{visibility:visible!important}</style>' + injected + '<script type="module" src="/lib/quick-ops.js"></script></body>')
   .replace(/__STORE_URL__/g, process.env.PUBLIC_STORE_URL || "https://salla.sa"));
 await writeFile(resolve(publicDir, "home.html"), withOrderProgress(finishPage(currentPage, currentHomeBoot, customerBanner + maintenanceMode + lookupBehavior, lookupStyle)), "utf8");
 let cleanAdminAdditions = adminAdditions;

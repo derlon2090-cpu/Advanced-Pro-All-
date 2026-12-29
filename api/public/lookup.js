@@ -219,7 +219,7 @@ export default async function handler(request, response) {
   // destination prevents cross-portal handoffs while preserving the current host.
   // A lookup only confirms that a customer can continue verification. Never
   // disclose a reusable portal bearer token before the bound device proves it.
-  const lookupTicket = issueLookupTicket(request, found.tracking_token);
+  const lookupTicket = issueLookupTicket(request, found.tracking_token,found.id);
   return sendDeviceCheckedLookup(request, response, found, {
     order:orderSummary,
     generalDetails:true,

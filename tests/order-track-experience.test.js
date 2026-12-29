@@ -571,7 +571,7 @@ test('main lookup keeps order details on advpro and exposes service portals only
     readFile(new URL('../api/public/lookup.js', import.meta.url), 'utf8'),
     readFile(new URL('../ui/order-track.html', import.meta.url), 'utf8'),
   ]);
-  assert.match(lookup, /issueLookupTicket\(request, found\.tracking_token\)/);
+  assert.match(lookup, /issueLookupTicket\(request, found\.tracking_token,found\.id\)/);
   assert.match(lookup, /redirectTo:\s*`\/\$\{encodeURIComponent\(lookupTicket\)\}`/);
   assert.match(lookup, /verificationRequired:\s*true/);
   assert.doesNotMatch(lookup, /trackingToken:\s*found\.tracking_token/);
@@ -583,8 +583,9 @@ test('main lookup keeps order details on advpro and exposes service portals only
 
 test('lookup handoff is short lived without relying on a volatile edge IP', async () => {
   const source = await readFile(new URL('../lib/lookup-ticket.js', import.meta.url), 'utf8');
-  assert.match(source, /`2\|\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 300\}`/);
-  assert.match(source, /const validLegacyAddress = current \|\| boundAddress === addressTag\(request\)/);
+  assert.match(source,/exp=Math.floor\(Date.now\(\)\/1000\)\+300/);
+  assert.match(source,/safeEqualSecret\(mac,auth/);
+  assert.doesNotMatch(source,/x-forwarded-for/);
   assert.doesNotMatch(source, /const plaintext = `\$\{trackingToken\}\|\$\{Math\.floor\(Date\.now\(\) \/ 1000\) \+ 120\}\|\$\{addressTag\(request\)\}`/);
 });
 

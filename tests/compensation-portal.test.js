@@ -11,7 +11,7 @@ test('standalone compensation portal exposes secure token and order-number entry
     read('scripts/build.mjs'),
     read('vercel.json'),
   ]);
-  assert.match(page, /بوابة التعويض والاستبدال الفوري/);
+  assert.match(page, /بوابة مراجعة طلبات التعويض/);
   assert.match(page, /warranty\.advpro\.app/);
   assert.match(page, /tokenPattern/);
   assert.match(page, /URLSearchParams\(location\.search\)\.get\('order'\)/);
@@ -21,7 +21,7 @@ test('standalone compensation portal exposes secure token and order-number entry
   assert.match(vercel, /https:\/\/warranty\.advpro\.app/);
 });
 
-test('compensation API deduplicates evidence and returns immediate replacement credentials', async () => {
+test('compensation API deduplicates evidence and requires manual approval without returning credentials', async () => {
   const [api, migration, admin] = await Promise.all([
     read('api/public/compensate.js'),
     read('supabase/migrations/026_smart_compensation_portal.sql'),
@@ -29,8 +29,8 @@ test('compensation API deduplicates evidence and returns immediate replacement c
   ]);
   assert.match(api, /createHash\('sha256'\)\.update\(imageBytes\)/);
   assert.match(api, /duplicateEvidence/);
-  assert.match(api, /status: decision\?\.approved \? 'auto_approved' : queued \? 'queued'/);
-  assert.match(api, /credentials/);
+  assert.match(api,/status:'manual_review'/);
+  assert.doesNotMatch(api,/auto_replace_order_account|credentials/);
   assert.match(migration, /compensation_rejected_with_strike/);
   assert.match(admin, /Duplicate Image Hash/);
   assert.match(admin, /اعتماد وتعويض فوري/);

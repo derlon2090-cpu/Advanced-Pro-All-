@@ -163,7 +163,18 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   await pg.exec(refreshSql);
   await pg.exec(await readFile(new URL('20261221103000_otp_account_lock.sql', migrations),'utf8'));
   await pg.exec(refreshSql);
-  let ticket=null;
+  await pg.exec(`
+    alter table email_accounts add column health_checked_at timestamptz default now(), add column imap_fail_count integer default 0;
+    alter table account_assignments add column assigned_at timestamptz default now(), add column profile_number integer;
+    create table device_access_events(id uuid primary key default gen_random_uuid(),order_id uuid,physical_core_hash text,device_name text,decision text,occurred_at timestamptz default now(),country_code text,city_name text);
+    create table mail_security_events(id uuid default gen_random_uuid(),provider_message_id text unique,email_account_id uuid,event_type text,received_at timestamptz,suspected_order_id uuid,attribution_basis text);
+    create table compensation_requests(id uuid,order_id uuid,status text,review_mode text,ticket_category text,evidence_image_hash text,decision_reason text);
+    create function customer_reset_order_device(uuid,text,text,text,jsonb) returns text language sql as $$select 'OK'::text$$;
+    create function admin_resolve_compensation(uuid,boolean) returns boolean language sql as $$select false$$;
+    create function auto_replace_order_account(uuid) returns boolean language sql as $$select false$$;
+  `);
+  await pg.exec(await readFile(new URL('20261221210000_session_proof.sql',migrations),'utf8'));
+  await pg.exec(await readFile(new URL('20261221220000_manual_login_attempt.sql',migrations),'utf8'));
   const delivery=async data=>call('mail',null,data);
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
@@ -171,7 +182,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     if(table==='orders')return Response.json([{...(await pg.query('select * from orders where id=$1',[orderId])).rows[0],
       account_assignments:[{email_account_id:accountId,status:'active',email_accounts:account}]}]);
     if(table==='verify_crunchyroll_vault_last4')return Response.json({status:'verified'});
-    if(table==='compensation_requests')return ticket==='offline'?new Response(null,{status:503}):Response.json(ticket?[ticket]:[]);
+    if(table==='compensation_requests')assert.fail('No reset tickets should be read');
     if(table==='otp_policy')return Response.json([{allow_browser_login:false}]);
     if(table==='otp_gate'){
       const {p_action,p_order,p_data}=JSON.parse(opts.body);
@@ -188,13 +199,109 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,400);
   for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
+  await context.test('bound vault → locked declaration → receipt and display → healthy expiry → single-seat CMS and QR',async t=>{
+    const sql=await readFile(new URL('20261229170000_otp_closure.sql',migrations),'utf8');
+    await pg.exec(sql.replace(/commit;\s*$/i,''));
+    t.after(()=>pg.exec('rollback'));
+    await pg.exec("update orders set locked_device_fingerprint_hash=repeat('b',64); update account_assignments set profile_number=2");
+    assert.equal((await api('vault-reveal',accept)).code,200);
+    const device={device_category:'apple',device_label:'iPhone',normalized:'iPhone',final_confirmed:true};
+    assert.equal((await api('verify-otp-device',device)).body.status,'ok');
+    assert.equal((await api('verify-otp-device',device)).code,409);
+    assert.equal((await api('request-otp')).body.status,'waiting');
+    await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal((await delivery(mail('iOS'))).status,'approved');
+    const active=(await api('poll-otp')).body;
+    assert.equal(active.otp_code,'004321');
+    assert.ok(Date.parse(active.otp_expires_at)>Date.parse(active.otp_delivered_at));
+    assert.equal((await api('status-otp')).body.otp_code,undefined);
+    assert.equal((await api('status-otp')).body.status,'revealed');
+    await pg.exec("savepoint before_mail; update device_access_events set observed_family='apple' where decision='session_intent'");
+    const success=mailEvidence({kind:'login_confirmed',reported_device_os:'iOS',reported_location:'Riyadh, SA',
+      received_at:new Date().toISOString(),messageId:randomUUID()});
+    assert.equal((await delivery(success)).status,'login_confirmed');
+    assert.equal((await api('status-otp')).body.status,'login_confirmed');
+    const confirmed=(await pg.query("select closure_status,otp_expires_at from device_access_events where decision='session_intent'")).rows[0];
+    assert.equal(confirmed.closure_status,'MATCH');
+    assert.equal(Date.parse(active.otp_expires_at),confirmed.otp_expires_at.getTime());
+    await pg.exec("rollback to before_mail");
+    // Shorten the display deadline, then cross the boundary using the database clock.
+    await pg.exec("update otp_sessions set reveal_expires_at=clock_timestamp()+interval '300 milliseconds',revealed_at=revealed_at");
+    await new Promise(resolve=>setTimeout(resolve,350));
+    assert.equal((await api('request-otp')).body.status,'confirmation_pending');
+    await pg.exec("update email_accounts set imap_last_success_at=clock_timestamp()-interval '2 minutes'");
+    assert.equal((await api('poll-otp')).body.status,'confirmation_pending');
+    await pg.exec("update email_accounts set imap_last_success_at=clock_timestamp(),imap_fail_count=1");
+    assert.equal((await api('poll-otp')).body.status,'confirmation_pending');
+    await pg.exec("update email_accounts set imap_fail_count=0,health_checked_at=now()-interval '376 minutes'");
+    assert.equal((await api('poll-otp')).body.status,'confirmation_pending');
+    await pg.exec("update email_accounts set health_checked_at=now(); update orders set proof_verdict='CONFLICT'");
+    assert.equal((await api('poll-otp')).body.status,'confirmation_conflict');
+    await pg.exec("update orders set proof_verdict='UNVERIFIED'");
+    for(const route of ['poll-otp','request-otp','status-otp']){
+      const result=(await api(route,{reset_confirmed:true})).body;
+      assert.equal(result.status,'code_confirmed_and_logged');
+      assert.doesNotMatch(JSON.stringify(result),/004321|reset|quota|secret|password|session_proof_hash/);
+    }
+    assert.equal((await pg.query("select 1 from audit_logs where action='code_confirmed_and_logged'")).rows.length,1);
+    const {orderReport,verificationCode,seatReport,reportChain}=await import('../lib/proof-report.js');
+    const seat=(await pg.query('select * from proof_seats')).rows[0];
+    const events=(await pg.query('select * from device_access_events')).rows;
+    const intent=events.find(e=>e.decision==='session_intent');
+    const chain=reportChain(seat,events);
+    for(const key of ['vault_opened_at','declaration_locked_at','session_intent_at','otp_received_at','otp_delivered_at','otp_expires_at','imap_last_checked_at','confirmed_at'])
+      assert.ok(chain[key],key);
+    assert.throws(()=>reportChain(seat,events.map(e=>e===intent?{...e,vault_event_id:randomUUID()}:e)),/ORDER_SCOPE/);
+    const {default:forge}=await import('node-forge');
+    const keys=forge.pki.rsa.generateKeyPair(2048),cert=forge.pki.createCertificate();
+    const name=[{name:'commonName',value:'TEST ONLY'}];
+    cert.publicKey=keys.publicKey;cert.serialNumber='01';cert.setSubject(name);cert.setIssuer(name);
+    cert.validity.notAfter=new Date(Date.now()+3600000);cert.sign(keys.privateKey,forge.md.sha256.create());
+    const p12=forge.pkcs12.toPkcs12Asn1(keys.privateKey,[cert],'fixture',{algorithm:'3des'});
+    for(const [key,value] of Object.entries({PROOF_P12_PASSWORD:'fixture',PROOF_P12_BASE64:forge.util.encode64(forge.asn1.toDer(p12).getBytes())})){
+      const old=process.env[key];process.env[key]=value;
+      t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old});
+    }
+    let saved;
+    const db=async(path,options)=>{
+      if(path==='audit_logs'){
+        saved=JSON.parse(options.body);
+        return Response.json({});
+      }
+      if(path.startsWith('proof_seats?'))return Response.json([seat]);
+      if(path.startsWith('device_access_events?'))return Response.json(events);
+      if(path.includes('signed_seat_report'))return Response.json(path.includes(saved.metadata.pdf_sha256)?[saved]:[]);
+      return Response.json([]);
+    };
+    const res={status(code){this.code=code;return this},setHeader(){return this},json(body){this.body=body},send(bytes){this.bytes=bytes}};
+    await orderReport(db,orderId,res,'a'.repeat(64));assert.equal(res.code,409);
+    await orderReport(db,orderId,res,intent.session_proof_hash);
+    assert.equal(res.code,200,JSON.stringify(res.body));
+    assert.equal(saved.entity_id,orderId);
+    const {report_sha256,pdf_sha256}=saved.metadata;
+    assert.match(report_sha256,/^[a-f0-9]{64}$/);
+    assert.equal(createHash('sha256').update(res.bytes).digest('hex'),pdf_sha256);
+    for(const field of ['vault_opened_at','declaration_locked_at','session_intent_at','otp_delivered_at','otp_expires_at','code_confirmed_and_logged','report_sha256='+report_sha256,'/ByteRange','/adbe.pkcs7.detached'])
+      assert.ok(res.bytes.includes(field),field);
+    assert.doesNotMatch(res.bytes.toString('latin1'),/totp_secret|imap_app_password_enc|session_proof_hash/);
+    const query=Object.fromEntries(new URL(verificationCode(orderId,report_sha256)).searchParams);
+    await seatReport(db,{method:'GET',query:{...query,pdf_sha256}},res);
+    assert.equal(res.body.file_verified,true);
+    for(const change of [{order_id:randomUUID()},{sig:'forged'},{pdf_sha256:'0'.repeat(64)}]){
+      await seatReport(db,{method:'GET',query:{...query,...change}},res);assert.equal(res.body.valid,false);
+    }
+    assert.equal((await pg.query("select manage_login_attempt($1,'owner','grant_login','manual review',null) r",[orderId])).rows[0].r.status,'ok');
+    await resetTime();
+    assert.equal((await api('request-otp')).body.status,'waiting');
+    assert.equal((await pg.query("select 1 from audit_logs where action='login_grant_consumed'")).rows.length,1);
+  });
   const stale=await api('vault-reveal',{...accept,consent_version:4});
   assert.equal(stale.code,403);
   assert.deepEqual(stale.body.otp_consent,policy);
   const vault=await api('vault-reveal',accept);
   assert.equal(vault.code,200,JSON.stringify(vault.body));
   assert.equal(vault.body.account_email,account.mailbox_alias);
-  assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone'})).body.status,'ok');
+  assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone',final_confirmed:true,normalized:'iPhone'})).body.status,'ok');
   assert.doesNotMatch(JSON.stringify(vault.body),/password|seat-password|ciphertext/i);
   assert.equal((await delivery(mail('iOS'))).status,'unsolicited_otp_attempt');
   await pg.exec('begin');
@@ -290,7 +397,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       const refused=(await api('poll-otp')).body;
       assert.equal(refused.status,device==='Android'?'blocked_device_mismatch':'blocked_country');
       assert.equal(refused.remaining,prior.remaining);
-      assert.equal(refused.reset_login_used,false);
+      assert.equal(refused.reset_login_used,undefined);
       assert.doesNotMatch(JSON.stringify(refused),/004321|sealed|otp_code|Paris|Android/);
     }
   }
@@ -323,41 +430,35 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.equal((await delivery(confirmed('Windows 11'))).status,'otp_confirmation_mismatch');
   assert.equal((await call('poll',orderId,proof)).primary_login_used,false);
   assert.equal((await delivery(confirmed('iPhone (iOS 18)'))).status,'login_confirmed');
+  const correlation=await pg.query("select metadata from audit_logs where action='session_correlation' and entity_id=$1 order by id desc limit 1",[orderId]);
+  assert.ok(correlation.rows[0]?.metadata.linked_event_id);
   const login=await call('poll',orderId,proof);
   assert.equal(login.verified_crunchyroll_client,'iOS');
   assert.equal(seatStatus({...login,bound_stream_device_type:'apple'}).verified,true);
   assert.equal(login.sealed,undefined);
-  assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_reset_available');
-  await pg.query("update otp_sessions set consent_hash='old' where order_id=$1",[orderId]);
-  assert.equal((await api('vault-reveal',accept)).code,200);
-  assert.equal((await api('poll-otp')).body.status,'login_confirmed_reset_available');
-  ticket='offline';
-  assert.equal((await api('poll-otp')).body.status,'login_confirmed_reset_unavailable');
-  assert.equal((await api('request-otp')).code,503);
-  ticket={reset_status:'pending_admin',proof_image_mime:'image/jpeg',raw_device_name:'iPhone',raw_os_version:'iOS 18'};
-  const review=(await api('poll-otp')).body;
-  assert.equal(review.status,'reset_pending_admin');
-  assert.equal(review.proof_image_attached,true);
-  ticket={reset_status:'rejected',decision_reason:'test'};
-  assert.equal((await api('poll-otp')).body.status,'reset_rejected');
-  ticket={reset_status:'approved_ready',reset_approved_expires_at:new Date(Date.now()-1000).toISOString()};
-  assert.equal((await api('poll-otp')).body.status,'reset_approval_expired');
-  ticket.reset_approved_expires_at=new Date(Date.now()+86400000).toISOString();
-  assert.equal((await api('poll-otp')).body.status,'reset_approved_ready');
-  assert.equal((await api('request-otp')).body.status,'reset_confirmation_required');
-  assert.equal((await call('request',orderId,proof)).status,'reset_confirmation_required');
-  const resetWindow=(await api('request-otp',{reset_confirmed:true})).body;
-  assert.equal(resetWindow.status,'waiting');
-  assert.equal(resetWindow.seconds,300);
-  assert.equal((await delivery(mail('Android'))).status,'device_mismatch_otp');
-  const mismatch=(await api('poll-otp')).body;
-  assert.equal(mismatch.status,'blocked_device_mismatch');
-  assert.equal(mismatch.reset_login_used,false);
-  assert.equal((await api('request-otp',{reset_confirmed:true})).body.status,'waiting');
+  assert.equal(login.status,'login_confirmed');
+  assert.equal(login.reported_location,'Riyadh, SA');
+  assert.equal(login.reported_device_os,'iPhone (iOS 18)');
+  assert.equal((await api('submit-otp-reset')).code,410);
+  const initial=(await api('request-otp',{reset_confirmed:true})).body;
+  assert.equal(initial.status,'login_confirmed');
+  assert.doesNotMatch(JSON.stringify(initial),/reset|grant|quota/);
+  const admin=async operation=>(await pg.query("select manage_login_attempt($1,'owner',$2,'manual review',null) result",[orderId,operation])).rows[0].result.status;
+  assert.equal(await admin('manual_logout'),'ok');
+  assert.equal(await admin('manual_logout'),'already_recorded');
+  assert.equal((await api('poll-otp')).body.status,'login_confirmed');
+  assert.equal(await admin('grant_login'),'ok');
+  assert.equal(await admin('grant_login'),'unavailable');
+  assert.equal((await api('poll-otp')).body.status,'ready_primary');
+  const extra=(await api('request-otp')).body;
+  assert.equal(extra.status,'waiting');
+  assert.equal((await api('request-otp')).body.window_started_at,extra.window_started_at);
   assert.equal((await delivery(mail('iOS'))).status,'approved');
+  assert.equal((await api('poll-otp')).body.otp_code,'004321');
   assert.equal((await delivery(confirmed())).status,'login_confirmed');
-  assert.equal((await call('poll',orderId,proof)).status,'login_confirmed_final');
-  assert.equal((await call('request',orderId,{...proof,reset_confirmed:true})).status,'login_confirmed_final');
+  assert.equal((await api('poll-otp')).body.status,'login_confirmed');
+  assert.equal((await api('request-otp',{reset_confirmed:true})).body.status,'login_confirmed');
+  assert.equal((await pg.query("select * from audit_logs where action='login_grant_consumed'")).rows.length,1);
   assert.doesNotMatch(JSON.stringify((await pg.query('select metadata from audit_logs')).rows),/004321|https?:|ciphertext/);
 });
 
@@ -379,7 +480,7 @@ test('a revealed code never implies login and the confirmation wait has a server
   assert.equal(publicOtp(session).status,'revealed');
   session.server_now='2026-12-21T08:10:01Z';
   assert.deepEqual(publicOtp(session),{status:'confirmation_timeout'});
-  assert.equal(publicOtp({...session,status:'login_confirmed_reset_available'}).status,'login_confirmed_reset_available');
+  assert.equal(publicOtp({...session,status:'login_confirmed_reset_available'}).status,'login_confirmed');
 });
 
 test('login mail requires trusted domain and isolated code, device and location',()=>{

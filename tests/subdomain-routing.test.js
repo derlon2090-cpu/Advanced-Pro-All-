@@ -61,7 +61,7 @@ test('direct main-domain order URL returns a complete document with root-relativ
   assert.equal(headers.get('location'), undefined);
   assert.match(result.body, /<script type="module" src="\/lib\/order-progress\.js"><\/script>/);
   assert.match(result.body, /href="\/assets\/bawaba-favicon\.png"/);
-  assert.ok((await referencedScriptText(result.body)).includes('location.pathname.match(/^\\/([a-zA-Z0-9_-]{16,256})\\/?$/)'));
+  assert.ok((await referencedScriptText(result.body)).includes('location.pathname.match(/^\\/([a-zA-Z0-9_-]{16,430})\\/?$/)'));
   for (const [, attribute, target] of result.body.matchAll(/\b(href|src)="([^"]+)"/g)) {
     if (!/\.(?:css|js|png|jpe?g|svg|ico)(?:[?#]|$)/i.test(target)) continue;
     if (/^(?:https?:|#|data:|mailto:|tel:)/.test(target)) continue;
@@ -166,7 +166,7 @@ test('build emits host-specific pages and official environment defaults', async 
     }
   }
   assert.match(chatgpt, /بوابة تفعيل وإدارة اشتراك ChatGPT/);
-  assert.match(compensate, /بوابة التعويض والاستبدال الفوري/);
+  assert.match(compensate, /بوابة مراجعة طلبات التعويض/);
   assert.doesNotMatch(home, /id="lookup"|id="admin"|id="signIn"|id="service"/);
   assert.doesNotMatch(track, /id="lookup"|id="admin"|id="service"/);
   assert.doesNotMatch(admin, /id="lookup"|id="portal"|id="service"/);

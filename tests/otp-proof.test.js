@@ -2,6 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { validateOtpProof } from '../lib/otp-proof.js';
+import { publicOtp } from '../lib/otp-gate.js';
+
+test('every confirmed state returns only the login notice, never a code or reset state',()=>{
+  const notice={confirmed_at:'2026-12-21T13:08:00Z',reported_device_os:'iOS',reported_location:'الرياض'};
+  for(const status of ['login_confirmed','login_confirmed_final','login_confirmed_reset_available','login_confirmed_reset_unavailable']){
+    assert.deepEqual(publicOtp({...notice,status,otp_code:'123456',reset_login_used:true,remaining:2,quota:3,
+      message:'تصفير',login_grant_until:'tomorrow'}),{...notice,status:'login_confirmed'});
+  }
+  for(const status of ['ready_primary','revealed','waiting','login_confirmed_invalid','blocked_device_mismatch','confirmation_timeout']){
+    assert.notEqual(publicOtp({status}).status,'login_confirmed');
+  }
+});
 
 const data = (mime, bytes) => `data:${mime};base64,${bytes.toString('base64')}`;
 const jpeg = Buffer.concat([Buffer.from([255,216,255,224]),Buffer.alloc(24),Buffer.from([255,217])]);
@@ -21,21 +33,19 @@ test('OTP reset proof is mandatory and limited to matching image signatures', ()
   assert.equal(validateOtpProof(data('image/png',Buffer.concat([png,Buffer.alloc(1024*1024)]))).code,'IMAGE_TOO_LARGE');
 });
 
-test('the OTP form and admin ticket use the protected proof route', async () => {
+test('the confirmation replaces all public reset controls', async () => {
   const [client,portal,admin,track]=await Promise.all([
     readFile(new URL('../lib/otp-client.js',import.meta.url),'utf8'),
     readFile(new URL('../ui/crunchyroll-portal.html',import.meta.url),'utf8'),
     readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8'),
     readFile(new URL('../api/public/track.js',import.meta.url),'utf8'),
   ]);
-  assert.match(portal,/data-proof-input[^>]*accept="image\/jpeg,image\/png,image\/webp"/);
-  assert.match(portal,/data-reset-submit disabled/);
-  assert.match(client,/canvas\.toBlob/);
-  assert.match(client,/form\.onpaste/);
-  assert.match(client,/proof=null/);
-  assert.match(track,/PROOF_IMAGE_REQUIRED|validateOtpProof/);
-  assert.match(admin,/otp-reset-proof/);
-  assert.match(admin,/data-otp-removed/);
+  assert.doesNotMatch(portal,/data-proof-input|data-reset-submit|data-reset-form/);
+  assert.doesNotMatch(client,/reset_pending|reset_form|submit-otp-reset/);
+  assert.match(client,/addReportButton/);
+  assert.doesNotMatch(track,/rpc\/submit_proof_reset/);
+  assert.match(admin,/grant_login/);
+  assert.match(admin,/logout_link/);
 });
 
 test('Crunchyroll reset submission reaches the manual compensation queue once with a server timestamp',async t=>{

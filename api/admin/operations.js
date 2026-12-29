@@ -1,3 +1,7 @@
+import { protectJson } from '../../lib/proof-redaction.js';
+import { proofSummary,seatReport,orderReport } from '../../lib/proof-report.js';
+import { clean, sessionProof, signTicket } from '../../lib/session-proof.js';
+import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { authenticator } from '../../lib/admin-authenticator.js';
 ﻿import { encryptImapSecret, verifyImapCredentials, decryptImapSecret } from '../../lib/gmail-imap.js';
 import { takePublicRateLimit } from '../../lib/shared-rate-limit.js';
@@ -244,6 +248,7 @@ async function handleTabKpis(request, response) {
 
 
 export default async function handler(request, response) {
+  protectJson(response);
   const imapAction = ['connect_imap','check_imap_encryption','disconnect_imap','verify_imap_credentials','test_imap_connection'].includes(request.body?.action);
   const privateAction = imapAction || request.body?.action === 'bulk_import';
   if (privateAction) response.setHeader('Cache-Control', 'private, no-store');
@@ -253,6 +258,9 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if(request.query?._route==='order-proof' && request.method==='GET' && uuid(request.query.orderId))
+    return orderReport(db,request.query.orderId,response);
+  if(request.query?._route==='proof-seats')return seatReport(db,request,response);
   if(request.query?._route==='authenticator') return authenticator(request,response,db,admin.email);
   if(request.query?._route==='otp-reset-proof'){
     const id=String(request.query?.id||'');
@@ -271,36 +279,58 @@ export default async function handler(request, response) {
     response.setHeader('X-Content-Type-Options','nosniff');
     return response.status(200).send(Buffer.from(raw,'base64'));
   }
-  if(request.query?._route==='otp-reset-decision'){
-    const id=String(request.query?.id||''),approve=request.body?.decision==='approve',reason=String(request.body?.reason||'').trim();
-    if(request.method!=='POST'||admin.email!==primaryAdminEmail()||!uuid(id)||!['approve','reject'].includes(request.body?.decision)||approve&&request.body?.confirmed_removed!==true||!approve&&reason.length<3)
-      return response.status(400).json({message:'تحقق من القرار وإزالة الجهاز وسبب الرفض.'});
-    const resolved=await db('rpc/resolve_otp_reset_request',{method:'POST',body:JSON.stringify({p_id:id,p_approve:approve,p_reason:reason})});
-    if(!resolved.ok)return response.status(503).json({message:'تعذّر حفظ القرار.'});
-    const result=await resolved.json();
-    return response.status(result.status==='not_pending'?409:200).json(result);
-  }
+  if(request.query?._route==='otp-reset-decision')return response.status(410).json({code:'ROUTE_REMOVED'});
   if (request.query?._route==='otp-admin') {
     const owner=admin.email===primaryAdminEmail();
     const id=request.query.orderId;
     if(id && !uuid(id))return response.status(400).json({message:'رقم غير صالح'});
     if(request.method==='GET'){
-      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,browser_login_notice,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
+      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(signed_seat_report,code_confirmed_and_logged,manual_logout,grant_login,login_grant_consumed,logout_link_created,session_correlation,proof_evidence,proof_unlock,crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,browser_login_notice,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
         request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,browser_login_notice,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
       const result=await db(path);
       if(!result.ok)return response.status(503).json({message:'تعذّر تحميل سجل الأكواد.'});
-      const summary=id?await db('orders?select=primary_login_used,reset_login_used,verified_crunchyroll_client&id=eq.'+id+'&limit=1'):null;
-      return response.status(200).setHeader('Cache-Control','private, no-store').json({owner,rows:await result.json(),summary:summary?.ok?(await summary.json())[0]:null});
+      const summary=id?await db('orders?select=order_number,declared_device_normalized,device_locked_at,risk_score,risk_reasons,proof_verdict,proof_reason,primary_login_used,login_grant_until,login_grant_used_at,verified_crunchyroll_client&id=eq.'+id+'&limit=1'):null;
+      const rows=await result.json(),order=summary?.ok?(await summary.json())[0]:null;
+      if(order){
+        const last=rows.find(x=>x.action==='session_correlation')?.metadata;
+        order.proof_summary=proofSummary(order.order_number,{...last,verdict:order.proof_verdict,decision_reason:order.proof_reason});
+      }
+      return response.status(200).json({owner,rows,summary:order});
+    }
+    if(request.method==='POST'&&id&&request.body?.action==='logout_link'){
+      const result=await db('orders?select=id,tracking_token,device_bind_token_hash,locked_device_fingerprint_hash&id=eq.'+id+'&service_type=eq.crunchyroll&limit=1');
+      const [order]=result.ok?await result.json():[];
+      const hash=order?.device_bind_token_hash&&sessionProof(order,order.locked_device_fingerprint_hash||order.device_bind_token_hash);
+      if(!hash||!order.tracking_token)return response.status(409).json({message:'يلزم توثيق جهاز الطلب أولاً.'});
+      const lookup=issueLookupTicket({headers:{}},order.tracking_token,id);
+      const invite=signTicket(id,hash,'logout-review');
+      const log=await db('audit_logs',{method:'POST',body:JSON.stringify({actor_type:'admin',entity_type:'order',entity_id:id,action:'logout_link_created',metadata:{admin:admin.email}})});
+      if(!log.ok)return response.status(503).json({message:'تعذر تسجيل إنشاء الرابط.'});
+      return response.status(200).json({url:'https://warranty.advpro.app/#logout='+lookup+'&review='+invite});
     }
     if(!owner||request.method!=='POST')return response.status(403).json({message:'للمالك فقط'});
     const {action,account_mode,allow_browser_login}=request.body||{};
+    if(action==='unlock_device'&&id){
+      const unlock_reason=clean(request.body?.reason,250);
+      if(unlock_reason.length<12)return response.status(400).json({message:'اكتب سببًا من 12 حرفًا على الأقل.'});
+      const saved=await db('rpc/proof_unlock',{method:'POST',body:JSON.stringify({oid:id,unlock_reason,actor:admin.email})});
+      return response.status(saved.ok?200:503).json({ok:saved.ok});
+    }
     if(action==='policy'&&['private','shared'].includes(account_mode)&&typeof allow_browser_login==='boolean'){
       const saved=await db('otp_policy?account_mode=eq.'+account_mode,{method:'PATCH',body:JSON.stringify({allow_browser_login})});
       return response.status(saved.ok?200:503).json({ok:saved.ok});
     }
-    if(!id||!['exceptional_reset','unfreeze'].includes(action))return response.status(400).json({message:'إجراء غير صالح'});
+    if(id&&['manual_logout','grant_login'].includes(action)){
+      const reason=clean(request.body.reason,250),logout_at=request.body.logout_at||null;
+      if(reason.length<6||request.body.checked!==true||(logout_at&&!Number.isFinite(Date.parse(logout_at))))
+        return response.status(400).json({message:'أكّد فحص الحساب وسجّل السبب.'});
+      const rpc=await db('rpc/manage_login_attempt',{method:'POST',body:JSON.stringify({oid:id,actor:admin.email,operation:action,reason,logout_at})});
+      if(!rpc.ok)return response.status(503).json({message:'تعذّر حفظ القرار.'});
+      const result=await rpc.json();
+      return result.status==='ok'?response.status(200).json({ok:true}):response.status(409).json({message:result.status==='invalid_time'?'وقت الخروج خارج فترة الدخول.':'تعذّر تنفيذ الإجراء أو سبق تسجيله.'});
+    }
+    if(!id||action!=='unfreeze')return response.status(400).json({message:'إجراء غير صالح'});
     const reason=String(request.body?.reason||'').trim();
-    if(action==='exceptional_reset' && (reason.length<12||reason.length>500))return response.status(400).json({message:'اكتب سبب العطل المثبت من الحساب الأم (12 حرفاً على الأقل).'});
     const link=await db('account_assignments?select=email_account_id&order_id=eq.'+id+'&released_at=is.null&limit=1');
     const [seat]=link.ok?await link.json():[];
     if(!seat)return response.status(404).json({message:'لا يوجد حساب مرتبط'});
@@ -771,7 +801,10 @@ export default async function handler(request, response) {
         const encrypted = encryptImapSecret(appPassword, encKey);
         const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId), {
           method:'PATCH', headers:{ Prefer:'return=representation' },
-          body:JSON.stringify({ imap_app_password_enc:encrypted, imap_last_checked_at:null }),
+          // A successful login validates the connection, not the last mailbox sync.
+          body:JSON.stringify({ imap_app_password_enc:encrypted, imap_last_checked_at:null,
+            health_checked_at:new Date().toISOString(), imap_fail_count:0,
+            last_imap_error:null, imap_circuit_opened_at:null }),
         });
         if (saved.ok) {
           const rows = await saved.json();

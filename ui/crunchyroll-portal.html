@@ -191,7 +191,6 @@
 
     .anime-page.order-details-open .service-shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
     .service-page.anime-page.order-details-open .stage { margin-block-end: 24px; }
-    #resetAllowance { display: inline-block; font-variant-numeric: tabular-nums; }
     .current-device-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; border: 1px solid #ffffff26; border-radius: 12px; padding: 6px; background: #0a142c66; }
     .current-device-row .seat-mode { grid-column: 1; min-height: 44px; padding: 4px; border: 0; background: transparent; }
     .current-device-row .seat-mode:disabled { opacity: 1; }
@@ -383,22 +382,20 @@
 .otp-step p,.otp-step small,.otp-step h2{margin:0;line-height:inherit;font-size:inherit;color:inherit;text-align:inherit}
 .otp-step[data-state="locked"]{--head:var(--lock);--badge:var(--lock);--action:var(--lock)}
 .otp-step[data-state="waiting"]{--badge:var(--timer)}
-.otp-step:is([data-state="ready_primary"],[data-state="revealed"],[data-state^="login_confirmed"],[data-state="reset_approved_ready"]){--tone:#45d6a3;--badge:var(--check)}
+.otp-step:is([data-state="ready_primary"],[data-state="revealed"],[data-state^="login_confirmed"]){--tone:#45d6a3;--badge:var(--check)}
 .otp-step[data-state="ready_primary"]{--badge:var(--ok);box-shadow:0 12px 32px #0006,0 0 20px #ef742015,inset 0 0 18px #ed852310}
-.otp-step:is([data-state^="expired"],[data-state="reset_pending_admin"],[data-state="busy_lock"]){--head:var(--clock);--action:var(--sync)}
+.otp-step:is([data-state^="expired"],[data-state="busy_lock"]){--head:var(--clock);--action:var(--sync)}
 .otp-step[data-state^="login_confirmed"]{--head:var(--shield);--action:var(--sync)}
-.otp-step[data-state="login_confirmed_final"]{--badge:var(--ok)}
-.otp-step[data-state="reset_form"]{--head:var(--sync);--badge:var(--key)}
-.otp-step[data-state="reset_approved_ready"]{--action:var(--sync)}
-.otp-step:is([data-state^="blocked"],[data-state="expired_cooldown"],[data-state="reset_rejected"],[data-state="reset_approval_expired"]){--tone:#ff9bae;--badge:var(--warn);--head:var(--warn)}
+.otp-step[data-state="login_confirmed"]{--badge:var(--ok)}
+.otp-step:is([data-state^="blocked"],[data-state="expired_cooldown"]){--tone:#ff9bae;--badge:var(--warn);--head:var(--warn)}
 .otp-ribbon{display:flex;align-items:center;color:var(--tone);margin-bottom:4px}
 .otp-ribbon:before,.otp-ribbon:after{content:"";height:1px;flex:1;background:linear-gradient(to right,currentColor,transparent);opacity:.42}
 .otp-ribbon:after{transform:rotate(180deg)}
 .otp-step .otp-badge{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 12px;font-weight:700;font-size:.96em;line-height:1.55;font-variant-numeric:tabular-nums;border:1px solid color-mix(in srgb,currentColor 36%,transparent);background:color-mix(in srgb,currentColor 15%,#131921);box-shadow:0 4px 16px color-mix(in srgb,currentColor 11%,transparent)}
-.otp-step:is([data-state="revealed"],[data-state="reset_form"],[data-state="login_confirmed_final"]){margin-top:14px;padding-top:0}
-.otp-step:is([data-state="revealed"],[data-state="reset_form"],[data-state="login_confirmed_final"]) .otp-ribbon{transform:translateY(-50%);justify-content:center;margin-bottom:-10px}
-.otp-step:is([data-state="revealed"],[data-state="reset_form"],[data-state="login_confirmed_final"]) .otp-ribbon:before,.otp-step:is([data-state="revealed"],[data-state="reset_form"],[data-state="login_confirmed_final"]) .otp-ribbon:after{display:none}
-.otp-step[data-state="login_confirmed_final"] .otp-badge{background:#242b37;border-color:#ffffff30}
+.otp-step:is([data-state="revealed"],[data-state="login_confirmed"]){margin-top:14px;padding-top:0}
+.otp-step:is([data-state="revealed"],[data-state="login_confirmed"]) .otp-ribbon{transform:translateY(-50%);justify-content:center;margin-bottom:-10px}
+.otp-step:is([data-state="revealed"],[data-state="login_confirmed"]) .otp-ribbon:before,.otp-step:is([data-state="revealed"],[data-state="login_confirmed"]) .otp-ribbon:after{display:none}
+.otp-step[data-state="login_confirmed"] .otp-badge{background:#242b37;border-color:#ffffff30}
 .otp-step :is(.otp-badge,h2,.otp-device,[data-request],[data-copy-code],[data-warning],[data-support],[data-refresh],[data-review],.otp-info,[data-proof-remove],.otp-phone,[data-proof-pick].attached):before{
   content:"";display:inline-block;width:1.19em;height:1.19em;flex:none;background:currentColor;mask:var(--glyph) center/contain no-repeat
 }
@@ -406,12 +403,11 @@
 .otp-column .otp-step h2{display:flex;align-items:center;gap:.28em;font-size:clamp(15px,4.65cqw,21px);font-weight:800;line-height:1.4;letter-spacing:-.02em;color:white}
 .otp-step h2:before{--glyph:var(--head);color:#f47521}
 .otp-step h2 em{font:inherit;white-space:nowrap;flex:none}
-.otp-step[data-state="reset_approved_ready"] h2 em{color:#f47521}
 .otp-step[data-state="locked"] h2:before{color:#8997ab}
 .otp-step[data-state^="login_confirmed"] h2:before{color:#21bf90}
 .otp-step [data-description]{color:#a2adbd;font-size:.96em;margin-top:5px}
 .otp-step header{margin-bottom:5px}
-.otp-step :is(.otp-device,.otp-inner,.otp-reset-fields,[data-review]){padding:clamp(10px,3.25cqw,16px);border:1px solid #ffffff21;border-radius:12px;background:linear-gradient(118deg,#ffffff10,#ffffff09);box-shadow:inset 0 1px #ffffff04}
+.otp-step :is(.otp-device,.otp-inner,[data-review]){padding:clamp(10px,3.25cqw,16px);border:1px solid #ffffff21;border-radius:12px;background:linear-gradient(118deg,#ffffff10,#ffffff09);box-shadow:inset 0 1px #ffffff04}
 .otp-step .otp-device{display:flex;align-items:center;gap:7px;color:#adb7c6;padding-block:9px}
 .otp-step .otp-device:before{--glyph:var(--phone);width:1.32em;height:1.32em}
 .otp-step .otp-device strong{display:flex;align-items:center;color:white;gap:6px;font-weight:600;min-width:0;unicode-bidi:plaintext}
@@ -432,19 +428,14 @@
 .otp-step [data-checklist] p+p{margin-top:9px;border-top:1px solid #ffffff17}
 .otp-step [data-checklist] span{flex:none;border:1px solid #ffffff23;border-radius:50px;background:#ffffff0c;padding:2px 7px;font-size:.83em;color:#bbc6d5}
 .otp-step [data-checklist] .done{color:#6ee7b7;background:#10b98112}
-.otp-step:is([data-state="ready_primary"],[data-state="expired_retryable"],[data-state="reset_pending_admin"],[data-state="busy_lock"]) .otp-inner{background:#ef8c211f;border-color:#f29a404d;color:#ffc578}
-.otp-step:is([data-state="expired_retryable"],[data-state="reset_pending_admin"],[data-state="busy_lock"]) [data-notice]{color:#ffd195}
+.otp-step:is([data-state="ready_primary"],[data-state="expired_retryable"],[data-state="busy_lock"]) .otp-inner{background:#ef8c211f;border-color:#f29a404d;color:#ffc578}
+.otp-step:is([data-state="expired_retryable"],[data-state="busy_lock"]) [data-notice]{color:#ffd195}
 .otp-step[data-state="expired_retryable"] [data-note]{color:#dfa65c}
-.otp-step:is([data-state="login_confirmed_reset_available"],[data-state="reset_approved_ready"]) .otp-inner{background:#10b9811c;border-color:#27c79a50}
-.otp-step:is([data-state^="login_confirmed"],[data-state="reset_approved_ready"]) [data-notice]{color:#49d3a5}
-.otp-step[data-state^="login_confirmed"] [data-note]{color:#83ceb7;border-top:1px solid #ffffff19;padding-top:9px;margin-top:5px}
-.otp-step[data-state="login_confirmed_final"] [data-note]{color:#f7ac43}
-.otp-step[data-state="reset_pending_admin"] [data-detail]{white-space:pre-line;padding:9px;border-radius:8px;border:1px solid #ffffff26;background:#ffffff10;color:#fff}
-.otp-step:is([data-state^="blocked"],[data-state="reset_rejected"],[data-state="expired_cooldown"],[data-state="reset_approval_expired"]) .otp-inner{background:#f43f5e14;border-color:#f43f5e44}
-.otp-step:is([data-state^="blocked"],[data-state="reset_rejected"],[data-state="expired_cooldown"]) [data-notice]{color:#ffafbf}
+.otp-step:is([data-state^="blocked"],[data-state="expired_cooldown"]) .otp-inner{background:#f43f5e14;border-color:#f43f5e44}
+.otp-step:is([data-state^="blocked"],[data-state="expired_cooldown"]) [data-notice]{color:#ffafbf}
 .otp-step button,.otp-step [data-review]{min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:7px 10px;border-radius:12px;font:inherit;font-weight:750;color:white;background:linear-gradient(112deg,#ff8f3c55,transparent 60%),#f47521;border:1px solid #ffb17560;box-shadow:inset 0 1px #ffffff21;cursor:pointer;transition:filter .18s}
 .otp-step button:enabled:hover{filter:brightness(1.09)}
-.otp-step button:disabled,.otp-step [data-refresh],.otp-step[data-state="login_confirmed_reset_available"] [data-request],.otp-step [data-review],.otp-step [data-reset-back],.otp-step .otp-proof-row button{background:#ffffff0c;border-color:#ffffff1e;box-shadow:none}
+.otp-step button:disabled,.otp-step [data-refresh],.otp-step[data-state="login_confirmed"] [data-request],.otp-step [data-review],.otp-step .otp-proof-row button{background:#ffffff0c;border-color:#ffffff1e;box-shadow:none}
 .otp-step button:disabled{cursor:not-allowed;color:#99a4b7}
 .otp-step [data-request]:before{--glyph:var(--action)}
 .otp-step [data-support]:before,.otp-step .otp-phone:before{--glyph:var(--chat)}
@@ -465,28 +456,9 @@
 .otp-step [data-copy-code]{padding-inline:14px}
 .otp-step [data-metadata],.otp-step [data-updated]{grid-column:1/-1}
 .otp-step [data-updated]{color:#65dbb3}
-.otp-step .otp-reset-form{display:grid;gap:12px}
-.otp-step .otp-reset-fields{overflow:hidden;padding:0}
-.otp-step .otp-reset-fields>*{padding:8px 11px;display:grid;gap:4px;color:#a3afc1;font-size:.93em}
-.otp-step .otp-reset-fields>*+*{border-top:1px solid #ffffff17}
-.otp-step .otp-reset-fields label:focus-within{background:#ffffff08}
-.otp-step .otp-reset-fields input:not([type=file]){width:100%;min-width:0;min-height:36px;padding:6px 9px;background:#080d19b0;color:white;font:inherit;border:1px solid #ffffff23;border-radius:7px;text-align:right}
-.otp-step .otp-phone{position:relative}
-.otp-step .otp-phone:before{position:absolute;bottom:18px;left:20px}
-.otp-step .otp-reset-fields .otp-proof-row,.otp-step .otp-proof-info,.otp-step [data-format]{display:flex;align-items:center;gap:6px}
-.otp-step [data-format]{flex-wrap:wrap;background:#8e82fa15;color:#ffb36f}
-.otp-step [data-format] span,.otp-step .otp-proof-info{flex:1}
-.otp-step [data-format] button,.otp-step .otp-proof-row button{min-width:36px;border-radius:7px;padding:4px 6px;font-weight:600}
-.otp-step [data-keep]{background:#ffffff14;border-color:#ffffff23}
-.otp-step [data-proof-remove]:before{--glyph:var(--trash)}
-.otp-step [data-proof-pick].attached:before{--glyph:var(--edit)}
-.otp-step .otp-proof-info img{width:32px;height:32px;border-radius:6px;cursor:zoom-in;object-fit:cover;order:-1}
-.otp-step .otp-proof-info:has(img:not([hidden])) svg{display:none}
-.otp-step .otp-proof-info:has(img:not([hidden])) span{color:#61d99f}
-.otp-step :is([data-reset-confirm],[data-reset-approval-consent]){display:flex;align-items:flex-start;gap:7px;font-size:.9em;color:#d1d8e2}
+.otp-step[data-state="login_confirmed"] :is(.otp-ready-checks,.otp-device,[data-description],header){display:none}
+.otp-step[data-state="login_confirmed"] [data-notice]{color:#65dbb3;font-weight:700}
 .otp-step input[type=checkbox],.credential-unlock-form .strict-consent input{width:16px;height:16px;min-height:16px;flex:none;accent-color:#f47521;margin:3px 0}
-.otp-step [data-reset-back]{justify-self:center;background:none;border:none;font-size:.86em;padding:0}
-.otp-step [data-proof-error]{color:#ff9bae}
 @container(max-width:300px){.otp-step [data-result]{grid-template-columns:1fr}.otp-step [data-value]{text-align:center}.otp-step .otp-device{flex-wrap:wrap}.otp-step [data-checklist] p{flex-wrap:wrap}.otp-step .otp-proof-row{flex-wrap:wrap}.otp-step .otp-proof-info{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.otp-step *,.otp-step [data-review]:before,.otp-step [data-refresh]:before{animation:none!important;transition:none!important}}
 @media(min-width:700px) and (max-width:1050px){
@@ -524,7 +496,7 @@
 #dashboard .details-columns :is(.vault-head,.activation-head)>div {width:100%}
 #dashboard .details-columns .otp-display span {height:clamp(48px,4.9vw,72px);border-radius:10px;background:#ffffff0b;border:1px solid #f47521c4;box-shadow:inset 0 0 10px #f4752112,0 0 8px #f4752119}
 #dashboard .otp-step [data-cancel-window] {background:#ffffff09;border:1px solid #ffffff21;color:#cbd5e1;box-shadow:none}
-#dashboard .otp-step [data-code-countdown] {grid-column:1/-1;font-variant-numeric:tabular-nums;color:#ffb579}
+#dashboard .otp-step [data-code-countdown] {grid-column:1/-1;font-variant-numeric:tabular-nums;color:#ffc68e;font-weight:800;text-align:center;padding:6px;border-radius:8px;background:#f475211c}
 #dashboard .details-secondary>* {grid-column:auto;align-self:stretch}
 #dashboard .details-secondary :is(h2,summary) {font-size:clamp(15px,1.3vw,19px);margin:0}
 #dashboard .session-log-head {margin-bottom:12px}
@@ -599,16 +571,16 @@
 .otp-step[data-state="ready_primary"] .otp-ready-checks {display:grid;gap:9px;color:#d6deea}
 .otp-ready-checks p:before {content:"✓";display:inline-grid;place-items:center;width:1.45em;height:1.45em;margin-inline-end:8px;background:#3fd496;color:#122c28;border-radius:50%;font-weight:bold}
 #dashboard .otp-step[data-state="ready_primary"] {display:flex;flex-direction:column}
-#dashboard .otp-step:is([data-state="ready_primary"],[data-state="error"],[data-state^="blocked"],[data-state="expired_retryable"],[data-state="login_confirmed_reset_available"]) [data-request] {
+#dashboard .otp-step:is([data-state="ready_primary"],[data-state="error"],[data-state^="blocked"],[data-state="expired_retryable"],[data-state="login_confirmed"]) [data-request] {
   margin-block-start:auto;background:linear-gradient(175deg,#ffffff26,#ffffff0b),#ffffff09;
   border-color:#ffffff30;box-shadow:inset 0 1px 2px #ffffff20;--action:var(--key)
 }
 #dashboard .otp-step[data-state="ready_primary"] [data-request]:before {color:#ff963e;--glyph:var(--gold-key);width:1.35em;height:1.35em}
 #dashboard .otp-step [data-request]:hover {border-color:#f47521}
-#dashboard .otp-step:is([data-state="error"],[data-state^="blocked"],[data-state="expired_retryable"],[data-state="login_confirmed_reset_available"]) [data-request]:before {--glyph:var(--sync);color:#ffc28b}
+#dashboard .otp-step:is([data-state="error"],[data-state^="blocked"],[data-state="expired_retryable"],[data-state="login_confirmed"]) [data-request]:before {--glyph:var(--sync);color:#ffc28b}
 #dashboard .otp-step:is([data-state="blocked_country"],[data-state="blocked_device_mismatch"],[data-state="blocked_browser"]) .otp-inner {background:linear-gradient(150deg,#ffad4c1c,#e8842010);border-color:#ffaa5055}
 #dashboard .otp-step:is([data-state="blocked_country"],[data-state="blocked_device_mismatch"],[data-state="blocked_browser"]) [data-notice] {color:#ffca89}
-#dashboard .otp-step:is([data-state^="login_confirmed"],[data-state^="reset_"]) [data-device]:before {content:"✓ ";color:#45d6a3}
+#dashboard .otp-step:is([data-state^="login_confirmed"]) [data-device]:before {content:"✓ ";color:#45d6a3}
 #dashboard .otp-step[data-state="ready_primary"] .otp-ribbon {display:none}
 #dashboard .otp-step[data-state="ready_primary"] .otp-inner {padding:14px;border:1px solid #ffffff20;background:#ffffff0e;border-radius:11px;text-align:center}
 #dashboard .otp-step[data-state="ready_primary"] [data-notice] {color:#f1f5f9}
@@ -657,6 +629,69 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
 html.opening-order:is([data-order-progress="search"],[data-order-progress="verify"],[data-order-progress="details"]) .anime-page > .service-shell {
   display:none;
 }
+/* The verified login and its document share one glass surface. */
+#dashboard .otp-column>.otp-step[data-state="login_confirmed"]{
+  --tone:#75edc2;gap:15px;isolation:isolate;border-radius:21px;flex:0 0 auto;
+  background:radial-gradient(ellipse at 90% -5%,#2dbd9b38,transparent 55%),
+    radial-gradient(ellipse at 0 96%,#f4752129,transparent 54%),
+    linear-gradient(145deg,#ffffff0c,#ffffff02 60%),#0d172bd6!important;
+  border:1px solid #d1e5ff36!important;
+  box-shadow:inset 0 1px #ffffff21,0 12px 38px #02061847!important;
+  -webkit-backdrop-filter:blur(24px) saturate(135%);backdrop-filter:blur(24px) saturate(135%);
+}
+#dashboard .otp-step[data-state="login_confirmed"] .otp-ribbon{transform:none;margin:0;gap:10px}
+#dashboard .otp-step[data-state="login_confirmed"] .otp-ribbon:before,
+#dashboard .otp-step[data-state="login_confirmed"] .otp-ribbon:after{display:block;opacity:.55;background:linear-gradient(90deg,currentColor,transparent)}
+#dashboard .otp-step[data-state="login_confirmed"] .otp-badge{
+  background:linear-gradient(165deg,#5dfbc422,#23da9e0d);color:var(--tone);
+  border:1px solid #78ffd94a;box-shadow:inset 0 1px #ffffff14;padding:5px 14px
+}
+#dashboard .otp-step[data-state="login_confirmed"] .otp-inner{
+  padding:0 4px;gap:7px;background:none;border:0;box-shadow:none;text-align:right
+}
+#dashboard .otp-step[data-state="login_confirmed"] [data-notice]{color:#f5fcff;font-size:1.06rem;line-height:1.65}
+#dashboard .otp-step[data-state="login_confirmed"] :is([data-detail],[data-note]){
+  display:flex;gap:8px;align-items:center;color:#d1ddeb;font-size:.88rem;line-height:1.65
+}
+#dashboard .otp-step[data-state="login_confirmed"] [data-detail]:before,
+#dashboard .otp-step[data-state="login_confirmed"] [data-note]:before,
+#dashboard .otp-step [data-download-proof]:before{
+  content:"";flex:none;width:17px;height:17px;background:#85e7d2;
+  -webkit-mask:var(--symbol) center/contain no-repeat;mask:var(--symbol) center/contain no-repeat
+}
+.otp-step [data-detail]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='5' y='2' width='14' height='20' rx='3'/%3E%3Cpath d='M10 18h4'/%3E%3C/svg%3E")}
+.otp-step [data-note]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E")}
+#dashboard .otp-step [data-login-record]:not([hidden]){
+  display:grid;grid-template-columns:44px minmax(0,1fr);gap:3px 12px;align-items:center;
+  text-align:right;padding:clamp(12px,4cqw,18px);border:1px solid #ffffff36;border-radius:16px;
+  background:linear-gradient(127deg,#ffffff18,#ffffff09 46%,#ffffff12),#ffffff04;
+  box-shadow:inset 0 1px #ffffff20,inset 0 -1px #ffffff06,0 6px 16px #0002;
+  -webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px)
+}
+#dashboard .otp-step [data-login-record]:before{
+  content:"";grid-row:1/3;align-self:center;width:44px;height:48px;border-radius:13px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffbe84' stroke-width='1.65' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM13 2v7h7M8 12h5M8 16l2.5 2.5L16 13'/%3E%3C/svg%3E") center/26px no-repeat,linear-gradient(145deg,#ffb06729,#fa762110);
+  box-shadow:inset 0 0 0 1px #ffbe802e,inset 0 1px #ffffff1c
+}
+#dashboard .otp-step [data-login-record] strong{font-size:1rem;color:#fff;line-height:1.55}
+#dashboard .otp-step [data-login-record] :is(span,small){color:#d2dbe7;font-size:.84rem;overflow-wrap:anywhere;line-height:1.6}
+#dashboard .otp-step [data-login-record] :is(small,span):empty{display:none}
+#dashboard .otp-step [data-login-record] small{grid-column:1/-1;text-align:center;margin-top:4px}
+#dashboard .otp-step [data-download-proof]{
+  grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:9px;
+  min-height:46px;margin-top:11px;padding:10px 8px;border-radius:12px;cursor:pointer;
+  border:1px solid #ffb16d80;color:#ffe5ca;font:inherit;font-size:.92rem;font-weight:700;
+  background:#a3460e;
+  box-shadow:inset 0 1px #ffffff21,0 3px 10px #12111a26
+}
+#dashboard .otp-step [data-download-proof]:before{
+  --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E");
+  background:#ffbd80;width:19px;height:19px
+}
+#dashboard .otp-step [data-download-proof]:hover{background-color:#ba5315;border-color:#ffc591}
+#dashboard .otp-step [data-download-proof]:focus-visible{outline:2px solid #ffd3a4;outline-offset:3px}
+#dashboard .otp-step [data-download-proof]:disabled{opacity:.72;cursor:progress}
+#dashboard .otp-step[data-state="login_confirmed"] [data-quota]{color:#becddd;font-size:.8rem;line-height:1.65}
 </style></head>
 <body class="service-page anime-page">
   <!--order-loading-->
@@ -713,7 +748,6 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           <span id="dashboardStatus">تم التنفيذ</span>
           <span>متبقي <bdi id="daysRemaining">—</bdi></span>
           <span class="strip-device">الجهاز الحالي: <bdi id="trustedDevice">—</bdi></span>
-          <span class="strip-reset">فرصة التصفير: <bdi id="resetAllowance" dir="ltr">—</bdi></span>
           <a id="quickRenewal" hidden target="_blank" rel="noopener noreferrer">تجديد الاشتراك ↺</a>
         </div></div>
         <ol class="portal-steps" aria-label="خطوات تفعيل الطلب"><li id="stepVault" class="is-current"><span class="step-number">01</span><span class="step-label">بيانات الحساب والملف</span></li><li id="stepDevice"><span class="step-number">02</span><span class="step-label">جهاز المشاهدة المعتمد</span></li><li id="stepOtp"><span class="step-number">03</span><span class="step-label">استلام كود الدخول</span></li></ol>
@@ -774,8 +808,15 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
                   <button type="button" class="mini" data-category="chromeos">Chromebook</button>
                   <button type="button" class="mini" data-category="linux">Linux</button>
                 </div>
-                <label for="customDeviceName">جهاز آخر</label>
-                <div class="custom-device"><input id="customDeviceName" name="deviceLabel" maxlength="100" placeholder="اكتب اسم الجهاز فقط" autocomplete="off"><button class="soft" type="submit">اختيار</button></div>
+                <label for="deviceFamily">فئة جهاز المشاهدة</label>
+                <select id="deviceFamily" required style="width:100%;padding:10px;background:#091324;color:white;border-radius:9px">
+                  <option value="">حدّد الفئة</option><option value="apple">Apple</option><option value="android">Android</option>
+                  <option value="tv">تلفزيون</option><option value="console">منصة ألعاب</option><option value="windows">Windows</option>
+                  <option value="linux">Linux</option><option value="chromeos">ChromeOS</option>
+                </select>
+                <label for="customDeviceName">جهاز آخر · الطراز والإصدار</label>
+                <div class="custom-device"><input id="customDeviceName" name="deviceLabel" required minlength="3" maxlength="80" placeholder="مثال: ايفون 16 برو 18.2" autocomplete="off"><button id="submitModel" class="soft" type="submit">مراجعة الاسم</button></div>
+                <label id="finalChoice" hidden><input id="finalCheck" type="checkbox"> أقرّ بأن هذا هو جهازي المعتمد نهائياً لهذا الطلب</label>
                 <p id="seatMessage" class="message" role="status"></p>
               </div>
             </form>
@@ -800,12 +841,11 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
             <div data-result hidden><bdi dir="ltr" data-value></bdi><button type="button" data-copy-code>نسخ الكود</button><small data-code-countdown role="timer"></small><small data-metadata></small><small data-updated hidden>تم تحديث الكود بأحدث رمز وصل</small></div>
           </div>
           <p class="otp-hint" data-hint>تُفتح هذه الخطوة تلقائياً فور فتح الخزنة واعتماد جهازك</p>
-          <form class="otp-reset-form" data-reset-form hidden><div class="otp-reset-fields"><label><span>اسم وموديل الجهاز</span><input name="device_name" maxlength="60" required autocomplete="off" placeholder="iPhone 15 Pro"></label><label><span>إصدار النظام</span><input name="os_version" maxlength="20" required autocomplete="off" placeholder="iOS 18.2"></label><div data-format hidden><span></span><button type="button" data-apply>اعتماد</button><button type="button" data-keep>إبقاء</button></div><label class="otp-phone"><span>رقم الواتساب للتواصل</span><input dir="ltr" pattern="[+]?[0-9]{8,15}" name="whatsapp_phone" inputmode="tel" required autocomplete="tel" placeholder="05xxxxxxxx"></label><div class="otp-proof-row"><div class="otp-proof-info"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg><span data-proof-label title="لقطة لتسجيل الخروج أو معلومات الجهاز">صورة إثبات (إجباري)</span><img data-proof-thumb role="button" tabindex="0" hidden alt="معاينة الإثبات"><small data-proof-size hidden></small></div><button type="button" data-proof-pick>رفع صورة</button><button type="button" data-proof-remove hidden aria-label="حذف الصورة"></button><input data-proof-input type="file" accept="image/jpeg,image/png,image/webp" hidden></div></div><small class="otp-proof-error" data-proof-error hidden role="alert"></small><label data-reset-confirm><input type="checkbox" required> أؤكد أنه نفس جهازي المعتمد وهذه محاولة التصفير الوحيدة بدون مقاعد إضافية</label><button type="submit" data-reset-submit disabled>إرسال طلب التصفير للإدارة</button><button type="button" data-reset-back>← رجوع</button></form><label data-reset-approval-consent hidden><input type="checkbox"> أوافق مجدداً على إقرار الدخول وأؤكد أن التصفير على نفس جهازي المعتمد</label>
+          <div data-login-record hidden></div>
           <button type="button" data-request disabled>مقفل لحين اعتماد الجهاز</button>
           <button type="button" data-refresh hidden>تحديث الحالة</button>
           <button type="button" data-cancel-window hidden>إلغاء نافذة الاستلام</button>
-          <p data-review hidden>جارٍ المراجعة • التحديث تلقائي كل 20 ثانية</p>
-          <button type="button" data-support hidden>التواصل مع الدعم</button><small data-quota></small><dialog class="otp-proof-lightbox" data-proof-dialog><img alt="صورة الإثبات المكبّرة"><button type="button">إغلاق</button></dialog></section>
+          <button type="button" data-support hidden>التواصل مع الدعم</button><small data-quota></small></section>
         </div>
         </div>
         <div id="crunchyExpiryLayer" class="crunchy-expiry-layer" hidden>
@@ -841,7 +881,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261221-refresh';
+    import { mountLoginRecord } from '/lib/proof-client.js';
+    import { mountOtp } from '/lib/otp-client.js?v=20261229-closure';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -1017,7 +1058,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         onReveal(details) { claimed = true; vaultConfirmedAt = Date.now(); updateCredentials(details); },
         onHide() {
           otpDetails=null;
-          if(deviceChoiceConfirmed&&['waiting','revealed','expired_retryable','busy_lock'].includes(document.querySelector('[data-otp-panel]').dataset.state)){
+          if(deviceChoiceConfirmed&&['waiting','revealed','expired_retryable','busy_lock','login_confirmed','confirmation_pending','confirmation_conflict'].includes(document.querySelector('[data-otp-panel]').dataset.state)){
             for(const id of ['accountEmail','profileName','profilePin'])$(id).textContent='—';
             return;
           }
@@ -1160,8 +1201,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     document.querySelector('[data-otp-panel]').addEventListener('otp-state',updatePortalSteps);
     function updatePortalSteps() {
       const otp=document.querySelector('[data-otp-panel]');
-      const finished=otp.dataset.state.startsWith('login_confirmed');
-      const current=!vaultConfirmedAt?1:!deviceChoiceConfirmed?2:finished?4:3;
+      const finished=otp.dataset.state==='login_confirmed';
+      const current=finished?4:!vaultConfirmedAt?1:!deviceChoiceConfirmed?2:3;
       document.querySelectorAll('.details-columns > .card,.details-columns > .otp-column').forEach((card,i)=>{
         card.classList.toggle('is-current',i+1===current);
         card.classList.toggle('is-done',i+1<current);
@@ -1181,7 +1222,13 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       const badge = $('geoBadge'), warning = $('networkWarning');
       const {country, registeredCountry, matches, networkRisk, sallaMatches} = order.geo_status || {};
       const {flag, name, accent} = networkCountryBadge(country);
-      $('geoCountryLabel').textContent = name ? flag + ' الموقع: ' + name : '🌐 الموقع: تعذّر تحديد البلد';
+      const report=order.session_proof;
+      $('geoCountryLabel').textContent='الموقع: '+(report?.location||'غير متاح');
+      let line=$('observedProof');
+      if(!line){line=document.createElement('div');line.id='observedProof';badge.after(line)}
+      line.style.cssText='flex-basis:100%;font-size:13px;line-height:1.9;white-space:pre-line';
+      line.textContent=report?((report.declared_device_normalized?'الجهاز المصرّح به 🔒 '+report.declared_device_normalized+'\n':'')+'السياق المرصود: '+report.observed_context+' · تأكيد الجلسة: '):'';
+      if(report){const mark=document.createElement('bdi');mark.className='hero-pill';mark.textContent=report.verdict;line.append(mark)}
       $('geoSallaMatch').hidden = !(name && !networkRisk && sallaMatches === true);
       badge.classList.toggle('has-country-accent', Boolean(accent));
       if (accent) badge.style.setProperty('--country-accent', accent);
@@ -1262,7 +1309,6 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           }
         } catch {}
       }
-      renderResetControls(order);
       $('credentialGate').hidden=!active||!ready||cooldown;
       $('credentialFields').hidden=true;
       if (pending) pending.hidden = active&&ready&&!cooldown;
@@ -1292,6 +1338,17 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       if (sessionLogToken !== token) { stopSessionLog(); stopSessionLog = mountSessionLog($('sessionActivity'), token, order.id); sessionLogToken = token; }
       stopCredentialReveal();
       prepareOtp(order);
+      if(seat?.step3&&!order.vault_frozen){
+        stopOtp();
+        const panel=document.querySelector('[data-otp-panel]');
+        panel.hidden=true;
+        const clear=mountLoginRecord(panel.parentElement,token,seat.step3,()=>{
+          panel.dataset.state='login_confirmed';
+          updatePortalSteps();
+        });
+        updatePortalSteps();
+        stopOtp=()=>{clear();panel.hidden=false;panel.dataset.state='locked'};
+      }
       if(order.vault_frozen)freezeVault(order.vault_message);
       else if(active&&ready&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details)},onHide:()=>{otpDetails=null;for(const id of ['accountEmail','profileName','profilePin'])$(id).textContent='—'}});
       else $('credentialGate').hidden=true;
@@ -1339,7 +1396,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         const text=reason+' رقم الطلب: '+orderData.order.order_number;
         window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');
       };
-      stopOtp=mountOtp(document,token,{allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
+      stopOtp=mountOtp(document,token,{...orderData.order.session_proof,order_number:orderData.order.order_number,profile_name:details.profile_name,allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
         const seat=orderData.order.streaming_seat;
         if(seat&&!seat.verified){seat.verified=true;renderSeat(seat)}
       });
@@ -1382,7 +1439,6 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       try { sessionStorage.removeItem(draftKey()); } catch {}
       $('deviceConfirmStatus').textContent='اضغط «اعتماد الجهاز المختار» لتأكيد '+label+'.';
       renderSeat(orderData.order.streaming_seat);
-      renderResetControls(orderData.order);
       updateDeviceConfirmButton();
       updatePortalSteps();
     }
@@ -1409,21 +1465,36 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     $('devicePresets').onclick=event=>{
       const preset=event.target.closest('button[data-category]');
       if (!preset) return;
-      chooseDevice('other',preset.dataset.category,preset.textContent.trim());
-      picker.close();
+      $('deviceFamily').value=preset.dataset.category;
+      $('customDeviceName').value=preset.textContent.trim()+' ';
+      resetPreview();$('customDeviceName').focus();
     };
-    $('seatForm').onsubmit=event=>{
+    const submitModel=$('submitModel');
+    let reviewed=null,previewTicket=null;
+    function resetPreview(){
+      reviewed=null;previewTicket=null;$('finalChoice').hidden=true;$('finalCheck').checked=false;submitModel.textContent='مراجعة الاسم';$('seatMessage').textContent='';
+    }
+    $('customDeviceName').oninput=$('deviceFamily').onchange=resetPreview;
+    $('seatForm').onsubmit=async event=>{
       event.preventDefault();
-      const name=$('customDeviceName').value.trim().replace(/[<>]/g,'');
-      if(!name){$('seatMessage').textContent='اكتب اسم الجهاز أولًا.';return}
-      const category=/iphone|ipad|apple|mac|آيفون|آيباد|ايفون/i.test(name)?'apple':
-        /xbox|playstation|ps[345]|بلايستيشن/i.test(name)?'console':
-        /tv|television|webos|tizen|شاشة|تلفاز/i.test(name)?'tv':
-        /android|galaxy|pixel|xiaomi|أندرويد|اندرويد/i.test(name)?'android':
-        /windows|ويندوز/i.test(name)?'windows':/chromebook|chromeos/i.test(name)?'chromeos':
-        /linux|ubuntu/i.test(name)?'linux':'other';
-      chooseDevice('other',category,name);
-      picker.close();
+      const label=$('customDeviceName').value.trim(),category=$('deviceFamily').value;
+      if(!category||label.length<3||label.length>80)return;
+      if(reviewed){
+        if(!$('finalCheck').checked){$('seatMessage').textContent='أكّد الإقرار لاعتماد '+reviewed;return}
+        chooseDevice('other',category,reviewed);
+        deviceChoice.raw=label;deviceChoice.preview_ticket=previewTicket;picker.close();return;
+      }
+      submitModel.disabled=true;
+      try{
+        const headers=await bindingHeaders(token,{'content-type':'application/json'});
+        const result=await fetch('/api/public/track?_route=verify-otp-device&token='+encodeURIComponent(token),{method:'POST',headers,
+          body:JSON.stringify({preview:true,device_label:label,device_category:category})});
+        const data=await result.json();
+        if(!result.ok||!data.normalized)throw Error(data.message||'تعذّر التحقق من الجهاز');
+        if(label!==$('customDeviceName').value.trim()||category!==$('deviceFamily').value)return;
+        previewTicket=data.preview_ticket;reviewed=data.normalized;$('seatMessage').textContent='راجع الطراز قبل الاعتماد: '+reviewed;
+        $('finalChoice').hidden=false;submitModel.textContent='اختيار';
+      }catch(e){$('seatMessage').textContent=e.message}finally{submitModel.disabled=false}
     };
     $('confirmDevice').onclick=async()=>{
       if ($('confirmDevice').disabled || !deviceChoice) return;
@@ -1431,7 +1502,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         $('confirmDevice').disabled=true;
         try{
           const headers=await bindingHeaders(token,{'content-type':'application/json'});
-          const response=await fetch('/api/public/track?_route=verify-otp-device&token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({device_category:deviceChoice.category,device_label:deviceChoice.label})});
+          const response=await fetch('/api/public/track?_route=verify-otp-device&token='+encodeURIComponent(token),{method:'POST',headers,body:JSON.stringify({device_category:deviceChoice.category,mode:deviceChoice.mode,device_label:deviceChoice.raw||deviceChoice.label,normalized:deviceChoice.label,preview_ticket:deviceChoice.preview_ticket,final_confirmed:Boolean(deviceChoice.raw)})});
           const result=await response.json();
           if(!response.ok||result.status!=='ok')throw new Error(result.message||'تعذر اعتماد الجهاز.');
           orderData.order.streaming_seat={...orderData.order.streaming_seat,category:deviceChoice.category,name:deviceChoice.label};
@@ -1444,21 +1515,9 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       }
       $('deviceConfirmStatus').textContent='تم اختيار '+deviceChoice.label+' ✓ افتح البيانات وأكّد الإقرار. يُحفظ الجهاز عند فتح نافذة الكود.';
       renderSeat(orderData.order.streaming_seat);
-      renderResetControls(orderData.order);
       updateDeviceConfirmButton();
       updatePortalSteps();
     };
-    function resetAllowance(state) {
-      const limit = Number.isInteger(state?.limit) && state.limit > 0 ? state.limit : 1;
-      const used = Number.isInteger(state?.used) ? Math.min(limit, Math.max(0, state.used)) : 0;
-      return { limit, used, remaining: Math.max(0, limit - used) };
-    }
-    function renderResetControls(order) {
-      const { remaining, limit } = resetAllowance(order.same_device_reset);
-      const counter = remaining + '/' + limit;
-      $('resetAllowance').textContent = counter;
-      $('resetAllowance').setAttribute('aria-label', remaining + ' من ' + limit + ' فرص تصفير متبقية');
-    }
     function renderViolations(violations) {
       const count = violations?.count;
       const entries = violations?.recent || [];
@@ -1521,7 +1580,6 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         document.querySelector('[data-otp-panel]').hidden=true;
         $('dashboardStatus').textContent='منتهي الصلاحية';
         $('daysRemaining').textContent='0 يوم';
-        $('resetAllowance').textContent='مقفل';
         if (!previous) $('geoBadge').hidden=true;
         $('crunchyExpiryLayer').hidden=false;
         $('crunchyExpiryCard').focus();

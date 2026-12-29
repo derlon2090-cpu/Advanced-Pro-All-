@@ -9,6 +9,12 @@
     },
     "api/public/lookup.js": {
       "includeFiles": "public/*.html"
+    },
+    "api/admin/operations.js": {
+      "includeFiles": "node_modules/{pdfkit/js/data/**,@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff}"
+    },
+    "api/public/track.js": {
+      "includeFiles": "node_modules/{pdfkit/js/data/**,@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff}"
     }
   },
   "headers": [

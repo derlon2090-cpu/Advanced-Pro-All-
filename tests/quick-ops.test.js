@@ -37,10 +37,16 @@ test('health checks require database, verified worker edge and recent radar hear
     const healthy = await systemHealth({ fetcher, now });
     assert.equal(healthy.ok, true);
     const stale = await systemHealth({ fetcher:async url => url.includes('email_accounts')
-      ? { ok:true, json:async () => [{ health_checked_at:new Date(now - 20 * 60000).toISOString() }] }
+      ? { ok:true, json:async () => [{ health_checked_at:new Date(now - 375 * 60000 - 1).toISOString() }] }
       : fetcher(url), now });
     assert.equal(stale.ok, false);
     assert.equal(stale.checks.mail.ok, false);
+    for(const [age,failures,ok] of [[20,0,true],[375,0,true],[5,1,false],[-1,0,false]]){
+      const result = await systemHealth({fetcher:async url => url.includes('email_accounts')
+        ? {ok:true,json:async()=>[{health_checked_at:new Date(now-age*60000).toISOString(),imap_fail_count:failures}]}
+        : fetcher(url),now});
+      assert.equal(result.checks.mail.ok,ok);
+    }
   } finally {
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
     if (oldKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = oldKey;
