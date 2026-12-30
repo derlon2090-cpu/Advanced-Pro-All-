@@ -3,6 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { ImapFlow } from 'imapflow';
+import { encryptImapSecret } from '../lib/gmail-imap.js';
 import crunchyroll from '../api/public/crunchyroll.js';
 import track from '../api/public/track.js';
 import { otpConsent, mailEvidence, publicOtp, detectBrowserAttempt } from '../lib/otp-gate.js';
@@ -176,8 +178,16 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   await pg.exec(await readFile(new URL('20261221210000_session_proof.sql',migrations),'utf8'));
   await pg.exec(await readFile(new URL('20261221220000_manual_login_attempt.sql',migrations),'utf8'));
   const delivery=async data=>call('mail',null,data);
+  let imapFixture;
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
+    if(imapFixture && table==='email_accounts')return Response.json([imapFixture]);
+    if(imapFixture && table==='record_otp_imap_sync'){
+      const d=JSON.parse(opts.body);
+      await pg.query('select record_otp_imap_sync($1,$2,$3,$4,$5,$6,$7)',
+        [d.p_order,d.p_account,d.p_started,d.p_status,d.p_rejection,d.p_received,d.p_result]);
+      return new Response(null,{status:204});
+    }
     if(table==='take_public_rate_limit')return Response.json(true);
     if(table==='orders')return Response.json([{...(await pg.query('select * from orders where id=$1',[orderId])).rows[0],
       account_assignments:[{email_account_id:accountId,status:'active',email_accounts:account}]}]);
@@ -199,6 +209,71 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,400);
   for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
+  await context.test('Gmail Sign-in Code → poll-otp → SQL gate rejects pre-intent, approves matching mail and deduplicates',async t=>{
+    const oldKey=process.env.IMAP_ENCRYPTION_KEY;
+    process.env.IMAP_ENCRYPTION_KEY='b'.repeat(64);
+    t.after(async()=>{
+      imapFixture=undefined;
+      if(oldKey===undefined)delete process.env.IMAP_ENCRYPTION_KEY;
+      else process.env.IMAP_ENCRYPTION_KEY=oldKey;
+      await pg.exec('rollback');
+    });
+    const sql=await readFile(new URL('20261229170000_otp_closure.sql',migrations),'utf8');
+    await pg.exec(sql.replace(/commit;\s*$/i,''));
+    await pg.exec('alter table email_accounts add column last_imap_error text');
+    const migration=await readFile(new URL('20261230120000_otp_imap_diagnostics.sql',migrations),'utf8');
+    await pg.exec(migration.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
+    const diagnostic=async()=> (await pg.query('select otp_imap_diagnostic($1) d',[orderId])).rows[0].d;
+    assert.equal((await diagnostic()).link_error,'no_imap_link');
+    assert.equal((await pg.query("select has_function_privilege('authenticated','otp_imap_diagnostic(uuid)','execute') allowed")).rows[0].allowed,false);
+    assert.equal((await pg.query("select has_table_privilege('anon','otp_imap_state','select') allowed")).rows[0].allowed,false);
+    imapFixture={id:accountId,mailbox_alias:'fixture@gmail.com',service_type:'crunchyroll',is_active:true,
+      imap_app_password_enc:encryptImapSecret('testpasswordonly')};
+    await pg.query("update email_accounts set mailbox_alias=$1,imap_app_password_enc=$2",
+      [imapFixture.mailbox_alias,imapFixture.imap_app_password_enc]);
+    await pg.exec("update orders set locked_device_fingerprint_hash=repeat('b',64); update account_assignments set profile_number=2");
+    assert.equal((await api('vault-reveal',accept)).code,200);
+    assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone',normalized:'iPhone',final_confirmed:true})).body.status,'ok');
+    const window=(await api('request-otp')).body;
+    assert.equal(window.status,'waiting');
+    let uid=1,arrival=new Date(Date.parse(window.window_started_at)-20000);
+    const subject='Your Crunchyroll Sign-in Code: 775031',sender='hello@mail.crunchyroll.com';
+    assert.equal(trustedSender(sender,sender),true);
+    const text='Device: iOS\r\nLocation: Riyadh, SA';
+    assert.equal(classifyOtpMail({subject,text}).otp_code,'775031');
+    assert.equal(classifyOtpMail({subject}).drop_reason,'device_or_location_missing');
+    assert.equal(classifyOtpMail({subject,text:text+'\nVerification code: 123456'}).drop_reason,'otp_code_conflict');
+    for(const name of ['connect','logout','close'])t.mock.method(ImapFlow.prototype,name,async()=>{});
+    t.mock.method(ImapFlow.prototype,'getMailboxLock',async()=>({release(){}}));
+    t.mock.method(ImapFlow.prototype,'search',async()=>[uid]);
+    t.mock.method(ImapFlow.prototype,'fetch',async function*(){
+      yield {uid,internalDate:arrival,source:Buffer.from([
+        'From: Crunchyroll <'+sender+'>','Subject: '+subject,'Message-ID: <fixture-'+uid+'@example.test>','',text
+      ].join('\r\n'))};
+    });
+    const early=(await api('poll-otp')).body;
+    assert.equal(early.status,'waiting');
+    assert.equal(early.code,'MAIL_FRESH_REQUIRED');
+    assert.doesNotMatch(JSON.stringify(early),/775031|outside_window|imap|sealed/i);
+    assert.equal((await diagnostic()).rejection_reason,'outside_window');
+    uid++;
+    arrival=new Date();
+    const active=(await api('poll-otp')).body;
+    assert.equal(active.otp_code,'775031');
+    const accepted=await diagnostic();
+    assert.equal(accepted.sync_status,'ok');
+    assert.equal(accepted.parsed_result,'approved');
+    assert.ok(Number.isFinite(Date.parse(accepted.parsed_at)));
+    assert.equal(Date.parse(accepted.parsed_received_at),arrival.getTime());
+    assert.doesNotMatch(JSON.stringify(accepted),/775031|fixture|imap:v1|sealed|otp_code/);
+    await api('poll-otp');
+    const repeat=await diagnostic();
+    assert.equal(repeat.rejection_reason,'already_linked');
+    assert.equal(repeat.parsed_result,'approved');
+    assert.equal(repeat.parsed_at,accepted.parsed_at);
+    await pg.exec('update account_assignments set released_at=now()');
+    assert.equal((await diagnostic()).link_error,'order_mismatch');
+  });
   await context.test('bound vault → locked declaration → receipt and display → healthy expiry → single-seat CMS and QR',async t=>{
     const sql=await readFile(new URL('20261229170000_otp_closure.sql',migrations),'utf8');
     await pg.exec(sql.replace(/commit;\s*$/i,''));

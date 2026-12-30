@@ -54,6 +54,46 @@ test('additional admins have the same trusted-device sessions and lose access wh
   }
 });
 
+test('only the primary admin can read scrubbed IMAP diagnostics in an order log',async t=>{
+  for(const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test',
+    ADMIN_EMAILS:'owner@example.com,staff@example.com',ADMIN_SESSION_SECRET:'test-session',DEVICE_BINDING_SECRET:'test-device'})){
+    const old=process.env[key];process.env[key]=value;
+    t.after(()=>old===undefined?delete process.env[key]:process.env[key]=old);
+  }
+  const orderId='11111111-1111-4111-8111-111111111111';
+  let reads=0;
+  t.mock.method(globalThis,'fetch',async(input,options)=>{
+    const table=new URL(input).pathname.split('/').pop();
+    if(table==='check_admin_owner_device')return Response.json('trusted');
+    if(table==='check_admin_login_block')return Response.json(false);
+    if(table==='orders')return Response.json([{order_number:'22'}]);
+    if(table==='otp_imap_diagnostic'){
+      reads++;
+      assert.deepEqual(JSON.parse(options.body),{p_order:orderId});
+      return Response.json({sync_status:'auth_failed',rejection_reason:'auth_failed',
+        parsed_received_at:'2026-12-29T12:00:00Z',health_error:'private-error 775031',sealed:'private',otp_code:'775031'});
+    }
+    return Response.json([]);
+  });
+  const trusted=trustedAdminBrowser();
+  for(const [email,owner] of [['staff@example.com',false],['owner@example.com',true]]){
+    const signed=responseStub(),res=responseStub();
+    setSession(signed,{email,deviceHash:trusted.deviceHash});
+    const headers={host:'waleed.advpro.app','x-vercel-forwarded-for':'203.0.113.9',
+      cookie:trusted.cookie+'; '+signed.getHeader('set-cookie').split(';')[0]};
+    await operations({method:'GET',headers,query:{_route:'otp-admin',orderId}},res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.getHeader('Cache-Control'),'private, no-store');
+    assert.equal(Object.hasOwn(res.body,'imap'),owner);
+    assert.equal(reads,Number(owner));
+    if(owner){
+      assert.equal(res.body.imap.rejection_reason,'auth_failed');
+      assert.equal(res.body.imap.parsed_received_at,'2026-12-29T12:00:00.000Z');
+    }
+    assert.doesNotMatch(JSON.stringify(res.body),/private|775031|sealed|otp_code/);
+  }
+});
+
 test('manual Crunchyroll orders encrypt legacy inventory and retry the rolled-back assignment', async context => {
   const settings = {
     SUPABASE_URL: 'https://database.example', SUPABASE_SERVICE_ROLE_KEY: 'test-service',

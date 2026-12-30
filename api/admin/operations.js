@@ -16,6 +16,7 @@ import { syncProductLoyaltyPointsToSalla } from '../../lib/salla-loyalty-badge.j
 import { handleAdminLoyalty, handleSallaPointsSync } from '../../lib/admin-loyalty.js';
 import { gate } from '../../lib/otp-gate.js';
 import { primaryAdminEmail, authenticatedAdmin, clearSession, appendCookie, adminSessionAge } from '../../lib/admin-auth.js';
+import { readImapDiagnostic } from '../../lib/otp-diagnostics.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
 import { sendRenewalEmail } from '../../lib/renewal-email.js';
@@ -281,6 +282,7 @@ export default async function handler(request, response) {
   }
   if(request.query?._route==='otp-reset-decision')return response.status(410).json({code:'ROUTE_REMOVED'});
   if (request.query?._route==='otp-admin') {
+    response.setHeader('Cache-Control','private, no-store');
     const owner=admin.email===primaryAdminEmail();
     const id=request.query.orderId;
     if(id && !uuid(id))return response.status(400).json({message:'رقم غير صالح'});
@@ -295,7 +297,8 @@ export default async function handler(request, response) {
         const last=rows.find(x=>x.action==='session_correlation')?.metadata;
         order.proof_summary=proofSummary(order.order_number,{...last,verdict:order.proof_verdict,decision_reason:order.proof_reason});
       }
-      return response.status(200).json({owner,rows,summary:order});
+      const imap=owner && id && order ? await readImapDiagnostic(db,id) : undefined;
+      return response.status(200).json({owner,rows,summary:order,...(imap && {imap})});
     }
     if(request.method==='POST'&&id&&request.body?.action==='logout_link'){
       const result=await db('orders?select=id,tracking_token,device_bind_token_hash,locked_device_fingerprint_hash&id=eq.'+id+'&service_type=eq.crunchyroll&limit=1');

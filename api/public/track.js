@@ -247,11 +247,16 @@ export default async function handler(request, response) {
   }
 
   const assignments = Array.isArray(order.account_assignments) ? order.account_assignments : order.account_assignments ? [order.account_assignments] : [];
-  const assignment = assignments.find(item => !item.released_at);
+  const unreleased = assignments.filter(item => !item.released_at);
+  const crunchyroll = isCrunchyrollOrder(order) || order.service_type==='crunchyroll';
+  // The mail gate binds a single current seat. Never guess between two live links.
+  const seats = crunchyroll ? unreleased.filter(item => !['expired','revoked'].includes(item.status)
+    && (!item.customer_expires_at || Date.parse(item.customer_expires_at)>Date.now())) : unreleased;
+  const assignment = crunchyroll && seats.length!==1 ? undefined : seats[0];
   const assignedAccountRaw=assignment?.email_accounts;
   const assignedAccount=Array.isArray(assignedAccountRaw)?assignedAccountRaw[0]:assignedAccountRaw;
   const accountMode=assignedAccount?.account_mode==='private'?'private':'shared';
-  const streaming = isCrunchyrollOrder(order) || order.service_type==='crunchyroll' || assignedAccount?.service_type==='crunchyroll';
+  const streaming = crunchyroll || assignedAccount?.service_type==='crunchyroll';
   const otp = streaming || assignedAccount?.auth_mode==='otp' || order.auth_mode==='otp' || order.product_auth_mode==='otp';
   delete order.product_auth_mode;
   if(otp){delete order.password;delete order.account_password;}
@@ -322,7 +327,7 @@ export default async function handler(request, response) {
       if(!['waiting','approved','allowed_with_note','revealed','confirmation_pending'].includes(current.status) ||
         Date.parse(current.server_now)-Date.parse(current.window_started_at)>600000) return current;
       const sync=await syncAccountImapIfDue(database,assignment.email_account_id,{
-        start:current.window_started_at,now:current.server_now,observed:context.observed_family
+        orderId:order.id,start:current.window_started_at,now:current.server_now,observed:context.observed_family
       });
       // Re-read after a mailbox scan, including rejected messages or a concurrent webhook.
       const latest=sync.synced ? await poll() : current;

@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {lookbackSeconds,earlyMailReason,mailDiagnostic,waitHint,signedSeconds} from '../lib/otp-diagnostics.js';
 import {proofSummary,evidenceTiming} from '../lib/proof-report.js';
 import {publicOtp,sendOtp} from '../lib/otp-gate.js';
-import {syncAccountImapIfDue} from '../lib/gmail-imap.js';
+import {encryptImapSecret,syncAccountImapIfDue} from '../lib/gmail-imap.js';
+import {ImapFlow} from 'imapflow';
 
 const start='2026-12-30T00:01:40.000Z',now='2026-12-30T00:01:42.000Z';
 const event={start,now,received:'2026-12-30T00:01:20.000Z',family:'apple',observed:'apple'};
@@ -62,7 +63,7 @@ test('wait hints distinguish incomplete scans, rejected metadata and a clean emp
   for(const reason of ['imap_sync_failed','decrypt_failed','heartbeat_failed','partial_scan']){
     assert.equal(await waitHint(null,{synced:reason==='partial_scan'||reason==='heartbeat_failed',reason},scope),'MAIL_SYNC_DELAYED');
   }
-  for(const reason of ['device_or_location_missing','otp_regex_miss']) {
+  for(const reason of ['device_or_location_missing','otp_regex_miss','otp_code_conflict']) {
     for(const ingested of [0,1]) {
       assert.equal(await waitHint(null,{synced:true,ingested,reason},scope),undefined);
     }
@@ -92,6 +93,35 @@ test('failed decryption never appears as a successful reveal or leaks encrypted 
   assert.equal(logs[0][1].reason,'decrypt_failed');
   assert.doesNotMatch(JSON.stringify([logs,output]),/private|invalid-secret|sealed|otp_code/);
   assert.equal(publicOtp({status:'revealed'}).status,'revealed');
+});
+test('poll IMAP reports exact link, decryption and authentication failures without provider text',async t=>{
+  const logs=capture(t),old=process.env.IMAP_ENCRYPTION_KEY;
+  t.after(()=>old===undefined?delete process.env.IMAP_ENCRYPTION_KEY:process.env.IMAP_ENCRYPTION_KEY=old);
+  process.env.IMAP_ENCRYPTION_KEY='c'.repeat(64);
+  const account={id:'e2458fd0-815b-4fc6-bd2a-6949d4c0d734',mailbox_alias:'fixture@gmail.com',
+    service_type:'crunchyroll',is_active:true};
+  const saved=[];
+  const db=async(path,options)=>{
+    if(path==='rpc/record_otp_imap_sync'){
+      saved.push(JSON.parse(options.body));
+      return new Response(null,{status:204});
+    }
+    return Response.json([account]);
+  };
+  t.mock.method(ImapFlow.prototype,'connect',async()=>{
+    throw Object.assign(Error('private 775031'),{authenticationFailed:true});
+  });
+  for(const method of ['logout','close'])t.mock.method(ImapFlow.prototype,method,async()=>{});
+  for(const [value,reason] of [[null,'no_imap_link'],['bad-envelope','decrypt_failed'],
+    [encryptImapSecret('secret-value'),'auth_failed']]){
+    account.imap_app_password_enc=value;
+    const result=await syncAccountImapIfDue(db,account.id,scope);
+    assert.equal(result.reason,reason);
+    assert.equal(saved.at(-1).p_rejection,reason);
+    assert.equal(saved.at(-1).p_status,reason);
+    assert.equal(await waitHint(db,result,scope),'MAIL_SYNC_DELAYED');
+  }
+  assert.doesNotMatch(JSON.stringify([logs,saved]),/775031|fixture|private|secret-value|imap:v1|bad-envelope/);
 });
 test('proof report separates signed receipt delta from provider confirmation and preserves verdicts',async()=>{
   const data={session_intent_at:'2026-12-30T00:01:40.250100Z',otp_received_at:'2026-12-30T00:01:20.001001Z',

@@ -488,9 +488,24 @@ document.addEventListener('DOMContentLoaded',function(){
       unsolicited_otp_attempt:'طلب كود خارج البوابة',unsolicited_hijack_attempt:'تغيير حساب خارج البوابة',
       crunchyroll_vault_consent:'إقرار الخزنة',otp_exceptional_reset:'تصفير إداري استثنائي',otp_unfreeze:'فك التجميد',login_confirmed:'تأكيد الدخول',device_mismatch_otp:'حجب لجهاز مختلف',reset_device_mismatch:'رفض تصفير على جهاز مختلف'};
     try{
-      const {rows,owner,summary}=await api(url);
+      const {rows,owner,summary,imap}=await api(url);
       if(!section.isConnected)return;
       section.innerHTML='<h3>Crunchyroll · '+(view==='policy'?'سياسة الدخول بالكود':id?'سجل أكواد الدخول':'تنبيهات الدخول ومحاولات طلب كود خارج البوابة')+'</h3>';
+      if(id&&owner&&imap){
+        const diagnostic=document.createElement('div');
+        diagnostic.className='ap-detail';
+        const line=(label,time,value)=>{
+          const row=document.createElement('div'),code=document.createElement('bdi');
+          row.textContent=label+(time?' · '+fmt(time):'')+' · ';
+          code.dir='ltr';code.textContent=value||'—';row.append(code);diagnostic.append(row);
+        };
+        line('آخر مزامنة IMAP',imap.sync_at,imap.sync_status);
+        line('قراءة آخر كود',imap.parsed_at,imap.parsed_result);
+        if(imap.parsed_received_at)line('وصول الرسالة إلى Gmail',null,fmt(imap.parsed_received_at));
+        line('سبب الرفض في آخر فحص',null,imap.rejection_reason);
+        line('فحص اتصال البريد',imap.health_at,imap.health_error||(imap.health_at?'ok':null));
+        section.append(diagnostic);
+      }
       if(id&&summary){const status=document.createElement('p');status.className='ap-row-actions';status.textContent='الدخول الأساسي: '+(summary.primary_login_used?'مكتمل ✓':'بانتظار')+(Date.parse(summary.login_grant_until)>Date.now()?' · إذن دخول متاح حتى '+fmt(summary.login_grant_until):'')+' · جهاز Crunchyroll: '+(summary.verified_crunchyroll_client||'بانتظار التأكيد');section.append(status)}
       if(id&&summary){
         const manage=document.createElement('button');manage.className='ap-btn';manage.textContent='إدارة الدخول ورابط التعويض';
