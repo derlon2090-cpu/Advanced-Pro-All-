@@ -12,10 +12,7 @@ const sha=value=>createHash('sha256').update(value).digest('hex');
 const bytes=await sharp({create:{width:120,height:90,channels:3,background:'#f15b29'}}).png().toBuffer();
 const image='data:image/png;base64,'+bytes.toString('base64');
 const bits='10'.repeat(32);
-const setup=`
-  create role anon;
-  create role authenticated;
-  create role service_role;
+const scheduler=`
   create schema cron;
   create schema net;
   create table cron.jobs(name text primary key, spec text, command text);
@@ -25,6 +22,11 @@ const setup=`
   create table net.sent(url text,headers jsonb,body jsonb);
   create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int)
     returns void language sql as $$insert into net.sent values($1,$2,$3)$$;
+`;
+const setup=`
+  create role anon;
+  create role authenticated;
+  create role service_role;
   create table orders(id uuid primary key);
   create table compensation_requests (
     id uuid primary key default gen_random_uuid(), order_id uuid not null references orders on delete cascade,
@@ -47,7 +49,12 @@ const setup=`
 const install=async t=>{
   const pg=new PGlite();
   t.after(()=>pg.close());
+  // The full application test suite also applies every migration on a bare
+  // PostgreSQL instance. Exercise this path before adding the scheduling stubs.
   await pg.exec(setup);
+  await pg.exec(sql);
+  assert.equal((await pg.query("select to_regnamespace('cron') is null as bare")).rows[0].bare,true);
+  await pg.exec(scheduler);
   await pg.exec(sql);
   await pg.exec(sql);
   await pg.exec(`

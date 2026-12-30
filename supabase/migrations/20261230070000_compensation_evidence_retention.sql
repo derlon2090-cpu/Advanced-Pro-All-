@@ -215,9 +215,19 @@ revoke all on function public.remember_compensation_proof(),public.check_retaine
 grant execute on function public.claim_evidence_hash_job(uuid),public.complete_evidence_hash(uuid,text,text,bit)
   to service_role;
 
--- Named pg_cron jobs are replaced on repeated installation. These extensions
--- are already installed on the linked project. Missing dependencies fail atomically.
-select cron.schedule('advpro-proof-fingerprints','*/15 * * * *','select public.queue_missing_evidence_hashes()');
-select cron.schedule('advpro-proof-retention','17 * * * *','select public.purge_closed_compensation_images()');
+-- Named jobs are updated in place on repeat installation. Embedded Postgres
+-- may have no scheduler. Make disabled scheduling explicit in such environments.
+do $jobs$
+begin
+  if to_regnamespace('cron') is null then
+    raise warning 'pg_cron is unavailable. No image jobs scheduled. Enable pg_cron and pg_net and rerun this migration.';
+    return;
+  end if;
+  if to_regnamespace('net') is null then
+    raise exception 'Enable pg_net before scheduling compensation evidence retention';
+  end if;
+  perform cron.schedule('advpro-proof-fingerprints','*/15 * * * *','select public.queue_missing_evidence_hashes()');
+  perform cron.schedule('advpro-proof-retention','17 * * * *','select public.purge_closed_compensation_images()');
+end $jobs$;
 notify pgrst,'reload schema';
 commit;
