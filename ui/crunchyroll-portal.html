@@ -883,7 +883,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
               <p>1. فتح الخزنة والموافقة على الإقرار <span>غير مكتمل</span></p>
               <p>2. اعتماد جهاز المشاهدة <span>بانتظار الاعتماد</span></p>
             </div>
-            <p data-sync role="status" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10" opacity=".2"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg><span data-sync-text></span><small>الفحص تلقائي كل 3 ثوانٍ</small></p>
+            <p data-sync role="status" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10" opacity=".2"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg><span data-sync-text></span><small>تتحدّث حالة الطلب تلقائيًا</small></p>
             <progress aria-label="الوقت المتبقي" max="180" data-progress hidden></progress>
             <p data-notice role="status"></p><small data-detail></small><small data-note></small>
             <div data-result hidden><bdi dir="ltr" data-value></bdi><button type="button" data-copy-code>نسخ الكود</button><small data-code-countdown role="timer"></small><small data-metadata></small><small data-updated hidden>تم تحديث الكود بأحدث رمز وصل</small></div>
@@ -930,7 +930,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261230-context';
+    import { mountOtp } from '/lib/otp-client.js?v=20261230-wait2';
     import { mountDeviceContext } from '/lib/crunchyroll-context.js';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
@@ -1442,7 +1442,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           return;
         }
         const status=document.querySelector('[data-otp-panel]').dataset.state;
-        const reason=status==='confirmation_timeout'?'وصلني الكود ولم يتحدث تأكيد الدخول.':status==='expired_cooldown'?'لم يصل كود الدخول بعد محاولتين.':status==='blocked_browser'?'وصلني تنبيه دخول من متصفح وأحتاج مراجعة النشاط.':'أحتاج مساعدة في استلام كود الدخول.';
+        const reason=status==='waiting'?'ما زلت بانتظار التحقق في بوابة الأنمي.':status==='confirmation_timeout'?'وصلني الكود ولم يتحدث تأكيد الدخول.':status==='expired_cooldown'?'لم يصل كود الدخول بعد محاولتين.':status==='blocked_browser'?'وصلني تنبيه دخول من متصفح وأحتاج مراجعة النشاط.':'أحتاج مساعدة في استلام كود الدخول.';
         const text=reason+' رقم الطلب: '+orderData.order.order_number;
         window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');
       };

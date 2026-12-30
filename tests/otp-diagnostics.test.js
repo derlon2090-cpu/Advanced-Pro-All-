@@ -62,8 +62,12 @@ test('wait hints distinguish incomplete scans, rejected metadata and a clean emp
   for(const reason of ['imap_sync_failed','decrypt_failed','heartbeat_failed','partial_scan']){
     assert.equal(await waitHint(null,{synced:reason==='partial_scan'||reason==='heartbeat_failed',reason},scope),'MAIL_SYNC_DELAYED');
   }
-  for(const reason of ['device_or_location_missing','otp_regex_miss'])
-    assert.equal(await waitHint(null,{synced:true,reason},scope),'MAIL_DETAILS_UNVERIFIED');
+  for(const reason of ['device_or_location_missing','otp_regex_miss']) {
+    for(const ingested of [0,1]) {
+      assert.equal(await waitHint(null,{synced:true,ingested,reason},scope),undefined);
+    }
+    assert.equal(await waitHint(null,{synced:false,reason},scope),'MAIL_SYNC_DELAYED');
+  }
   assert.equal(await waitHint(null,{synced:true,ingested:0},scope),'NO_RECENT_CODE');
   assert.equal(logs[0][1].reason,'no_recent_code');
   assert.equal(await waitHint(null,{synced:false,reason:'throttled'},scope),undefined);
