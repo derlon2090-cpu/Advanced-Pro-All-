@@ -1,9 +1,10 @@
 import { safeEqualSecret } from '../lib/timing-safe.js';
-import { dailyDigest, emailRadarHeartbeat, inventoryHealth, mailRetention, renewalReminders } from '../lib/cron-handlers.js';
+import { proofFingerprints, dailyDigest, emailRadarHeartbeat, inventoryHealth, mailRetention, renewalReminders } from '../lib/cron-handlers.js';
 import { autoRefreshSallaToken } from '../lib/salla-oauth.js';
 import { acceptScheduledPoll, pollSallaOrders } from '../lib/salla-poll.js';
 
 export default async function handler(request, response) {
+  if (request.query?.job === 'proof-fingerprints') return proofFingerprints(request,response);
   if (request.query?.job === 'renewal-reminders') return renewalReminders(request, response);
   if (request.query?.job === 'mail-retention') return mailRetention(request, response);
   if (request.query?.job === 'daily-digest') return dailyDigest(request, response);
