@@ -40,6 +40,20 @@ import { adminActionSchemas, validateActionBody } from '../../lib/action-schema.
 
 const gmailConfirmationFields = 'gmail_forwarding_confirmations?select=email,confirmed_at&order=email.asc';
 const isGmailAddress = email => /^[^\s@]+@(gmail|googlemail)\.com$/i.test(email);
+// Only a successful Gmail login can clear an automatic IMAP quarantine.
+// Match the original state again at write time so a newer hold wins.
+function verifiedImapRecovery(row) {
+  if (row.operational_status!=='quarantined' || !row.imap_circuit_opened_at ||
+      (row.integrity_status && row.integrity_status!=='healthy') ||
+      !/^imap_circuit_open:[a-z_]+$/.test(row.health_failure_reason || '')) return {filter:'',patch:{}};
+  const filters=new URLSearchParams({
+    operational_status:'eq.quarantined',health_failure_reason:'eq.'+row.health_failure_reason,
+    imap_circuit_opened_at:'eq.'+row.imap_circuit_opened_at,
+    integrity_status:row.integrity_status?'eq.healthy':'is.null',
+    service_type:'eq.crunchyroll',is_active:'eq.true',archived_at:'is.null',mailbox_alias:'eq.'+row.mailbox_alias
+  });
+  return {filter:'&'+filters,patch:{operational_status:'available',health_failure_reason:null}};
+}
 async function dashboardList(path) {
   const items = [];
   for (let offset=0;;offset+=500) {
@@ -443,17 +457,19 @@ export default async function handler(request, response) {
       if (route === 'recheck-imap' && request.method === 'POST') {
         const id = request.body?.accountId;
         if (!uuid(id)) return response.status(400).json({ message: 'معرّف الحساب غير صالح.' });
-        const [account] = await readRows('email_accounts?select=id,mailbox_alias,encrypted_connection,health_failure_reason,imap_fail_count&id=eq.' + encodeURIComponent(id) + '&service_type=eq.crunchyroll&is_active=eq.true&archived_at=is.null');
+        const [account] = await readRows('email_accounts?select=id,mailbox_alias,encrypted_connection,imap_app_password_enc,health_failure_reason,imap_fail_count,operational_status,integrity_status,imap_circuit_opened_at&id=eq.' + encodeURIComponent(id) + '&service_type=eq.crunchyroll&is_active=eq.true&archived_at=is.null');
         if (!account) return response.status(404).json({ message: 'الحساب غير متاح للفحص.' });
         const check = await pingImapAccount(account);
         const failure = String(account.health_failure_reason || '');
         const related = !failure || /imap/i.test(failure);
         const fields = { health_checked_at: new Date().toISOString(), imap_fail_count: check.ok === true ? 0 : check.ok === false ? Number(account.imap_fail_count || 0) + 1 : Number(account.imap_fail_count || 0), last_imap_error: check.ok === true ? null : check.reason };
-        if (related) fields.health_failure_reason = check.ok === true ? null : 'imap:' + check.reason;
-        if (check.ok === true && /^imap_circuit_open:/i.test(failure)) fields.operational_status = 'available';
-        if (check.ok === true) fields.imap_circuit_opened_at = null;
-        const saved = await db('email_accounts?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(fields) });
+        if (related && !failure.startsWith('imap_circuit_open:')) fields.health_failure_reason = check.ok === true ? null : 'imap:' + check.reason;
+        const recovery=check.ok===true ? verifiedImapRecovery(account) : null;
+        if (check.ok===true && (!failure.startsWith('imap_circuit_open:') || recovery.filter)) fields.imap_circuit_opened_at=null;
+        const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(id) + (recovery?.filter || ''),
+          { method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({...fields,...recovery?.patch}) });
         if (!saved.ok) throw new Error('تعذر حفظ نتيجة الفحص.');
+        if (!(await saved.json()).length) return response.status(409).json({message:'تغيّرت حالة الحساب. أعد الفحص.'});
         return response.status(200).json({ ok: check.ok, message: check.ok === true ? 'IMAP يعمل.' : check.ok === null ? 'إعدادات IMAP غير مكتملة.' : 'تعذر الاتصال عبر IMAP.' });
       }
       return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
@@ -778,7 +794,7 @@ export default async function handler(request, response) {
       try { encryptionKey(encKey).fill(0); }
       catch { return response.status(503).json({ message:'خدمة الربط غير متاحة حالياً.' }); }
       try {
-        const lookup = await db('email_accounts?select=id,mailbox_alias,service_type,is_active,archived_at&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
+        const lookup = await db('email_accounts?select=id,mailbox_alias,service_type,is_active,archived_at,operational_status,integrity_status,health_failure_reason,imap_circuit_opened_at&id=eq.' + encodeURIComponent(accountId) + '&limit=1', { method:'GET', cache:'no-store' });
         if (!lookup.ok) return response.status(502).json({ message:'تعذّر قراءة بيانات الحساب للتحقق.' });
         const found = await lookup.json();
         if (Array.isArray(found) && !found.length) return response.status(404).json({ message:'الحساب غير موجود.' });
@@ -802,16 +818,17 @@ export default async function handler(request, response) {
           return response.status(502).json({ code:'IMAP_CONNECT_FAILED', message:'تعذّر التحقق من الاتصال بخادم Google IMAP حالياً.' });
         }
         const encrypted = encryptImapSecret(appPassword, encKey);
-        const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId), {
+        const recovery=verifiedImapRecovery(row);
+        const saved = await db('email_accounts?select=id&id=eq.' + encodeURIComponent(accountId) + recovery.filter, {
           method:'PATCH', headers:{ Prefer:'return=representation' },
           // A successful login validates the connection, not the last mailbox sync.
           body:JSON.stringify({ imap_app_password_enc:encrypted, imap_last_checked_at:null,
             health_checked_at:new Date().toISOString(), imap_fail_count:0,
-            last_imap_error:null, imap_circuit_opened_at:null }),
+            last_imap_error:null, imap_circuit_opened_at:null, ...recovery.patch }),
         });
         if (saved.ok) {
           const rows = await saved.json();
-          if (Array.isArray(rows) && !rows.length) return response.status(404).json({ message:'الحساب غير موجود.' });
+          if (Array.isArray(rows) && !rows.length) return response.status(409).json({ message:'تغيّرت حالة الحساب. أعد التحقق من الربط.' });
           if (Array.isArray(rows) && rows.length === 1 && rows[0].id === accountId.toLowerCase()) {
             return response.status(200).json({ imap_configured:true, imap_last_checked_at:null, imap_status_read_failed:false });
           }

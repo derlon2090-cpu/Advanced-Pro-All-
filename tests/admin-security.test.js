@@ -4,6 +4,7 @@ import { checkImapEncryption } from '../lib/imap-envelope.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { ImapFlow } from 'imapflow';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
@@ -92,6 +93,62 @@ test('only the primary admin can read scrubbed IMAP diagnostics in an order log'
     }
     assert.doesNotMatch(JSON.stringify(res.body),/private|775031|sealed|otp_code/);
   }
+});
+
+test('verified Gmail reconnect clears only the original automatic IMAP hold', async t=>{
+  for(const [key,value] of Object.entries({SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test',
+    ADMIN_EMAILS:'owner@example.com',ADMIN_SESSION_SECRET:'test-session',DEVICE_BINDING_SECRET:'test-device',
+    IMAP_ENCRYPTION_KEY:'c'.repeat(64)})){
+    const old=process.env[key];process.env[key]=value;
+    t.after(()=>old===undefined?delete process.env[key]:process.env[key]=old);
+  }
+  const trusted=trustedAdminBrowser(),signed=responseStub();
+  setSession(signed,{email:'owner@example.com',deviceHash:trusted.deviceHash});
+  const headers={host:'waleed.advpro.app',origin:'https://waleed.advpro.app','x-vercel-forwarded-for':'203.0.113.9',
+    cookie:trusted.cookie+'; '+signed.getHeader('set-cookie').split(';')[0]};
+  const row={id:'11111111-1111-4111-8111-111111111111',mailbox_alias:'fixture@gmail.com',service_type:'crunchyroll',
+    is_active:true,operational_status:'quarantined',integrity_status:'healthy',
+    health_failure_reason:'imap_circuit_open:auth_failed',imap_circuit_opened_at:'2026-12-30T01:00:00Z'};
+  let valid=false,changed=false;
+  const writes=[];
+  t.mock.method(ImapFlow.prototype,'connect',async()=>{
+    if(!valid)throw Object.assign(Error('test'),{authenticationFailed:true});
+  });
+  for(const method of ['logout','close'])t.mock.method(ImapFlow.prototype,method,async()=>{});
+  t.mock.method(globalThis,'fetch',async(input,options)=>{
+    const url=new URL(input),table=url.pathname.split('/').pop();
+    if(table==='check_admin_owner_device')return Response.json('trusted');
+    if(table==='check_admin_login_block')return Response.json(false);
+    if(table==='take_public_rate_limit')return Response.json(true);
+    if(table==='email_accounts' && options.method==='PATCH'){
+      writes.push([url.searchParams,JSON.parse(options.body)]);
+      return Response.json(changed?[]:[{id:row.id}]);
+    }
+    return Response.json([row]);
+  });
+  const connect=async()=>{
+    const res=responseStub();
+    await operations({method:'POST',headers,body:{action:'connect_imap',accountId:row.id,appPassword:'abcdefghijklmnop'}},res);
+    assert.doesNotMatch(JSON.stringify(res.body),/abcdefghijklmnop|imap:v1:|fixture@/);
+    return res;
+  };
+  assert.equal((await connect()).body.code,'IMAP_AUTH_FAILED');
+  assert.equal(writes.length,0);
+  valid=true;
+  assert.equal((await connect()).statusCode,200);
+  const [filter,patch]=writes[0];
+  assert.equal(filter.get('health_failure_reason'),'eq.'+row.health_failure_reason);
+  assert.equal(filter.get('imap_circuit_opened_at'),'eq.'+row.imap_circuit_opened_at);
+  assert.equal(patch.operational_status,'available');
+  assert.equal(patch.health_failure_reason,null);
+  assert.equal(patch.imap_last_success_at,undefined);
+  changed=true;
+  assert.equal((await connect()).statusCode,409);
+  changed=false;
+  row.health_failure_reason='manual_review';
+  assert.equal((await connect()).statusCode,200);
+  assert.equal(writes.at(-1)[1].operational_status,undefined);
+  assert.equal(writes.at(-1)[1].health_failure_reason,undefined);
 });
 
 test('manual Crunchyroll orders encrypt legacy inventory and retry the rolled-back assignment', async context => {
