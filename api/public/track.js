@@ -23,6 +23,7 @@ import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js'
 import { transferLink } from '../../lib/transfer-link.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
 import { gate, otpConsent, sendOtp, vaultPassword, publicOtp } from '../../lib/otp-gate.js';
+import {waitHint} from '../../lib/otp-diagnostics.js';
 import { syncAccountImapIfDue } from '../../lib/gmail-imap.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
@@ -320,11 +321,15 @@ export default async function handler(request, response) {
       if(statusOnly && current.status!=='confirmation_pending')return current;
       if(!['waiting','approved','allowed_with_note','revealed','confirmation_pending'].includes(current.status) ||
         Date.parse(current.server_now)-Date.parse(current.window_started_at)>600000) return current;
-      const sync=await syncAccountImapIfDue(database,assignment.email_account_id);
+      const sync=await syncAccountImapIfDue(database,assignment.email_account_id,{
+        start:current.window_started_at,now:current.server_now,observed:context.observed_family
+      });
       // Re-read after a mailbox scan, including rejected messages or a concurrent webhook.
       const latest=sync.synced ? await poll() : current;
-      if(['error','decrypt_failed','lookup_failed','lock_failed'].includes(sync.reason) && latest.status==='waiting')
-        latest.code='MAIL_SYNC_DELAYED';
+      if(latest.status==='waiting'&&!latest.code&&latest.window_started_at===current.window_started_at){
+        const hint=await waitHint(database,sync,{accountId:assignment.email_account_id,orderId:order.id,serverNow:latest.server_now});
+        if(hint)latest.code=hint;
+      }
       return latest;
     };
     if(action==='poll-otp'||action==='status-otp') return sendOtp(response,await pollWindow());
