@@ -741,6 +741,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   .notice-systems>div{display:flex;justify-content:space-between;align-items:baseline;gap:5px 10px;flex-wrap:wrap}
   .notice-systems>div+div{border-top:1px solid #ffffff1a;padding-top:7px}
   .notice-systems bdi{overflow-wrap:anywhere;color:#f1f6ff;font-weight:700}
+  .notice-systems [data-system-context]:not([hidden]){display:block;font-size:.93em;line-height:1.7;color:#b9cce4;text-align:start;overflow-wrap:anywhere}
   .notice-systems [data-system-badge]:not([hidden]){justify-self:start;border:1px solid #96b5de44;border-radius:999px;padding:1px 10px;color:#ccdcf2;background:#9fbed718;font-size:.92em}
   .notice-systems [hidden],.notice-systems[hidden]{display:none!important}
   #dashboard .otp-step .otp-device strong{overflow-wrap:anywhere;min-width:0}
@@ -887,7 +888,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
             <div class="notice-systems" data-notice-systems hidden>
               <div><span>نظام المشاهد</span><bdi data-local-system></bdi></div>
               <div><span data-system-source>إشعار كرانشي</span><bdi data-notice-system></bdi></div>
-              <small data-system-badge hidden>اختلاف النظام</small>
+              <small data-system-badge hidden>اختلاف النظام</small><small data-system-context hidden></small>
             </div>
           <div class="otp-ready-checks"><p>تم فتح الخزنة والموافقة على الإقرار</p><p>تم اعتماد جهاز المشاهدة</p></div>
           <div class="otp-inner">
@@ -943,8 +944,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261230-systems';
-    import { mountDeviceContext } from '/lib/crunchyroll-context.js?v=20261230-systems';
+    import { mountOtp } from '/lib/otp-client.js?v=20261230-os-hints';
+    import { mountDeviceContext } from '/lib/crunchyroll-context.js?v=20261230-os-hints';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';

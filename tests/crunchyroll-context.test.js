@@ -67,3 +67,36 @@ test('a mobile Linux UA with Android stays Android; missing notice OS does not i
   assert.deepEqual(platformDetails('Linux / Chrome','<img>'),{viewer_os:'Linux',notice_os:null,platform_delta_noted:false});
   assert.equal(platformDetails('iOS / Safari','iOS 18').platform_delta_noted,false);
 });
+
+test('an explicit Android platform corrects a generic Linux desktop UA in display labels only',()=>{
+  const userAgent='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0';
+  const nav=Object.freeze({userAgent,userAgentData:Object.freeze({platform:'Android'})});
+  assert.equal(displayOS(nav),'Android');
+  assert.equal(displayOS({userAgent,platform:'Android'}),'Android');
+  assert.equal(displayOS({userAgent,userAgentData:{platform:'Linux'},maxTouchPoints:10}),'Linux');
+  assert.equal(displayOS({userAgent,userAgentData:{platform:'Linux',mobile:true},platform:'Linux armv8l'}),'Linux');
+  assert.equal(displayOS({userAgent:'Linux; Android TV 15',userAgentData:nav.userAgentData}),'Android TV');
+  assert.equal(displayOS({userAgent:'Windows NT 10.0',userAgentData:nav.userAgentData}),'Windows');
+  assert.equal(displayOS({userAgent:'X11; CrOS x86_64',userAgentData:nav.userAgentData}),'ChromeOS');
+  assert.equal(displayOS({userAgent:'Linux; Android 14',userAgentData:{platform:'Linux'}}),'Android');
+  const fields=new Map();
+  const box={querySelector:name=>{if(!fields.has(name))fields.set(name,{});return fields.get(name)}};
+  const get=name=>box.querySelector('[data-'+name+']');
+  const notice=Object.freeze({reported_device_os:'Android 14',status:'confirmation_conflict'});
+  showNoticeSystems(box,nav,notice);
+  assert.equal(get('local-system').textContent,'Android');
+  assert.equal(get('system-badge').hidden,true);
+  assert.match(get('system-context').textContent,/Android/);
+  assert.equal(notice.status,'confirmation_conflict');
+  showNoticeSystems(box,{userAgent},notice);
+  assert.equal(get('local-system').textContent,'Linux');
+  assert.equal(get('system-badge').hidden,false);
+  assert.match(get('system-context').textContent,/سطح المكتب/);
+  showNoticeSystems(box,{userAgent},{reported_device_os:'Linux'});
+  assert.equal(get('system-context').hidden,true);
+  assert.equal(get('system-context').textContent,'');
+  assert.equal(get('system-badge').hidden,true);
+  showNoticeSystems(box,nav,null);
+  assert.equal(get('system-context').textContent,'');
+  assert.equal(box.hidden,true);
+});

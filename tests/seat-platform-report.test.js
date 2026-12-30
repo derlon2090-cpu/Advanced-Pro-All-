@@ -59,3 +59,34 @@ test('one signed seat keeps Linux and its linked Android notice, never a later n
   assert.equal(audit.platform_delta_noted,false);
   assert.equal(audit.status,'CONFLICT');
 });
+
+test('signed proof rejects a different order, mailbox, session, or ambiguous seat before any report is issued',async t=>{
+  for(const key of ['PROOF_P12_PASSWORD','PROOF_P12_BASE64']){
+    const saved=process.env[key];
+    t.after(()=>{if(saved===undefined)delete process.env[key];else process.env[key]=saved});
+    process.env[key]='unused';
+  }
+  const id=randomUUID(),account=randomUUID(),link=randomUUID(),ref=randomUUID();
+  const seat={order_id:id,email_account_id:account,session_ref:ref,profile_number:2,assigned_at:'2026-12-30T06:00:00Z'};
+  const intent={id:ref,decision:'session_intent',order_id:id,account_id:account,linked_event_id:link};
+  const mail={id:link,suspected_order_id:id,email_account_id:account,linked_event_id:ref};
+  for(const [seats,record,status] of [
+    [[seat,{...seat,profile_number:3}],mail,404],
+    [[seat],{...mail,suspected_order_id:randomUUID()},503],
+    [[seat],{...mail,email_account_id:randomUUID()},503],
+    [[seat],{...mail,linked_event_id:randomUUID()},503]
+  ]){
+    let beyondScope=false;
+    const db=async path=>{
+      if(path.startsWith('proof_seats?'))return Response.json(seats);
+      if(path.startsWith('device_access_events?'))return Response.json([intent]);
+      if(path.startsWith('mail_security_events?'))return Response.json([record]);
+      beyondScope=true;
+      return Response.json([]);
+    };
+    const response={setHeader(){},status(code){this.code=code;return this},json(){},send(){beyondScope=true}};
+    await orderReport(db,id,response);
+    assert.equal(response.code,status);
+    assert.equal(beyondScope,false);
+  }
+});

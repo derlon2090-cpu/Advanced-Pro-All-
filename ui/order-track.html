@@ -109,6 +109,7 @@
   .notice-systems>div{display:flex;justify-content:space-between;align-items:baseline;gap:5px 10px;flex-wrap:wrap}
   .notice-systems>div+div{border-top:1px solid #ffffff1a;padding-top:7px}
   .notice-systems bdi{overflow-wrap:anywhere;color:#f1f6ff;font-weight:700}
+  .notice-systems [data-system-context]:not([hidden]){display:block;font-size:.93em;line-height:1.7;color:#b9cce4;text-align:start;overflow-wrap:anywhere}
   .notice-systems [data-system-badge]:not([hidden]){justify-self:start;border:1px solid #96b5de44;border-radius:999px;padding:1px 10px;color:#ccdcf2;background:#9fbed718;font-size:.92em}
   .notice-systems [hidden],.notice-systems[hidden]{display:none!important}
 
@@ -801,7 +802,7 @@
       const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card" aria-label="الجهاز الموثّق">
           ${verifiedContext?'<div>الموقع: '+escapeHtml(verifiedContext.location)+'<br>السياق المرصود: '+escapeHtml(verifiedContext.observed_context)+' · تأكيد الجلسة: <bdi>'+escapeHtml(verifiedContext.verdict)+'</bdi></div>':''}
         <div class="trusted-device-head"><h2>الجهاز الحالي</h2></div>
-        ${crunchyOrder?'<div class="notice-systems" data-notice-systems hidden><div><span>نظام المشاهد</span><bdi data-local-system></bdi></div><div><span data-system-source>إشعار كرانشي</span><bdi data-notice-system></bdi></div><small data-system-badge hidden>اختلاف النظام</small></div>':''}
+        ${crunchyOrder?'<div class="notice-systems" data-notice-systems hidden><div><span>نظام المشاهد</span><bdi data-local-system></bdi></div><div><span data-system-source>إشعار كرانشي</span><bdi data-notice-system></bdi></div><small data-system-badge hidden>اختلاف النظام</small><small data-system-context hidden></small></div>':''}
         <div class="trusted-device-copy"><span>الجهاز <bdi>${escapeHtml(deviceDescription)}</bdi></span>
           ${trustedDevice.deviceId ? '<span>معرّف الجهاز <bdi dir="ltr">' + escapeHtml(trustedDevice.deviceId) + '</bdi></span>' : ''}
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi dir="ltr">' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
@@ -932,7 +933,7 @@
       }
       if(verifiedContext && order.streaming_seat){
         const card=portal.querySelector('.trusted-device-card');
-        if(card)Promise.all([import('/lib/proof-client.js?v=20261230-systems'),import('/lib/crunchyroll-context.js?v=20261230-systems')])
+        if(card)Promise.all([import('/lib/proof-client.js?v=20261230-systems'),import('/lib/crunchyroll-context.js?v=20261230-os-hints')])
           .then(([{mountLoginRecord},{showNoticeSystems}])=>{
             if(!card.isConnected)return;
             const box=card.querySelector('[data-notice-systems]');
