@@ -44,7 +44,7 @@ const database = (path, options = {}) => {
 };
 async function trackLocation(request, order, deviceVerified, streaming) {
   const network = crunchyrollNetwork(request);
-  const country = deviceVerified ? observed(request).country : null;
+  const country = deviceVerified ? network.country : null;
   const registeredCountry = deviceVerified ? normalizeNetworkCountry(order.registered_country_code) : null;
   let sallaMatches = null;
   if (streaming && country && !network.risk) {

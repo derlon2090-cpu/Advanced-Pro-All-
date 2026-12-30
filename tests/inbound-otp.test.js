@@ -27,6 +27,30 @@ import { classifyOtpMail, trustedSender } from '../lib/otp-mail.js';
 import { inboundCandidates, canonicalMailbox } from '../lib/inbound-verification.js';
 import { resolveAccount, inboundDiagnostic } from '../api/webhooks/email.js';
 
+test('sign-in subject requires an explicit, unambiguous client and location', () => {
+  const subject='Your Crunchyroll Sign-in Code: 775031';
+  assert.equal(trustedSender('hello@mail.crunchyroll.com','hello@mail.crunchyroll.com',''),true);
+  const pair='Near Riyadh, SA\r\nAndroid';
+  for(const mail of [
+    {text:pair}, {text:'\u200fبالقرب من Riyadh, SA\n\nAndroid'},
+    {text:'Approximate Location: Riyadh, SA\nPlatform: Android'}, {text:'Location:\n'+pair},
+    {html:'<table><tr><td>Near&nbsp;Riyadh, SA</td></tr><tr><td>Android</td></tr></table>'},
+    {text:pair,html:'<p>Near Riyadh, SA</p><div>Android</div>'}
+  ]) assert.deepEqual(classifyOtpMail({subject,...mail}),{
+    kind:'login_otp',otp_code:'775031',reported_device_os:'Android',reported_location:'Riyadh, SA'
+  });
+  for(const text of ['','Near Riyadh, SA','Android','Near Riyadh, SA\nVisit https://example.org/android',
+    'Near Riyadh, SA\nYour code is 775031','Near Riyadh, SA\nDownload the app for Android',pair+'\nNear Paris, FR\niOS']) {
+    assert.deepEqual(classifyOtpMail({subject,text}),{
+      kind:'ignored_other',drop_reason:'device_or_location_missing',code_parsed:true
+    });
+  }
+  assert.equal(classifyOtpMail({subject,text:'Device: Android'}).missing_field,'location_missing');
+  assert.equal(classifyOtpMail({subject,text:'Location: Riyadh, SA'}).missing_field,'device_missing');
+  assert.equal(classifyOtpMail({subject,text:pair+'\n123456'}).drop_reason,'otp_code_conflict');
+  assert.equal(classifyOtpMail({subject,text:pair+'\nReset your password'}).kind,'forbidden_account_action');
+});
+
 test('promotion style multipart OTP decodes quoted printable and base64 HTML', async () => {
   for (const encoding of ['quoted-printable','base64']) {
     const html='<style>.x{color:#842195}</style><script>2026</script><table><tr><td>Device:</td><td>iPhone</td></tr><tr><td>Location:</td><td>Riyadh, Saudi Arabia</td></tr><tr><td>Verification code:</td><td><strong>842 195</strong>&nbsp;&amp;&#39;</td></tr></table>';

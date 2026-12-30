@@ -504,6 +504,17 @@ document.addEventListener('DOMContentLoaded',function(){
         if(imap.parsed_received_at)line('وصول الرسالة إلى Gmail',null,fmt(imap.parsed_received_at));
         line('سبب الرفض في آخر فحص',null,imap.rejection_reason);
         line('فحص اتصال البريد',imap.health_at,imap.health_error||(imap.health_at?'ok':null));
+        const explanation={
+          device_missing:'تعذّرت قراءة الجهاز من الرسالة.',
+          location_missing:'تعذّرت قراءة الموقع من الرسالة.',
+          device_or_location_missing:'تعذّرت قراءة الجهاز أو الموقع من الرسالة.',
+          outside_window:'وقت وصول الرسالة خارج نافذة الاستلام.'
+        }[imap.parsed_result];
+        if(explanation){
+          const note=document.createElement('p');
+          note.textContent=explanation+' وصول الرسالة إلى بريد الحساب لا يؤكد أنها تخصّ هذا الطلب. تأكّد من فتح النافذة قبل طلب الكود من الجهاز المعتمد.';
+          diagnostic.append(note);
+        }
         section.append(diagnostic);
       }
       if(id&&summary){const status=document.createElement('p');status.className='ap-row-actions';status.textContent='الدخول الأساسي: '+(summary.primary_login_used?'مكتمل ✓':'بانتظار')+(Date.parse(summary.login_grant_until)>Date.now()?' · إذن دخول متاح حتى '+fmt(summary.login_grant_until):'')+' · جهاز Crunchyroll: '+(summary.verified_crunchyroll_client||'بانتظار التأكيد');section.append(status)}

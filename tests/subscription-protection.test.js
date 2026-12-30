@@ -1,4 +1,8 @@
 import { sallaCustomerPhone } from '../lib/salla-order-phone.js';
+import { createHmac } from 'node:crypto';
+import { location as deviceLocation } from '../lib/verify-device-api.js';
+import { observed } from '../lib/session-proof.js';
+import { requestSessionDetails } from '../lib/session-log-api.js';
 import { encryptPassword } from '../lib/account-credentials.js';
 import { encryptTotpSecret } from '../lib/credential-secrets.js';
 import test from 'node:test';
@@ -252,6 +256,34 @@ test('Crunchyroll banner verifies the network against the Salla phone country', 
   const sa = await location('SA');
   assert.deepEqual(sa.body,{country:'SA',registeredCountry:'FR',matches:false,networkRisk:false,sallaMatches:true});
   assert.equal((await location('FR')).body.sallaMatches,false);
+  // A Saudi visitor can reach the function through a French proxy. Never show
+  // Paris in the banner, session proof, device registration or session log.
+  const oldGeo = process.env.CRUNCHYROLL_GEO_PROXY_SECRET;
+  process.env.CRUNCHYROLL_GEO_PROXY_SECRET='synthetic-proxy-signature-key';
+  context.after(()=>oldGeo===undefined?delete process.env.CRUNCHYROLL_GEO_PROXY_SECRET:process.env.CRUNCHYROLL_GEO_PROXY_SECRET=oldGeo);
+  const proxyHeaders=(country,mode='verified')=>{
+    const assertion='v2;'+Date.now()+';'+country+';'+mode+';192.0.2.112';
+    return {host:'anime.advpro.app','x-vercel-ip-country':'FR','x-vercel-ip-city':'Paris',
+      'x-advpro-geo-assertion':assertion,
+      'x-advpro-geo-signature':createHmac('sha256',process.env.CRUNCHYROLL_GEO_PROXY_SECRET)
+        .update('anime.advpro.app\nGET\n'+assertion).digest('hex')};
+  };
+  for (const [headers,expected,status=200] of [[proxyHeaders('SA'),'SA'],[proxyHeaders('FR'),'FR'],
+    [proxyHeaders('XX','unknown'),null],[{...proxyHeaders('SA'),'x-advpro-geo-signature':'0'.repeat(64)},null,503]]){
+    const req={method:'GET',headers};
+    const banner=await location('FR',{...signedDevice,...headers});
+    assert.equal(banner.statusCode,status);
+    if(status===200){
+      assert.equal(banner.body.country,expected);
+      assert.equal(banner.body.networkRisk,!expected);
+    }else assert.equal(banner.body.country,undefined);
+    assert.equal(deviceLocation(req).country,expected);
+    assert.equal(deviceLocation(req).cityName,null);
+    assert.equal(observed(req).country,expected);
+    assert.equal(observed(req).city,'');
+    assert.equal(requestSessionDetails(req).location_label,expected);
+    if(expected==='SA')assert.doesNotMatch(observed(req).location,/فرنسا|Paris/);
+  }
   assert.equal((await location('XX')).body.sallaMatches,null);
   assert.equal((await location('SA',{})).statusCode,403);
   record.salla_order_id = '123457';

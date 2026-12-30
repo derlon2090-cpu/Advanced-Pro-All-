@@ -37,4 +37,7 @@ test('a new window starts with independent timing and a prior expired warning ca
   assert.equal(fresh.opened,now+300000);
   assert.equal(fresh.deadline,now+480000);
   assert.equal(waitStatus(undefined,0,180).help,false);
+  assert.match(waitStatus(undefined,1,179).text,/النافذة مفتوحة.*تطبيق Crunchyroll الرسمي/);
+  assert.doesNotMatch(waitStatus(undefined,1,179,true).text,/التطبيق|تطبيق Crunchyroll الرسمي/);
+  assert.doesNotMatch(waitStatus(undefined,10,170).text,/اطلب الكود الآن/);
 });

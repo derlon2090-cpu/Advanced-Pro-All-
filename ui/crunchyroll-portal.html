@@ -832,6 +832,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
             </div>
           </div>
           <p id="deviceLockedNote" class="device-locked-note" hidden><strong>معتمد نهائيًا</strong> — لا يمكن تغييره</p>
+          <p id="linuxDeviceNote" class="device-locked-note" hidden></p>
           <div class="client-guard"><strong>سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. يُحجب الكود تلقائيًا عند رصد محاولة من المتصفح.</div>
           <dialog id="seatSelector" class="seat-selector-panel" aria-labelledby="seatPickerTitle" hidden>
             <form id="seatForm">
@@ -944,7 +945,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261230-os-hints';
+    import { mountOtp } from '/lib/otp-client.js?v=20261230-verified-location';
     import { mountDeviceContext } from '/lib/crunchyroll-context.js?v=20261230-os-hints';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
@@ -1106,6 +1107,10 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     async function fetchOrder(reauth=false){const headers=await bindingHeaders(token,{accept:'application/json',...(reauth?{'x-reauth-window':'1'}:{})}),response=await fetchOrderRequest('/api/public/track?token='+encodeURIComponent(token),{headers,cache:'no-store'}),result=await response.json().catch(()=>({}));if(!response.ok)throw expiryError(result,'تعذر تحميل بيانات الاشتراك.');return result}
     function showFirstVault(payload) {
       orderData = payload;
+      // A previous order's location and session proof cannot identify this visitor.
+      $('geoBadge').hidden=true;
+      $('networkWarning').hidden=true;
+      $('observedProof')?.remove();
       const dashboard = $('dashboard');
       dashboard.classList.add('first-vault');
       renderOrderNumber(payload.order);
@@ -1265,6 +1270,11 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         proof.textContent+=' · معرّف الجهاز '+orderData.order.trusted_device.deviceId;
       }
       $('deviceLockedNote').hidden=!locked;
+      const linuxNote=$('linuxDeviceNote');
+      linuxNote.hidden=deviceChoice?.category!=='linux'||orderData.order.otp_consent?.allow_browser_login!==false;
+      if(!linuxNote.hidden)linuxNote.textContent=locked
+        ? 'جهاز المشاهدة المسجّل هو Linux. إذا كان تطبيقك على جهاز آخر، تواصل مع الدعم قبل فتح نافذة الكود.'
+        : 'ظهر اختيارك باسم Linux. إذا كنت تستخدم تطبيق الجوال، اختر «جهاز آخر» وحدّد جهاز التطبيق قبل الاعتماد.';
       if (locked) $('deviceConfirmStatus').textContent=seat.verified?'تم اعتماد جهاز المشاهدة.':'جهازك محفوظ. استخدم الجهاز المعتمد لاستلام الكود.';
     }
     function updateDeviceConfirmButton() {
@@ -1299,10 +1309,11 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     }
     function renderNetworkCountry(order) {
       const badge = $('geoBadge'), warning = $('networkWarning');
+      badge.hidden=false;
       const {country, registeredCountry, matches, networkRisk, sallaMatches} = order.geo_status || {};
       const {flag, name, accent} = networkCountryBadge(country);
       const report=order.session_proof;
-      $('geoCountryLabel').textContent='الموقع: '+(report?.location||'غير متاح');
+      $('geoCountryLabel').textContent='بلد الاتصال: '+(!networkRisk && name ? flag+' '+name : 'غير متاح');
       let line=$('observedProof');
       if(!line){line=document.createElement('div');line.id='observedProof';badge.after(line)}
       line.style.cssText='flex-basis:100%;font-size:13px;line-height:1.9;white-space:pre-line';
@@ -1318,6 +1329,9 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         'دولة اتصالك الحالية تختلف عن دولة الجهاز الموثّق.';
     }
     let bannerLocationRequest;
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden && !$('dashboard').hidden && orderData?.order?.device_verified)void refreshBannerLocation();
+    });
     async function refreshBannerLocation() {
       if (bannerLocationRequest || !orderData || !token || expiredView || document.hidden) return;
       const activeToken = token;
@@ -1329,7 +1343,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
             { headers, cache:'no-store', signal:AbortSignal.timeout(6000) });
           if (!response.ok) return;
           const geo = await response.json();
-          if (activeToken !== token || !orderData || expiredView) return;
+          if (activeToken !== token || !orderData?.order?.device_verified || expiredView) return;
           orderData.order.geo_status = geo;
           renderNetworkCountry(orderData.order);
         } catch {}

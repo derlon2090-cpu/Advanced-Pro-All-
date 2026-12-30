@@ -239,7 +239,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     let uid=1,arrival=new Date(Date.parse(window.window_started_at)-20000);
     const subject='Your Crunchyroll Sign-in Code: 775031',sender='hello@mail.crunchyroll.com';
     assert.equal(trustedSender(sender,sender),true);
-    const text='Device: iOS\r\nLocation: Riyadh, SA';
+    let text='Near Riyadh, SA\r\niOS';
     assert.equal(classifyOtpMail({subject,text}).otp_code,'775031');
     assert.equal(classifyOtpMail({subject}).drop_reason,'device_or_location_missing');
     assert.equal(classifyOtpMail({subject,text:text+'\nVerification code: 123456'}).drop_reason,'otp_code_conflict');
@@ -256,6 +256,17 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.equal(early.code,'MAIL_FRESH_REQUIRED');
     assert.doesNotMatch(JSON.stringify(early),/775031|outside_window|imap|sealed/i);
     assert.equal((await diagnostic()).rejection_reason,'outside_window');
+    uid++;
+    text='Location: Riyadh, SA';
+    arrival=new Date();
+    const incomplete=(await api('poll-otp')).body;
+    assert.equal(incomplete.status,'waiting');
+    assert.doesNotMatch(JSON.stringify(incomplete),/775031|device_missing|device_or_location_missing|Riyadh|imap|sealed/i);
+    const rejected=await diagnostic();
+    assert.equal(rejected.rejection_reason,'device_or_location_missing');
+    assert.equal(rejected.parsed_result,'device_missing');
+    assert.doesNotMatch(JSON.stringify(rejected),/775031|Riyadh|fixture|sealed|otp_code/);
+    text='Near Riyadh, SA\r\niOS';
     uid++;
     arrival=new Date();
     const active=(await api('poll-otp')).body;
