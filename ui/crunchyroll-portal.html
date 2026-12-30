@@ -727,6 +727,15 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
 #dashboard .otp-step [data-download-proof]:focus-visible{outline:2px solid #ffd3a4;outline-offset:3px}
 #dashboard .otp-step [data-download-proof]:disabled{opacity:.72;cursor:progress}
 #dashboard .otp-step[data-state="login_confirmed"] [data-quota]{color:#becddd;font-size:.8rem;line-height:1.65}
+
+  .anime-page .entry-context{display:flex;align-items:center;justify-content:center;gap:7px 12px;flex-wrap:wrap;margin:12px auto 0;max-width:100%;font-size:.79rem;line-height:1.55;color:#bbcae0}
+  .entry-context .system-label,.entry-context #entryCountry{display:inline-flex;align-items:center;gap:6px}
+  .entry-context .system-label bdi{font-weight:800;color:#f0f5ff}
+  .entry-context svg{width:16px;height:16px;color:#ff9b53;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+  .entry-context[data-mobile=true] .desktop-symbol,.entry-context[data-mobile=false] .phone-symbol{display:none}
+  .entry-context #entryCountry{padding-inline-start:12px;border-inline-start:1px solid #41506b}
+  .geo-pill #detailOs{padding-inline:6px;font-weight:800;font-size:.96em;color:#fff;background:#ffffff13;border-radius:6px}
+  @media(max-width:420px){.anime-page .entry-context{font-size:.74rem;gap:6px 10px;margin-top:9px}}
 </style></head>
 <body class="service-page anime-page">
   <!--order-loading-->
@@ -740,7 +749,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         <p class="split-lead">أدخل رقم طلبك في سلة لمتابعة تسليم اشتراك كرانشي رول.</p>
       </div>
     </section>
-    <section class="hero"><div class="hero-matrix" aria-hidden="true"></div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill" role="status"><span id="geoCountryLabel">🌐 الموقع: يتم التحقق</span><span id="geoSallaMatch" class="geo-match" hidden>✓ مطابق لدولة رقم سلة</span></span></div><p id="networkWarning" role="status" hidden></p><h1>بوابة كرانشي رول</h1><p>أدخل رقم الطلب الموجود في فاتورتك لمتابعة حالة تسليم اشتراك كرانشي رول.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
+    <section class="hero"><div class="hero-matrix" aria-hidden="true"></div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill" role="status"><bdi id="detailOs" dir="auto" hidden></bdi><span id="geoCountryLabel">🌐 الموقع: يتم التحقق</span><span id="geoSallaMatch" class="geo-match" hidden>✓ مطابق لدولة رقم سلة</span></span></div><p id="networkWarning" role="status" hidden></p><h1>بوابة كرانشي رول</h1><p>أدخل رقم الطلب الموجود في فاتورتك لمتابعة حالة تسليم اشتراك كرانشي رول.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
     <div class="split-bottom"><div class="floating-wrap">
     <section class="stage order-stage-layout" style="--verification-width:760px">
       <!--order-progress-->
@@ -766,6 +775,10 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         </form>
         <p id="accessMessage" class="message" role="status"></p>
         <div class="security-note portal-health" data-portal-health data-status="pending" role="status"><span class="radar-indicator" aria-hidden="true"><i></i></span><span class="health-copy">جارٍ فحص حالة الخدمة…</span></div>
+        <div id="entryContext" class="entry-context" hidden>
+          <span class="system-label"><svg class="phone-symbol" aria-hidden="true" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M10 18.5h4"/></svg><svg class="desktop-symbol" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>جهازك الحالي <bdi dir="auto" id="entryOs"></bdi></span>
+          <span id="entryCountry" aria-label="بلد الاتصال" hidden></span>
+        </div>
         <section id="restockNotice" class="restock-notice" hidden aria-labelledby="restockTitle">
           <h3 id="restockTitle">طلبك مدفوع وينتظر تجهيز المقعد</h3>
           <p>سنبلغك فور تخصيص الملف. أدخل بريدك وآخر 4 أرقام من جوال طلب سلة لتأكيد ملكية الطلب.</p>
@@ -917,7 +930,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261229-closure';
+    import { mountOtp } from '/lib/otp-client.js?v=20261230-context';
+    import { mountDeviceContext } from '/lib/crunchyroll-context.js';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -933,6 +947,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     import { mountCredentialReveal } from '/lib/credential-reveal-client.js?v=20261221-consent';
     import { mountSessionLog } from '/lib/session-log-client.js';
     const $=id=>document.getElementById(id);
+    mountDeviceContext(document,navigator);
     let token='',orderData=null,toastTimer=null,lastBlockedEventId=null,selectedSeatMode=null,deviceChoiceConfirmed=false,vaultConfirmedAt=0,stopCredentialReveal=()=>{},stopSessionLog=()=>{},sessionLogToken='';
     const show=name=>{const details=name==='dashboard';document.body.classList.toggle('order-details-open',details);const lookupFooter=document.querySelector('.clean-footer');if(lookupFooter)lookupFooter.hidden=details;$('detailsMast').hidden=!details;$('detailsFooter').hidden=!details;if(!details)$('troubleshooter').hidden=true;['entry','dashboard'].forEach(id=>{const view=$(id),visible=id===name;view.hidden=!visible;if(visible){view.classList.remove('flow-view-enter');requestAnimationFrame(()=>view.classList.add('flow-view-enter'))}});$('switchOrder').hidden=true};
     const copy=async(value,button,success='تم النسخ ✓')=>{try{if(navigator.clipboard?.writeText&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const field=document.createElement('textarea');field.value=value;field.style.cssText='position:fixed;opacity:0';document.body.append(field);field.select();try{if(!document.execCommand('copy'))throw new Error('copy');}finally{field.remove()}}navigator.vibrate?.(15);const old=button.textContent;button.textContent=success;button.classList.add('copy-success');setTimeout(()=>{button.textContent=old;button.classList.remove('copy-success')},2000)}catch{button.textContent='تعذر النسخ'}};

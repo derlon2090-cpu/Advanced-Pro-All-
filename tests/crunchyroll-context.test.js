@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {displayOS,displayNoticePlace,mountDeviceContext} from '../lib/crunchyroll-context.js';
+
+test('platform label is derived locally without requiring an order or a permission prompt',()=>{
+  for(const [userAgent,expected] of [
+    ['Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/130','Android'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X)','iOS'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)','Windows'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)','macOS'],
+    ['Mozilla/5.0 (Linux; Android TV 12)','Android TV'],
+    ['Mozilla/5.0 (X11; CrOS x86_64)','ChromeOS'],
+    ['','']
+  ])assert.equal(displayOS({userAgent}),expected);
+  assert.equal(displayOS({userAgent:'Macintosh',maxTouchPoints:5}),'iPadOS');
+  assert.equal(displayOS({userAgentData:{platform:'Android'}}),'Android');
+});
+test('the provider location remains approximate and separate from network location',()=>{
+  assert.equal(displayNoticePlace('Near Khamis Mushait, SA'),'بالقرب من خميس مشيط، السعودية');
+  assert.equal(displayNoticePlace('Khamis Mushait, SA'),'خميس مشيط، السعودية');
+  assert.equal(displayNoticePlace('Near Riyadh, SA'),'بالقرب من Riyadh، السعودية');
+  assert.equal(displayNoticePlace('خميس مشيط، السعودية'),'خميس مشيط، السعودية');
+  assert.equal(displayNoticePlace('Near Khamis Mushait, XX'),'Near Khamis Mushait, XX');
+  for(const bad of ['<img>',null,'a\u202eb','a'.repeat(200)])assert.equal(displayNoticePlace(bad),'');
+});
+test('current platform renders synchronously and a missing network lookup does not block the portal', async()=>{
+  const el=Object.fromEntries(['entryContext','entryOs','entryCountry','detailOs'].map(id=>[id,{hidden:true,dataset:{}}]));
+  const doc={getElementById:id=>el[id]};
+  let resolve;
+  const network=new Promise(r=>{resolve=r});
+  mountDeviceContext(doc,{userAgent:'Android'},()=>network);
+  assert.equal(el.entryContext.hidden,false);
+  assert.equal(el.entryOs.textContent,'Android');assert.equal(el.detailOs.textContent,'Android');
+  assert.equal(el.entryCountry.hidden,true);
+  resolve('SA');await new Promise(setImmediate);
+  assert.match(el.entryCountry.textContent,/السعودية/);
+  mountDeviceContext(doc,{userAgent:'iPhone'},async()=>{throw Error('offline')});
+  await new Promise(setImmediate);
+  assert.equal(el.entryCountry.hidden,true);
+  assert.equal(el.entryOs.textContent,'iOS');
+});
