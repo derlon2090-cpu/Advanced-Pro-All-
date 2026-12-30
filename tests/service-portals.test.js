@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {mountDeviceContext} from '../lib/crunchyroll-context.js';
 import { isAdministrativeOrderBlock } from '../lib/subscription-renewal-client.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -135,7 +136,7 @@ test('service and warranty forms wait for submission and verify only after a mat
     const elements = new Map(), calls = [];
     const element = id => {
       if (!elements.has(id)) elements.set(id, {
-        value: '', disabled: false, textContent: '', classList: { toggle() {}, remove() {} },
+        value: '', disabled: false, textContent: '', dataset: {}, classList: { toggle() {}, remove() {} },
         addEventListener(event, handler) { this['on' + event] = handler; },
         requestSubmit() { calls.push('automatic submission'); },
         toggleAttribute() {}, setAttribute() {}, removeAttribute() {},
@@ -146,6 +147,8 @@ test('service and warranty forms wait for submission and verify only after a mat
     const clock = { now: 10000 };
     const session = new Map();
     runInNewContext(script, {
+      navigator: {userAgent:'Mozilla/5.0 (Linux; Android 15)'},
+      mountDeviceContext: (doc,nav)=>mountDeviceContext(doc,nav,async()=>null),
       matchMedia: () => ({ matches:false, addEventListener() {} }),
       Date: class extends Date { static now() { return clock.now; } },
       sessionStorage: { getItem: key => session.get(key) || null, setItem: (key, value) => session.set(key, value) },
@@ -179,6 +182,7 @@ test('service and warranty forms wait for submission and verify only after a mat
         return { ok: status === 200, status, json: async () => data };
       },
     });
+    if(file==='crunchyroll')assert.equal(element('entryOs').textContent,'Android');
     const input = element('orderNumber');
     assert.match(input.value, /123456$/);
     input.value = 'الفاتورة #١٢٣٤٥٧';
