@@ -491,7 +491,7 @@
 .otp-step [data-copy-code]{padding-inline:14px}
 .otp-step [data-metadata],.otp-step [data-updated]{grid-column:1/-1}
 .otp-step [data-updated]{color:#65dbb3}
-.otp-step[data-state="login_confirmed"] :is(.otp-ready-checks,.otp-device,[data-description],header){display:none}
+.otp-step[data-state="login_confirmed"] :is(.otp-ready-checks,[data-description],header){display:none}
 .otp-step[data-state="login_confirmed"] [data-notice]{color:#65dbb3;font-weight:700}
 .otp-step input[type=checkbox],.credential-unlock-form .strict-consent input{width:16px;height:16px;min-height:16px;flex:none;accent-color:#f47521;margin:3px 0}
 @container(max-width:300px){.otp-step [data-result]{grid-template-columns:1fr}.otp-step [data-value]{text-align:center}.otp-step .otp-device{flex-wrap:wrap}.otp-step [data-checklist] p{flex-wrap:wrap}.otp-step .otp-proof-row{flex-wrap:wrap}.otp-step .otp-proof-info{flex-basis:100%}}
@@ -736,6 +736,14 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   .entry-context #entryCountry{padding-inline-start:12px;border-inline-start:1px solid #41506b}
   .geo-pill #detailOs{padding-inline:6px;font-weight:800;font-size:.96em;color:#fff;background:#ffffff13;border-radius:6px}
   @media(max-width:420px){.anime-page .entry-context{font-size:.74rem;gap:6px 10px;margin-top:9px}}
+
+  .notice-systems:not([hidden]){display:grid;gap:8px;min-width:0;border:1px solid #ffffff20;border-radius:12px;padding:11px;background:#0a15277a;color:#b4c5dc;font-size:.84rem;line-height:1.6}
+  .notice-systems>div{display:flex;justify-content:space-between;align-items:baseline;gap:5px 10px;flex-wrap:wrap}
+  .notice-systems>div+div{border-top:1px solid #ffffff1a;padding-top:7px}
+  .notice-systems bdi{overflow-wrap:anywhere;color:#f1f6ff;font-weight:700}
+  .notice-systems [data-system-badge]:not([hidden]){justify-self:start;border:1px solid #96b5de44;border-radius:999px;padding:1px 10px;color:#ccdcf2;background:#9fbed718;font-size:.92em}
+  .notice-systems [hidden],.notice-systems[hidden]{display:none!important}
+  #dashboard .otp-step .otp-device strong{overflow-wrap:anywhere;min-width:0}
 </style></head>
 <body class="service-page anime-page">
   <!--order-loading-->
@@ -876,6 +884,11 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           <div class="otp-ribbon"><span data-badge class="otp-badge" aria-live="polite" aria-atomic="true">بانتظار فتح الخزنة</span></div>
           <header><h2><em>03</em> استلام كود الدخول المباشر</h2><p data-description>تُسجّل الموافقة في سجل التدقيق وتُستهلك مرة واحدة فقط.</p></header>
           <p class="otp-device">جهاز المشاهدة المعتمد: <strong data-device>—</strong></p>
+            <div class="notice-systems" data-notice-systems hidden>
+              <div><span>نظام المشاهد</span><bdi data-local-system></bdi></div>
+              <div><span data-system-source>إشعار كرانشي</span><bdi data-notice-system></bdi></div>
+              <small data-system-badge hidden>اختلاف النظام</small>
+            </div>
           <div class="otp-ready-checks"><p>تم فتح الخزنة والموافقة على الإقرار</p><p>تم اعتماد جهاز المشاهدة</p></div>
           <div class="otp-inner">
             <p data-warning hidden>الدخول عبر تطبيق Crunchyroll الرسمي فقط — المتصفح محجوب تلقائياً</p>
@@ -930,8 +943,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261230-wait2';
-    import { mountDeviceContext } from '/lib/crunchyroll-context.js';
+    import { mountOtp } from '/lib/otp-client.js?v=20261230-systems';
+    import { mountDeviceContext } from '/lib/crunchyroll-context.js?v=20261230-systems';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -1204,6 +1217,21 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       // Older portal snapshots included the browser after the separator.
       return String(device?.os || device?.name || '').split(/[•·]/)[0].replace(/^كمبيوتر\s+/, '').trim() || 'الجهاز الموثّق';
     }
+    function viewingTitle(choice,seat,trusted) {
+      const current=choice?.mode==='current'||(!choice&&seat?.locked_device?.type==='current_device');
+      const chosen=current&&(trusted?.os||trusted?.name)?currentViewingName(trusted):
+        seat?.locked_device?.label||choice?.label||seat?.name||'—';
+      // Old rows can contain the app label in the name slot. Prefer the approved family.
+      const category=seat?.category||choice?.category;
+      if(category==='linux'&&/\bAndroid\b/i.test(chosen))return 'Linux';
+      if(category==='android'&&/\bLinux\b/i.test(chosen)&&!/\bAndroid\b/i.test(chosen))return 'Android';
+      return chosen;
+    }
+    function paintViewingDevice(seat) {
+      const label=viewingTitle(deviceChoice,seat,orderData?.order?.trusted_device);
+      document.querySelector('.otp-device').dataset.family=/iPhone|iPad|iOS|Android/i.test(label)?'mobile':seat?.category||deviceChoice?.category||'';
+      document.querySelector('[data-device]').textContent=label;
+    }
     let deviceChoice = null;
     const draftKey = () => 'crunchy-choice:' + orderData.order.trusted_device?.deviceId + ':' + orderData.order.order_number;
     function renderSeat(seat) {
@@ -1217,7 +1245,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       }
       const current=deviceChoice?.mode==='current';
       const selected=locked || deviceChoiceConfirmed;
-      if (current && deviceChoice?.label && !seat?.verified) $('primaryDeviceDescription').textContent=deviceChoice.label;
+      paintViewingDevice(seat);
       const row=$(current?'currentDeviceRow':'viewingDeviceRow');
       const mode=$(current?'currentDeviceMode':'otherDeviceMode');
       $('currentDeviceMode').setAttribute('aria-pressed',String(current));
@@ -1226,7 +1254,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       $('viewingDeviceRow').classList.toggle('is-approved-device',selected&&!current);
       $('viewingDeviceTitle').textContent='جهاز آخر';
       $('viewingDeviceName').textContent=!current && deviceChoice ? deviceChoice.label : 'اختر جهاز المشاهدة الآخر';
-      if (current && seat?.verified && seat.name) $('primaryDeviceDescription').textContent=seat.name;
+      if(current)$('primaryDeviceDescription').textContent=currentViewingName(orderData.order.trusted_device);
       const proof=$('seatDeviceProof');
       mode.querySelector('.seat-mode-copy').append(proof);
       proof.hidden=!selected;
@@ -1426,8 +1454,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       if(!orderData)return;
       otpDetails=details;
       updateDeviceConfirmButton();
-      document.querySelector('.otp-device').dataset.family=/iPhone|iPad|iOS|Android/i.test(deviceChoice?.label||'')?'mobile':deviceChoice?.category||'';
-      document.querySelector('[data-device]').textContent=deviceChoice?.label||orderData.order.streaming_seat?.name||'—';
+      paintViewingDevice(orderData.order.streaming_seat);
       $('accountEmail').textContent=details.account_email;
       $('profileName').textContent=details.profile_name||'—';
       $('profilePin').textContent=details.profile_pin||'—';

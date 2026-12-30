@@ -103,6 +103,15 @@
   .post-ack { display: grid; gap: 14px; margin-top: 15px; }
   .account-card, .renewal-card, .feedback-card { padding: 17px; border: 1px solid #1e3a5f; border-radius: 17px; background: #071426; }
   .account-card h2, .renewal-card h2, .feedback-card h2 { margin: 0 0 10px; font-size: 1rem; }
+
+  @media(max-width:700px){.order-details .track-stack>.trusted-device-card:has(.notice-systems:not([hidden])){grid-column:1/-1}}
+  .trusted-device-card .notice-systems:not([hidden]){display:grid;grid-column:1/-1;box-sizing:border-box;width:100%;justify-self:stretch;gap:8px;min-width:0;border:1px solid #ffffff20;border-radius:12px;padding:11px;background:#0a15277a;color:#b4c5dc;font-size:.84rem;line-height:1.6}
+  .notice-systems>div{display:flex;justify-content:space-between;align-items:baseline;gap:5px 10px;flex-wrap:wrap}
+  .notice-systems>div+div{border-top:1px solid #ffffff1a;padding-top:7px}
+  .notice-systems bdi{overflow-wrap:anywhere;color:#f1f6ff;font-weight:700}
+  .notice-systems [data-system-badge]:not([hidden]){justify-self:start;border:1px solid #96b5de44;border-radius:999px;padding:1px 10px;color:#ccdcf2;background:#9fbed718;font-size:.92em}
+  .notice-systems [hidden],.notice-systems[hidden]{display:none!important}
+
   .trusted-device-card { display:grid; grid-template-columns:auto 1fr auto; gap:13px; align-items:center; margin-top:12px; padding:14px; border:1px solid #c2410c66; border-radius:15px; background:linear-gradient(135deg,#7c2d123d,#071426); }
   .trusted-device-icon { width:42px; height:42px; display:grid; place-items:center; border-radius:12px; color:#fdba74; background:#9a34124d; font-size:1.2rem; }
   .trusted-device-copy span,.trusted-device-copy small { display:block; color:#94a3b8; font-size:.72rem; }
@@ -792,6 +801,7 @@
       const trustedDeviceCard = verified && order.trusted_device ? `<section class="trusted-device-card" aria-label="الجهاز الموثّق">
           ${verifiedContext?'<div>الموقع: '+escapeHtml(verifiedContext.location)+'<br>السياق المرصود: '+escapeHtml(verifiedContext.observed_context)+' · تأكيد الجلسة: <bdi>'+escapeHtml(verifiedContext.verdict)+'</bdi></div>':''}
         <div class="trusted-device-head"><h2>الجهاز الحالي</h2></div>
+        ${crunchyOrder?'<div class="notice-systems" data-notice-systems hidden><div><span>نظام المشاهد</span><bdi data-local-system></bdi></div><div><span data-system-source>إشعار كرانشي</span><bdi data-notice-system></bdi></div><small data-system-badge hidden>اختلاف النظام</small></div>':''}
         <div class="trusted-device-copy"><span>الجهاز <bdi>${escapeHtml(deviceDescription)}</bdi></span>
           ${trustedDevice.deviceId ? '<span>معرّف الجهاز <bdi dir="ltr">' + escapeHtml(trustedDevice.deviceId) + '</bdi></span>' : ''}
           ${trustedDevice.sessionRef ? '<span>معرّف الجلسة <bdi dir="ltr">' + escapeHtml(trustedDevice.sessionRef) + '</bdi></span>' : ''}
@@ -922,7 +932,14 @@
       }
       if(verifiedContext && order.streaming_seat){
         const card=portal.querySelector('.trusted-device-card');
-        if(card)import('/lib/proof-client.js').then(({mountLoginRecord})=>mountLoginRecord(card,token,order.streaming_seat.step3));
+        if(card)Promise.all([import('/lib/proof-client.js?v=20261230-systems'),import('/lib/crunchyroll-context.js?v=20261230-systems')])
+          .then(([{mountLoginRecord},{showNoticeSystems}])=>{
+            if(!card.isConnected)return;
+            const box=card.querySelector('[data-notice-systems]');
+            const update=data=>showNoticeSystems(box,navigator,data);
+            update(order.streaming_seat.step3||{});
+            mountLoginRecord(card,token,order.streaming_seat.step3,undefined,update);
+          });
       }
       if (directCompensation && !order.streaming_seat?.step3 && !order.primary_login_used) mountDeviceTransfer(portal.querySelector('.trusted-device-card'), token, trustedDevice.deviceReset, { showStatus: directCompensation });
       stopSessionLog();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {displayOS,displayNoticePlace,mountDeviceContext} from '../lib/crunchyroll-context.js';
+import {displayOS,displayNoticePlace,mountDeviceContext,platformDetails,showNoticeSystems} from '../lib/crunchyroll-context.js';
 
 test('platform label is derived locally without requiring an order or a permission prompt',()=>{
   for(const [userAgent,expected] of [
@@ -38,4 +38,32 @@ test('current platform renders synchronously and a missing network lookup does n
   await new Promise(setImmediate);
   assert.equal(el.entryCountry.hidden,true);
   assert.equal(el.entryOs.textContent,'iOS');
+});
+
+test('Linux stays the viewer when a Crunchyroll notice names Android; a subsequent state clears the badge',()=>{
+  const nav={userAgent:'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:136.0) Firefox/136.0'};
+  const el=new Map();
+  const box={querySelector:key=>{if(!el.has(key))el.set(key,{});return el.get(key)}};
+  const field=name=>box.querySelector('[data-'+name+']');
+  const notice=Object.freeze({reported_device_os:'Android 15',reported_location:'Near Khamis Mushait, SA'});
+  showNoticeSystems(box,nav,notice);
+  assert.equal(field('local-system').textContent,'Linux');
+  assert.equal(field('notice-system').textContent,'Android · بالقرب من خميس مشيط، السعودية');
+  assert.equal(field('system-badge').hidden,false);
+  assert.equal(field('system-source').textContent,'إشعار كرانشي');
+  showNoticeSystems(box,nav,{reported_device_os:'Linux'});
+  assert.equal(field('system-badge').hidden,true);
+  assert.equal(field('notice-system').textContent,'Linux');
+  showNoticeSystems(box,nav,null);
+  assert.equal(box.hidden,true);
+  assert.equal(field('notice-system').textContent,'');
+  assert.equal(field('local-system').textContent,'');
+});
+test('a mobile Linux UA with Android stays Android; missing notice OS does not imply a difference',()=>{
+  assert.equal(displayOS({userAgent:'Mozilla/5.0 (X11; Fedora; x86_64)'}),'Linux');
+  assert.equal(displayOS({platform:'Linux x86_64'}),'Linux');
+  assert.equal(displayOS({userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8)',platform:'Linux armv8l'}),'Android');
+  assert.deepEqual(platformDetails('Linux / Chrome','Android'),{viewer_os:'Linux',notice_os:'Android',platform_delta_noted:true});
+  assert.deepEqual(platformDetails('Linux / Chrome','<img>'),{viewer_os:'Linux',notice_os:null,platform_delta_noted:false});
+  assert.equal(platformDetails('iOS / Safari','iOS 18').platform_delta_noted,false);
 });
