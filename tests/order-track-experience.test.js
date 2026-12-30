@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { normalizeOrderNumber } from '../lib/order-number.js';
+import { isOrderLinkToken } from '../lib/lookup-format.js';
+import { issueLookupTicket, resolveLookupTicket } from '../lib/lookup-ticket.js';
+import { createDeviceBinding } from '../lib/device-binding.js';
 import { headScriptText } from './helpers/built-scripts.js';
 
 test('order tracking uses the split brand layout and explicit lifecycle labels', async () => {
@@ -113,11 +116,11 @@ test('device verification still requires server approval when the progress card 
 
 test('general lookup opens the summary locally without a device challenge or automatic portal handoff', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
-  const token = 'lt_public-summary-ticket';
+  const token = 'lt_' + 't'.repeat(100);
   const routes = [];
   const open = runInNewContext(
     source.replace(/^import .*;$/gm, '').replaceAll('export ', '') + '\nopenOrderDetails;',
-    { URL, officialHosts:{}, navigator:{userAgent:'Chrome'}, isInAppBrowser:()=>false,
+    { URL, isOrderLinkToken, officialHosts:{}, navigator:{userAgent:'Chrome'}, isInAppBrowser:()=>false,
       window:{addEventListener() {}}, document:{documentElement:{dataset:{}}},
       location:{origin:'https://advpro.app',assign:path => routes.push(path)} },
   );
@@ -125,9 +128,18 @@ test('general lookup opens the summary locally without a device challenge or aut
   assert.deepEqual(routes,['/'+token+'?view=summary']);
 });
 
-test('service lookup keeps the current document until the verified details render', async () => {
+test('service lookup keeps the current document until the verified details render', async t => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
-  const token = 'initial-tracking-token';
+  const previous=process.env.DEVICE_BINDING_SECRET;
+  process.env.DEVICE_BINDING_SECRET='test-browser-binding';
+  t.after(()=>previous===undefined?delete process.env.DEVICE_BINDING_SECRET:process.env.DEVICE_BINDING_SECRET=previous);
+  const id='00000000-0000-4000-8000-000000000001';
+  const binding=createDeviceBinding({headers:{}},id);
+  const request={headers:{cookie:'advpro_device_id='+binding.cookie}};
+  const token = issueLookupTicket(request,'a'.repeat(48),id);
+  assert.ok(token.length>256);
+  assert.equal(resolveLookupTicket(request,token),'a'.repeat(48));
+  assert.equal(resolveLookupTicket({headers:{}},token),null);
   const verifiedToken = 'canonical-tracking-token';
   const proof = '1234567890.' + 'a'.repeat(64);
   const dataset = { orderProgress: 'search' };
@@ -138,7 +150,7 @@ test('service lookup keeps the current document until the verified details rende
       document: { documentElement: { dataset }, getElementById: () => ({}) },
       navigator: { userAgent: 'Chrome' }, window: { addEventListener() {} },
       location: { origin: 'https://anime.advpro.app', assign: () => assert.fail('Unexpected document navigation') },
-      history: { pushState: (_state, _title, url) => routes.push(url.href) },
+      isOrderLinkToken, history: { pushState: (_state, _title, url) => routes.push(url.href) },
       URL, AbortSignal, setTimeout, clearTimeout, officialHosts: {}, isInAppBrowser: () => false,
       collectDeviceDna: async () => ({}), getBindAnchor: async () => null,
       fetch: async (_url, options) => {
@@ -149,6 +161,8 @@ test('service lookup keeps the current document until the verified details rende
       },
     },
   );
+  await assert.rejects(open({token,destination:'https://untrusted.invalid/'+token}),/تجهيز رابط الطلب/);
+  await assert.rejects(open({token,destination:'/'+token+'a'}),/تجهيز رابط الطلب/);
   assert.equal(await open({ token, destination: '/' + token, onOpenHere: async current => {
     assert.equal(current, verifiedToken);
     assert.equal(dataset.orderProgress, 'details');
@@ -328,7 +342,7 @@ test('lookup progress starts empty and completes device verification before navi
 
 test('main lookup waits for verified details and session history before opening the order', async () => {
   const source = await readFile(new URL('../lib/order-progress.js', import.meta.url), 'utf8');
-  const ticket = 'lt_public-summary-ticket';
+  const ticket = 'lt_' + 't'.repeat(418);
   const canonical = 'canonical-order-token-123456';
   const routes = [], stages = [], requests = [], saved = new Map();
   let anchor = '', releaseHistory, historyRequested;
@@ -340,7 +354,7 @@ test('main lookup waits for verified details and session history before opening 
       document: { documentElement: { dataset: {} }, getElementById: () => null },
       navigator: { userAgent: 'Chrome' }, window: { addEventListener() {} },
       location: { origin: 'https://advpro.app', hostname: 'advpro.app', host: 'advpro.app', assign: value => routes.push(value) },
-      URL, AbortSignal, setTimeout, clearTimeout, officialHosts: { app: 'advpro.app' }, isInAppBrowser: () => false,
+      URL, isOrderLinkToken, AbortSignal, setTimeout, clearTimeout, officialHosts: { app: 'advpro.app' }, isInAppBrowser: () => false,
       collectDeviceDna: async () => ({ deviceName: 'Customer device' }),
       getBindAnchor: async () => anchor,
       saveBindAnchor: async (_token, value) => { anchor = value; },

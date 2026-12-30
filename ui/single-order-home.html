@@ -502,7 +502,7 @@
         }
         if (result.ok && !data.generalDetails && data.order?.status === 'received' && data.order.salla_status) {
           showOrderSummary(data.order);
-          if (/^\/[A-Za-z0-9_-]{16,256}$/.test(data.redirectTo || '') && data.redirectTo === '/' + data.trackingToken) {
+          if (orderProgress.isLocalOrderLink(data.trackingToken, data.redirectTo)) {
             const details = document.createElement('a');
             details.href = data.redirectTo + '?preview=1';
             details.textContent = 'عرض تفاصيل الطلب والضمان';

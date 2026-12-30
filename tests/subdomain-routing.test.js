@@ -50,6 +50,16 @@ test('legacy approval rewrites are removed', async () => {
   }
 });
 
+test('main portal accepts long device-bound lookup tickets only within the ticket format',async()=>{
+  for(const [path,status] of [['lt_'+'a'.repeat(420),200],['lt_'+'a'.repeat(421),404],
+    ['x'.repeat(129),404],['lt_'+'a'.repeat(310)+'/other',404]]){
+    const response={status(value){this.code=value;return this},setHeader(){return this},send(html){this.html=html}};
+    await servePortalPage({url:'/'+path,headers:{host:'advpro.app'}},response,'home');
+    assert.equal(response.code,status);
+    if(status===200)assert.match(response.html,/order-progress\.js/);
+  }
+});
+
 test('direct main-domain order URL returns a complete document with root-relative assets and no redirect', async () => {
   const token = '15006bf0e8fea832fbefef3e3401f93aae5e600a2fc328dd';
   const headers = new Map();
