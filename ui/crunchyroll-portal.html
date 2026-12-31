@@ -756,6 +756,18 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   .device-pair bdi{font-size:1.05rem;line-height:1.45;font-weight:800;color:var(--ink);overflow-wrap:anywhere;max-width:100%}
   @container (max-width:260px){.device-pair>div{padding:10px 4px}.device-pair span{font-size:.75rem}.device-pair bdi{font-size:.94rem}}
   #dashboard .otp-step .otp-device strong{overflow-wrap:anywhere;min-width:0}
+  .otp-step .platform-fix:not([hidden]){display:grid;gap:9px;padding:13px;border:1px solid #679dd452;
+    border-radius:14px;background:#10253a;text-align:right;line-height:1.7;color:#d9eafa}
+  .platform-fix strong{font-size:.93rem;color:#f1f8ff}
+  .platform-fix p{margin:0;font-size:.84rem;color:#c7dbee}
+  .platform-fix [data-fix-review]:not([hidden]){display:grid;gap:10px}
+  .platform-fix label{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:.86rem}
+  .platform-fix input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:#8de0c6;margin:3px 0}
+  #dashboard .otp-step .platform-fix button{width:100%;min-height:42px;background:#244664;border:1px solid #639bd4a3;color:#f4faff}
+  #dashboard .otp-step .platform-fix [data-fix-apply]:enabled{background:#93e4cb;color:#0d2821}
+  #dashboard .otp-step .platform-fix [data-fix-cancel]{background:transparent;border:0;box-shadow:none}
+  .platform-fix [data-fix-feedback]:empty{display:none}
+  .platform-fix [data-fix-feedback]{color:#ffdda8}
 </style></head>
 <body class="service-page anime-page">
   <!--order-loading-->
@@ -932,6 +944,17 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           </div>
           <p class="otp-hint" data-hint>تُفتح هذه الخطوة تلقائياً فور فتح الخزنة واعتماد جهازك</p>
           <div data-login-record hidden></div>
+          <section class="platform-fix" data-platform-fix hidden aria-label="تصحيح نظام المشاهدة">
+            <strong>جهازك Android وظهر باسم Linux؟</strong>
+            <p data-fix-info></p>
+            <button type="button" data-fix-open aria-expanded="false" aria-controls="platformReview">تصحيح النظام إلى Android</button>
+            <div id="platformReview" data-fix-review hidden>
+              <label><input type="checkbox" data-fix-check>أؤكد أنني أستخدم تطبيق Android على الجهاز نفسه، وأفهم أن التصحيح لمرة واحدة.</label>
+              <button type="button" data-fix-apply disabled>تأكيد التصحيح إلى Android</button>
+              <button type="button" data-fix-cancel>إلغاء</button>
+            </div>
+            <p data-fix-feedback role="status"></p>
+          </section>
           <button type="button" data-request disabled>مقفل لحين اعتماد الجهاز</button>
           <button type="button" data-refresh hidden>تحديث الحالة</button>
           <button type="button" data-cancel-window hidden>إلغاء نافذة الاستلام</button>
@@ -972,7 +995,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261231-device-comparison';
+    import { mountOtp } from '/lib/otp-client.js?v=20261231-self-android';
     import { mountDeviceContext, currentViewingPlatform } from '/lib/crunchyroll-context.js?v=20261231-platform';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
@@ -1297,13 +1320,13 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       if (current && !seat?.verified && orderData.order.trusted_device?.deviceId) {
         proof.textContent+=' · معرّف الجهاز '+orderData.order.trusted_device.deviceId;
       }
-      $('deviceLockedNote').hidden=!locked;
+      $('deviceLockedNote').hidden=!locked || (deviceChoice?.category==='linux' && !seat?.verified);
       const linuxNote=$('linuxDeviceNote');
       const desktopAndroid=deviceChoice?.category==='android' && currentViewingPlatform(navigator)==='linux';
       linuxNote.hidden=!desktopAndroid && deviceChoice?.category!=='linux';
       if(!linuxNote.hidden)linuxNote.textContent=desktopAndroid
         ? 'نظام التطبيق Android. المتصفح يعرض Linux. إذا كنت على الجوال، أوقف وضع سطح المكتب في المتصفح نفسه وحدّث الصفحة قبل طلب الكود.'
-        : locked ? 'النظام المسجّل Linux. إذا كان التطبيق على Android تواصل مع الدعم لتصحيح الاختيار قبل طلب كود جديد.'
+        : locked ? 'النظام المسجّل Linux. إذا كان جهازك Android، افتح الخزنة وراجع خيار التصحيح في خطوة استلام الكود قبل أول تسليم.'
         : 'اختر Linux فقط لكمبيوتر يعمل بهذا النظام. إذا كنت على جوال Android، اضغط «الجهاز الحالي» واختر Android.';
       if (locked) $('deviceConfirmStatus').textContent=seat.verified?'تم اعتماد جهاز المشاهدة.':'جهازك محفوظ. استخدم الجهاز المعتمد لاستلام الكود.';
     }
@@ -1521,6 +1544,13 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       stopOtp=mountOtp(document,token,{...orderData.order.session_proof,order_number:orderData.order.order_number,profile_name:details.profile_name,allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
         const seat=orderData.order.streaming_seat;
         if(seat&&!seat.verified){seat.verified=true;renderSeat(seat)}
+      },()=>{
+        const order=orderData.order,seat=order.streaming_seat;
+        seat.category='android';seat.name='Android';
+        deviceChoice={mode:'current',category:'android',label:'Android'};
+        try{sessionStorage.setItem(draftKey(),JSON.stringify(deviceChoice))}catch{}
+        if(order.session_proof)order.session_proof.declared_device_normalized='Android';
+        renderSeat(seat);renderNetworkCountry(order);updateDeviceConfirmButton();updatePortalSteps();
       });
     }
     async function seatRequest(route, data) {

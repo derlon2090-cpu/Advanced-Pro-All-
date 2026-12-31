@@ -12,6 +12,7 @@ import { classifyOtpMail, trustedSender } from '../lib/otp-mail.js';
 import inboundEmail from '../api/webhooks/email.js';
 import { encryptPassword } from '../lib/account-credentials.js';
 import { bindingCookieName } from '../lib/device-binding.js';
+import { sessionProof } from '../lib/session-proof.js';
 import { parseCrunchyrollScreen, currentStreamCategory, seatStatus } from '../lib/crunchyroll-seat.js';
 
 const mailSubject = 'Verify your new login';
@@ -178,7 +179,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   await pg.exec(await readFile(new URL('20261221210000_session_proof.sql',migrations),'utf8'));
   await pg.exec(await readFile(new URL('20261221220000_manual_login_attempt.sql',migrations),'utf8'));
   const delivery=async data=>call('mail',null,data);
-  let imapFixture;
+  let imapFixture,servedOrder=orderId;
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
     if(imapFixture && table==='email_accounts')return Response.json([imapFixture]);
@@ -189,7 +190,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       return new Response(null,{status:204});
     }
     if(table==='take_public_rate_limit')return Response.json(true);
-    if(table==='orders')return Response.json([{...(await pg.query('select * from orders where id=$1',[orderId])).rows[0],
+    if(table==='orders')return Response.json([{...(await pg.query('select * from orders where id=$1',[servedOrder])).rows[0],
       account_assignments:[{email_account_id:accountId,status:'active',email_accounts:account}]}]);
     if(table==='verify_crunchyroll_vault_last4')return Response.json({status:'verified'});
     if(table==='compensation_requests')assert.fail('No reset tickets should be read');
@@ -199,6 +200,11 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       assert.equal(query.get('select'),'device,binding,consent_hash');
       const params=['account_id','order_id','started_at','status'].map(k=>query.get(k).slice(3));
       return Response.json((await pg.query('select device,binding,consent_hash from otp_sessions where account_id=$1 and order_id=$2 and started_at=$3 and status=$4',params)).rows);
+    }
+    if(table==='customer_correct_android_platform'){
+      const d=JSON.parse(opts.body);
+      return Response.json((await pg.query('select customer_correct_android_platform($1,$2,$3,$4,$5,$6,$7) r',
+        [d.p_order,d.p_account,d.p_binding,d.p_proof,d.p_country,d.p_observed,d.p_apply])).rows[0].r);
     }
     if(table==='otp_gate'){
       const {p_action,p_order,p_data}=JSON.parse(opts.body);
@@ -291,24 +297,75 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await pg.exec('update account_assignments set released_at=now()');
     assert.equal((await diagnostic()).link_error,'order_mismatch');
   });
-  await context.test('owner can correct a rejected Linux declaration before delivery, preserving binding and permanent lock',async t=>{
+  await context.test('one-time Android correction before delivery, preserving binding and permanent lock for owner and customer',async t=>{
     const closure=await readFile(new URL('20261229170000_otp_closure.sql',migrations),'utf8');
     await pg.exec(closure.replace(/commit;\s*$/i,''));
     t.after(()=>pg.exec('rollback'));
     const sql=await readFile(new URL('20261231083000_android_viewing_platform.sql',migrations),'utf8');
     await pg.exec(sql.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
+    const selfSql=await readFile(new URL('20261231091000_customer_android_correction.sql',migrations),'utf8');
+    await pg.exec(selfSql.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     const id=randomUUID(),physical='c'.repeat(64);
     await pg.query("insert into orders(id,order_number,product_name,service_type,payment_status,status,expires_at,device_bind_token_hash,locked_device_fingerprint_hash,registered_country_code,locked_os_name) values($1,'23','Crunchyroll','crunchyroll','paid','delivered',now()+interval '1 day',$2,$3,'SA','Linux')",[id,bindingHash,physical]);
     await pg.query("insert into account_assignments(order_id,email_account_id,assigned_at,profile_number,status) values($1,$2,now()-interval '1 day',3,'active')",[id,accountId]);
-    const session={...proof,session_proof_hash:'a'.repeat(64),country:'SA',observed_family:'linux'};
+    const session={...proof,session_proof_hash:sessionProof({id,device_bind_token_hash:bindingHash},physical),country:'SA',observed_family:'linux'};
     const correct=async()=> (await pg.query("select correct_android_viewing_platform($1,'test-owner','Confirmed Android app before delivery') r",[id])).rows[0].r.status;
     assert.equal((await pg.query("select has_function_privilege('authenticated','correct_android_viewing_platform(uuid,text,text)','execute') ok")).rows[0].ok,false);
     assert.equal((await call('consent',id,{...session,consent_type:'vault'})).status,'ok');
     assert.equal((await call('verify_device',id,{...session,device_category:'linux',device_label:'Linux'})).status,'ok');
+    const self=async (apply=true,os='android',binding=bindingHash,hash=session.session_proof_hash,country='SA')=>
+      (await pg.query('select customer_correct_android_platform($1,$2,$3,$4,$5,$6,$7) r',[id,accountId,binding,hash,country,os,apply])).rows[0].r;
+    assert.equal((await pg.query("select has_function_privilege('authenticated','customer_correct_android_platform(uuid,uuid,text,text,text,text,boolean)','execute') ok")).rows[0].ok,false);
+    assert.equal(await self(false),'available');
+    assert.equal(await self(true,'linux'),'check_android');
+    assert.equal(await self(true,'android','different-browser'),'unavailable');
+    assert.equal(await self(true,'android',bindingHash,'b'.repeat(64)),'unavailable');
+    assert.equal(await self(true,'android',bindingHash,session.session_proof_hash,'FR'),'unavailable');
+    assert.equal(await self(true,'windows'),'unavailable');
+    await pg.exec('savepoint before_correct');
+    await pg.query("update device_access_events set vault_opened_at=now()-interval '11 minutes' where order_id=$1",[id]);
+    assert.equal(await self(),'unavailable');
+    await pg.exec('rollback to before_correct');
+    assert.equal(await self(),'corrected');
+    assert.equal(await self(),'unavailable');
+    assert.equal((await pg.query("select 1 from audit_logs where entity_id=$1 and actor_type='customer' and action='viewing_platform_corrected'",[id])).rows.length,1);
+    await pg.exec('rollback to before_correct');
     assert.equal((await call('request',id,session)).status,'waiting');
+    assert.equal(await self(),'unavailable');
     assert.equal(await correct(),'ineligible');
     await new Promise(resolve=>setTimeout(resolve,10));
     assert.equal((await delivery(mail('Android'))).status,'blocked');
+    await pg.exec('savepoint after_block');
+    await pg.query("update device_access_events set otp_delivered_at=now() where order_id=$1 and decision='session_intent'",[id]);
+    assert.equal(await self(),'unavailable');
+    await pg.exec('rollback to after_block');
+    assert.equal(await self(false,'linux'),'available');
+    const oldCookie=headers.cookie;
+    try{
+      servedOrder=id;
+      headers['user-agent']='Mozilla/5.0 (X11; Linux x86_64) Chrome/130';
+      assert.equal((await api('correct-platform-otp',{confirm_android:true})).code,403);
+      headers.cookie=bindingCookieName(id)+'='+portalToken;
+      const blocked=(await api('poll-otp')).body;
+      assert.equal(blocked.android_correction,'available');
+      assert.equal(blocked.status,'blocked_device_mismatch');
+      assert.equal((await api('correct-platform-otp',{confirm_android:false})).code,400);
+      assert.equal((await api('correct-platform-otp',{confirm_android:true,device_category:'windows'})).code,400);
+      const results=await Promise.all([api('correct-platform-otp',{confirm_android:true}),api('correct-platform-otp',{confirm_android:true})]);
+      assert.deepEqual(results.map(r=>r.code).sort(),[200,409]);
+      assert.deepEqual(results.find(r=>r.code===200).body,{status:'corrected'});
+      assert.equal((await api('poll-otp')).body.android_correction,undefined);
+    }finally{
+      headers.cookie=oldCookie;delete headers['user-agent'];servedOrder=orderId;
+    }
+    assert.equal(await self(true,'linux'),'unavailable');
+    const fixed=(await pg.query("select bound_stream_device_type,locked_os_name,device_bind_token_hash,otp_used,device_permanently_locked from orders where id=$1",[id])).rows[0];
+    assert.deepEqual(fixed,{bound_stream_device_type:'android',locked_os_name:'Linux',device_bind_token_hash:bindingHash,otp_used:0,device_permanently_locked:true});
+    assert.equal((await call('request',id,{...session,observed_family:'android'})).status,'waiting');
+    await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal((await delivery(mail('Android'))).status,'approved');
+    assert.equal(await self(),'unavailable');
+    await pg.exec('rollback to after_block');
     await pg.exec("update otp_sessions set expires_at=now()-interval '1 second'");
     await pg.exec('savepoint immutable');
     await assert.rejects(pg.query("update orders set bound_stream_device_type='android',declared_device_category='android',bound_stream_device_name='Android' where id=$1",[id]),/STREAM_DEVICE_PERMANENTLY_LOCKED/);

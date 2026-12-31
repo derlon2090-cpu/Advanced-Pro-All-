@@ -75,7 +75,13 @@ if(action==='poll-otp'&&scenario==='confirmed')return route.fulfill({json:{statu
 if(action==='poll-otp'&&scenario==='approved')return route.fulfill({json:{status:'ready_primary',primary_login_used:true}});
 if(action==='poll-otp'&&scenario==='updated')return route.fulfill({json:{status:'revealed',otp_code:'987654',reported_device_os:'iOS'}});
 if(action==='poll-otp'&&scenario==='down')return route.fulfill({status:503,json:{status:'unavailable'}});
-if(action==='poll-otp'&&scenario==='mismatch')return route.fulfill({status:403,json:{status:'blocked_device_mismatch',device_comparison:{expected:'linux',attempted:'android',corrected:false}}});
+if(action==='correct-platform-otp'){
+  assert.equal(scenario,'mismatch');
+  assert.deepEqual(route.request().postDataJSON(),{confirm_android:true});
+  scenario='corrected';
+  return route.fulfill({json:{status:'corrected'}});
+}
+if(action==='poll-otp'&&scenario==='mismatch')return route.fulfill({status:403,json:{status:'blocked_device_mismatch',android_correction:'available',device_comparison:{expected:'linux',attempted:'android',corrected:false}}});
 if(action==='poll-otp')return route.fulfill({json:windowStarted?{status:'revealed',otp_code:'012345',reported_device_os:'iOS',reported_location:'الرياض'}:{status:'ready_primary'}});
 if(action==='verify-otp-device')return route.fulfill({json:{status:'ok'}});
 return route.fulfill({headers:{'x-device-bind-anchor':'fixture'},json:{allowed:true,order,actions:{supportWhatsapp:'966500000000'},events:[],status:'ok'}});
@@ -254,6 +260,17 @@ assert.match(await page.innerText('[data-notice]'),/لاختلاف الجهاز/
 assert.equal(await page.textContent('[data-expected]'),'Linux');
 assert.equal(await page.textContent('[data-attempted]'),'Android');
 assert.ok(await page.isVisible('[data-device-comparison]'));
+await page.click('[data-fix-open]');
+assert.ok(await page.isDisabled('[data-fix-apply]'));
+await page.click('[data-fix-cancel]');
+assert.equal(scenario,'mismatch');
+await page.click('[data-fix-open]');
+await page.check('[data-fix-check]');
+await page.click('[data-fix-apply]');
+await page.waitForSelector('[data-state="ready_primary"] [data-request]:enabled');
+assert.ok(await page.isHidden('[data-platform-fix]'));
+assert.equal(await page.textContent('[data-device]'),'Android');
+assert.equal(scenario,'corrected');
 scenario='waiting';
 await page.click('[data-request]');
 await page.waitForSelector('[data-state="waiting"]');

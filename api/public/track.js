@@ -226,7 +226,7 @@ export default async function handler(request, response) {
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') {
-    if (['request-otp','poll-otp','cancel-otp','verify-otp-device'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (['request-otp','poll-otp','cancel-otp','verify-otp-device','correct-platform-otp'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     return bindingError(response, order, strictBinding.code);
   }
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
@@ -286,12 +286,30 @@ export default async function handler(request, response) {
   }
   const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
   const state = orderState(order);
-  if (['request-otp','poll-otp','status-otp','cancel-otp','verify-otp-device'].includes(action)) {
+  if (['request-otp','poll-otp','status-otp','cancel-otp','verify-otp-device','correct-platform-otp'].includes(action)) {
     if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
       return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     if (action!=='verify-otp-device' && !order.bound_stream_device_type) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     const session={...consent,binding:order.device_bind_token_hash,session_proof_hash:proofHash};
+    const androidCorrection=async apply=>{
+      if(order.bound_stream_device_type!=='linux'||!proofHash||!strictBinding.ok||strictBinding.needsAnchor||
+        !['linux','android'].includes(context.observed_family)||requestHost(request)!=='anime.advpro.app')return 'unavailable';
+      try{
+        const reply=await database('rpc/customer_correct_android_platform',{method:'POST',signal:AbortSignal.timeout(3500),
+          body:JSON.stringify({p_order:order.id,p_account:assignment.email_account_id,p_binding:session.binding,
+            p_proof:proofHash,p_country:context.country,p_observed:context.observed_family,p_apply:apply})});
+        return reply.ok?await reply.json():'error';
+      }catch{return 'error'}
+    };
+    if(action==='correct-platform-otp'){
+      if(request.body?.confirm_android!==true || Object.keys(request.body).length!==1)
+        return response.status(400).json({status:'confirmation_required'});
+      const result=await androidCorrection(true);
+      if(result==='corrected')return response.status(200).json({status:'corrected'});
+      if(result==='error')return response.status(503).json({status:'unavailable'});
+      return response.status(409).json({status:result==='check_android'?'check_android':'ineligible'});
+    }
     if(action==='verify-otp-device'){
       if(!request.body?.device_category)return response.status(403).json({status:'locked'});
       if(order.device_locked_at)return response.status(409).json({decision_reason:'device_declaration_locked'});
@@ -342,7 +360,12 @@ export default async function handler(request, response) {
     };
     if(action==='poll-otp'||action==='status-otp'){
       const result=await pollWindow();
-      return sendOtp(response,await withDeviceComparison(database,result,order,assignment.email_account_id,session));
+      const display=await withDeviceComparison(database,result,order,assignment.email_account_id,session);
+      if(order.bound_stream_device_type==='linux'&&['ready_primary','expired_retryable','expired_cooldown','blocked_device_mismatch','device_mismatch_otp'].includes(result.status)){
+        const eligibility=await androidCorrection(false);
+        if(['available','check_android'].includes(eligibility))display.android_correction=eligibility;
+      }
+      return sendOtp(response,display);
     }
     return sendOtp(response,await gate(database,'request',assignment.email_account_id,order.id,
       {...session,...context}));
