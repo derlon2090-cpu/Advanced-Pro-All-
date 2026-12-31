@@ -36,7 +36,9 @@ await page.route('**/*',async route=>{
 if(route.request().url()==='about:blank')return route.continue();
 const u=new URL(route.request().url());
 if(u.pathname.startsWith('/api/')){
-const action=u.searchParams.get('_route');
+const routeName=u.searchParams.get('_route');
+if(routeName==='poll-otp')assert.ok(windowStarted,'poll-otp requires a requested code');
+const action=routeName==='restore-otp'?'poll-otp':routeName;
 if(action==='vault-reveal'){
   vaultOpens++;
 const d=route.request().postDataJSON();
@@ -84,6 +86,9 @@ if(action==='correct-platform-otp'){
 if(action==='poll-otp'&&scenario==='mismatch')return route.fulfill({status:403,json:{status:'blocked_device_mismatch',android_correction:'available',device_comparison:{expected:'linux',attempted:'android',corrected:false}}});
 if(action==='poll-otp')return route.fulfill({json:windowStarted?{status:'revealed',otp_code:'012345',reported_device_os:'iOS',reported_location:'الرياض'}:{status:'ready_primary'}});
 if(action==='verify-otp-device')return route.fulfill({json:{status:'ok'}});
+// Only an Android/Linux browser can receive this correction offer.
+if(scenario==='mismatch')return route.fulfill({headers:{'x-device-bind-anchor':'fixture'},
+  json:{allowed:true,order:{...order,trusted_device:{name:'Linux'}},actions:{supportWhatsapp:'966500000000'},events:[],status:'ok'}});
 return route.fulfill({headers:{'x-device-bind-anchor':'fixture'},json:{allowed:true,order,actions:{supportWhatsapp:'966500000000'},events:[],status:'ok'}});
 }
 const f='public'+(route.request().isNavigationRequest()?'/crunchyroll.html':u.pathname);
@@ -91,7 +96,7 @@ return fs.existsSync(f)&&fs.statSync(f).isFile()?route.fulfill({path:f}):route.a
 });
 await page.goto('https://anime.advpro.app/test-order-token-0000#open=1.'+'a'.repeat(64));
 try{
-let otpCalls=0;page.on('request',request=>{if(/(?:request|poll)-otp/.test(request.url()))otpCalls++});
+let otpCalls=0;page.on('request',request=>{if(/(?:request|restore|poll)-otp/.test(request.url()))otpCalls++});
 assert.equal(otpCalls,0);
 await page.waitForSelector('#currentDeviceMode:visible');
 await capture('locked');
@@ -177,10 +182,12 @@ assert.equal(await page.textContent('[data-value]'),'012 345');
 assert.equal(await page.locator('#accountPassword').count(),0);
 await capture('revealed');
 scenario='updated';
+await page.click('[data-request]');
 await page.waitForFunction(()=>document.querySelector('[data-value]').textContent==='987 654');
 assert.ok(await page.isVisible('[data-updated]'));
 assert.match(await page.innerText('[data-code-countdown]'),/\d\d:\d\d/);
 scenario='confirmed';
+await page.click('[data-request]');
 await capture('login_confirmed');
 assert.equal(await page.textContent('[data-value]'),'');
 assert.equal(await page.isVisible('[data-request]'),false);
@@ -225,11 +232,13 @@ for(const mode of ['final','login_confirmed_reset_available','login_confirmed_re
 await reopen('countdown');
 await page.waitForSelector('[data-state="revealed"] [data-code-countdown]:visible');
 assert.match(await page.innerText('[data-code-countdown]'),/ينتهي خلال 00:0[12]/);
+await page.waitForSelector('[data-value]:visible',{state:'hidden'});
+await page.click('[data-request]');
 await page.waitForSelector('[data-state="login_confirmed"] [data-download-proof]:visible');
 assert.match(await page.innerText('[data-otp-panel]'),/تم تأكيد وصول الكود والدخول/);
 assert.equal(await page.textContent('[data-value]'),'');
 assert.equal(await page.isVisible('[data-request]'),false);
-console.log('Verified automatic expiry');
+console.log('Verified local expiry and manual confirmation');
 await reopen('approved');
 await capture('ready_primary');
 assert.ok(await page.isEnabled('[data-request]'));
@@ -279,7 +288,7 @@ await reopen('shared');
 await capture('busy_lock');
 assert.ok(await page.isDisabled('[data-request]'));
 assert.match(await page.innerText('[data-detail]'),/01:4[45]/);
-scenario='waiting';
+await reopen('waiting');
 await page.click('[data-state="ready_primary"] [data-request]:enabled');
 await page.click('[data-state="waiting"] [data-cancel-window]');
 await page.waitForSelector('[data-state="ready_primary"] [data-request]:enabled');

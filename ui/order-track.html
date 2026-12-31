@@ -667,7 +667,7 @@
     const { saveVerifiedResume } = await import('/lib/verified-resume.js');
     const { describeDevice, subscriptionLabel } = await import('/lib/customer-security-log.js');
     const { mountCards, acceptTransfer } = await import('/lib/order-cards.js');
-    const { mountSessionLog } = await import('/lib/session-log-client.js');
+    const { mountSessionLog } = await import('/lib/session-log-client.js?v=20261231-poll');
     const { mountIso } = await import('/lib/iso-bar.js');
     const { mountCredentialReveal } = await import('/lib/credential-reveal-client.js');
     if (await window.apMaintenanceGate?.()) { setOrderProgress(); return; }
@@ -873,7 +873,7 @@
       const regularCards = packageCard + statusCard + (trustedDeviceCard || summaryDeviceCard) +
         (verified ? reminderCard : summaryReminderCard) +
         renewalCard + (servicePortalAction ? '' : accountCard) + upsellCard +
-        (verified ? rating + '<section id="orderSessionLog" aria-label="سجل الجلسة"></section>' : summaryRatingCard + summarySessionCard) +
+        (verified ? rating + '<section id="orderSessionLog" '+(crunchyOrder?'data-event-refresh ':'')+'aria-label="سجل الجلسة"></section>' : summaryRatingCard + summarySessionCard) +
         referralCard;
       const compensationCards = identityCard+renewalCard+accountCard+'<div class="order-info-grid">'+statusCard+trustedDeviceCard+'</div>'+deliveryCard+policyCard+compensationCard;
       const summaryState = state.label;
@@ -933,7 +933,7 @@
       }
       if(verifiedContext && order.streaming_seat){
         const card=portal.querySelector('.trusted-device-card');
-        if(card)Promise.all([import('/lib/proof-client.js?v=20261230-systems'),import('/lib/crunchyroll-context.js?v=20261230-os-hints')])
+        if(card)Promise.all([import('/lib/proof-client.js?v=20261231-poll'),import('/lib/crunchyroll-context.js?v=20261230-os-hints')])
           .then(([{mountLoginRecord},{showNoticeSystems}])=>{
             if(!card.isConnected)return;
             const box=card.querySelector('[data-notice-systems]');
@@ -950,7 +950,7 @@
       if (!state.active && !state.expired && !directCompensation) {
         const displayedToken = token;
         statusRefreshTimer = setTimeout(async function refreshPending() {
-          if(portal.querySelector('iso-bar')?.shadowRoot?.querySelector('dialog[open]')){
+          if(document.hidden || portal.querySelector('iso-bar')?.shadowRoot?.querySelector('dialog[open]')){
             statusRefreshTimer=setTimeout(refreshPending,5000);
             return;
           }

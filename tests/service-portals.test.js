@@ -353,7 +353,7 @@ test('Crunchyroll opens without polling a legacy mailbox before consent', async 
   const start = source.indexOf('    let stopOrderSession=');
   const end = source.indexOf('    function renderOrderNumber(', start);
   assert.ok(start > 0 && end > start);
-  assert.match(source, /<section id="sessionActivity" aria-label="سجل الجلسة"><\/section>/);
+  assert.match(source, /<section id="sessionActivity" data-event-refresh aria-label="سجل الجلسة"><\/section>/);
   assert.match(source, /mountSessionLog\(\$\('sessionActivity'\), token, order\.id\)/);
   assert.doesNotMatch(source, /<details id="sessionActivity"/);
   const events = [];

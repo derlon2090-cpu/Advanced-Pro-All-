@@ -182,7 +182,23 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   let imapFixture,servedOrder=orderId;
   context.mock.method(globalThis,'fetch',async (url,opts={})=>{
     const table=new URL(url).pathname.split('/').pop();
-    if(imapFixture && table==='email_accounts')return Response.json([imapFixture]);
+    if(imapFixture && table==='email_accounts'){
+      if(opts.method==='PATCH')return new Response(null,{status:204});
+      imapFixture.lookups++;
+      const query=new URL(url).searchParams;
+      assert.equal(query.get('otp_sessions.order_id'),'eq.'+orderId);
+      assert.equal(query.get('otp_sessions.status'),'eq.waiting');
+      const result=await pg.query('select a.id,a.mailbox_alias,a.imap_app_password_enc,a.imap_last_checked_at from email_accounts a join otp_sessions s on s.account_id=a.id where a.id=$1 and s.started_at=$2',
+        [accountId,query.get('otp_sessions.started_at').slice(3)]);
+      return Response.json(result.rows);
+    }
+    if(imapFixture && table==='claim_imap_sync_slot'){
+      imapFixture.claims++;
+      const {p_account_id,p_cooldown_seconds}=JSON.parse(opts.body);
+      assert.equal(p_cooldown_seconds,12);
+      const result=await pg.query('select claim_imap_sync_slot($1,$2) claim',[p_account_id,p_cooldown_seconds]);
+      return Response.json(result.rows[0].claim);
+    }
     if(imapFixture && table==='record_otp_imap_sync'){
       const d=JSON.parse(opts.body);
       await pg.query('select record_otp_imap_sync($1,$2,$3,$4,$5,$6,$7)',
@@ -235,19 +251,44 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await pg.exec('alter table email_accounts add column last_imap_error text');
     const migration=await readFile(new URL('20261230120000_otp_imap_diagnostics.sql',migrations),'utf8');
     await pg.exec(migration.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
+    const budget=await readFile(new URL('20261231120000_otp_poll_budget.sql',migrations),'utf8');
+    for(let i=0;i<2;i++)await pg.exec(budget.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
+    assert.equal((await pg.query("select has_function_privilege('authenticated','claim_imap_sync_slot(uuid,int)','execute') allowed")).rows[0].allowed,false);
     const diagnostic=async()=> (await pg.query('select otp_imap_diagnostic($1) d',[orderId])).rows[0].d;
     assert.equal((await diagnostic()).link_error,'no_imap_link');
     assert.equal((await pg.query("select has_function_privilege('authenticated','otp_imap_diagnostic(uuid)','execute') allowed")).rows[0].allowed,false);
     assert.equal((await pg.query("select has_table_privilege('anon','otp_imap_state','select') allowed")).rows[0].allowed,false);
-    imapFixture={id:accountId,mailbox_alias:'fixture@gmail.com',service_type:'crunchyroll',is_active:true,
+    imapFixture={id:accountId,mailbox_alias:'fixture@gmail.com',service_type:'crunchyroll',is_active:true,claims:0,lookups:0,
       imap_app_password_enc:encryptImapSecret('testpasswordonly')};
     await pg.query("update email_accounts set mailbox_alias=$1,imap_app_password_enc=$2",
       [imapFixture.mailbox_alias,imapFixture.imap_app_password_enc]);
     await pg.exec("update orders set locked_device_fingerprint_hash=repeat('b',64); update account_assignments set profile_number=2");
     assert.equal((await api('vault-reveal',accept)).code,200);
     assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone',normalized:'iPhone',final_confirmed:true})).body.status,'ok');
+    const claim=async seconds=>(await pg.query('select claim_imap_sync_slot($1,$2) claim',[accountId,seconds])).rows[0].claim;
+    await t.test('claim_imap_sync_slot rejects an idle account and poll-otp skips IMAP',async()=>{
+      assert.equal((await pg.query('select claim_imap_sync_slot($1) claim',[accountId])).rows[0].claim,false);
+      assert.equal((await api('poll-otp')).body.status,'ready_primary');
+      assert.equal(imapFixture.claims,0);
+      assert.equal(imapFixture.lookups,0);
+    });
     const window=(await api('request-otp')).body;
     assert.equal(window.status,'waiting');
+    assert.equal(window.seconds,120);
+    const allowScan=()=>pg.exec("update email_accounts set imap_last_checked_at=clock_timestamp()-interval '16 seconds',imap_sync_locked_until=clock_timestamp()-interval '1 second'");
+    await t.test('lock duration clamps to 12–15 seconds and an expired waiting row cannot claim',async()=>{
+      for(const [seconds,expected] of [[1,12],[99,15]]){
+        assert.equal(await claim(seconds),true);
+        assert.equal((await pg.query('select extract(epoch from imap_sync_locked_until-imap_last_checked_at)::int duration from email_accounts where id=$1',[accountId])).rows[0].duration,expected);
+        assert.equal(await claim(seconds),false);
+        await allowScan();
+      }
+      await pg.exec("savepoint expired; update otp_sessions set expires_at=clock_timestamp()-interval '1 second'");
+      assert.equal(await claim(12),false);
+      await pg.exec('rollback to savepoint expired');
+      assert.equal((await api('restore-otp')).body.status,'waiting');
+      assert.equal(imapFixture.claims,0);
+    });
     let uid=1,arrival=new Date(Date.parse(window.window_started_at)-20000);
     const subject='Your Crunchyroll Sign-in Code: 775031',sender='hello@mail.crunchyroll.com';
     assert.equal(trustedSender(sender,sender),true);
@@ -263,11 +304,24 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
         'From: Crunchyroll <'+sender+'>','Subject: '+subject,'Message-ID: <fixture-'+uid+'@example.test>','',text
       ].join('\r\n'))};
     });
-    const early=(await api('poll-otp')).body;
+    const burst=await Promise.all([api('poll-otp'),api('poll-otp'),api('poll-otp')]);
+    const early=burst.find(r=>!r.body.sync_throttled).body;
+    assert.equal(burst.filter(r=>r.body.status==='waiting'&&r.body.sync_throttled===true).length,2);
     assert.equal(early.status,'waiting');
     assert.equal(early.code,'MAIL_FRESH_REQUIRED');
     assert.doesNotMatch(JSON.stringify(early),/775031|outside_window|imap|sealed/i);
     assert.equal((await diagnostic()).rejection_reason,'outside_window');
+    await t.test('repeated poll-otp calls share the 12-second DB lock even with stale account snapshots',async()=>{
+      const polls=await Promise.all([api('poll-otp'),api('poll-otp'),api('poll-otp')]);
+      assert.ok(polls.every(r=>r.body.status==='waiting'&&r.body.sync_throttled===true));
+      assert.equal(imapFixture.lookups,1);
+      assert.equal(ImapFlow.prototype.connect.mock.callCount(),1);
+      await pg.exec("update email_accounts set imap_last_checked_at=clock_timestamp()-interval '13 seconds',imap_sync_locked_until=clock_timestamp()+interval '2 seconds'");
+      assert.equal((await api('poll-otp')).body.sync_throttled,true);
+      assert.equal(imapFixture.lookups,1);
+      assert.equal(ImapFlow.prototype.connect.mock.callCount(),1);
+    });
+    await allowScan();
     uid++;
     text='Location: Riyadh, SA';
     arrival=new Date();
@@ -277,6 +331,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     const rejected=await diagnostic();
     assert.equal(rejected.rejection_reason,'device_or_location_missing');
     assert.equal(rejected.parsed_result,'device_missing');
+    await allowScan();
     assert.doesNotMatch(JSON.stringify(rejected),/775031|Riyadh|fixture|sealed|otp_code/);
     text='Near Riyadh, SA\r\niOS';
     uid++;
@@ -289,9 +344,17 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.ok(Number.isFinite(Date.parse(accepted.parsed_at)));
     assert.equal(Date.parse(accepted.parsed_received_at),arrival.getTime());
     assert.doesNotMatch(JSON.stringify(accepted),/775031|fixture|imap:v1|sealed|otp_code/);
+    const connections=ImapFlow.prototype.connect.mock.callCount();
+    assert.ok(connections>1);
+    await allowScan();
+    assert.equal(await claim(12),false);
+    const claims=imapFixture.claims;
     await api('poll-otp');
+    await api('status-otp');
+    assert.equal(imapFixture.claims,claims);
+    assert.equal(ImapFlow.prototype.connect.mock.callCount(),connections);
     const repeat=await diagnostic();
-    assert.equal(repeat.rejection_reason,'already_linked');
+    assert.equal(repeat.rejection_reason,accepted.rejection_reason);
     assert.equal(repeat.parsed_result,'approved');
     assert.equal(repeat.parsed_at,accepted.parsed_at);
     await pg.exec('update account_assignments set released_at=now()');

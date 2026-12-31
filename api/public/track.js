@@ -24,7 +24,6 @@ import { transferLink } from '../../lib/transfer-link.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
 import { gate, otpConsent, sendOtp, vaultPassword, publicOtp, withDeviceComparison } from '../../lib/otp-gate.js';
 import {waitHint} from '../../lib/otp-diagnostics.js';
-import { syncAccountImapIfDue } from '../../lib/gmail-imap.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { takePublicRateLimit, trustedClientIp } from '../../lib/shared-rate-limit.js';
@@ -185,7 +184,12 @@ export default async function handler(request, response) {
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
   const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,primary_login_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
   const choiceFields = ',proof_verdict,declared_device_normalized,device_locked_at,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_device_permanently_locked';
-  const params = new URLSearchParams({ select:select + choiceFields, tracking_token:'eq.' + token, limit:'1' });
+  // Opening the vault or explicitly refreshing a receipt only restores DB state.
+  const restore=request.query?._route==='restore-otp';
+  const polling=restore||['poll-otp','status-otp'].includes(request.query?._route);
+  const fields=polling ? select.replace('crunchyroll_profiles,mailbox_alias,','')
+    .replace(',credential_scope,encrypted_connection','') : select;
+  const params = new URLSearchParams({ select:fields + choiceFields, tracking_token:'eq.' + token, limit:'1' });
   let foundResponse = await database('orders?' + params);
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
     params.set('select', select);
@@ -226,7 +230,7 @@ export default async function handler(request, response) {
 
   if (strictBinding.handoffRejected) return response.status(403).setHeader('Cache-Control', 'private, no-store').json({ code:'DETAILS_HANDOFF_REJECTED' });
   if (request.method === 'POST' && !deviceVerified && request.query?._route !== 'vault-reveal') {
-    if (['request-otp','poll-otp','cancel-otp','verify-otp-device','correct-platform-otp'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
+    if (polling||['request-otp','cancel-otp','verify-otp-device','correct-platform-otp'].includes(request.query?._route)) return response.status(403).json({status:'locked',code:'VAULT_OR_DEVICE_NOT_VERIFIED'});
     return bindingError(response, order, strictBinding.code);
   }
   if (request.method === 'POST' && !sameOriginWrite(request)) return response.status(403).json({ message: 'طلب غير مسموح.' });
@@ -260,7 +264,7 @@ export default async function handler(request, response) {
   const otp = streaming || assignedAccount?.auth_mode==='otp' || order.auth_mode==='otp' || order.product_auth_mode==='otp';
   delete order.product_auth_mode;
   if(otp){delete order.password;delete order.account_password;}
-  const action=request.query?._route;
+  const action=restore?'poll-otp':request.query?._route;
   let consent;
   if (streaming && request.query?.view!=='banner-location') {
     const policy=await database('otp_policy?select=allow_browser_login&account_mode=eq.'+accountMode);
@@ -344,12 +348,17 @@ export default async function handler(request, response) {
       const poll=()=>gate(database,statusOnly?'status':'poll',assignment.email_account_id,order.id,
         {...session,device_category:request.body?.device_category});
       const current=await poll();
-      if(statusOnly && current.status!=='confirmation_pending')return current;
-      if(!['waiting','approved','allowed_with_note','revealed','confirmation_pending'].includes(current.status) ||
-        Date.parse(current.server_now)-Date.parse(current.window_started_at)>600000) return current;
+      if(restore || statusOnly || current.status!=='waiting' || current.otp_code ||
+        current.otp_delivered_at || current.code_received_at || current.sealed)return current;
+      const now=Date.parse(current.server_now), age=now-Date.parse(current.window_started_at);
+      if(!(age>=0 && age<120000 && now<Date.parse(current.expires_at)))return current;
+      // This snapshot is only a fast path. Supabase atomically rechecks both conditions.
+      const {syncAccountImapIfDue}=await import('../../lib/gmail-imap.js');
       const sync=await syncAccountImapIfDue(database,assignment.email_account_id,{
         orderId:order.id,start:current.window_started_at,now:current.server_now,observed:context.observed_family
       });
+      if(sync.reason==='throttled')return {...current,sync_throttled:true};
+      if(sync.reason==='concurrent_skip')return poll();
       // Re-read after a mailbox scan, including rejected messages or a concurrent webhook.
       const latest=sync.synced ? await poll() : current;
       if(latest.status==='waiting'&&!latest.code&&latest.window_started_at===current.window_started_at){

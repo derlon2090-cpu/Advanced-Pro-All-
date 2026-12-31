@@ -142,7 +142,9 @@ test('poll IMAP reports exact link, decryption and authentication failures witho
       saved.push(JSON.parse(options.body));
       return new Response(null,{status:204});
     }
-    return Response.json([account]);
+    if(path==='rpc/claim_imap_sync_slot')return Response.json(true);
+    assert.ok(path.startsWith('email_accounts?'));
+    return Response.json([{...account,imap_last_checked_at:now}]);
   };
   t.mock.method(ImapFlow.prototype,'connect',async()=>{
     throw Object.assign(Error('private 775031'),{authenticationFailed:true});

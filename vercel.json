@@ -4,16 +4,24 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
+    "api/public/crunchyroll.js": { "maxDuration": 15 },
+    "api/public/chatgpt.js": { "maxDuration": 15 },
+    "api/public/compensate.js": { "maxDuration": 30 },
+    "api/admin/login.js": { "maxDuration": 15 },
     "api/admin/session.js": {
+      "maxDuration": 15,
       "includeFiles": "dist/admin*"
     },
     "api/public/lookup.js": {
+      "maxDuration": 20,
       "includeFiles": "public/*.html"
     },
     "api/admin/operations.js": {
+      "maxDuration": 60,
       "includeFiles": "node_modules/{pdfkit/js/data/**,@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff}"
     },
     "api/public/track.js": {
+      "maxDuration": 30,
       "includeFiles": "node_modules/{pdfkit/js/data/**,@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff}"
     }
   },
