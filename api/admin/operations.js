@@ -301,7 +301,8 @@ export default async function handler(request, response) {
     const id=request.query.orderId;
     if(id && !uuid(id))return response.status(400).json({message:'رقم غير صالح'});
     if(request.method==='GET'){
-      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.(signed_seat_report,code_confirmed_and_logged,manual_logout,grant_login,login_grant_consumed,logout_link_created,session_correlation,proof_evidence,proof_unlock,crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,browser_login_notice,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
+      const ownerActions=owner?'viewing_platform_corrected,':'';
+      const path=id?'audit_logs?select=action,metadata,created_at&entity_type=eq.order&entity_id=eq.'+id+'&action=in.('+ownerActions+'signed_seat_report,code_confirmed_and_logged,manual_logout,grant_login,login_grant_consumed,logout_link_created,session_correlation,proof_evidence,proof_unlock,crunchyroll_vault_consent,approved,allowed_with_note,blocked,browser_login_attempt,browser_login_notice,forbidden_email_action,login_confirmed,device_mismatch_otp,reset_device_mismatch,otp_unfreeze,otp_exceptional_reset)&order=created_at.desc&limit=100':
         request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,browser_login_notice,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
       const result=await db(path);
       if(!result.ok)return response.status(503).json({message:'تعذّر تحميل سجل الأكواد.'});
@@ -327,6 +328,15 @@ export default async function handler(request, response) {
     }
     if(!owner||request.method!=='POST')return response.status(403).json({message:'للمالك فقط'});
     const {action,account_mode,allow_browser_login}=request.body||{};
+    if(action==='correct_android_platform'&&id){
+      const reason=clean(request.body?.reason,250);
+      if(reason.length<12)return response.status(400).json({message:'اكتب سبب التصحيح في 12 حرفًا على الأقل.'});
+      const result=await db('rpc/correct_android_viewing_platform',{method:'POST',
+        body:JSON.stringify({oid:id,actor:admin.email,reason})});
+      if(!result.ok)return response.status(503).json({message:'تعذّر تنفيذ التصحيح. أعد فحص سجل الطلب.'});
+      if((await result.json()).status!=='ok')return response.status(409).json({message:'لا تنطبق شروط التصحيح. يلزم انتهاء النافذة المحجوبة ووجود إشعار Android مطابق قبل أول تسليم.'});
+      return response.status(200).json({ok:true});
+    }
     if(action==='unlock_device'&&id){
       const unlock_reason=clean(request.body?.reason,250);
       if(unlock_reason.length<12)return response.status(400).json({message:'اكتب سببًا من 12 حرفًا على الأقل.'});

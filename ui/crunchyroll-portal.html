@@ -833,6 +833,11 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           </div>
           <p id="deviceLockedNote" class="device-locked-note" hidden><strong>معتمد نهائيًا</strong> — لا يمكن تغييره</p>
           <p id="linuxDeviceNote" class="device-locked-note" hidden></p>
+          <div id="linuxPlatformChoice" hidden>
+            <p class="client-guard"><strong>ما نظام جهاز المشاهدة؟</strong>قد يعرض متصفح الجوال اسم Linux في وضع سطح المكتب. حدّد نظام الجهاز الذي سيشغّل التطبيق.</p>
+            <button type="button" class="mini" id="selectAndroidApp">جوال أو تابلت Android</button>
+            <button type="button" class="mini" id="selectLinuxDesktop">كمبيوتر Linux</button>
+          </div>
           <div class="client-guard"><strong>سجّل الدخول من تطبيق Crunchyroll الرسمي فقط</strong>يُمنع تسجيل الدخول إلى الحساب عبر أي متصفح. يُحجب الكود تلقائيًا عند رصد محاولة من المتصفح.</div>
           <dialog id="seatSelector" class="seat-selector-panel" aria-labelledby="seatPickerTitle" hidden>
             <form id="seatForm">
@@ -945,8 +950,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261230-verified-location';
-    import { mountDeviceContext } from '/lib/crunchyroll-context.js?v=20261230-os-hints';
+    import { mountOtp } from '/lib/otp-client.js?v=20261231-platform';
+    import { mountDeviceContext, currentViewingPlatform } from '/lib/crunchyroll-context.js?v=20261231-platform';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
     import { setOrderProgress, confirmOrderOpened, fetchOrderRequest, previewOrder, verifyOrderDevice, revealVerified, openOrderDetails, resumeOrderDetails, returnToOrderLookup } from '/lib/order-progress.js';
@@ -1242,6 +1247,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     const draftKey = () => 'crunchy-choice:' + orderData.order.trusted_device?.deviceId + ':' + orderData.order.order_number;
     function renderSeat(seat) {
       const locked = Boolean(seat?.category);
+      $('linuxPlatformChoice').hidden=true;
       if (locked) {
         const current = seat.locked_device?.type === 'current_device' ||
           (!seat.locked_device?.type && deviceChoice?.mode === 'current' && deviceChoice.category === seat.category);
@@ -1258,9 +1264,9 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       $('otherDeviceMode').setAttribute('aria-pressed',String(Boolean(deviceChoice)&&!current));
       $('currentDeviceRow').classList.toggle('is-approved-device',selected&&current);
       $('viewingDeviceRow').classList.toggle('is-approved-device',selected&&!current);
-      $('viewingDeviceTitle').textContent='جهاز آخر';
+      $('viewingDeviceTitle').textContent=locked&&!current?'جهاز تطبيق المشاهدة':'جهاز آخر';
       $('viewingDeviceName').textContent=!current && deviceChoice ? deviceChoice.label : 'اختر جهاز المشاهدة الآخر';
-      if(current)$('primaryDeviceDescription').textContent=currentViewingName(orderData.order.trusted_device);
+      if(current)$('primaryDeviceDescription').textContent=viewingTitle(deviceChoice,seat,orderData.order.trusted_device);
       const proof=$('seatDeviceProof');
       mode.querySelector('.seat-mode-copy').append(proof);
       proof.hidden=!selected;
@@ -1271,10 +1277,12 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       }
       $('deviceLockedNote').hidden=!locked;
       const linuxNote=$('linuxDeviceNote');
-      linuxNote.hidden=deviceChoice?.category!=='linux'||orderData.order.otp_consent?.allow_browser_login!==false;
-      if(!linuxNote.hidden)linuxNote.textContent=locked
-        ? 'جهاز المشاهدة المسجّل هو Linux. إذا كان تطبيقك على جهاز آخر، تواصل مع الدعم قبل فتح نافذة الكود.'
-        : 'ظهر اختيارك باسم Linux. إذا كنت تستخدم تطبيق الجوال، اختر «جهاز آخر» وحدّد جهاز التطبيق قبل الاعتماد.';
+      const desktopAndroid=deviceChoice?.category==='android' && currentViewingPlatform(navigator)==='linux';
+      linuxNote.hidden=!desktopAndroid && deviceChoice?.category!=='linux';
+      if(!linuxNote.hidden)linuxNote.textContent=desktopAndroid
+        ? 'نظام التطبيق Android. المتصفح يعرض Linux. إذا كنت على الجوال، أوقف وضع سطح المكتب في المتصفح نفسه وحدّث الصفحة قبل طلب الكود.'
+        : locked ? 'النظام المسجّل Linux. إذا كان التطبيق على Android تواصل مع الدعم لتصحيح الاختيار قبل طلب كود جديد.'
+        : 'اختر Linux فقط لكمبيوتر يعمل بهذا النظام. إذا كنت على جوال Android، اضغط «الجهاز الحالي» واختر Android.';
       if (locked) $('deviceConfirmStatus').textContent=seat.verified?'تم اعتماد جهاز المشاهدة.':'جهازك محفوظ. استخدم الجهاز المعتمد لاستلام الكود.';
     }
     function updateDeviceConfirmButton() {
@@ -1395,7 +1403,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       if (!deviceChoice && order.trusted_device?.deviceId) {
         try {
           const saved=JSON.parse(sessionStorage.getItem(draftKey()));
-          if (saved && ['current','other'].includes(saved.mode) && Object.hasOwn(seatNames,saved.category) && typeof saved.label==='string') {
+          if (seat?.category && saved?.category===seat.category && ['current','other'].includes(saved.mode) && Object.hasOwn(seatNames,saved.category) && typeof saved.label==='string') {
             deviceChoice=saved.mode==='current' ? {...saved,label:currentViewingName(order.trusted_device)} : saved;
             selectedSeatMode=saved.mode;
             deviceChoiceConfirmed=true;
@@ -1414,7 +1422,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       if (pendingDetail) pendingDetail.textContent = cooldown ? 'يمكنك العودة لاحقًا أو التواصل مع الإدارة.' : ready ? 'تسليم فوري ومباشر ⚡' : order.credentials_issue==='no_assignment' ? 'لم يُخصّص مقعد بعد. أعد الاستعلام بعد قليل ليتحقق النظام من الحسابات المتاحة.' : order.credentials_issue==='account_credentials_missing' ? 'الحساب الأم مخصّص، لكن بيانات دخوله تحتاج تجهيزًا من الدعم.' : 'لم تكتمل جاهزية الحساب لهذا الطلب. تواصل مع الدعم إذا استمرت الحالة.';
       const currentName = currentViewingName(order.trusted_device);
       $('trustedDevice').textContent = currentName;
-      $('primaryDeviceDescription').textContent = currentName;
+      $('primaryDeviceDescription').textContent = currentViewingPlatform(navigator)==='android' && /Linux/i.test(currentName)?'Android':currentName;
       $('daysRemaining').textContent=days+' يوم';
       $('dashboardStatus').textContent=active?'تم التنفيذ':'قيد التجهيز';
       $('dashboardStatus').classList.toggle('is-pending',!active);
@@ -1535,14 +1543,28 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       updatePortalSteps();
     }
     $('currentDeviceMode').onclick=()=>{
-      const ua=navigator.userAgent;
-      const currentCategory=/play\s*station|\bPS[345]\b|xbox/i.test(ua)?'console':
-        /smart[ -]?tv|hbbtv|tizen|web[o0]s|android[ -]?tv|google[ -]?tv|roku|fire[ -]?tv/i.test(ua)?'tv':
-        /apple[ -]?tv|\btvOS\b|iPhone|iPad|iPod|iOS|iPadOS|macOS|Macintosh|Mac OS X/i.test(ua)?'apple':
-        /\bCrOS\b|Chrome\s*OS|Chromebook/i.test(ua)?'chromeos':/Android/i.test(ua)?'android':
-        /Windows/i.test(ua)?'windows':/Linux|Ubuntu|Debian|Fedora|Mint/i.test(ua)?'linux':ua.trim()?'other':null;
-      chooseDevice('current',currentCategory,$('primaryDeviceDescription').textContent);
+      const currentCategory=currentViewingPlatform(navigator);
+      if(currentCategory==='linux'){
+        deviceChoice=null;selectedSeatMode=null;deviceChoiceConfirmed=false;
+        renderSeat(orderData.order.streaming_seat);
+        $('linuxPlatformChoice').hidden=false;
+        $('deviceConfirmStatus').textContent='حدّد نظام التطبيق أولًا.';
+        updateDeviceConfirmButton();updatePortalSteps();
+        return;
+      }
+      const label=$('primaryDeviceDescription').textContent;
+      if(currentCategory==='android'&&!/Android/i.test(navigator.userAgent)){
+        chooseDevice('current','android','Android');
+        deviceChoice.raw='Android';
+      }else chooseDevice('current',currentCategory,currentCategory==='android'&&!/Android/i.test(label)?'Android':label);
     };
+    for(const [id,category,label] of [['selectLinuxDesktop','linux','Linux'],['selectAndroidApp','android','Android']]){
+      $(id).onclick=()=>{
+        if(orderData?.order?.streaming_seat?.category)return;
+        chooseDevice('current',category,label);
+        deviceChoice.raw=label;
+      };
+    }
     const picker=$('seatSelector');
     $('otherDeviceMode').onclick=()=>{
       picker.hidden=false;

@@ -1,6 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {displayOS,displayNoticePlace,mountDeviceContext,platformDetails,showNoticeSystems} from '../lib/crunchyroll-context.js';
+import {currentViewingPlatform,displayOS,displayNoticePlace,mountDeviceContext,platformDetails,showNoticeSystems} from '../lib/crunchyroll-context.js';
+import {platformFamily} from '../lib/browser-context.js';
+import {observed} from '../lib/session-proof.js';
+import {requestSessionDetails} from '../lib/session-log-api.js';
+import {readDna} from '../lib/verify-device-api.js';
+
+test('explicit Android hint reconciles desktop Linux in the picker, order details and session log',()=>{
+  const userAgent='Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0 Safari/537.36';
+  const req={headers:{'user-agent':userAgent,'sec-ch-ua-platform':'"Android"'}};
+  assert.equal(currentViewingPlatform({userAgent,userAgentData:{platform:'Android'}}),'android');
+  assert.equal(observed(req).observed_family,'android');
+  assert.equal(platformFamily(userAgent,'"Android"'),'android');
+  assert.match(requestSessionDetails(req).device_label,/Android/);
+  assert.equal(readDna(req).detailed.os,'Android');
+  assert.equal(currentViewingPlatform({userAgent:'Linux; Android 14; Mobile'}),'android');
+  for(const [ua,category] of [['Linux; Android TV','tv'],['Linux; Tizen TV','tv'],['CrOS x86_64','chromeos'],['Windows NT','windows'],['iPhone','apple']]){
+    assert.equal(currentViewingPlatform({userAgent:ua,userAgentData:{platform:'Android'}}),category);
+    assert.equal(observed({headers:{...req.headers,'user-agent':ua}}).observed_family,category);
+  }
+});
+test('touch, architecture, claimed labels, and malformed platform hints cannot turn a Linux PC into an Android app',()=>{
+  const userAgent='Mozilla/5.0 (X11; Linux armv8l) Chrome/130';
+  assert.equal(currentViewingPlatform({userAgent,maxTouchPoints:10,userAgentData:{mobile:true}}),'linux');
+  for(const hint of [undefined,'Linux','Android TV','Android, Linux','"Android";extra']){
+    const req={headers:{'user-agent':userAgent,'sec-ch-ua-platform':hint},body:{device_category:'android',device_hint:'Android'}};
+    assert.equal(observed(req).observed_family,'linux');
+    assert.equal(readDna(req).detailed.os,'Linux');
+  }
+});
 
 test('platform label is derived locally without requiring an order or a permission prompt',()=>{
   for(const [userAgent,expected] of [

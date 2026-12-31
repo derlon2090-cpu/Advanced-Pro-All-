@@ -297,12 +297,15 @@ export default async function handler(request, response) {
       if(order.device_locked_at)return response.status(409).json({decision_reason:'device_declaration_locked'});
       const category=request.body?.device_category,raw=clean(request.body?.device_label,81);
       const current=request.body?.mode==='current' && context.observed_family===category;
+      if(category==='linux' && request.body?.mode==='current' && request.body?.final_confirmed!==true)
+        return response.status(400).json({message:'حدّث الصفحة وحدّد نظام تطبيق المشاهدة قبل اعتماد Linux.'});
       if(!['apple','android','console','chromeos','tv','linux','windows'].includes(category)||raw.length<3||raw.length>80)
         return response.status(400).json({message:'حدّد الفئة واكتب الطراز والإصدار من 3 إلى 80 حرفًا.'});
       const purpose=name=>'model:'+createHash('sha256').update(JSON.stringify([category,raw,name])).digest('hex');
       const supplied=clean(request.body?.normalized);
       const reviewed=checkTicket(request.body?.preview_ticket,order.id,proofHash,purpose(supplied));
-      const normalized=current?raw:reviewed?supplied:await normalizeDevice(raw);
+      const androidChoice=category==='android' && raw==='Android';
+      const normalized=current||androidChoice?raw:reviewed?supplied:await normalizeDevice(raw);
       if(request.body?.preview===true)return response.status(200).json({normalized,preview_ticket:signTicket(order.id,proofHash,purpose(normalized))});
       if(!current && (request.body?.final_confirmed!==true || normalized!==request.body?.normalized))
         return response.status(400).json({message:'راجع اسم الجهاز وأكّد اختياره النهائي.'});

@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {mountDeviceContext} from '../lib/crunchyroll-context.js';
+import {currentViewingPlatform,mountDeviceContext} from '../lib/crunchyroll-context.js';
 import { isAdministrativeOrderBlock } from '../lib/subscription-renewal-client.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -125,6 +125,28 @@ test('service portals offer a return to lookup only after entering the result vi
   }
 });
 
+test('Linux requires a choice, Android remains on the current device and no choice is auto-confirmed',async()=>{
+  const page=await readFile(new URL('../ui/crunchyroll-portal.html',import.meta.url),'utf8');
+  const start=page.indexOf("$('currentDeviceMode').onclick=");
+  const elements={}, $=id=>elements[id]??={hidden:true,textContent:'Linux'};
+  const ctx={$,currentViewingPlatform,navigator:{userAgent:'Mozilla/5.0 (X11; Linux x86_64)'},
+    orderData:{order:{streaming_seat:{}}},renderSeat(){},updateDeviceConfirmButton(){},updatePortalSteps(){},
+    chooseDevice(mode,category,label){ctx.deviceChoice={mode,category,label}}};
+  runInNewContext(page.slice(start,page.indexOf('const picker=',start)),ctx);
+  $('currentDeviceMode').onclick();
+  assert.equal(ctx.deviceChoice,null);
+  assert.equal(ctx.deviceChoiceConfirmed,false);
+  assert.equal($('linuxPlatformChoice').hidden,false);
+  $('selectAndroidApp').onclick();
+  assert.deepEqual(ctx.deviceChoice,{mode:'current',category:'android',label:'Android',raw:'Android'});
+  $('currentDeviceMode').onclick();$('selectLinuxDesktop').onclick();
+  assert.equal(ctx.deviceChoice.category,'linux');
+  ctx.navigator.userAgentData={platform:'Android'};
+  $('currentDeviceMode').onclick();
+  assert.equal(ctx.deviceChoice.category,'android');
+  assert.equal(ctx.deviceChoiceConfirmed,false);
+});
+
 test('service and warranty forms wait for submission and verify only after a matching lookup', async () => {
   for (const [file, host, formId, messageId] of [
     ['chatgpt', 'gpt.advpro.app', 'lookupForm', 'lookupMessage'],
@@ -154,7 +176,7 @@ test('service and warranty forms wait for submission and verify only after a mat
       sessionStorage: { getItem: key => session.get(key) || null, setItem: (key, value) => session.set(key, value) },
       cleanOrder: normalizeOrderNumber, isAdministrativeOrderBlock, URLSearchParams, TypeError,
       ServiceIcon: order => order.service_type,
-      document: { getElementById: element, querySelector: selector => selector === '.hero-copy h1'
+      document: { addEventListener(){}, getElementById: element, querySelector: selector => selector === '.hero-copy h1'
         ? { prepend: icon => assert.equal(icon, file) } : element(selector), querySelectorAll: () => [] },
       location: { hostname: host, pathname: '/', search: '?order=123456' },
       history: {state:null},

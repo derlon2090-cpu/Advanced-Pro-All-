@@ -62,12 +62,17 @@ test('only the primary admin can read scrubbed IMAP diagnostics in an order log'
     t.after(()=>old===undefined?delete process.env[key]:process.env[key]=old);
   }
   const orderId='11111111-1111-4111-8111-111111111111';
-  let reads=0;
+  let reads=0,corrections=0;
   t.mock.method(globalThis,'fetch',async(input,options)=>{
     const table=new URL(input).pathname.split('/').pop();
     if(table==='check_admin_owner_device')return Response.json('trusted');
     if(table==='check_admin_login_block')return Response.json(false);
     if(table==='orders')return Response.json([{order_number:'22'}]);
+    if(table==='correct_android_viewing_platform'){
+      corrections++;
+      assert.deepEqual(JSON.parse(options.body),{oid:orderId,actor:'owner@example.com',reason:'Confirmed app on same device'});
+      return Response.json({status:'ok'});
+    }
     if(table==='otp_imap_diagnostic'){
       reads++;
       assert.deepEqual(JSON.parse(options.body),{p_order:orderId});
@@ -87,6 +92,11 @@ test('only the primary admin can read scrubbed IMAP diagnostics in an order log'
     assert.equal(res.getHeader('Cache-Control'),'private, no-store');
     assert.equal(Object.hasOwn(res.body,'imap'),owner);
     assert.equal(reads,Number(owner));
+    const saved=responseStub();
+    await operations({method:'POST',headers:{...headers,origin:'https://waleed.advpro.app'},
+      query:{_route:'otp-admin',orderId},body:{action:'correct_android_platform',reason:'Confirmed app on same device'}},saved);
+    assert.equal(saved.statusCode,owner?200:403);
+    assert.equal(corrections,Number(owner));
     if(owner){
       assert.equal(res.body.imap.rejection_reason,'auth_failed');
       assert.equal(res.body.imap.parsed_received_at,'2026-12-29T12:00:00.000Z');

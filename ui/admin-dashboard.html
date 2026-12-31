@@ -484,6 +484,7 @@ document.addEventListener('DOMContentLoaded',function(){
     const url='/api/admin/operations?_route=otp-admin'+(id?'&orderId='+encodeURIComponent(id):view==='security'?'&security=1':'');
     const save=async payload=>api(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
     const labels={signed_seat_report:'إصدار سجل موقّع',code_confirmed_and_logged:'تأكيد بعد انتهاء الكود',approved:'مقبول',allowed_with_note:'مقبول · اختلاف المدينة',blocked:'محجوب · الجهاز أو الدولة',
+      viewing_platform_corrected:'تصحيح نظام التطبيق من Linux إلى Android',
       browser_login_notice:'إشعار دخول من متصفح · تنبيه فقط',browser_login_attempt:'محاولة متصفح محجوبة',forbidden_email_action:'محاولة تغيير بيانات الحساب',
       unsolicited_otp_attempt:'طلب كود خارج البوابة',unsolicited_hijack_attempt:'تغيير حساب خارج البوابة',
       crunchyroll_vault_consent:'إقرار الخزنة',otp_exceptional_reset:'تصفير إداري استثنائي',otp_unfreeze:'فك التجميد',login_confirmed:'تأكيد الدخول',device_mismatch_otp:'حجب لجهاز مختلف',reset_device_mismatch:'رفض تصفير على جهاز مختلف'};
@@ -569,6 +570,22 @@ document.addEventListener('DOMContentLoaded',function(){
         verify.append(code,'مطابقة ملف PDF محليًا ',file,result);
         section.append(verify);
         if(owner&&summary.device_locked_at){
+          if(!summary.primary_login_used && summary.declared_device_normalized==='Linux' &&
+            rows.some(row=>row.action==='blocked' && /^android( [0-9.]+)?$/i.test(row.metadata?.reported_device_os||''))){
+            const correct=document.createElement('button');
+            correct.className='ap-btn';correct.textContent='تصحيح نظام التطبيق إلى Android';
+            correct.onclick=async()=>{
+              const reason=prompt('تأكد أن التطبيق على جهاز العميل نفسه للطلب #'+summary.order_number+'. اكتب سبب تصحيح Linux إلى Android. سيبقى الجهاز مقفلًا ولن تُعرض أكواد سابقة.');
+              if(!reason)return;
+              correct.disabled=true;
+              try{
+                await save({action:'correct_android_platform',reason});
+                toast('تم تصحيح نظام التطبيق. يحتاج العميل إلى فتح نافذة جديدة.');
+                section.remove();mountOtpAdmin(panel,view,id);
+              }catch(e){toast(e.message,true);correct.disabled=false}
+            };
+            section.append(correct);
+          }
           const unlock=document.createElement('button');unlock.className='ap-btn';unlock.textContent='فك قفل التصريح';
           unlock.onclick=async()=>{const reason=prompt('سبب فك القفل المسجّل في السجل');if(!reason)return;
             try{await save({action:'unlock_device',reason});section.remove();mountOtpAdmin(panel,view,id)}catch(e){toast(e.message,true)}};
@@ -612,7 +629,7 @@ document.addEventListener('DOMContentLoaded',function(){
         if(m.verdict)line.append(' · '+m.verdict+' · '+m.decision_reason+' · '+(m.delta_seconds??'—')+' ث');
         if(m.claimed_device_hint)line.append(' · معلومة مساعدة غير موثّقة: '+m.claimed_device_hint);
         if(row.action==='manual_logout')line.append(' · فحص يدوي · وقت الخروج '+(m.logout_at?fmt(m.logout_at):'غير معروف'));
-        if(['manual_logout','grant_login'].includes(row.action))line.append(' · '+(m.reason||''));
+        if(['manual_logout','grant_login','viewing_platform_corrected'].includes(row.action))line.append(' · '+(m.reason||''));
         if(m.unlock_reason)line.append(' · '+m.unlock_reason);
         list.append(line);
       }
