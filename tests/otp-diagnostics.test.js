@@ -3,13 +3,49 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {lookbackSeconds,earlyMailReason,mailDiagnostic,waitHint,signedSeconds} from '../lib/otp-diagnostics.js';
 import {proofSummary,evidenceTiming} from '../lib/proof-report.js';
-import {publicOtp,sendOtp} from '../lib/otp-gate.js';
+import {publicOtp,sendOtp,withDeviceComparison} from '../lib/otp-gate.js';
+import {showDeviceComparison} from '../lib/otp-client.js';
 import {encryptImapSecret,syncAccountImapIfDue} from '../lib/gmail-imap.js';
 import {ImapFlow} from 'imapflow';
 
 const start='2026-12-30T00:01:40.000Z',now='2026-12-30T00:01:42.000Z';
 const event={start,now,received:'2026-12-30T00:01:20.000Z',family:'apple',observed:'apple'};
 const scope={orderId:'order',accountId:'account',serverNow:now};
+test('a mismatch shows only approved platform names for the same bound login window',async()=>{
+  const order={id:'order',bound_stream_device_type:'android',bound_stream_device_name:'Android'};
+  const session={binding:'test-browser',session_proof_hash:'test-proof',consent_text_hash:'consent'};
+  const event={status:'blocked_device_mismatch',window_started_at:start,reported_location:'private city',reported_device_os:'private device'};
+  const row={binding:session.binding,consent_hash:'consent',device:'Android 14 private device 775031'};
+  const read=async rows=>publicOtp(await withDeviceComparison(async path=>{
+    const [table,q]=path.split('?'),params=new URLSearchParams(q);
+    if(table==='audit_logs'){
+      assert.equal(params.get('entity_id'),'eq.order');
+      assert.equal(params.get('created_at'),'gt.'+start);
+      return Response.json([{action:'viewing_platform_corrected'}]);
+    }
+    assert.equal(params.get('started_at'),'eq.'+start);
+    assert.equal(params.get('order_id'),'eq.order');
+    assert.equal(params.get('account_id'),'eq.account');
+    assert.equal(params.get('status'),'eq.blocked_device_mismatch');
+    assert.doesNotMatch(path,/sealed|775031|test-browser|test-proof/);
+    return Response.json(rows);
+  },event,order,'account',session));
+  const corrected=await read([row]);
+  assert.deepEqual(corrected.device_comparison,{expected:'linux',attempted:'android',corrected:true});
+  assert.doesNotMatch(JSON.stringify(corrected),/775031|private|test-browser|test-proof|consent/);
+  for(const rows of [[],[row,row],[{...row,binding:'other'}],[{...row,consent_hash:'expired'}],[{...row,device:'unknown 775031'}]]){
+    assert.equal((await read(rows)).device_comparison,undefined);
+  }
+  const nodes={};const box={querySelector:k=>nodes[k]??={}};
+  assert.equal(showDeviceComparison(box,corrected.device_comparison),true);
+  assert.equal(nodes['[data-expected]'].textContent,'Linux');
+  assert.equal(nodes['[data-attempted]'].textContent,'Android');
+  for(const invalid of [null,{expected:'apple',attempted:'<img>'}]){
+    assert.equal(showDeviceComparison(box,invalid),false);
+    assert.equal(box.hidden,true);
+    assert.equal(nodes['[data-attempted]'].textContent,'');
+  }
+});
 const capture=t=>{
   const logs=[];
   for(const level of ['info','warn','error']) t.mock.method(console,level,(...line)=>logs.push(line));

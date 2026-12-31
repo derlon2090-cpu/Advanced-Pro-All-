@@ -194,6 +194,12 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     if(table==='verify_crunchyroll_vault_last4')return Response.json({status:'verified'});
     if(table==='compensation_requests')assert.fail('No reset tickets should be read');
     if(table==='otp_policy')return Response.json([{allow_browser_login:false}]);
+    if(table==='otp_sessions'){
+      const query=new URL(url).searchParams;
+      assert.equal(query.get('select'),'device,binding,consent_hash');
+      const params=['account_id','order_id','started_at','status'].map(k=>query.get(k).slice(3));
+      return Response.json((await pg.query('select device,binding,consent_hash from otp_sessions where account_id=$1 and order_id=$2 and started_at=$3 and status=$4',params)).rows);
+    }
     if(table==='otp_gate'){
       const {p_action,p_order,p_data}=JSON.parse(opts.body);
       return Response.json(await call(p_action,p_order,p_data));
@@ -510,6 +516,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   assert.deepEqual((await pg.query('select browser_strikes,vault_frozen,warranty_voided,has_warranty from orders where id=$1',[orderId])).rows[0],
     {browser_strikes:2,vault_frozen:false,warranty_voided:false,has_warranty:true});
   await call('unfreeze',orderId,{});await call('reset_quota',orderId,{});
+  await pg.exec("update orders set locked_device_fingerprint_hash=repeat('b',64)");
   for(const [device,location,status] of [['iOS','Paris, FR','blocked'],['Android','Riyadh, SA','blocked'],['iOS','Jeddah, SA','allowed_with_note']]){
     await pg.exec("update otp_sessions set expires_at=now()-interval '1 second'");
     await resetTime();await api('request-otp');
@@ -518,6 +525,8 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     if(status==='blocked'){
       const refused=(await api('poll-otp')).body;
       assert.equal(refused.status,device==='Android'?'blocked_device_mismatch':'blocked_country');
+      if(device==='Android')assert.deepEqual(refused.device_comparison,{expected:'iphone',attempted:'android',corrected:false});
+      else assert.equal(refused.device_comparison,undefined);
       assert.equal(refused.remaining,prior.remaining);
       assert.equal(refused.reset_login_used,undefined);
       assert.doesNotMatch(JSON.stringify(refused),/004321|sealed|otp_code|Paris|Android/);

@@ -744,6 +744,17 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   .notice-systems [data-system-context]:not([hidden]){display:block;font-size:.93em;line-height:1.7;color:#b9cce4;text-align:start;overflow-wrap:anywhere}
   .notice-systems [data-system-badge]:not([hidden]){justify-self:start;border:1px solid #96b5de44;border-radius:999px;padding:1px 10px;color:#ccdcf2;background:#9fbed718;font-size:.92em}
   .notice-systems [hidden],.notice-systems[hidden]{display:none!important}
+  #dashboard .otp-step [data-device-comparison]:not([hidden]){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:6px 0;
+    text-align:center;direction:rtl;container-type:inline-size
+  }
+  .device-pair>div{--ink:#78e4c3;display:grid;justify-items:center;grid-template-rows:auto 1fr auto;
+    gap:6px;min-width:0;padding:13px 6px;border:1px solid #4fba993d;border-radius:13px;background:#102a2c}
+  .device-pair>div+div{--ink:#ffc080;background:#32231f;border-color:#feaa5c55}
+  .device-pair svg{width:23px;height:23px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+  .device-pair span{align-self:center;color:#ebf0f8;font-size:.8rem;font-weight:600;line-height:1.55}
+  .device-pair bdi{font-size:1.05rem;line-height:1.45;font-weight:800;color:var(--ink);overflow-wrap:anywhere;max-width:100%}
+  @container (max-width:260px){.device-pair>div{padding:10px 4px}.device-pair span{font-size:.75rem}.device-pair bdi{font-size:.94rem}}
   #dashboard .otp-step .otp-device strong{overflow-wrap:anywhere;min-width:0}
 </style></head>
 <body class="service-page anime-page">
@@ -905,7 +916,18 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
             </div>
             <p data-sync role="status" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10" opacity=".2"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg><span data-sync-text></span><small>تتحدّث حالة الطلب تلقائيًا</small></p>
             <progress aria-label="الوقت المتبقي" max="180" data-progress hidden></progress>
-            <p data-notice role="status"></p><small data-detail></small><small data-note></small>
+            <p data-notice role="status"></p><small data-detail></small>
+            <div class="device-pair" data-device-comparison role="group" aria-label="مقارنة الجهازين وقت المحاولة" aria-live="polite" aria-atomic="true" hidden>
+              <div>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.8 5.5v6.1c0 4.6 3.9 8.1 8.2 10.4 4.3-2.3 8.2-5.8 8.2-10.4V5.5Z"/><path d="m8.5 11.6 2.3 2.3 4.9-5"/></svg>
+                <span>جهازك المعتمد<br>وقت المحاولة</span><bdi data-expected dir="auto"></bdi>
+              </div>
+              <div>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 4.2a2.1 2.1 0 0 1 3.6 0L22 18.1a2 2 0 0 1-1.7 3H3.7a2 2 0 0 1-1.7-3Z"/><path d="M12 9v4.7M12 17v.1"/></svg>
+                <span>الجهاز الوارد في<br>إشعار كرانشي رول</span><bdi data-attempted dir="auto"></bdi>
+              </div>
+            </div>
+            <small data-note></small>
             <div data-result hidden><bdi dir="ltr" data-value></bdi><button type="button" data-copy-code>نسخ الكود</button><small data-code-countdown role="timer"></small><small data-metadata></small><small data-updated hidden>تم تحديث الكود بأحدث رمز وصل</small></div>
           </div>
           <p class="otp-hint" data-hint>تُفتح هذه الخطوة تلقائياً فور فتح الخزنة واعتماد جهازك</p>
@@ -950,7 +972,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js';
-    import { mountOtp } from '/lib/otp-client.js?v=20261231-platform';
+    import { mountOtp } from '/lib/otp-client.js?v=20261231-device-comparison';
     import { mountDeviceContext, currentViewingPlatform } from '/lib/crunchyroll-context.js?v=20261231-platform';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';

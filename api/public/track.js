@@ -22,7 +22,7 @@ import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
 import { transferLink } from '../../lib/transfer-link.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
-import { gate, otpConsent, sendOtp, vaultPassword, publicOtp } from '../../lib/otp-gate.js';
+import { gate, otpConsent, sendOtp, vaultPassword, publicOtp, withDeviceComparison } from '../../lib/otp-gate.js';
 import {waitHint} from '../../lib/otp-diagnostics.js';
 import { syncAccountImapIfDue } from '../../lib/gmail-imap.js';
 import { requestHost } from '../../lib/host-routing.js';
@@ -340,7 +340,10 @@ export default async function handler(request, response) {
       }
       return latest;
     };
-    if(action==='poll-otp'||action==='status-otp') return sendOtp(response,await pollWindow());
+    if(action==='poll-otp'||action==='status-otp'){
+      const result=await pollWindow();
+      return sendOtp(response,await withDeviceComparison(database,result,order,assignment.email_account_id,session));
+    }
     return sendOtp(response,await gate(database,'request',assignment.email_account_id,order.id,
       {...session,...context}));
   }
