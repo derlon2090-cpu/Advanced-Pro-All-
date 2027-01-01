@@ -7,4 +7,4 @@ workers_dev = false
 VERCEL_APP_URL = "https://advpro.app"
 
 [triggers]
-crons = ["*/5 * * * *", "59 20 * * *"]
+crons = ["*/30 * * * *", "59 20 * * *"]

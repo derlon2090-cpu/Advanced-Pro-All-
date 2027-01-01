@@ -248,12 +248,12 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     });
     const sql=await readFile(new URL('20261229170000_otp_closure.sql',migrations),'utf8');
     await pg.exec(sql.replace(/commit;\s*$/i,''));
-    await pg.exec('alter table email_accounts add column last_imap_error text');
+    await pg.exec('alter table email_accounts add column last_imap_error text, add column imap_circuit_opened_at timestamptz, add column health_failure_reason text');
     const migration=await readFile(new URL('20261230120000_otp_imap_diagnostics.sql',migrations),'utf8');
     await pg.exec(migration.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     const budget=await readFile(new URL('20261231120000_otp_poll_budget.sql',migrations),'utf8');
     for(let i=0;i<2;i++)await pg.exec(budget.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
-    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql']){
+    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql','20270101180000_on_demand_imap.sql']){
       const sql=await readFile(new URL(file,migrations),'utf8');
       for(let i=0;i<2;i++)await pg.exec(sql.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     }
@@ -280,6 +280,34 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.equal(window.status,'waiting');
     assert.equal(window.seconds,120);
     const allowScan=()=>pg.exec("update email_accounts set imap_last_checked_at=clock_timestamp()-interval '16 seconds',imap_sync_locked_until=clock_timestamp()-interval '1 second'");
+    await t.test('new buyer gets a first scan even at capacity, while failed, inactive and delivered seats cannot claim',async()=>{
+      await pg.exec("savepoint eligible; update email_accounts set max_slots=1,account_mode='private'");
+      assert.equal(await claim(9),true);
+      await pg.exec("rollback to savepoint eligible");
+      for(const change of [
+        "update email_accounts set operational_status='quarantined'",
+        "update email_accounts set imap_circuit_opened_at=now()",
+        "update account_assignments set released_at=now()",
+        "update orders set otp_last_delivery_at=now()",
+        "update orders set primary_login_used=true",
+        "update orders set device_bind_token_hash='changed'",
+        "update orders set payment_status='refunded'"
+      ]){
+        await pg.exec(change);
+        assert.equal(await claim(9),false,change);
+        await pg.exec("rollback to savepoint eligible");
+      }
+      for(const failure of ['auth_failed','decrypt_failed']){
+        await pg.query("update email_accounts set last_imap_error=$1",[failure]);
+        const [paused]=(await pg.query("select operational_status,imap_circuit_opened_at from email_accounts")).rows;
+        assert.equal(paused.operational_status,'quarantined');
+        assert.ok(paused.imap_circuit_opened_at);
+        assert.equal((await pg.query("select count(*)::int n from admin_notifications where source='imap-on-demand'")).rows[0].n,1);
+        await allowScan();
+        assert.equal(await claim(9),false);
+        await pg.exec("rollback to savepoint eligible");
+      }
+    });
     await t.test('DB guard is 5s on first hit, 9s during burst and 15s after 30s, regardless of client inputs',async()=>{
       await pg.exec("savepoint periods; update email_accounts set imap_last_checked_at=clock_timestamp()-interval '3 seconds'");
       assert.equal(await claim(1),false);
@@ -395,6 +423,30 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.equal(repeat.rejection_reason,accepted.rejection_reason);
     assert.equal(repeat.parsed_result,'approved');
     assert.equal(repeat.parsed_at,accepted.parsed_at);
+    await t.test('a displayed OTP cannot be replaced and only an owner grant allows a new bound window',async()=>{
+      await pg.exec('savepoint grant_test');
+      const last=(await pg.query("select otp_last_delivery_at from orders where id=$1",[orderId])).rows[0];
+      assert.ok(last.otp_last_delivery_at);
+      const resend=mail('iOS');
+      assert.equal((await delivery(resend)).status,'older_code');
+      const grant=async()=> (await pg.query("select manage_login_attempt($1,'owner','grant_login','manual review',null) r",[orderId])).rows[0].r.status;
+      assert.notEqual(await grant(),'ok');
+      await pg.exec("update device_access_events set otp_expires_at=clock_timestamp()-interval '1 minute' where decision='session_intent'; update otp_sessions set expires_at=clock_timestamp()-interval '1 minute',reveal_expires_at=clock_timestamp()-interval '1 minute'");
+      assert.equal((await api('request-otp')).body.status,'confirmation_pending');
+      assert.equal(await grant(),'ok');
+      assert.equal((await api('poll-otp')).body.status,'ready_primary');
+      await resetTime();
+      assert.equal((await api('request-otp')).body.status,'waiting');
+      await allowScan();
+      assert.equal(await claim(9),true);
+      await allowScan();
+      await pg.exec("update orders set login_grant_binding='other'");
+      assert.equal(await claim(9),false);
+      await pg.exec("update orders set login_grant_binding=device_bind_token_hash; update otp_sessions set expires_at=clock_timestamp()-interval '1 second'");
+      assert.notEqual((await api('request-otp')).body.status,'waiting');
+      assert.notEqual(await grant(),'ok');
+      await pg.exec("rollback to savepoint grant_test");
+    });
     await pg.exec('update account_assignments set released_at=now()');
     assert.equal((await diagnostic()).link_error,'order_mismatch');
   });

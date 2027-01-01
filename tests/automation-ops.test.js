@@ -196,10 +196,35 @@ test('inventory health cron is protected, quarantines failures and feeds the adm
   assert.match(cron, /operational_status:quarantine\?'quarantined':'available'/);
   assert.match(cron, /admin_notifications/);
   assert.match(cron, /emailRadarHeartbeat/);
+  assert.doesNotMatch(cron,/pingImapAccount|syncAccountImapIfDue|imap_app_password_enc|new ImapFlow/);
   assert.match(cron, /dashboardNotification/);
   assert.doesNotMatch(cron, /sendTelegramAlert/);
   const vercel = JSON.parse(config);
   assert.ok(vercel.crons.some(item => item.path === '/api/cron/inventory-health' && item.schedule === '0 10 * * *'));
+});
+
+test('background radar never connects to idle or paused accounts and never rewrites their health',async t=>{
+  for (const [key,value] of Object.entries({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'db-key',CRON_SECRET:'cron-test'})){
+    const old=process.env[key];process.env[key]=value;
+    t.after(()=>old===undefined?delete process.env[key]:process.env[key]=old);
+  }
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,options={})=>{
+    calls.push([url,options.method]);
+    if(url.includes('network-status'))return new Response(null,{status:204,headers:{'x-advpro-network-edge':'cloudflare'}});
+    if(url.includes('email_accounts'))return Response.json([
+      {operational_status:'available',imap_fail_count:0,health_checked_at:'2026-01-01T01:00:00Z'},
+      {operational_status:'quarantined',last_imap_error:'auth_failed',imap_fail_count:2939}
+    ]);
+    return Response.json([]);
+  });
+  const reply={status(n){this.code=n;return this},setHeader(){return this},json(body){this.body=body;return this}};
+  await emailRadarHeartbeat({method:'GET',headers:{authorization:'Bearer cron-test'}},reply);
+  assert.equal(reply.code,200);
+  assert.deepEqual(reply.body,{ok:true,checked:2,paused:1,connections:0,dashboardNotification:false});
+  assert.equal(calls.some(([url,m])=>m==='PATCH'||url.includes('admin_notifications')),false);
+  for(const [url] of calls)assert.doesNotMatch(new URL(url).searchParams.get('select')||'',/password|encrypted_connection/);
+  assert.match(await read('cloudflare/wrangler.toml'),/\*\/30 \* \* \* \*/);
 });
 
 test('scheduled radar alert and executive digest are saved only in the admin dashboard', async () => {

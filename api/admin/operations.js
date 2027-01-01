@@ -306,7 +306,7 @@ export default async function handler(request, response) {
         request.query.security?'audit_logs?select=action,metadata,created_at,entity_id&action=in.(unsolicited_hijack_attempt,unsolicited_otp_attempt,browser_login_attempt,browser_login_notice,forbidden_email_action)&order=created_at.desc&limit=100':'otp_policy?select=*';
       const result=await db(path);
       if(!result.ok)return response.status(503).json({message:'تعذّر تحميل سجل الأكواد.'});
-      const summary=id?await db('orders?select=order_number,declared_device_normalized,device_locked_at,risk_score,risk_reasons,proof_verdict,proof_reason,primary_login_used,login_grant_until,login_grant_used_at,verified_crunchyroll_client&id=eq.'+id+'&limit=1'):null;
+      const summary=id?await db('orders?select=order_number,declared_device_normalized,device_locked_at,risk_score,risk_reasons,proof_verdict,proof_reason,primary_login_used,'+(owner?'otp_last_delivery_at,':'')+'login_grant_until,login_grant_used_at,verified_crunchyroll_client&id=eq.'+id+'&limit=1'):null;
       const rows=await result.json(),order=summary?.ok?(await summary.json())[0]:null;
       if(order){
         const last=rows.find(x=>x.action==='session_correlation')?.metadata;
@@ -944,10 +944,10 @@ export default async function handler(request, response) {
       const sallaToken = await getSallaAccessToken().catch(()=>null);
       const sallaCheck = !sallaToken ? { ok:false, configured:false, detail:'لم يكتمل ربط OAuth' } : await fetch('https://api.salla.dev/admin/v2/orders?per_page=1&page=1',{ headers:{ authorization:`Bearer ${sallaToken}`, accept:'application/json' } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'اتصال OAuth صالح':`رفض API (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال' }));
       const resendCheck = !process.env.RESEND_API_KEY ? { ok:false, configured:false, detail:'مفتاح الإرسال غير مضبوط' } : await fetch('https://api.resend.com/domains',{ headers:{ authorization:`Bearer ${process.env.RESEND_API_KEY}` } }).then(result=>({ ok:result.ok, configured:true, detail:result.ok?'الإرسال متصل':`رفض Resend (${result.status})` })).catch(()=>({ ok:false, configured:true, detail:'تعذر الاتصال بخدمة الإرسال' }));
-      const imapResult = await db('email_accounts?select=mailbox_alias,encrypted_connection&service_type=eq.crunchyroll&archived_at=is.null&limit=1');
-      const [imapAccount] = imapResult.ok ? await imapResult.json() : [];
-      const imapRaw = imapAccount ? await pingImapAccount(imapAccount).catch(()=>({ ok:false, reason:'connection_error' })) : { ok:null, reason:'لا يوجد صندوق مضبوط' };
-      const imapCheck = { ok:imapRaw.ok === true, configured:imapRaw.ok !== null, detail:imapRaw.ok === true?'صندوق الموافقات متصل':imapRaw.reason || 'تعذر الاتصال' };
+      const imapResult = await db('email_accounts?select=health_checked_at,imap_fail_count,imap_circuit_opened_at,last_imap_error,operational_status&service_type=eq.crunchyroll&is_active=eq.true&archived_at=is.null&imap_app_password_enc=not.is.null&limit=500');
+      const mailboxes = imapResult.ok ? await imapResult.json() : [];
+      const ready=mailboxes.filter(a=>a.health_checked_at&&!a.imap_fail_count&&!a.imap_circuit_opened_at&&!a.last_imap_error&&a.operational_status!=='quarantined').length;
+      const imapCheck = {ok:ready>0,configured:!imapResult.ok||mailboxes.length>0,detail:imapResult.ok?`جاهز عند الطلب ${ready} من ${mailboxes.length}`:'تعذرت قراءة حالة البريد'};
       const checks = { database:databaseCheck, salla:sallaCheck, mail:{ ok:resendCheck.ok && (imapCheck.ok || !imapCheck.configured), detail:`إرسال: ${resendCheck.detail} — IMAP: ${imapCheck.detail}`, resend:resendCheck, imap:imapCheck }, alerts:{ ok:true, detail:'جرس لوحة الإدارة جاهز' } };
       const allOk = Object.values(checks).every(item=>item.ok);
       await db('admin_notifications?on_conflict=dedupe_key',{ method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify({ dedupe_key:`health-test:${checkedAt.slice(0,13)}`, severity:allOk?'success':'warning', title:allOk?'فحص الأنظمة ناجح':'فحص الأنظمة يحتاج مراجعة', message:Object.entries(checks).map(([name,item])=>`${name}: ${item.detail}`).join('\n'), source:'manual-health-check', read_at:null, updated_at:checkedAt }) }).catch(()=>null);

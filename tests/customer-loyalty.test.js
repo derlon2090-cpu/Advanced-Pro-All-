@@ -42,6 +42,18 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   }
   const scalar = async (command, params = []) => (await pg.query('select ' + command + ' as result', params)).rows[0].result;
   const lease=await scalar("(select lease from claim_salla_poll('shop'))");
+  await context.test('idle Salla dispatch is every five minutes and real activity switches to two minutes',async()=>{
+    const due=minute=>scalar("salla_backup_due('2027-01-01 12:00:00+00'::timestamptz+make_interval(mins=>$1))",[minute]);
+    assert.equal(await due(2),false);
+    assert.equal(await due(5),true);
+    await pg.exec("insert into processed_webhook_events(provider,event_id,event_type,payload_hash,processed_at) values('salla','reconcile:123','order.updated','test','2027-01-01 12:00:00+00')");
+    assert.equal(await due(2),false);
+    await pg.exec("update processed_webhook_events set event_id='live' where event_id='reconcile:123'");
+    assert.equal(await due(2),true);
+    assert.equal(await due(5),false);
+    assert.equal(await due(16),false);
+    await pg.exec("delete from processed_webhook_events where event_id='live'");
+  });
   const ticket=randomUUID();
   await pg.query("insert into salla_poll_dispatch(ticket_hash,expires_at) values(sha256(uuid_send($1::uuid)),now()+interval '29 seconds')",[ticket]);
   assert.equal(await scalar("has_function_privilege('anon','accept_salla_poll(uuid)','execute')"),false);

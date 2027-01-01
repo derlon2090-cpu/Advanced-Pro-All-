@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { inventoryHealth } from '../lib/cron-handlers.js';
 import { pingImapAccount } from '../lib/inventory-health.js';
 import { encryptImapSecret } from '../lib/gmail-imap.js';
 
@@ -74,8 +74,24 @@ test('pingImapAccount rejects control chars in alias before opening TLS socket',
   }
 });
 
-test('cron-handlers selects imap_app_password_enc for both radar and inventory health jobs', () => {
-  const src = readFileSync(new URL('../lib/cron-handlers.js', import.meta.url), 'utf8');
-  const hits = src.match(/encrypted_connection,imap_app_password_enc/g) || [];
-  assert.equal(hits.length, 2);
+test('inventory still reconciles seats without reading credentials or clearing IMAP quarantine', async t => {
+  for(const [key,value] of Object.entries({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'test',CRON_SECRET:'worker'})){
+    const old=process.env[key];process.env[key]=value;
+    t.after(()=>old===undefined?delete process.env[key]:process.env[key]=old);
+  }
+  const requests=[];
+  t.mock.method(globalThis,'fetch',async(url,options={})=>{
+    requests.push({url,method:options.method});
+    if(url.includes('/email_accounts?'))return Response.json(['available','quarantined'].map((operational_status,i)=>({
+      id:String(i),service_type:'crunchyroll',operational_status,is_active:true,account_assignments:[],
+    })));
+    return Response.json([]);
+  });
+  const res={status(code){this.code=code;return this},setHeader(){return this},json(data){this.body=data}};
+  await inventoryHealth({method:'GET',headers:{authorization:'Bearer worker'}},res);
+  assert.equal(res.code,200);
+  assert.deepEqual(res.body.results.map(row=>row.status),['on_demand','quarantined']);
+  assert.ok(requests.some(r=>r.url.endsWith('/rpc/fill_crunchyroll_waitlist')));
+  assert.ok(requests.every(r=>!r.url.includes('/email_accounts?') ||
+    (!/imap_app_password_enc|encrypted_connection/.test(r.url)&&r.method!=='PATCH')));
 });

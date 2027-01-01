@@ -144,6 +144,11 @@ test('poll IMAP reports exact link, decryption and authentication failures witho
     }
     if(path==='rpc/claim_imap_sync_slot')return Response.json(true);
     assert.ok(path.startsWith('email_accounts?'));
+    if(options.method==='PATCH'){
+      assert.ok(path.includes('imap_last_checked_at=eq.'));
+      account.last_imap_error=JSON.parse(options.body).last_imap_error;
+      return new Response(null,{status:204});
+    }
     return Response.json([{...account,imap_last_checked_at:now}]);
   };
   t.mock.method(ImapFlow.prototype,'connect',async()=>{
@@ -157,6 +162,7 @@ test('poll IMAP reports exact link, decryption and authentication failures witho
     assert.equal(result.reason,reason);
     assert.equal(saved.at(-1).p_rejection,reason);
     assert.equal(saved.at(-1).p_status,reason);
+    if(reason!=='no_imap_link')assert.equal(account.last_imap_error,reason);
     assert.equal(await waitHint(db,result,scope),'MAIL_SYNC_DELAYED');
   }
   assert.doesNotMatch(JSON.stringify([logs,saved]),/775031|fixture|private|secret-value|imap:v1|bad-envelope/);

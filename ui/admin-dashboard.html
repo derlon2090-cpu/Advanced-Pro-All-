@@ -1153,11 +1153,11 @@ document.addEventListener('DOMContentLoaded',function(){
       openModal('إدارة دخول كرانشي · #'+esc(summary.order_number),
         '<div class="ap-form"><p class="wide">رابط خاص بهذا الطلب، صالح لخمس دقائق ويُفتح من الجهاز الموثّق. إرسال الصورة لا يفتح محاولة دخول.</p>'+
         '<button type="button" id="copyLogoutLink" class="ap-btn primary wide">نسخ رابط بلاغ الخروج والتعويض</button><div id="logoutResult" class="wide" role="status"></div>'+
-        (owner&&summary.primary_login_used?
+        (owner&&(summary.primary_login_used||summary.otp_last_delivery_at)?
         '<label class="ap-field wide">ملاحظات الفحص<input class="ap-input" id="loginReason" maxlength="250" placeholder="سبب الإجراء بعد فحص الحساب والجلسات"></label>'+
         '<label class="ap-field wide">وقت الخروج إن عُرف (بتوقيت جهازك)<input class="ap-input" id="logoutTime" type="datetime-local" step="1"></label>'+
         '<label class="ap-check wide"><input id="sessionsChecked" type="checkbox"> تحققت يدويًا من الحساب والمقعد والجلسات</label>'+
-        '<button type="button" id="markLogout" class="ap-btn">تسجيل الخروج يدويًا</button>'+
+        (summary.primary_login_used?'<button type="button" id="markLogout" class="ap-btn">تسجيل الخروج يدويًا</button>':'<small class="wide">استلم العميل الرمز. يمكن فتح محاولة أخرى بعد انتهاء صلاحية الرمز وفحص الجلسات.</small>')+
         '<button type="button" id="grantLogin" class="ap-btn primary">فتح محاولة واحدة لمدة 24 ساعة</button>'+
         '<small class="wide">يُستهلك الإذن عند فتح نافذة الرمز. لا يلزم تسجيل وقت خروج إذا كان مجهولًا.</small>':'')+'</div>');
       const result=document.getElementById('logoutResult');

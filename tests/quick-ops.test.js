@@ -23,7 +23,7 @@ test('stock alerts only flag low capacity and parent accounts that expire before
   assert.equal(summary.expiringAccounts[0].affectedSeats, 1);
 });
 
-test('health checks require database, verified worker edge and recent radar heartbeat', async () => {
+test('health requires database and verified worker, while idle IMAP health persists until failure', async () => {
   const oldUrl = process.env.SUPABASE_URL, oldKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.SUPABASE_URL = 'https://db.example';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
@@ -39,8 +39,8 @@ test('health checks require database, verified worker edge and recent radar hear
     const stale = await systemHealth({ fetcher:async url => url.includes('email_accounts')
       ? { ok:true, json:async () => [{ health_checked_at:new Date(now - 375 * 60000 - 1).toISOString() }] }
       : fetcher(url), now });
-    assert.equal(stale.ok, false);
-    assert.equal(stale.checks.mail.ok, false);
+    assert.equal(stale.ok, true);
+    assert.equal(stale.checks.mail.ok, true);
     for(const [age,failures,ok] of [[20,0,true],[375,0,true],[5,1,false],[-1,0,false]]){
       const result = await systemHealth({fetcher:async url => url.includes('email_accounts')
         ? {ok:true,json:async()=>[{health_checked_at:new Date(now-age*60000).toISOString(),imap_fail_count:failures}]}
