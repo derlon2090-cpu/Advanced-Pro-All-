@@ -99,7 +99,10 @@ test('poll checks newest and backfill pages, merges address and maps historical 
     if(path.endsWith('/salla_product_mappings'))return Response.json([{service_type:'crunchyroll',portal_type:'crunchyroll'}]);
     if(path.endsWith('/processed_webhook_events'))return Response.json([]);
     if(path.endsWith('/record_salla_order_snapshot')) {snapshots.push(body);return Response.json('saved');}
-    if(path.endsWith('/salla_poll_orders')) {marked=body.retry_at===null;return Response.json([]);}
+    if(path.endsWith('/finish_salla_poll')) {
+      marked=body.p_failure===null && body.p_lease==='test' && body.p_order_id==='3' && !!body.p_revision;
+      return Response.json(true);
+    }
     if(path.endsWith('/salla_poll_state')) {released=body.lease===null;return Response.json([]);}
     unexpected.push(path);
     throw new Error('Unexpected request');

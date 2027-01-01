@@ -58,6 +58,47 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   await pg.exec("update salla_poll_orders set retry_at=null");
   assert.equal(await queue(),0);
   assert.equal(await scalar("(select next_page from salla_poll_state)"),2);
+  await context.test('manual Salla links stay closed across 42 repeats while a new paid revision gets priority',async()=>{
+    await pg.exec('begin');
+    try {
+      assert.equal(await scalar("has_function_privilege('service_role','claim_salla_portal_item(uuid,text)','execute')"),false);
+      assert.equal(await scalar("has_function_privilege('anon','finish_salla_poll(text,uuid,text,text,text)','execute')"),false);
+      assert.equal(await scalar("has_function_privilege('service_role','finish_salla_poll(text,uuid,text,text,text)','execute')"),true);
+      await pg.exec("insert into salla_poll_orders(merchant,order_id,revision,created_at,retry_at) select 'shop',n::text,'v1',now()-interval '1 day',null from generate_series(10,51)n");
+      const list=async (revision='v1')=>(await pg.query(`select order_id from queue_salla_poll('shop',$1,
+        (select jsonb_agg(jsonb_build_object('id',n::text,'revision',$2::text,'created_at',now()-interval '1 day')) from generate_series(10,51)n),1)`,[lease,revision])).rows;
+      assert.deepEqual(await list(),[]);
+      assert.deepEqual(await list(),[]);
+      await pg.exec("insert into salla_poll_orders(merchant,order_id,revision,created_at,retry_at,failure_count) select 'shop',n::text,'retry',now(),now()-interval '1 hour',2 from generate_series(60,70)n");
+      const rows=await list('paid');
+      assert.equal(rows.length,6);
+      assert.ok(rows.every(row=>Number(row.order_id)<=51));
+    } finally {await pg.exec('rollback')}
+  });
+  await context.test('Salla failures back off, notify once, and recover on a genuine update without accepting stale completions',async()=>{
+    await pg.exec('begin');
+    try {
+      const finish=(reason,revision='a',owner=lease)=>scalar("finish_salla_poll('shop',$1,'1',$2,$3)",[owner,revision,reason]);
+      await pg.exec("update salla_poll_orders set retry_at=now() where order_id='1'");
+      assert.equal(await finish('items','a',randomUUID()),false);
+      assert.equal(await finish('items','stale'),false);
+      for(const minutes of [2,10,30,120,360]){
+        assert.equal(await finish('items'),true);
+        assert.equal(await finish('items'),false);
+        assert.equal(await scalar("(select extract(epoch from retry_at-now())::int from salla_poll_orders where order_id='1')"),minutes*60);
+        assert.equal(await queue(),0);
+        await pg.exec("update salla_poll_orders set retry_at=now() where order_id='1'");
+      }
+      assert.equal(await finish('items'),true);
+      assert.equal(await queue(),0);
+      assert.equal(await scalar("(select count(*)::int from admin_notifications where dedupe_key='salla-intake:shop:1')"),1);
+      await pg.exec("update salla_poll_orders set revision='previous' where order_id='1'");
+      assert.equal(await queue(),1);
+      assert.equal(await scalar("(select failure_count from salla_poll_orders where order_id='1')"),0);
+      assert.equal(await finish(null),true);
+      assert.equal(await queue(),0);
+    } finally {await pg.exec('rollback')}
+  });
   const db = async (path, options) => {
     assert.match(path, /^rpc\/loyalty_[a-z_]+$/);
     const args = JSON.parse(options.body);
