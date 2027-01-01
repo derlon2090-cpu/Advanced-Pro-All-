@@ -3371,7 +3371,7 @@ document.addEventListener('DOMContentLoaded',function(){
         info.link?'<div class="ap-help-link"><button type="button" data-help-copy>'+icon('copy')+' نسخ رابط التعويض</button><a href="'+esc(info.link)+'" target="_blank" rel="noopener noreferrer" aria-label="فتح رابط التعويض للطلب '+esc(order.order_number)+'">'+icon('external-link')+'</a></div>':
         '<span class="ap-sub">رابط التعويض غير متاح حاليًا</span>')+
       (exclusive?'':'<div class="ap-seat-reset" data-seat-reset="'+index+'"></div>')+
-      (!info.owner?'':'<button type="button" class="ap-grant-code" data-help-grant '+(canGrant?'':'disabled')+'>'+icon(canGrant?'refresh-cw':phase==='opened'?'circle-check':'lock-keyhole')+
+      (!info.owner?'<button type="button" class="ap-grant-code" disabled>تصفير الكود</button><small>متاح للمالك فقط</small>':'<button type="button" class="ap-grant-code" data-help-grant '+(canGrant?'':'disabled')+'>'+icon(canGrant?'refresh-cw':phase==='opened'?'circle-check':'lock-keyhole')+
        'تصفير الكود'+'</button><small>'+esc(hint)+'</small>')+'</div>';
   }
   function focusSupportRecord(tab,selector){
@@ -3440,9 +3440,9 @@ document.addEventListener('DOMContentLoaded',function(){
       (streaming?'<div class="ap-seat-period">'+termBadge(seatEnd(assignment),'العميل')+(stateName?'<small>'+stateName+'</small>':'')+'</div>':'')+
       '<div class="ap-seat-device">'+esc(viewingDevice(o))+'</div>'+
       '<div class="ap-seat-time">آخر دخول للبوابة '+seatStamp(s.portal_at)+'</div>'+
-      (streaming?'<div class="ap-seat-time">'+(confirmed?'<span class="ap-code-ok">تم التأكيد</span> '+source+' '+seatStamp(confirmed):'تأكيد دخول كرانشي رول <span>لم يصل تأكيد</span>')+'</div>':'')+
+      (streaming?'<div class="ap-seat-time">'+(confirmed?'<span class="ap-code-ok">تم التأكيد</span> · '+source+' '+seatStamp(confirmed):'وصول الكود <span>لا يوجد سجل</span>')+'</div>':'')+
       (resetIndex!=null&&mode==='active'&&assignment.support?supportPanel(assignment,resetIndex,exclusive):
-      resetIndex!=null&&!exclusive?'<div class="ap-seat-reset" data-seat-reset="'+resetIndex+'"></div>':'')+'</div>';
+      resetIndex!=null&&!exclusive?'<div class="ap-seat-reset" data-seat-reset="'+resetIndex+'"></div><div class="ap-seat-support"><button type="button" class="ap-grant-code" disabled>تصفير الكود</button><small>'+(mode==='active'?'تعذّر تحميل الصلاحية. حدّث اللوحة.':'يتطلب اشتراكًا ساريًا')+'</small></div>':'')+'</div>';
   }
   function renderSeatList(cell,account,assignments){
     const streaming=account.service_type==='crunchyroll',exclusive=account.account_mode==='private',now=Date.now();

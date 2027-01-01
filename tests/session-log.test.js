@@ -86,7 +86,7 @@ test('OTP session history distinguishes device match from login and omits privat
   };
   const response = {setHeader(){},status(code){assert.equal(code,200);return this},json(data){return data}};
   const {events}=await handleOrderSessionLogs({method:'GET'},response,db,{id:'order'});
-  assert.deepEqual(events.map(event=>event.title),['تأكيد نجاح الدخول (Crunchyroll)','مطابقة جهاز المشاهدة لكود الدخول']);
+  assert.deepEqual(events.map(event=>event.title),['تم وصول الكود وتأكيد الدخول','تم وصول كود الدخول ومطابقة الجهاز']);
   assert.doesNotMatch(JSON.stringify(events),/private|secret/);
 });
 

@@ -128,4 +128,5 @@ test('each owner seat displays reset below seat release and only an approved tic
   assert.match(render(seat,0),/data-help-grant disabled/);
   seat.support.owner=false;
   assert.doesNotMatch(render(seat,0),/data-help-grant/);
+  assert.match(render(seat,0),/data-seat-reset[\s\S]+disabled>تصفير الكود<.*متاح للمالك فقط/);
 });

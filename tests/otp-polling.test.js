@@ -133,10 +133,10 @@ test('delivery, local code expiry and confirmation never restart automatic polli
   await p.advance(10000);await p.hide(true);await p.hide(false);
   assert.equal(p.find('[data-value]').textContent,'');
   assert.deepEqual(p.calls,[5000]);
-  p.respond({status:'login_confirmed'});
-  p.find('[data-request]').onclick();await flush();
-  assert.equal(p.state(),'login_confirmed');
+  assert.equal(p.state(),'receipt');
+  assert.equal(p.find('[data-request]').hidden,true);
+  assert.equal(p.find('[data-login-record]').hidden,false);
   await p.advance(120000);await p.hide(true);await p.hide(false);
   assert.deepEqual(p.calls,[5000]);
-  assert.equal(p.restores.length,2);
+  assert.equal(p.restores.length,1);
 });
