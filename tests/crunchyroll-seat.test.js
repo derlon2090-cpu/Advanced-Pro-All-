@@ -433,7 +433,14 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       assert.notEqual(await grant(),'ok');
       await pg.exec("update device_access_events set otp_expires_at=clock_timestamp()-interval '1 minute' where decision='session_intent'; update otp_sessions set expires_at=clock_timestamp()-interval '1 minute',reveal_expires_at=clock_timestamp()-interval '1 minute'");
       assert.equal((await api('request-otp')).body.status,'confirmation_pending');
+      const view=async()=> (await api('restore-otp',{view_only:true})).body;
+      assert.deepEqual(await view(),{status:'unchanged'});
       assert.equal(await grant(),'ok');
+      assert.deepEqual(await view(),{status:'ready_primary'});
+      assert.deepEqual(await view(),{status:'ready_primary'});
+      await pg.exec("update orders set login_grant_binding='other'");
+      assert.deepEqual(await view(),{status:'unchanged'});
+      await pg.exec("update orders set login_grant_binding=device_bind_token_hash");
       assert.equal((await api('poll-otp')).body.status,'ready_primary');
       await resetTime();
       assert.equal((await api('request-otp')).body.status,'waiting');

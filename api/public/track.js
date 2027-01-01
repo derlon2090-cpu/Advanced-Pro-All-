@@ -1,3 +1,4 @@
+import {seatUpdates,seatViewFields,takeSeatView} from '../../lib/seat-updates.js';
 import { protectJson } from '../../lib/proof-redaction.js';
 import { orderReport } from '../../lib/proof-report.js';
 import { observed, sessionProof, signTicket, checkTicket, normalizeDevice, clean } from '../../lib/session-proof.js';
@@ -182,19 +183,21 @@ export default async function handler(request, response) {
   const legacySelect = 'id,order_number,reference_id,salla_reference_id,product_name,product_auth_mode,service_type,portal_type,salla_status,status,created_at,duration_days,starts_at,expires_at,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,customer_email,reminder_email,reminder_subscribed_at,renewal_url,renewal_discount_code,security_strikes,locked_device_name,locked_device_fingerprint_hash,customers(name),account_assignments(email_accounts(mailbox_alias,auth_mode,service_type,account_mode,credential_scope,encrypted_connection))';
   const baseSelect = legacySelect.replace('security_strikes,','security_strikes,cooldown_until,vault_frozen,otp_reason,').replace('locked_device_fingerprint_hash,','locked_device_fingerprint_hash,device_bind_token_hash,locked_browser_fingerprint_hash,locked_browser_family,locked_os_name,registered_country_code,');
   const referralSelect = baseSelect.replace('tracking_token,','tracking_token,referral_code,referral_coupon_unlocked_at,referral_assigned_coupon,');
-  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,primary_login_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
+  const select = referralSelect.replace('tracking_token,','tracking_token,is_profile_renewal,customer_device_resets_used,payment_status,customer_phone,salla_order_id,bound_stream_device_type,bound_stream_device_name,bound_stream_device_fingerprint,customer_screen_swaps_used,crunchyroll_approval_consumed_at,crunchyroll_approval_count,tv_reset_count,primary_login_used,').replace('customers(name)', 'customers(name,email)').replace('account_assignments(email_accounts(', 'account_assignments(id,email_account_id,released_at,profile_number,status,customer_expires_at,email_accounts(crunchyroll_profiles,');
   const choiceFields = ',proof_verdict,declared_device_normalized,device_locked_at,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_device_permanently_locked';
   // Opening the vault or explicitly refreshing a receipt only restores DB state.
   const restore=request.query?._route==='restore-otp';
+  const viewOnly=restore&&request.method==='POST'&&request.body?.view_only===true;
+  const viewFields=viewOnly?seatViewFields:'';
   const polling=restore||['poll-otp','status-otp'].includes(request.query?._route);
   const fields=polling ? select.replace('crunchyroll_profiles,mailbox_alias,','imap_last_checked_at,')
     .replace(',credential_scope,encrypted_connection','') : select;
-  const params = new URLSearchParams({ select:fields + choiceFields, tracking_token:'eq.' + token, limit:'1' });
+  const params = new URLSearchParams({ select:fields + choiceFields + viewFields, tracking_token:'eq.' + token, limit:'1' });
   // The two modes contain only browser policy flags. Read them alongside the
   // order on polls, and let otp_gate validate consent against the live policy.
   const [orderResponse,pollTiers]=await Promise.all([
     database('orders?'+params),
-    polling ? database('otp_policy?select=account_mode,allow_browser_login')
+    polling&&!viewOnly ? database('otp_policy?select=account_mode,allow_browser_login')
       .then(r=>r.ok?r.json():[]).catch(()=>[]) : null
   ]);
   let foundResponse=orderResponse;
@@ -205,6 +208,7 @@ export default async function handler(request, response) {
   if (!foundResponse.ok) return response.status(502).json({ message: 'تعذر تحميل بيانات الطلب.' });
   const [order] = await foundResponse.json();
   if (!order) return response.status(404).json({ message: 'لم يتم العثور على الطلب.' });
+  const readyForSeat=viewOnly?takeSeatView(order):null;
   order.order_number = displayOrderNumber(order) || String(order.order_number || '').match(/^manual:(0+)$/i)?.[1] || '';
   if (sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, database);
@@ -232,6 +236,7 @@ export default async function handler(request, response) {
   }
   const publicProof=deviceVerified?{location:context.location,observed_context:context.observed_context,verdict:order.proof_verdict||'UNVERIFIED',
     declared_device_normalized:order.declared_device_normalized,...challenges()}:null;
+  const conflict=order.proof_verdict==='CONFLICT';
   delete order.proof_verdict;
   delete order.declared_device_normalized;
 
@@ -272,6 +277,19 @@ export default async function handler(request, response) {
   delete order.product_auth_mode;
   if(otp){delete order.password;delete order.account_password;}
   const action=restore?'poll-otp':request.query?._route;
+  const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
+  const state = orderState(order);
+  if(viewOnly){
+    // Read-only projection. Never poll the gate here: another tab may already
+    // have a live window and a poll can consume a delivery. The real request
+    // still goes through the normal device, consent, proof and quota checks.
+    const valid=streaming&&deviceVerified&&proofHash&&state.active&&!cooldownActive&&!order.vault_frozen&&!conflict&&
+      order.payment_status==='paid'&&order.bound_stream_device_type&&order.device_bind_token_hash&&assignment?.email_account_id&&
+      crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)==='matched';
+    return response.status(200).setHeader('Cache-Control','private, no-store').json({
+      status:valid&&readyForSeat(assignment.email_account_id)?'ready_primary':'unchanged'
+    });
+  }
   let consent;
   if (streaming && request.query?.view!=='banner-location') {
     let tier=pollTiers?.find(row=>row.account_mode===accountMode);
@@ -298,8 +316,6 @@ export default async function handler(request, response) {
     reauthActive = Boolean(session);
     reauthExpiresAt = session?.expires_at || null;
   }
-  const cooldownActive = Boolean(order.cooldown_until && new Date(order.cooldown_until) > new Date());
-  const state = orderState(order);
   if (['request-otp','poll-otp','status-otp','cancel-otp','verify-otp-device','correct-platform-otp'].includes(action)) {
     if (request.method!=='POST'|| !streaming || !deviceVerified || !state.active || cooldownActive ||
       !assignment?.email_account_id || crunchyrollCountryStatus(crunchyrollNetwork(request),order.registered_country_code)!=='matched')
@@ -478,7 +494,7 @@ export default async function handler(request, response) {
         browser_ref:createHash('sha256').update('ap_device:'+order.id+':'+order.device_bind_token_hash).digest('hex')
       });
       if(audit.status!=='ok') return sendOtp(response,audit);
-      Object.assign(revealed,{quota:audit.quota,remaining:audit.remaining,allow_browser_login:audit.allow_browser_login});
+      Object.assign(revealed,{updates:seatUpdates(order.id,assignment.id),quota:audit.quota,remaining:audit.remaining,allow_browser_login:audit.allow_browser_login});
     } else {
       const audit = await recordOrderSessionEvent(database, request, order, 'customer_credential_reveal').catch(() => null);
       if (!audit?.ok) return response.status(503).json({ message:'تعذر تسجيل فتح بيانات الحساب. حاول مجددًا.' });
@@ -567,6 +583,8 @@ export default async function handler(request, response) {
   } : null;
   if (streaming && deviceVerified) {
     order.streaming_seat = seatStatus(order);
+    if(assignment&&state.active&&!cooldownActive&&!order.vault_frozen&&proofHash)
+      order.streaming_seat.updates=seatUpdates(order.id,assignment.id);
     if(assignment?.email_account_id && order.bound_stream_device_type && state.active && proofHash && !cooldownActive){
       const summary=await gate(database,'status',assignment.email_account_id,order.id,
         {binding:order.device_bind_token_hash,session_proof_hash:proofHash});

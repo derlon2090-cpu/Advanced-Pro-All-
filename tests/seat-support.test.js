@@ -130,3 +130,48 @@ test('each owner seat displays reset below seat release and only an approved tic
   assert.doesNotMatch(render(seat,0),/data-help-grant/);
   assert.match(render(seat,0),/data-seat-reset[\s\S]+disabled>تصفير الكود<.*متاح للمالك فقط/);
 });
+
+test('seat update is scoped, opaque and sent once after confirmation, never after approval alone',async t=>{
+  const {seatUpdates}=await import('../lib/seat-updates.js');
+  const {createHash}=await import('node:crypto');
+  const {s,o,submit,accept,grant}=fixture();
+  await submit();
+  const env={SUPABASE_URL:'https://tfnhetjuteptcopgwtoj.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_test'};
+  for(const [k,v] of Object.entries(env)){
+    const before=process.env[k];
+    t.after(()=>{if(before==null)delete process.env[k];else process.env[k]=before});
+    process.env[k]=v;
+  }
+  const sent=[];
+  t.mock.method(globalThis,'fetch',async(url,opt)=>{
+    sent.push({url,body:JSON.parse(opt.body)});return Response.json({});
+  });
+  const view=seatUpdates(o.id,s.id);
+  assert.notEqual(view.topic,seatUpdates(randomUUID(),s.id).topic);
+  assert.notEqual(view.topic,seatUpdates(o.id,randomUUID()).topic);
+  assert.deepEqual(Object.keys(view).sort(),['key','topic']);
+  assert.equal((await grant()).n,409);
+  accept();
+  assert.equal(sent.length,0);
+  await Promise.all([grant(),grant()]);
+  assert.equal(sent.length,1);
+  const [message]=sent[0].body.messages;
+  assert.equal(message.topic,view.topic);
+  assert.deepEqual(Object.keys(message.payload),['nonce']);
+  assert.equal(createHash('sha256').update(message.payload.nonce).digest('hex'),view.topic);
+  assert.ok(!JSON.stringify(sent).includes(o.id)&&!JSON.stringify(sent).includes(s.id));
+  for(const key of ['sb_secret_fixture','x.'+Buffer.from(JSON.stringify({role:'service_role',ref:'tfnhetjuteptcopgwtoj'})).toString('base64url')+'.x']){
+    process.env.SUPABASE_ANON_KEY=key;
+    assert.equal(seatUpdates(o.id,s.id),undefined);
+  }
+});
+
+test('the read-only seat hint removes server fields before serialization',async()=>{
+  const {takeSeatView}=await import('../lib/seat-updates.js');
+  const order={device_bind_token_hash:'current',login_grant_binding:'current',login_grant_account:'seat-parent',
+    login_grant_until:time(60000),otp_last_delivery_at:time(-1000),empty_window_retries:0};
+  const allowed=takeSeatView(order);
+  assert.equal(allowed('seat-parent'),true);
+  assert.equal(allowed('another-parent'),false);
+  assert.deepEqual(order,{device_bind_token_hash:'current'});
+});

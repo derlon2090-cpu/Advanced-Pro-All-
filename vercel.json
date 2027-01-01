@@ -68,6 +68,16 @@
       ]
     },
     {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "anime.advpro.app" }],
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' wss://tfnhetjuteptcopgwtoj.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        }
+      ]
+    },
+    {
       "source": "/salla-points-widget.js",
       "headers": [
         {

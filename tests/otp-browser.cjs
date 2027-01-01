@@ -16,6 +16,19 @@ let page;
 try{
 page=await b.newPage({viewport:{width:390,height:844}});
 let releaseRequest;
+const nonce='b'.repeat(64);
+const updates={key:'sb_publishable_fixture',topic:require('crypto').createHash('sha256').update(nonce).digest('hex')};
+let socket;
+await page.routeWebSocket('wss://tfnhetjuteptcopgwtoj.supabase.co/**',ws=>{
+  ws.onMessage(raw=>{
+    const msg=JSON.parse(String(raw));
+    if(msg.event==='phx_join'){
+      assert.equal(msg.topic,'realtime:'+updates.topic);
+      socket=ws;
+    }
+    ws.send(JSON.stringify({...msg,event:'phx_reply',payload:{status:'ok'}}));
+  });
+});
 const holdRequest=new Promise(resolve=>{releaseRequest=resolve});
 let vaultOpens=0,windowStarted=false, empty=0, scenario='waiting';
 page.setDefaultTimeout(30000);
@@ -45,7 +58,7 @@ const d=route.request().postDataJSON();
 if(scenario==='stale'&&d.consent_text_hash==='hash')return route.fulfill({status:403,json:{status:'consent_required',otp_consent:{consent_version:5,consent_text_hash:'current',consent_text:'الإقرار المحدث'}}});
 if(scenario==='stale')scenario='restored';
 assert.equal(d.consent_text_hash,scenario==='restored'?'current':'hash');assert.equal(d.accepted,true);
-return route.fulfill({json:{auth_mode:'otp',account_email:'fixture@example.test',profile_name:'2',profile_pin:'0034',expiresIn:300,remaining:3,quota:3,allow_browser_login:false}});
+return route.fulfill({json:{updates:scenario==='countdown'?updates:undefined,auth_mode:'otp',account_email:'fixture@example.test',profile_name:'2',profile_pin:'0034',expiresIn:300,remaining:3,quota:3,allow_browser_login:false}});
 }
 if(action==='submit-otp-reset')throw Error('Unexpected public reset request');
 if(action==='proof-challenge')return route.fulfill({json:{ticket:'record-fixture'}});
@@ -240,6 +253,26 @@ assert.match(await page.innerText('[data-otp-panel]'),/تم استلام الك�
 assert.doesNotMatch(await page.innerText('[data-otp-panel]'),/تحديث حالة الدخول|إشعار كرانشي|تأكيد وصول الكود والدخول/);
 assert.equal(await page.textContent('[data-value]'),'');
 assert.equal(await page.isVisible('[data-request]'),false);
+// A receipt in an already-open tab must become ready without starting an attempt.
+assert.ok(socket);
+const views=[];
+const trackView=req=>{if(/(?:request|restore|poll)-otp/.test(req.url()))views.push(req)};
+page.on('request',trackView);
+const signal=nonce=>socket.send(JSON.stringify({event:'broadcast',topic:'realtime:'+updates.topic,payload:{event:'change',payload:{nonce}}}));
+scenario='approved';
+signal('a'.repeat(64));
+await page.waitForTimeout(150);
+assert.equal(views.length,0);
+signal(nonce);signal(nonce);
+await page.waitForSelector('[data-state="ready_primary"] [data-request]:enabled');
+assert.equal(views.length,1);
+assert.match(views[0].url(),/restore-otp/);
+assert.equal(views[0].postDataJSON().view_only,true);
+assert.equal(await page.isVisible('[data-login-record]'),false);
+assert.equal(await page.isVisible('[data-value]'),false);
+assert.equal(windowStarted,false);
+page.off('request',trackView);
+console.log('Verified live seat refresh with no window consumption');
 await reopen('by_expiry');
 await page.waitForSelector('[data-state="receipt"] [data-download-proof]:visible');
 console.log('Verified automatic receipt and restored receipt');

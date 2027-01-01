@@ -995,7 +995,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
     import { mountLoginRecord } from '/lib/proof-client.js?v=20270101-receipt2';
-    import { mountOtp } from '/lib/otp-client.js?v=20270101-receipt2';
+    import { mountOtp } from '/lib/otp-client.js?v=20270101-seat-view';
+    import { watchSeatUpdates } from '/lib/seat-updates-client.js';
     import { mountDeviceContext, currentViewingPlatform } from '/lib/crunchyroll-context.js?v=20261231-platform';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
@@ -1202,6 +1203,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     }
     let stopOrderSession=()=>{};
     function endOrderSession(){
+      stopSeatUpdates();
       $('dashboard').hidden=true;
       stopOtp();
       stopSessionLog();
@@ -1417,6 +1419,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     }
     function renderDashboard(payload, reveal = true) {
       if (expiredView) return;
+      stopSeatUpdates();
       orderData=payload;
       const order=payload.order, seat=order.streaming_seat;
 
@@ -1495,6 +1498,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         });
         updatePortalSteps();
         stopOtp=()=>{clear();panel.hidden=false;panel.dataset.state='locked'};
+        syncSeatUpdates(seat.step3.status);
       }
       if(order.vault_frozen)freezeVault(order.vault_message);
       else if(active&&ready&&!cooldown)stopCredentialReveal=mountCredentialReveal({gate:$('credentialGate'),fields:$('credentialFields'),token,onValueChange:updateOtpDisplay,onReveal:details=>{vaultConfirmedAt=Date.now();updateCredentials(details)},onHide:()=>{otpDetails=null;for(const id of ['accountEmail','profileName','profilePin'])$(id).textContent='—'}});
@@ -1504,6 +1508,44 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
 
     document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>copy($(button.dataset.copy).textContent,button));
     let stopOtp=()=>{},otpDetails=null;
+    let closeUpdates=null;
+    function stopSeatUpdates(){
+      const close=closeUpdates;
+      closeUpdates=null;
+      close?.();
+    }
+    const closedStates=new Set(['revealed','receipt','login_confirmed','code_confirmed_and_logged','confirmation_pending','expired_cooldown','quota','window_ended','expired_retryable']);
+    function syncSeatUpdates(state){
+      if(!closedStates.has(state)){stopSeatUpdates();return}
+      const payload=orderData,seat=payload?.order?.streaming_seat;
+      if(closeUpdates||!seat?.updates)return;
+      const tracked=token;
+      const current=()=>closeUpdates===close&&tracked===token&&payload===orderData&&!expiredView;
+      const close=watchSeatUpdates(seat.updates,async()=>{
+        if(!current())return true;
+        const headers=await bindingHeaders(tracked,{'content-type':'application/json'});
+        if(!current())return true;
+        const res=await fetch('/api/public/track?_route=restore-otp&token='+encodeURIComponent(tracked),{
+          method:'POST',headers,body:JSON.stringify({view_only:true,device_category:deviceChoice?.category}),
+          cache:'no-store',signal:AbortSignal.timeout(8000)
+        });
+        if(res.status>=500||res.status===429)throw Error('temporarily unavailable');
+        if(!res.ok)return false;
+        const result=await res.json();
+        if(!current())return true;
+        if(result.status!=='ready_primary')return false;
+        stopSeatUpdates();
+        delete seat.step3;
+        // Never reveal the vault, extend its lifetime, or request a code here.
+        attachOtp(otpDetails||{},true);
+        updatePortalSteps();
+        const panel=document.querySelector('[data-otp-panel]');
+        if(panel.dataset.state==='locked')panel.querySelector('[data-hint]').textContent='الخطوة الثالثة متاحة. افتح الخزنة من جهازك المعتمد للمتابعة.';
+        return true;
+      });
+      closeUpdates=close;
+    }
+    document.querySelector('[data-otp-panel]').addEventListener('otp-state',event=>syncSeatUpdates(event.detail));
     function prepareOtp(order){
       const box=document.querySelector('[data-vault-consent]'),policy=order.otp_consent;
       if(!policy)return;
@@ -1512,6 +1554,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       box.nextElementSibling.textContent=policy.consent_text;
     }
     function freezeVault(message){
+      stopSeatUpdates();
       stopCredentialReveal();
       $('credentialGate').hidden=$('credentialFields').hidden=true;
       $('deliveryPending').hidden=false;
@@ -1522,11 +1565,15 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     function updateCredentials(details){
       if(!orderData)return;
       otpDetails=details;
+      if(details.updates)(orderData.order.streaming_seat??={}).updates=details.updates;
       updateDeviceConfirmButton();
       paintViewingDevice(orderData.order.streaming_seat);
       $('accountEmail').textContent=details.account_email;
       $('profileName').textContent=details.profile_name||'—';
       $('profilePin').textContent=details.profile_pin||'—';
+      attachOtp(details);
+    }
+    function attachOtp(details,ready=false){
       stopOtp();
       document.querySelector('[data-support]').onclick=()=>{
         const phone=String(orderData.actions?.supportWhatsapp||'').replace(/\D/g,'');
@@ -1542,7 +1589,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         const text=reason+' رقم الطلب: '+orderData.order.order_number;
         window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener,noreferrer');
       };
-      stopOtp=mountOtp(document,token,{...orderData.order.session_proof,order_number:orderData.order.order_number,profile_name:details.profile_name,allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
+      stopOtp=mountOtp(document,token,{...orderData.order.session_proof,viewReady:ready,order_number:orderData.order.order_number,profile_name:details.profile_name,allow_browser_login:details.allow_browser_login},copy,freezeVault,()=>Boolean(vaultConfirmedAt&&Date.now()-vaultConfirmedAt<600000&&deviceChoiceConfirmed&&deviceChoice?.category),()=>deviceChoice?.category,()=>{
         const seat=orderData.order.streaming_seat;
         if(seat&&!seat.verified){seat.verified=true;renderSeat(seat)}
       },()=>{
@@ -1776,6 +1823,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       expiredView = true;
       stopExpiryWatch();
       stopCredentialWatch(); stopCredentialReveal();
+      stopSeatUpdates();
       orderData = null;
       stopOtp();
       for (const field of ['accountEmail','profileName','profilePin','vaultOrderMark','credentialWatermark']) $(field).textContent='';
@@ -1812,6 +1860,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       document.querySelectorAll('#dashboard [inert],#detailsFooter[inert]').forEach(element=>{element.inert=false});
       stopExpiryWatch(); stopCredentialWatch(); stopCredentialReveal();
       expiredView=false;
+      stopSeatUpdates();
       token=''; orderData=null;
       deviceChoice=null; selectedSeatMode=null; deviceChoiceConfirmed=false; vaultConfirmedAt=0;
       lastBlockedEventId=null;

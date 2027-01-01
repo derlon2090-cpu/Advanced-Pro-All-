@@ -118,7 +118,7 @@ await cp(resolve(root, "assets/icons/crunchyroll.svg"), resolve(publicDir, "icon
 const browserModules = [
   'crunchyroll-session.js',
   'iso.css', 'iso-bar.js', 'iso-guide.js',
-  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'otp-client.js','otp-status.js','proof-client.js', 'customer-security-log.js',
+  'browser-context.js', 'in-app-browser.js', 'credential-reveal-client.js', 'seat-updates-client.js', 'otp-client.js','otp-status.js','proof-client.js', 'customer-security-log.js',
   'device-bind-client.js', 'device-dna.js', 'device-info.js', 'host-routing.js', 'loyalty-login-input.js', 'maintenance-status.js',
   'network-country.js', 'crunchyroll-context.js', 'official-app-launch.js', 'order-number.js', 'order-state.js', 'order-progress.js', 'lookup-format.js',
   'portal-credentials.js', 'portal-stepper.js', 'honeypot-client.js', 'service-product.js', 'session-log-client.js', 'review-tags.js', 'order-cards.js',
