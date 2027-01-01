@@ -3,6 +3,7 @@ import { proofSummary,seatReport,orderReport } from '../../lib/proof-report.js';
 import { clean, sessionProof, signTicket } from '../../lib/session-proof.js';
 import { issueLookupTicket } from '../../lib/lookup-ticket.js';
 import { crunchyrollRenewalUrl } from '../../lib/subscription-expiry.js';
+import { invalidateSeatView } from '../../lib/seat-updates.js';
 import { grantSeatLogin, supportSummary } from '../../lib/seat-support.js';
 import { seatFields, accessFilters, seatActivity } from '../../lib/seat-activity.js';
 import { isAccountService } from '../../lib/service-product.js';
@@ -326,13 +327,17 @@ export default async function handler(request, response) {
   }
   if(request.query?._route==='otp-reset-decision'){
     const id=String(request.query?.id||''),approve=request.body?.decision==='approve',reason=String(request.body?.reason||'').trim();
-    if(request.method!=='POST'||admin.email!==primaryAdminEmail()||!uuid(id)||!['approve','reject'].includes(request.body?.decision)||approve&&request.body?.confirmed_removed!==true||!approve&&reason.length<3)
+    const orderId=String(request.body?.orderId||'');
+    if(request.method!=='POST'||admin.email!==primaryAdminEmail()||!uuid(id)||!['approve','reject'].includes(request.body?.decision)||approve&&request.body?.confirmed_removed!==true||
+      !approve&&(!uuid(orderId)||request.body?.confirm_order_block!==true||reason.length<3||reason.length>250))
       return response.status(400).json({message:'تحقق من القرار وإزالة الجهاز وسبب الرفض.'});
-    const resolved=await db('rpc/review_seat_logout',{method:'POST',body:JSON.stringify({
-      p_id:id,p_actor:admin.email,p_action:approve?'approve':'reject',p_reason:reason.slice(0,500)
+    const resolved=await db(approve?'rpc/review_seat_logout':'rpc/reject_logout_and_suspend_order',{method:'POST',body:JSON.stringify({
+      p_id:id,p_actor:admin.email,p_reason:approve?'':reason,...(approve?{p_action:'approve'}:{p_order:orderId})
     })});
     if(!resolved.ok)return response.status(503).json({message:'تعذّر حفظ القرار. حدّث حالة الطلب قبل إعادة المحاولة.'});
     const result=await resolved.json();
+    if(!approve&&(!result.blocked||result.orderId!==orderId))return response.status(409).json({message:'لم يتم الحظر. تحقّق من حالة الطلب والمقعد وأن البلاغ ما زال قيد المراجعة.'});
+    if(!approve&&result.assignmentId)await invalidateSeatView(orderId,result.assignmentId).catch(()=>false);
     if(result.status!==(approve?'approved_ready':'rejected'))return response.status(409).json({
       message:result.status==='not_pending'?'تمت معالجة الطلب سابقًا.':'تعذّر اعتماد الطلب. تحقّق من صلاحية المقعد والجهاز وإثبات الخروج.'
     });
@@ -657,7 +662,7 @@ export default async function handler(request, response) {
       dashboardList('email_accounts?select=id,store_id,created_at,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,archive_reason,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,totp_secret,account_assignments(id,email_account_id,assigned_at,released_at,reassigned_at,status,customer_expires_at,profile_number,orders(id,requested_account_mode,archived_at,salla_status,payment_status,primary_login_used,reset_login_used,vault_frozen,proof_verdict,'+(admin.email===primaryAdminEmail()?'otp_last_delivery_at,login_grant_until,login_grant_used_at,':'')+seatFields+',order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + accessFilters('account_assignments.orders.') + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
-      dashboardList('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_activated_at,reset_approved_expires_at&order=created_at.desc,id.desc'),
+      dashboardList('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,order_blocked_at,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_activated_at,reset_approved_expires_at&order=created_at.desc,id.desc'),
       db('device_access_events?select=order_id,physical_core_hash&order=occurred_at.desc&limit=5000'),
       db(`service_reauth_sessions?select=email_account_id,started_at,expires_at,closed_at&started_at=gte.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&limit=5000`),
       db('referral_coupons?select=id,referrer_order_id,milestone,code,salla_coupon_id,status,expiry_date,issued_at,used_at,failure_reason,created_at,orders(order_number,customer_email)&order=created_at.desc&limit=500'),

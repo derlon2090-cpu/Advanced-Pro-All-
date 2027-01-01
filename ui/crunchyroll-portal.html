@@ -509,7 +509,7 @@
   grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:clamp(12px,1.5vw,22px)
 }
 #dashboard .details-columns {grid-template-areas:"vault device otp"}
-#dashboard .details-columns>.card,#dashboard .otp-column>.otp-step,#dashboard .details-secondary>* {
+#dashboard .details-columns>.card,#dashboard .otp-column>.otp-step,#dashboard .details-secondary>:not(.activity-stack),#dashboard #sessionActivity {
   min-width:0;max-width:none;margin:0;border-radius:16px;padding:clamp(15px,1.65vw,24px);
   background:rgba(15,23,42,.72)!important;backdrop-filter:blur(12px);
   border:1px solid rgba(255,255,255,.08)!important;box-shadow:inset 0 1px #ffffff08!important;
@@ -768,6 +768,38 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   #dashboard .otp-step .platform-fix [data-fix-cancel]{background:transparent;border:0;box-shadow:none}
   .platform-fix [data-fix-feedback]:empty{display:none}
   .platform-fix [data-fix-feedback]{color:#ffdda8}
+/* Compact connection and browser labels, aligned with the order banner. */
+.anime-page .hero-status{gap:6px;max-width:100%}
+.anime-page .hero-status :is(#geoBadge,#observedProof){
+  width:fit-content;max-width:100%;border-radius:7px;display:flex;align-items:center;justify-content:center;
+  flex-wrap:wrap;gap:3px 6px;font-size:clamp(11px,1.05vw,13px);line-height:1.6;padding:4px 9px;
+  box-shadow:inset 0 1px #ffffff08;overflow-wrap:anywhere
+}
+.anime-page .hero-status [hidden],#dashboard #seatRenewal[hidden],#geoBadge #detailOs {display:none!important}
+#geoBadge{background:#142434ed;border:1px solid #586579;color:#e7edf6}
+#geoBadge.is-match{background:#0c352fec;border:1px solid #35957380;color:#8ee8bd}
+#geoBadge.is-match:before{content:"";width:7px;height:7px;border-radius:50%;background:#55d6a3;box-shadow:0 0 8px #55d6a35c}
+#geoBadge .geo-match{color:inherit}
+#geoBadge .geo-match:before{content:"•";color:#68dbae;margin-inline-end:5px}
+#observedProof{background:#151e2ede;color:#d6deea;border:1px solid #91a5bf42;font-weight:600}
+#observedProof svg,#seatRenewal svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#observedProof bdi{font-family:Arial,sans-serif}
+#dashboard .details-secondary>.activity-stack{display:flex;flex-direction:column;gap:13px;min-width:0}
+.activity-stack #sessionActivity{min-width:0;flex:1}
+#seatRenewal{display:grid;gap:10px;margin-top:auto;direction:rtl}
+#seatRenewal a,#seatRenewal p{display:flex;align-items:center;gap:10px;border-radius:12px;text-decoration:none;color:#ffd1a2;text-align:right}
+#seatRenewal a{padding:13px 14px;background:linear-gradient(105deg,#eb792133,#ed872216);border:1px solid #f39a51bd;box-shadow:0 0 15px #ff8b3324,inset 0 1px #fff2}
+#seatRenewal a:is(:hover,:focus-visible){border-color:#ffb66a;box-shadow:0 0 18px #ff8b333d}
+#seatRenewal a svg:first-child{width:24px;height:24px}
+#seatRenewal a span{display:grid;line-height:1.55;flex:1}
+#seatRenewal strong{font-size:16px}#seatRenewal small{font-size:12px;color:#f0bd95}
+#seatRenewal p{padding:10px 12px;margin:0;background:#f2832712;border:1px solid #f39a5145;font-size:13px;line-height:1.8;align-items:flex-start}
+#seatRenewal p svg{margin-top:4px}
+@media(max-width:699px){#dashboard #helpLink{display:none!important}.anime-page.order-details-open .hero-status{justify-items:center}}
+@media(min-width:700px) and (max-width:900px){
+  .anime-page .hero-status :is(#geoBadge,#observedProof){font-size:11px;padding:4px 6px;gap:3px}
+  #geoBadge .geo-match:before{margin-inline-end:3px}
+}
 </style></head>
 <body class="service-page anime-page">
   <!--order-loading-->
@@ -781,7 +813,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         <p class="split-lead">أدخل رقم طلبك في سلة لمتابعة تسليم اشتراك كرانشي رول.</p>
       </div>
     </section>
-    <section class="hero"><div class="hero-matrix" aria-hidden="true"></div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill" role="status"><bdi id="detailOs" dir="auto" hidden></bdi><span id="geoCountryLabel">🌐 الموقع: يتم التحقق</span><span id="geoSallaMatch" class="geo-match" hidden>✓ مطابق لدولة رقم سلة</span></span></div><p id="networkWarning" role="status" hidden></p><h1>بوابة كرانشي رول</h1><p>أدخل رقم الطلب الموجود في فاتورتك لمتابعة حالة تسليم اشتراك كرانشي رول.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
+    <section class="hero"><div class="hero-matrix" aria-hidden="true"></div><div class="hero-copy"><div class="hero-status"><span id="geoBadge" class="hero-pill geo-pill" role="status"><bdi id="detailOs" dir="auto" hidden></bdi><span id="geoCountryLabel">جارٍ التحقق من بلد الاتصال</span><span id="geoSallaMatch" class="geo-match" hidden>مطابق لدولة سلة ✓</span></span><span id="observedProof" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 19h20"/></svg>السياق المرصود <bdi dir="auto" id="observedBrowser"></bdi></span></div><p id="networkWarning" role="status" hidden></p><h1>بوابة كرانشي رول</h1><p>أدخل رقم الطلب الموجود في فاتورتك لمتابعة حالة تسليم اشتراك كرانشي رول.</p><button id="switchOrder" class="hero-switch-order" type="button" hidden>استعلام عن طلب آخر ↺</button></div></section>
     <div class="split-bottom"><div class="floating-wrap">
     <section class="stage order-stage-layout" style="--verification-width:760px">
       <!--order-progress-->
@@ -979,7 +1011,18 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           </section>
         </div>
         <div class="details-secondary">
+        <div class="activity-stack">
         <section id="sessionActivity" data-event-refresh aria-label="سجل الجلسة"></section>
+        <section id="seatRenewal" aria-label="تجديد المقعد" hidden>
+          <a href="https://advanced-pro.com/NAZdzZV" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 0 0-15-6L3 8m0-5v5h5M3 13a9 9 0 0 0 15 6l3-3m0 5v-5h-5"/></svg>
+            <span><strong>تجديد الاشتراك الآن</strong><small>رابط التجديد المباشر · 30 يومًا</small></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2"/></svg>
+          </a>
+          <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4"/></svg>
+          <span><b>ملاحظة</b> جدّد بنفس رقم الجوال ليبقى مقعدك كما هو. إذا تعددت مقاعدك، تواصل مع الدعم قبل الدفع.</span></p>
+        </section>
+        </div>
         <details class="glass-note warranty-note"><summary>سجل الضمان والتعويض النشط</summary><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></details>
         <details id="crunchyroll-help" class="glass-note"><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. افتح نافذة استلام الكود لمدة دقيقتين عندما تكون جاهزاً لطلبه من التطبيق.</p></details>
         </div>
@@ -1161,7 +1204,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       // A previous order's location and session proof cannot identify this visitor.
       $('geoBadge').hidden=true;
       $('networkWarning').hidden=true;
-      $('observedProof')?.remove();
+      $('observedProof').hidden=true;
+      $('seatRenewal').hidden=true;
       const dashboard = $('dashboard');
       dashboard.classList.add('first-vault');
       renderOrderNumber(payload.order);
@@ -1346,6 +1390,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     function updatePortalSteps() {
       const otp=document.querySelector('[data-otp-panel]');
       const finished=['receipt','login_confirmed'].includes(otp.dataset.state);
+      const order=orderData?.order;
+      $('seatRenewal').hidden=!(finished && !expiredView && order?.account_mode==='shared' && !order.vault_frozen && Date.parse(order.expires_at)>Date.now());
       $('stepOtp').querySelector('.step-label').textContent=finished?'تم تأكيد الاستلام':otp.dataset.state==='revealed'?'تم تأكيد الكود':'استلام كود الدخول';
       const current=finished?4:!vaultConfirmedAt?1:!deviceChoiceConfirmed?2:3;
       document.querySelectorAll('.details-columns > .card,.details-columns > .otp-column').forEach((card,i)=>{
@@ -1367,18 +1413,14 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       const badge = $('geoBadge'), warning = $('networkWarning');
       badge.hidden=false;
       const {country, registeredCountry, matches, networkRisk, sallaMatches} = order.geo_status || {};
-      const {flag, name, accent} = networkCountryBadge(country);
-      const report=order.session_proof;
-      $('geoCountryLabel').textContent='بلد الاتصال: '+(!networkRisk && name ? flag+' '+name : 'غير متاح');
-      let line=$('observedProof');
-      if(!line){line=document.createElement('div');line.id='observedProof';badge.after(line)}
-      line.style.cssText='flex-basis:100%;font-size:13px;line-height:1.9;white-space:pre-line';
-      line.textContent=report?((report.declared_device_normalized?'الجهاز المصرّح به 🔒 '+report.declared_device_normalized+'\n':'')+'السياق المرصود: '+report.observed_context+' · تأكيد الجلسة: '):'';
-      if(report){const mark=document.createElement('bdi');mark.className='hero-pill';mark.textContent=report.verdict;line.append(mark)}
-      $('geoSallaMatch').hidden = !(name && !networkRisk && sallaMatches === true);
-      badge.classList.toggle('has-country-accent', Boolean(accent));
-      if (accent) badge.style.setProperty('--country-accent', accent);
-      else badge.style.removeProperty('--country-accent');
+      const {flag, name} = networkCountryBadge(country);
+      $('geoCountryLabel').textContent='بلد الاتصال: '+(!networkRisk && name ? name+' '+flag : 'غير متاح');
+      const context=order.session_proof?.observed_context;
+      $('observedBrowser').textContent=context||'';
+      $('observedProof').hidden=!context;
+      const matched=Boolean(name && !networkRisk && sallaMatches===true);
+      $('geoSallaMatch').hidden=!matched;
+      badge.classList.toggle('is-match',matched);
       warning.hidden = !networkRisk && Boolean(registeredCountry) && matches !== false;
       warning.textContent = networkRisk ? 'تعذّر تأكيد دولة الاتصال. أعد المحاولة من اتصالك المعتاد.' :
         !registeredCountry ? 'لا توجد دولة موثّقة لهذا الطلب. تواصل مع الدعم قبل بدء المراقبة.' :
@@ -1393,6 +1435,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       const activeToken = token;
       bannerLocationRequest = (async () => {
         $('geoSallaMatch').hidden = true;
+        $('geoBadge').classList.remove('is-match');
         try {
           const headers = await bindingHeaders(activeToken);
           const response = await fetch('/api/public/track?view=banner-location&token=' + encodeURIComponent(activeToken),
@@ -1436,7 +1479,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       renewal.removeAttribute('href');
       try {
         const url = new URL(order.renewal_url || payload.actions?.renewalStoreUrl);
-        if (days > 0 && days <= 3 && url.protocol === 'https:' && !url.username && !url.password) {
+        if (order.account_mode!=='shared' && days > 0 && days <= 3 && url.protocol === 'https:' && !url.username && !url.password) {
           renewal.href = url.href;
           renewal.hidden = false;
         }
@@ -1531,7 +1574,13 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           cache:'no-store',signal:AbortSignal.timeout(8000)
         });
         if(res.status>=500||res.status===429)throw Error('temporarily unavailable');
-        if(!res.ok)return false;
+        if(!res.ok){
+          if(res.status===403||res.status===410){
+            const error=await res.json().catch(()=>null);
+            if(current()&&isAdministrativeOrderBlock(error))return showExpired(error);
+          }
+          return false;
+        }
         const result=await res.json();
         if(!current())return true;
         if(result.status!=='ready_primary')return false;
@@ -1792,6 +1841,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         document.querySelectorAll('.portal-steps li').forEach(step=>step.classList.remove('is-current','is-done'));
         $('credentialFields').hidden=$('credentialGate').hidden=true;
         $('quickRenewal').hidden=true;
+        $('seatRenewal').hidden=true;
         document.querySelector('[data-otp-panel]').hidden=true;
         $('dashboardStatus').textContent='منتهي الصلاحية';
         $('daysRemaining').textContent='0 يوم';

@@ -15,6 +15,9 @@
 main{padding:clamp(18px,4vw,38px) 0 40px}.panel{border:1px solid #334156;background:#111b2b;border-radius:22px;overflow:hidden;box-shadow:0 24px 70px #0003}.heading{padding:20px 24px;background:linear-gradient(115deg,#a34919aa,#532812aa 50%,#151f30);border-bottom:1px solid #70452e}.label{color:#ffcca3;font-size:14px}.label bdi{background:#0e1523bb;padding:3px 12px;border:1px solid #ed944b6e;border-radius:30px;color:#ffe2c4}h1,h2,p{margin:0}h1{font-weight:850;font-size:clamp(21px,4vw,27px);margin-top:9px}form,section{padding:22px 24px;display:grid;gap:16px}.fields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}label{display:grid;gap:6px}input,button{font:inherit}input:not([type=file],[type=checkbox]){min-width:0;width:100%;background:#0a1323;border:1px solid #3a4b65;border-radius:11px;padding:10px 12px;font-weight:600;color:white;font-size:16px}input::placeholder{color:#8594aa;font-size:14px}button{border:0;cursor:pointer;border-radius:12px;padding:11px 18px;font-weight:850;line-height:1.6}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,.pick:focus-within{outline:3px solid #ffc491;outline-offset:3px}
 .primary{background:linear-gradient(110deg,#ff9b45,#fc7926);color:#271504;font-size:16px}.primary:not(:disabled):hover{filter:brightness(1.07)}small,p{color:#b7c6d9}small{font-size:13px}.pick{position:relative;text-align:center;border:1px dashed #bf7745;border-radius:14px;padding:18px;background:#f07a1909;color:#ffb87d;display:grid;justify-items:center;align-items:center;cursor:pointer;gap:3px}.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.pick svg{width:30px;height:30px}.attachment{justify-content:space-between;background:#0e1727;border:1px solid #34455d;padding:10px;border-radius:12px}.attachment img{max-width:110px;max-height:90px;object-fit:contain;border-radius:8px}.subtle{color:#ffbc89;border:1px solid #79472b;background:#211b1b}.hint{font-size:13px;color:#a9b9d1;line-height:1.65}.error{color:#ffaa99}.status{justify-content:center;flex-direction:column;text-align:center;padding-block:35px}.status strong{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;color:#63ecc1;background:#0d3932;border:1px solid #216356;font:700 25px/1 Arial}.status h2{font-size:21px}.status p{max-width:36ch}.status button{margin-top:8px}.foot{text-align:center;margin-top:16px;font-size:12px;color:#95a8c1}
 @media(max-width:520px){form,section,.heading{padding:17px}.fields{grid-template-columns:1fr}.brand{font-size:15px}header>div{min-height:60px}.heading{padding-block:13px}form{gap:13px}.pick{padding:14px}.panel{border-radius:17px}}
+.status.is-rejected #mark{background:#fa746818;border-color:#ff978d55;color:#ff9b91}
+.status.is-rejected #title{color:#ffb4a9}
+.status.is-rejected #note{background:#281c27;border:1px solid #87474e;border-radius:14px;padding:15px;color:#ffe3df;text-align:right;white-space:pre-line;overflow-wrap:anywhere}
 </style></head>
 <body>
 <header><div><div class="brand"><img src="/assets/bawaba-favicon.png" alt=""><div>أدفانسد برو<small>ADVANCED PRO</small></div></div><span>بوابة كرانشي رول</span></div></header>
@@ -73,6 +76,7 @@ main{padding:clamp(18px,4vw,38px) 0 40px}.panel{border:1px solid #334156;backgro
     }
   };
   function status(title,note,mark,retry){
+    $('result').classList.toggle('is-rejected',mark==='×');
     $('title').textContent=title;$('note').textContent=note;$('mark').textContent=mark;
     $('result').hidden=false;form.hidden=true;$('refresh').hidden=!retry;
   }
@@ -92,6 +96,10 @@ main{padding:clamp(18px,4vw,38px) 0 40px}.panel{border:1px solid #334156;backgro
       $('order').textContent='طلب #'+data.orderNumber;$('seat').textContent=data.profile?data.profile+' P':'حساب خاص';$('seat').hidden=false;
       if(data.state==='none'){$('result').hidden=true;form.hidden=false;return}
       form.reset();resetImage();
+      if(data.state==='rejected'){
+        status('رُفض طلب التعويض',data.orderBlocked?'حُظر الوصول إلى هذا الطلب فقط.\nسبب الرفض\n'+data.rejectionReason:texts.rejected,'×',false);
+        return;
+      }
       status('تم إرسال طلب تعويض',texts[data.state]||texts.blocked,'✓',true);
       if(data.state==='pending')timer=setTimeout(()=>{if(!document.hidden)send()},30000);
     }catch(e){

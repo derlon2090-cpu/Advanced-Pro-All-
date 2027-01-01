@@ -81,6 +81,16 @@ test('paid renewal retains profile and extends an active seat', async t => {
   assert.equal(seat.order_id,id(22)); assert.equal(seat.profile_number,1);
   const {rows:[old]}=await pg.query('select tracking_token from orders where id=$1',[id(21)]);
   assert.equal(old.tracking_token,null);
+  await pg.exec(`insert into salla_product_mappings(salla_product_id,product_title,service_type,portal_type,portal_url,renewal_scope,duration_days)
+    values('301947820','رابط دفع كرانشي','crunchyroll','crunchyroll','https://anime.advpro.app','shared',30)`);
+  const paid=(await pg.query(`select loyalty_ingest_salla_order('renew-shared','fixture','Fixture','r-23','23','c','Test',
+    '+966500000001','رابط دفع كرانشي','crunchyroll',30,true,30,null,$1::jsonb) id`,[JSON.stringify([{id:'301947820',portal_product_id:'301947820',quantity:1,requested_account_mode:'shared'}])])).rows[0].id;
+  const allocate=()=>pg.query('select allocate_best_slot($1) as value',[paid]);
+  assert.equal((await allocate()).rows[0].value.isRenewal,true);
+  await allocate();
+  const final=(await pg.query(`select email_account_id,profile_number,round(extract(epoch from (customer_expires_at-now()))/86400)::int days
+    from account_assignments where order_id=$1`,[paid])).rows;
+  assert.deepEqual(final,[{email_account_id:id(2),profile_number:1,days:90}]);
 });
 
 test('a renewal product after 48 hours requires review instead of allocating a new account', async t => {
@@ -383,7 +393,13 @@ test('logout approval targets one seat, requires a separate confirmation and nev
   }
   const seat=async n=>(await run('select id from account_assignments where order_id=$1',[id(n)])).id;
   const entry=n=>run('select login_grant_until,empty_window_retries from orders where id=$1',[id(n)]);
-  assert.equal((await review(303,'reject')).status,'rejected');
+  const reject=async n=>(await run("select reject_logout_and_suspend_order($1,$2,'owner','سبب الرفض') as result",[id(403),id(n)])).result;
+  assert.equal((await reject(302)).status,'invalid');
+  assert.equal((await reject(303)).blocked,true);
+  assert.equal((await reject(303)).status,'not_pending');
+  assert.equal((await run('select status from orders where id=$1',[id(303)])).status,'suspended');
+  assert.equal((await run('select status from orders where id=$1',[id(302)])).status,'delivered');
+  assert.equal((await run('select decision_reason from compensation_requests where id=$1 and order_blocked_at is not null',[id(403)])).decision_reason,'سبب الرفض');
   assert.notEqual((await review(303,'approve')).status,'approved_ready');
   for(const n of [301,302,304,311]){
     const active=await seat(n);

@@ -67,8 +67,8 @@ test('logout declaration is required only on logout and precedes submission in a
     assert.equal(html.split('id="logoutPledge"').length,2);
     const pledge=html.slice(html.indexOf('id="logoutPledge"')).split('</form>')[0];
     assert.match(pledge,/أؤكد أنني سجّلت الخروج من حساب كرانشي رول على الجهاز المذكور، وأن الصورة تخص هذا الطلب/);
-    assert.match(pledge,/فسيُلغى طلب التعويض وسيُحظر حسابك من المتجر نهائيًا/);
-    assert.match(pledge,/name="logout" value="logout-v1"[^>]*required[^>]*>.*type="submit"/s);
+    assert.match(pledge,/فسيُلغى طلب التعويض وسيُحظر وصولك إلى هذا الطلب فقط/);
+    assert.match(pledge,/name="logout" value="logout-v2"[^>]*required[^>]*>.*type="submit"/s);
     assert.doesNotMatch(pledge,/<input[^>]+checked/);
     assert.equal(pledge.includes('required disabled'),!seat);
     assert.match(source,/logoutDeclaration:/);

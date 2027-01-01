@@ -63,7 +63,8 @@ export default async function handler(request, response) {
   if (!orderResult.ok) return response.status(502).json({ message: 'تعذر التحقق من الطلب.' });
   const [order] = await orderResult.json();
   if (!order) return response.status(404).json({ message: 'الطلب غير موجود.' });
-  if (sendAdministrativeOrderBlock(response, order)) return;
+  const decisionOnly=order.status==='suspended'&&order.service_type==='crunchyroll'&&request.method==='GET';
+  if (!decisionOnly&&sendAdministrativeOrderBlock(response, order)) return;
   if (isSubscriptionExpired(order)) return sendSubscriptionExpired(response, order, db);
   const binding = detailsBinding(request, response, order), deviceAllowed = binding.legacy ? verifiedDevice(request, order.id) : binding.ok;
   const proof=sessionProof(order,binding.legacy?deviceAllowed:deviceAllowed&&(order.locked_device_fingerprint_hash||order.device_bind_token_hash));
@@ -80,6 +81,12 @@ export default async function handler(request, response) {
         db('mail_security_events', { method: 'POST', body: JSON.stringify({ provider_message_id: `compensation-device-${randomUUID()}`, event_type: 'compensation_wrong_device', suspected_order_id: order.id, attribution_basis: 'unverified_device_attempt' }) }),
       ]);
     return bindingError(response, order, binding.code);
+  }
+  if(decisionOnly){
+    const found=await db('compensation_requests?select=decision_reason&order_id=eq.'+encodeURIComponent(order.id)+'&reason=eq.signed_out&status=eq.rejected&order_blocked_at=not.is.null&order=order_blocked_at.desc&limit=1');
+    const [decision]=found.ok?await found.json():[];
+    if(decision)return response.status(200).setHeader('Cache-Control','private, no-store').json({orderBlocked:true,rejectionReason:decision.decision_reason});
+    sendAdministrativeOrderBlock(response,order);return;
   }
   const { paid, subscriptionActive, warrantyActive, hasViolation, eligible, reason: eligibilityReason, errorCode } = compensationEligibility(order);
   if (request.method === 'POST' && (!subscriptionActive || !warrantyActive)) return response.status(403).json({

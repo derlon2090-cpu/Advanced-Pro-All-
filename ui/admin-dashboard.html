@@ -1916,7 +1916,7 @@ document.addEventListener('DOMContentLoaded',function(){
       const reset=r.ticket_category==='otp_device_reset'||r.legacy_logout===true;
       const pending=r.status==='submitted'&&(!reset||r.legacy_logout||r.reset_status==='pending_admin');
       const phase=r.legacy_logout?'pending':r.seat_state||({pending_admin:'pending',approved_ready:'accepted'}[r.reset_status]||r.reset_status);
-      const label=reset?({pending:'بانتظار القرار',accepted:'بانتظار تصفير الكود',opened:'استقبال الكود مفعّل',consumed:'استُخدمت المحاولة',expired:'انتهت الصلاحية',rejected:'مرفوض',previous:'تغيّر الحجز',submitted:'تم الإرسال'})[phase]||'مغلق':
+      const label=r.order_blocked_at?'مرفوض · حُظر الطلب':reset?({pending:'بانتظار القرار',accepted:'بانتظار تصفير الكود',opened:'استقبال الكود مفعّل',consumed:'استُخدمت المحاولة',expired:'انتهت الصلاحية',rejected:'مرفوض',previous:'تغيّر الحجز',submitted:'تم الإرسال'})[phase]||'مغلق':
         r.status==='approved'?'تم التعويض':r.status==='rejected'?'مرفوض':pending?'بانتظار القرار':'مغلق';
       const expired=o.status==='expired'||Date.parse(o.expires_at)<=Date.now();
       const duplicate=r.evidence_image_hash&&hashCounts[r.evidence_image_hash]>1;
@@ -1941,16 +1941,16 @@ document.addEventListener('DOMContentLoaded',function(){
           (blocker?'<p class="ap-case-why">'+blocker+'</p>':'')+
           (!r.can_review?'<p class="ap-case-why">يلزم تسجيل الدخول بحساب المالك الأساسي لاتخاذ القرار.</p>':'')+
           (eligible?'<label class="ap-case-confirm"><input type="checkbox" data-otp-removed="'+esc(r.id)+'">راجعت الإثبات وأزلت جلسة الجهاز السابق من كرانشي رول.</label><p>بعد الاعتماد أكّد تصفير الكود من المقعد.</p>':'')+
-          (review?'<div class="ap-reject-note" hidden><label>سبب رفض البلاغ<textarea class="ap-textarea" rows="2" minlength="3" maxlength="250" placeholder="اكتب سبب الرفض"></textarea></label><button type="button" class="ap-btn small" data-back-review>العودة للمراجعة</button></div>':'')+
+          (review?'<div class="ap-reject-note" hidden><strong>حظر الطلب <bdi>#'+esc(orderNumber)+'</bdi> فقط</strong><p>سيتوقف وصول العميل إلى هذا الطلب وسيظهر له السبب في رابط التعويض. لن تتأثر طلباته الأخرى.</p><label>سبب الرفض للعميل<textarea class="ap-textarea" rows="3" required minlength="3" maxlength="250" placeholder="وضّح سبب الرفض دون إضافة بيانات خاصة"></textarea></label><button type="button" class="ap-btn small" data-back-review>العودة للمراجعة</button></div>':'')+
           '<div class="ap-case-buttons"><button type="button" class="ap-btn primary" data-otp-decision="approve" data-otp-id="'+esc(r.id)+'" data-order-id="'+esc(r.order_id)+'" disabled>'+icon('circle-check')+'اعتماد</button>'+
-          '<button type="button" class="ap-btn danger" data-otp-decision="reject" data-otp-id="'+esc(r.id)+'" '+(review?'':'disabled')+'>'+icon('ban')+'رفض</button></div>';
+          '<button type="button" class="ap-btn danger" data-otp-decision="reject" data-otp-id="'+esc(r.id)+'" data-order-id="'+esc(r.order_id)+'" '+(review&&!expired?'':'disabled')+'>'+icon('ban')+'رفض وحظر العميل</button></div>';
       }else if(!reset&&pending){
         decision='<p>تحقّق من عطل الحساب الأم قبل الاعتماد. الرفض يسجّل مخالفة على الطلب.</p>'+
           '<div class="ap-case-buttons ap-case-general"><button class="ap-btn primary" data-comp-decision="approve" data-comp-id="'+esc(r.id)+'">'+icon('circle-check')+'اعتماد وتعويض فوري</button>'+
           '<button class="ap-btn danger" data-comp-decision="reject" data-comp-id="'+esc(r.id)+'">'+icon('ban')+'رفض مع تسجيل مخالفة</button></div>';
       }else{
         decision='<div class="ap-case-role">'+icon('file-check')+esc(label)+'</div>'+
-          (r.decision_reason&&!imageFlag?'<p>'+esc(r.decision_reason)+'</p>':'')+
+          (r.decision_reason&&(!imageFlag||r.order_blocked_at)?'<p>'+esc(r.decision_reason)+'</p>':'')+
           (r.reviewed_at?'<small>'+saudiStamp(r.reviewed_at)+'</small>':'');
       }
       const goToSeat=reset&&r.seat_state?'<button type="button" class="ap-btn ap-go-seat" data-return-seat="'+esc(r.order_id)+'">'+icon('armchair')+(phase==='accepted'?'الانتقال لتصفير الكود':'عرض المقعد')+'</button>':'';
@@ -2002,11 +2002,11 @@ document.addEventListener('DOMContentLoaded',function(){
         const accept=row.querySelector('[data-otp-decision=approve]');
         note.hidden=false;accept.hidden=true;
         if(check)check.disabled=true;
-        button.innerHTML=icon('ban')+' تأكيد الرفض';
+        button.innerHTML=icon('ban')+' تأكيد الرفض وحظر هذا الطلب';
         note.querySelector('[data-back-review]').onclick=()=>{
           delete row.dataset.unsaved;note.hidden=true;accept.hidden=false;
           if(check)check.disabled=false;
-          button.innerHTML=icon('ban')+' رفض';button.focus();
+          button.innerHTML=icon('ban')+' رفض وحظر العميل';button.focus();
         };
         field.focus();return;
       }
@@ -2019,7 +2019,7 @@ document.addEventListener('DOMContentLoaded',function(){
       try{
         const result=await api('/api/admin/operations?_route=otp-reset-decision&id='+encodeURIComponent(button.dataset.otpId),{
           method:'POST',headers:{'content-type':'application/json'},
-          body:JSON.stringify({decision:button.dataset.otpDecision,confirmed_removed:approve,reason:reason.trim()})
+          body:JSON.stringify({decision:button.dataset.otpDecision,confirmed_removed:approve,reason:reason.trim(),orderId:button.dataset.orderId,confirm_order_block:!approve&&!note.hidden})
         });
         saved=true;delete row.dataset.unsaved;
         if(approve&&(result.status!=='approved_ready'||result.orderId!==button.dataset.orderId))throw Error();
@@ -2028,7 +2028,7 @@ document.addEventListener('DOMContentLoaded',function(){
         if(approve){
           toast('تم الاعتماد. اضغط «تصفير الكود» في المقعد المحدد ثم أكّد الإجراء.');
           focusSupportRecord('accounts','[data-support-order="'+result.orderId+'"][data-support-ticket="'+button.dataset.otpId+'"] [data-help-grant]');
-        }else toast('رُفض بلاغ الخروج دون تغيير المقعد أو صلاحية الكود.');
+        }else toast('رُفض البلاغ وحُظر هذا الطلب فقط. يمكن للعميل مراجعة السبب من رابط التعويض.');
       }catch(error){
         if(saved){toast('تم حفظ القرار. حدّث اللوحة لعرض الحالة الجديدة.',true);return}
         toast(error.message,true);delete row.dataset.saving;

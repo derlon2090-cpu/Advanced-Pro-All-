@@ -54,6 +54,10 @@ test('manual Salla links preserve paid provisioning, mixed routing and duplicate
     if (path.endsWith('/loyalty_ingest_salla_order')) {
       const {p_order_id,p_items} = JSON.parse(options.body);
       assert.equal(p_items[0].payment_confirmed,true);
+      if(p_order_id==='salla-renew'){
+        assert.equal(p_items[0].portal_product_id,'301947820');
+        assert.equal(p_items[0].requested_account_mode,'shared');
+      }
       assert.equal(p_items[0].ordered_at, '2026-12-19T13:51:03.000Z');
       assert.ok(snapshots.some(snapshot => snapshot.p_order_id === p_order_id), 'save the order before paid processing');
       return Response.json(duplicate ? null : 'stored-order-id');
@@ -139,8 +143,11 @@ test('manual Salla links preserve paid provisioning, mixed routing and duplicate
   assert.equal((await send('salla-mixed', '202', mixedItems)).statusCode, 200);
   assert.equal(deliveries.length,0);
   assert.equal(allocations,1);
-  paused=true;
   duplicate=false;
+  const renewed=await send('salla-renew','204',[{id:'renewal',product:{id:301947820,name:'رابط دفع كرانشي'}}]);
+  assert.equal(renewed.statusCode,200);
+  assert.equal(allocations,2);
+  paused=true;
   const main=await send('salla-main','205',[{id:'item-main',product:{id:'p-main',name:'اشتراك جيمني برو شهر | على ايميلك | Gemini Pro'}}]);
   assert.equal(main.statusCode,200);
   assert.equal(main.body.pendingAssignment,true);

@@ -17,7 +17,7 @@ export function withLogoutDeclaration(html, alwaysVisible = false) {
   if (!html.includes(marker) || !html.includes('</head>')) throw new Error('Missing logout declaration slot');
   const declaration = `<div class="logout-pledge" id="logoutPledge"${alwaysVisible ? '' : ' hidden'}>
     <strong>إقرار تسجيل الخروج</strong>
-    <span class="pledge-warning" id="logoutWarning">إذا تبيّن بعد مراجعة طلبك أنك غير مستحق للتعويض، فسيُلغى طلب التعويض وسيُحظر حسابك من المتجر نهائيًا.</span>
+    <span class="pledge-warning" id="logoutWarning">إذا تبيّن بعد مراجعة طلبك أنك غير مستحق للتعويض، فسيُلغى طلب التعويض وسيُحظر وصولك إلى هذا الطلب فقط.</span>
     <label><input type="checkbox" name="logout" value="${logoutDeclarationVersion}" aria-describedby="logoutWarning" required${alwaysVisible ? '' : ' disabled'}>
     <span>أؤكد أنني سجّلت الخروج من حساب كرانشي رول على الجهاز المذكور، وأن الصورة تخص هذا الطلب. وأُقرّ بأنني قرأت التنبيه أعلاه وفهمته.</span></label>
   </div>`;

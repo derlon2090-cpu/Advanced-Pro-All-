@@ -39,7 +39,7 @@ function fixture(){
   const res=()=>({status(n){this.n=n;return this},json(value){return {n:this.n,...value}}});
   const send=(data={})=>seatSupport({method:'POST',headers:{host:'anime.advpro.app','x-vercel-forwarded-for':'192.0.2.2'},
     body:{token,action:'status',...data}},res(),db);
-  const submit=(data={})=>send({action:'submit',device:'iPhone 14',os:'iOS 18',proof:image,loggedOut:true,logoutDeclaration:'logout-v1',...data});
+  const submit=(data={})=>send({action:'submit',device:'iPhone 14',os:'iOS 18',proof:image,loggedOut:true,logoutDeclaration:'logout-v2',...data});
   const grant=(data={})=>grantSeatLogin({method:'POST',body:{orderId:o.id,ticketId:state.t?.id,assignmentId:s.id,confirmed:true,...data}},res(),db,'owner@example.org');
   const accept=()=>Object.assign(state.t,{status:'approved',reset_status:'approved_ready',reviewed_at:time(-50),reset_approved_expires_at:time(86400000)});
   return {s,o,state,token,send,submit,grant,accept};
@@ -62,7 +62,7 @@ test('proof, logout, device and system required; duplicate requests never expose
   }
   const [one,two]=await Promise.all([submit({orderId:randomUUID()}),submit()]);
   assert.equal(one.state,'pending');assert.deepEqual(one,two);assert.equal(state.saves,1);
-  assert.match(state.t.customer_note,/الحظر النهائي/);assert.equal(state.t.order_id,o.id);assert.equal(state.t.old_email_account_id,s.email_account_id);
+  assert.match(state.t.customer_note,/حظر الطلب/);assert.equal(state.t.order_id,o.id);assert.equal(state.t.old_email_account_id,s.email_account_id);
   assert.match(state.t.evidence_image_phash,/^[01]{64}$/);assert.equal(state.t.proof_image_data,image);assert.equal(state.t.ticket_category,'otp_device_reset');
   assert.equal((await send()).state,'pending');assert.doesNotMatch(JSON.stringify(await send()),/image|iPhone|customer|email|password|device|tracking|grant/);
   assert.equal(supportSummary(s,o,state.t).link,null);
@@ -174,4 +174,19 @@ test('the read-only seat hint removes server fields before serialization',async(
   assert.equal(allowed('seat-parent'),true);
   assert.equal(allowed('another-parent'),false);
   assert.deepEqual(order,{device_bind_token_hash:'current'});
+});
+
+test('only the signed status link for the blocked order shows the owner rejection reason',async()=>{
+  const {o,state,submit,send,s}=fixture();
+  await submit();
+  o.status='suspended';
+  assert.equal((await send()).n,404);
+  Object.assign(state.t,{status:'rejected',decision_reason:'الصورة لا تخص الطلب',order_blocked_at:time(-1)});
+  assert.deepEqual(await send(),{n:200,orderNumber:o.order_number,profile:2,state:'rejected',orderBlocked:true,rejectionReason:state.t.decision_reason});
+  assert.equal((await submit()).n,404);
+  state.t.old_email_account_id=randomUUID();
+  assert.equal((await send()).n,404);
+  state.t.old_email_account_id=s.email_account_id;
+  s.profile_number=3;
+  assert.equal((await send()).n,404);
 });

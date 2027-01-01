@@ -345,6 +345,9 @@ export async function handler(request, response, sync = {}) {
     p_warranty_days: mapping?.has_warranty === false ? 0 : (mapping?.warranty_days || fallbackDuration),
     p_acknowledgment_text: mapping?.acknowledgment_text || null,
     p_items: items.map((entry, index) => ({
+      // The ingestion RPC uses the first item's portal metadata before allocating inventory.
+      // Keep the actual item IDs and quantities in order for the loyalty ledger.
+      ...(index===0 && crunch && {portal_product_id:primary.salla_product_id,requested_account_mode:crunch.requested_account_mode}),
       payment_confirmed: ['paid','completed'].includes(explicitPaymentStatus) || (!explicitPaymentStatus && orderStatus === 'paid'),
       ordered_at: orderCreated,
       id: String(entry?.product?.id || entry?.product_id || entry?.id || entry?.sku || (index === 0 ? productId : '')) || null,

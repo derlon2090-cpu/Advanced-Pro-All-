@@ -94,12 +94,12 @@ test('logout invitation fixes the order, requires device and image, and submits 
   }
   assert.equal(saved,undefined);
   form.note='ن'.repeat(1000);
-  form.logoutDeclaration='logout-v1';
+  form.logoutDeclaration='logout-v2';
   const submitted=await call(form);
   assert.equal(submitted.code,202,submitted.body.message);
   assert.equal(saved.order_id,id);
   assert.equal(saved.review_mode,'manual_review');
-  assert.match(saved.customer_note,/الحظر النهائي/);
+  assert.match(saved.customer_note,/حظر الطلب/);
   assert.ok(saved.customer_note.endsWith(form.note));
   assert.equal(saved.raw_device_name,'iPhone 16');
   assert.equal(saved.evidence_image_hash,createHash('sha256').update(bytes).digest('hex'));

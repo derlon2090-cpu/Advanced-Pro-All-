@@ -1395,6 +1395,12 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 
 #dashboard[data-page=compensations] [data-reset-ticket] [hidden]{display:none!important}
 #dashboard [data-reset-ticket] .ap-reject-note{display:grid;width:100%;gap:.6em;padding:.7em;border:1px solid #76434b;border-radius:12px;background:#281e2a}
+#dashboard [data-reset-ticket] .ap-reject-note[hidden]{display:none!important}
+#dashboard [data-reset-ticket] .ap-reject-note strong{color:#ffb5ac}
+#dashboard [data-reset-ticket] .ap-reject-note p{margin:0;font-size:.9em;line-height:1.8}
+#dashboard [data-reset-ticket] .ap-case-buttons{grid-template-columns:1fr}
+#dashboard [data-reset-ticket] .ap-case-buttons button{width:100%;min-height:42px;white-space:normal}
+#dashboard [data-reset-ticket] .ap-case-buttons button[hidden]{display:none!important}
 #dashboard [data-reset-ticket] .ap-reject-note label{display:grid;gap:.4em;color:#ffc5c1;font-weight:700}
 #dashboard [data-reset-ticket] .ap-reject-note textarea{display:block;width:100%;box-sizing:border-box;min-height:76px;resize:vertical;font:inherit;font-size:.94em}
 

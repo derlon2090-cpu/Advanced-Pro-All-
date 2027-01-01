@@ -44,11 +44,12 @@ async function capture(state){
   }));
 }
 const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.stack||e.message));
-const order={id:'fixture',order_number:'54321',service_type:'crunchyroll',product_name:'Crunchyroll',status:'delivered',salla_status:'completed',device_verified:true,credentials_available:true,auth_mode:'otp',otp_consent:{consent_version:2,consent_text_hash:'hash',consent_text:'١. الملف\n٢. التطبيق\n٣. حماية الحساب'},trusted_device:{name:'iOS'},streaming_seat:{available:true},expires_at:'2030-01-01T00:00:00Z'};
+const order={account_mode:'shared',geo_status:{country:'SA',registeredCountry:'SA',sallaMatches:true,matches:true},session_proof:{observed_context:'Linux / Chrome'},id:'fixture',order_number:'54321',service_type:'crunchyroll',product_name:'Crunchyroll',status:'delivered',salla_status:'completed',device_verified:true,credentials_available:true,auth_mode:'otp',otp_consent:{consent_version:2,consent_text_hash:'hash',consent_text:'١. الملف\n٢. التطبيق\n٣. حماية الحساب'},trusted_device:{name:'iOS'},streaming_seat:{available:true},expires_at:'2030-01-01T00:00:00Z'};
 await page.route('**/*',async route=>{
 if(route.request().url()==='about:blank')return route.continue();
 const u=new URL(route.request().url());
 if(u.pathname.startsWith('/api/')){
+if(u.searchParams.get('view')==='banner-location')return route.fulfill({json:order.geo_status});
 const routeName=u.searchParams.get('_route');
 if(routeName==='poll-otp')assert.ok(windowStarted,'poll-otp requires a requested code');
 const action=routeName==='restore-otp'?'poll-otp':routeName;
@@ -150,6 +151,11 @@ for(const width of [1280,768,320,375,390]){
   assert.ok(await page.locator('.otp-step em').evaluate(el=>el.offsetHeight<35));
 
   assert.ok(log.y>=panel.bottom-1);
+  assert.equal(await page.isVisible('#seatRenewal'),false);
+  assert.equal(await page.locator('#observedBrowser').textContent(),'Linux / Chrome');
+  assert.ok(await page.locator('#geoBadge').evaluate(el=>el.clientHeight<40),'Wrapped country at '+width);
+  assert.doesNotMatch(await page.innerText('.hero-status'),/تأكيد الجلسة/);
+  assert.equal(await page.locator('#helpLink').evaluate(el=>getComputedStyle(el).display==='none'),width<700);
   assert.ok(await page.evaluate(()=>['.session-log-heading h2','.warranty-note summary','#crunchyroll-help summary','[data-request]'].every(s=>getComputedStyle(document.querySelector(s),'::before').maskImage.includes('svg'))));
   for(const selector of ['.warranty-note','#crunchyroll-help']){
     const card=page.locator(selector);
@@ -256,6 +262,13 @@ assert.equal(await page.textContent('#stepOtp .step-label'),'تم تأكيد ا�
 assert.doesNotMatch(await page.innerText('[data-otp-panel]'),/تحديث حالة الدخول|إشعار كرانشي|تأكيد وصول الكود والدخول/);
 assert.equal(await page.textContent('[data-value]'),'');
 assert.equal(await page.isVisible('[data-request]'),false);
+assert.equal(await page.isVisible('#seatRenewal'),true);
+assert.equal(await page.getAttribute('#seatRenewal a','href'),'https://advanced-pro.com/NAZdzZV');
+for(const width of [360,768,1280]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.querySelector('#seatRenewal').getBoundingClientRect().top>=document.querySelector('#sessionActivity').getBoundingClientRect().bottom&&document.documentElement.scrollWidth<=innerWidth+1));
+  if(process.env.AP_RENEW_PREVIEW)for(const selector of ['.hero-status','#seatRenewal'])await page.locator(selector).screenshot({path:process.env.TEMP+'/renew-'+width+selector.slice(1)+'.png',animations:'disabled'});
+}
 // A receipt in an already-open tab must become ready without starting an attempt.
 assert.ok(socket);
 const views=[];
@@ -269,6 +282,7 @@ assert.equal(views.length,0);
 signal(nonce);signal(nonce);
 await page.waitForSelector('[data-state="ready_primary"] [data-request]:enabled');
 assert.equal(views.length,1);
+assert.equal(await page.isVisible('#seatRenewal'),false);
 assert.match(views[0].url(),/restore-otp/);
 assert.equal(views[0].postDataJSON().view_only,true);
 assert.equal(await page.isVisible('[data-login-record]'),false);
