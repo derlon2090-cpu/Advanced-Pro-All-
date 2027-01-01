@@ -34,19 +34,19 @@ test('a confirmed Crunchyroll order with an old no-portal flag reaches its secur
   assert.equal(portalRoute({ ...crunchy, service_type:'general_subscription' }, 'crunchyroll')?.code, 'no_portal_product');
 });
 
-test('paid Salla orders store all items and deliver only active portal links once', async context => {
+test('manual Salla links preserve paid provisioning, mixed routing and duplicate handling without order writes', async context => {
   const env = { SUPABASE_URL: 'https://database.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', SALLA_WEBHOOK_SECRET: 'test-webhook-secret', SALLA_ACCESS_TOKEN: 'test-access-token' };
   for (const [key, value] of Object.entries(env)) {
     const previous = process.env[key]; process.env[key] = value;
     context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   }
   const itemRows = new Map(), orderPatches = [], deliveries = [], snapshots = [];
-  let duplicate = false;
+  let duplicate = false, allocations = 0, paused = false;
   context.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     if (url.hostname === 'api.salla.dev') {
       deliveries.push({ url: url.pathname, body: JSON.parse(options.body) });
-      return Response.json({ success: true }, { status: 201 });
+      return Response.json({success:false},{status:401});
     }
     const path = url.pathname;
     if (path.endsWith('/processed_webhook_events')) return Response.json([]);
@@ -79,8 +79,9 @@ test('paid Salla orders store all items and deliver only active portal links onc
       }
       return Response.json([...itemRows.values()]);
     }
-    if (path.endsWith('/claim_salla_portal_item')) return Response.json(!duplicate);
-    if (path.endsWith('/system_settings')) return Response.json([{ auto_assignment_paused: true }]);
+    if (path.endsWith('/allocate_best_slot')) {allocations++;return Response.json({assigned:true});}
+    if (path.endsWith('/admin_capacity_radar')) return Response.json([]);
+    if (path.endsWith('/system_settings')) return Response.json([{ auto_assignment_paused: paused }]);
     assert.fail(`Unexpected request: ${url}`);
   });
   const pending = JSON.stringify({event:'order.created',merchant:123,data:{
@@ -125,14 +126,26 @@ test('paid Salla orders store all items and deliver only active portal links onc
   ];
   const mixed = await send('salla-mixed', '202', mixedItems);
   assert.equal(mixed.statusCode, 200);
-  assert.equal(orderPatches.at(-2).portal_type, 'crunchyroll');
-  assert.equal(orderPatches.at(-1).portal_link_dispatched, true);
+  assert.equal(mixed.body.assigned,true);
+  assert.equal(allocations,1);
+  assert.ok(orderPatches.some(p=>p.portal_type==='crunchyroll'));
+  assert.ok(orderPatches.every(p=>!Object.hasOwn(p,'portal_link_dispatched')));
   assert.equal(itemRows.get('item-direct').portal_type, 'none');
   assert.equal(itemRows.get('item-cr').portal_type, 'crunchyroll');
-  assert.deepEqual(deliveries, [{ url: '/admin/v2/orders/items/item-cr/digital', body: { file_url: 'https://anime.advpro.app?order=202' } }]);
+  assert.equal(itemRows.get('item-cr').portal_url,'https://anime.advpro.app');
+  assert.equal(itemRows.get('item-cr').portal_link_dispatched,false);
+  assert.deepEqual(deliveries,[]);
   duplicate = true;
   assert.equal((await send('salla-mixed', '202', mixedItems)).statusCode, 200);
-  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries.length,0);
+  assert.equal(allocations,1);
+  paused=true;
+  duplicate=false;
+  const main=await send('salla-main','205',[{id:'item-main',product:{id:'p-main',name:'اشتراك جيمني برو شهر | على ايميلك | Gemini Pro'}}]);
+  assert.equal(main.statusCode,200);
+  assert.equal(main.body.pendingAssignment,true);
+  assert.equal(itemRows.get('item-main').portal_url,'https://advpro.app');
+  assert.equal(deliveries.length,0);
 });
 
 test('cross-portal recognition exposes only routing data, never customer or vault fields', async context => {

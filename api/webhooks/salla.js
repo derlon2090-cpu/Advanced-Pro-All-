@@ -7,7 +7,6 @@ import { htmlEscape, sendOperationalEmail } from '../../lib/operational-email.js
 import { servicePortalUrl } from '../../lib/service-portal.js';
 import { exchangeSallaAuthorizationCode, saveSallaTokens } from '../../lib/salla-oauth.js';
 import { productPortal, portalLink } from '../../lib/portal-routing.js';
-import { dispatchSallaPortalLinks } from '../../lib/salla-portal-delivery.js';
 import { loadSallaOrderItems } from '../../lib/salla-order-items.js';
 import { parseCrunchyrollProduct } from '../../lib/crunchyroll-product-parser.js';
 import { lookupDiagnostics, upstreamError } from '../../lib/lookup-diagnostics.js';
@@ -382,11 +381,8 @@ export async function handler(request, response, sync = {}) {
     });
     if (!saved.ok) return retryableFailure('item_routing',saved,'Order item routing failed');
   }
-  if (routedItems.some(entry => entry.portal_type !== 'none')) {
-    const delivery = await dispatchSallaPortalLinks({ db: supabase, orderId, sallaOrderId: args.p_order_id, orderNumber: args.p_order_number, items: routedItems,
-      fetcher:sync.fetcher, tokenProvider:sync.accessToken ? async () => sync.accessToken : undefined });
-    if (!delivery.ok) return retryableFailure('portal_delivery',null,'Portal link delivery failed');
-  }
+  // The merchant adds links in Salla manually. Local routing and provisioning
+  // require no order write scope, and never imply external delivery.
   if (!createdOrderId) return json(response, 200, { accepted: true, duplicate: true });
   if (primary?.portal_type === 'none') return json(response, 200, { accepted: true, noPortalProduct: true });
   const portalLinks = [...new Set(routedItems.map(entry => portalLink(entry.portal_type, args.p_order_number)).filter(Boolean))];
