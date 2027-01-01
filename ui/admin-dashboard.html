@@ -594,7 +594,7 @@ document.addEventListener('DOMContentLoaded',function(){
     state.filters[tab]=selectedKpi(tab)===filter?'':filter;
     if(tab==='orders'){state.orderPage=0;state.query='';state.orderStatus='';state.soonOnly=false}
     if(tab==='reviews')state.reviewFilter='all';
-    if(tab==='compensations')state.compensationFilter='all';
+    if(tab==='compensations'){state.compensationFilter='all';state.caseSearch=''}
     if(tab==='dossiers'){state.dossierSearch='';state.dossierFilter='all'}
     if(tab==='accounts')state.accountFocusId='';
     renderTabKpis(tab,state);
@@ -988,8 +988,31 @@ document.addEventListener('DOMContentLoaded',function(){
   async function renderDossiers(){var revision=++state.dossierRevision,p=document.getElementById('apPanel');p.innerHTML='<div class="ap-loading"><div><div class="ap-spinner"></div><strong>جارِ تجهيز ملفات الأدلة…</strong></div></div>';try{var url='/api/admin/dossiers?search='+encodeURIComponent(state.dossierSearch)+'&filter='+encodeURIComponent(selectedKpi('dossiers')||state.dossierFilter),data=await api(url),rows=data.dossiers||[];if(revision!==state.dossierRevision||state.tab!=='dossiers'||!p.isConnected)return;state.tabMetrics=data.summary;renderTabKpis('dossiers',state);p.innerHTML='<div class="ap-section-head"><div><h2>ملفات التوثيق والأدلة</h2><p>سجل زمني دائم للتسليم، الموافقات، الأجهزة، المخالفات وتذاكر الضمان.</p></div></div><div class="ap-tools" style="margin-bottom:14px"><input id="apDossierSearch" class="ap-input" value="'+esc(state.dossierSearch)+'" placeholder="رقم الطلب، اسم العميل، الجوال أو البريد"><select id="apDossierFilter" class="ap-select"><option value="all">الكل</option><option value="violations">يحتوي مخالفات موثقة</option><option value="active">حسابات سارية</option><option value="expired">حسابات منتهية</option></select></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>الخدمة</th><th>التصنيف السلوكي</th><th>الأدلة</th><th>آخر توثيق</th><th>الإجراء</th></tr></thead><tbody>'+(rows.map(function(x){return '<tr data-order-id="'+x.id+'"><td><span class="ap-order">#'+esc(x.order_number)+'</span><span class="ap-sub">'+esc(x.customer_name)+' · '+esc(x.customer_phone||x.customer_email||'بلا وسيلة تواصل')+'</span></td><td>'+esc(x.product_name||x.service_type||'—')+'<small class="ap-sub">'+esc(viewingDevice(x))+'</small>'+'</td><td><span class="ap-dossier-risk '+esc(x.risk.level)+'">'+esc(x.risk.label)+' · '+Number(x.risk.score)+'%</span></td><td>'+Number(x.evidence_count)+' حدث<span class="ap-sub">'+Number(x.violation_count)+' مخالفات</span></td><td>'+fmt(x.last_evidence_at)+'</td><td><button class="ap-btn small primary" data-open-dossier="'+x.id+'">فتح الملف</button></td></tr>'}).join('')||'<tr><td colspan="6" class="ap-empty">لا توجد ملفات مطابقة.</td></tr>')+'</tbody></table></div>';var input=document.getElementById('apDossierSearch'),filter=document.getElementById('apDossierFilter'),timer;filter.value=state.dossierFilter;input.oninput=function(){clearTimeout(timer);timer=setTimeout(function(){state.dossierSearch=input.value;renderDossiers()},350)};filter.onchange=function(){state.filters.dossiers='';state.dossierFilter=filter.value;renderTabKpis('dossiers',state);renderDossiers()};p.querySelectorAll('[data-open-dossier]').forEach(function(b){b.onclick=function(){openDossier(b.dataset.openDossier)}})}catch(e){if(revision!==state.dossierRevision||state.tab!=='dossiers'||!p.isConnected)return;p.innerHTML='<div class="ap-error"><div><h2>تعذر تحميل الملفات</h2><p class="ap-note">'+esc(e.message)+'</p><button class="ap-btn primary" id="apRetryDossiers">إعادة المحاولة</button></div></div>';document.getElementById('apRetryDossiers').onclick=renderDossiers}}
   async function openDossier(id){openModal('ملف التوثيق والأدلة','<div class="ap-loading"><div><div class="ap-spinner"></div><strong>جارِ بناء التقرير والتحقق الرقمي…</strong></div></div>');const loading=document.getElementById('apModalBody').firstElementChild;try{var d=await api('/api/admin/dossiers/'+encodeURIComponent(id));if(!loading.isConnected)return;if(d.order?.id!==id)throw new Error('لم يتطابق التقرير مع الطلب المحدد.');var o=d.order,c=Array.isArray(o.customers)?o.customers[0]:o.customers||{},a=Array.isArray(o.account_assignments)?o.account_assignments[0]:o.account_assignments||{},ea=Array.isArray(a.email_accounts)?a.email_accounts[0]:a.email_accounts||{},body=document.getElementById('apModalBody');body.innerHTML='<div class="ap-detail-grid"><div class="ap-detail"><small>الطلب والعميل</small>#'+esc(o.order_number)+' — '+esc(c.name||'عميل أدفانسد برو')+'</div><div class="ap-detail"><small>الباقة</small>'+esc(o.product_name||o.service_type||'—')+' · '+(ea.account_mode==='private'?'خاص':'مشترك')+'</div><div class="ap-detail"><small>مدة الخدمة</small>'+fmt(o.starts_at)+' ← '+fmt(o.expires_at)+'</div><div class="ap-detail"><small>الجهاز والنقل</small>'+esc(verifiedDeviceLabel(o))+' · '+Number(o.free_resets_remaining??1)+'/1 متاح</div>'+(isStreamingOrder(o)?'<div class="ap-detail"><small>جهاز المشاهدة</small>'+esc(viewingDevice(o))+'</div>':'')+'<div class="ap-detail"><small>المخالفات</small>'+Number(d.violation_count??o.security_strikes??0)+' · <span class="ap-dossier-risk '+esc(d.risk.level)+'">'+esc(d.risk.label)+'</span></div><div class="ap-detail"><small>مرجع التحقق</small>'+esc(d.reference)+'</div></div>'+dossierSeatSection(d.seat_rows)+'<div class="ap-dossier-actions"><button id="apCopyDossier" class="ap-btn primary">نسخ تقرير الأدلة الرسمي ⧉</button><button id="apPrintDossier" class="ap-btn">تنزيل تقرير هذا المقعد فقط · PDF موقّع</button></div><h3>الخط الزمني الموحد</h3><div class="ap-dossier-timeline">'+(d.logs.map(function(x){var img=x.device_info&&x.device_info.evidence_image_url;return '<article class="ap-dossier-event '+(x.is_violation?'violation':'')+'"><strong>'+esc(x.event_title_ar)+(x.is_violation?' · مخالفة شروط الاستخدام':'')+'</strong><small>'+esc(dossierEventDate(x))+' · '+esc(dossierEventDetails(x))+'</small>'+(img?'<a href="'+esc(img)+'" target="_blank" rel="noopener">فتح مرفق التذكرة ↗</a>':'')+'</article>'}).join('')||'<p class="ap-empty">لا توجد أحداث بعد.</p>')+'</div><p class="ap-note">SHA-256: '+esc(d.verification_hash)+'</p>';mountDossierLoyalty(body,id);if(d.order.service_type==='crunchyroll')mountOtpAdmin(body,'order',id);document.getElementById('apCopyDossier').onclick=async function(){await navigator.clipboard.writeText(d.official_text);this.textContent='تم نسخ التقرير ✓'};document.getElementById('apPrintDossier').onclick=function(){window.open('/api/admin/dossiers/'+encodeURIComponent(id)+'/print','_blank','noopener')}}catch(e){if(!loading.isConnected)return;document.getElementById('apModalBody').innerHTML='<p class="ap-result">'+esc(e.message)+'</p>'}}
   function renderReferrals(){if(drawReferralProgress())return;var p=document.getElementById('apPanel'),rows=(state.data.referralCoupons||[]).filter(item=>selectedKpi('referrals')!=='issued'||item.salla_coupon_id),s=state.data.settings||{};p.innerHTML='<div class="ap-section-head"><div><h2>الدعوات وأكواد سلة</h2><p>كل '+Number(s.referral_coupon_target||5)+' دعوات مدفوعة تُصدر كودًا فريدًا لاستخدام واحد.</p></div></div><section class="ap-card ap-rule"><div><h3>قاعدة كوبونات الإحالة في سلة</h3><div class="ap-row-actions"><span>'+icon('ticket')+' خصم '+Number(s.referral_coupon_amount||25)+(s.referral_coupon_type==='fixed'?' ر.س':'%')+'</span><span>'+icon('users-round')+' استخدام واحد</span><span>'+icon('hourglass')+' صلاحية '+Number(s.referral_coupon_expiry_days||14)+' يوم</span><span>'+icon('circle-check')+(s.referral_coupon_enabled===false?' متوقفة':' إصدار تلقائي من سلة')+'</span></div></div><button id="apEditRule" class="ap-btn">'+icon('settings')+' تعديل من الإعدادات</button></section><div class="ap-sheet"><div class="ap-caption"><h3>سجل الأكواد الصادرة</h3><small>قائمة الكوبونات الصادرة للعملاء عند اكتمال الدعوات</small></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب</th><th>الدورة</th><th>الكود</th><th>الحالة</th><th>الانتهاء</th><th>رقم Salla</th></tr></thead><tbody>'+((rows.map(function(x){var cls=x.status==='active'?'good':x.status==='used'?'orange':x.status==='failed'?'bad':'';return '<tr><td>#'+esc(x.orders&&x.orders.order_number||'—')+'</td><td>'+Number(x.milestone)+'</td><td><strong>'+esc(x.code)+'</strong></td><td><span class="ap-badge '+cls+'">'+esc(x.status)+'</span>'+(x.failure_reason?'<span class="ap-sub">'+esc(x.failure_reason)+'</span>':'')+'</td><td>'+fmt(x.expiry_date)+'</td><td>'+esc(x.salla_coupon_id||'—')+'</td></tr>'}).join(''))||'<tr><td colspan="6" class="ap-empty">'+icon('ticket')+'<h3>لم تصدر أكواد بعد</h3>ستظهر هنا عند إصدار أول كوبون بعد إكمال '+Number(s.referral_coupon_target||5)+' دعوات</td></tr>')+'</tbody></table></div></div>';document.getElementById('apEditRule').onclick=()=>{state.settingsSubtab='loyalty';navigateTab('settings')}}
-  function decorateCompensationFilters(){var p=document.getElementById('apPanel'),head=p&&p.querySelector('.ap-section-head'),table=p&&p.querySelector('.ap-table');if(!head||!table)return;var filters=document.createElement('div');filters.className='ap-review-filters';filters.innerHTML=[['all','الكل'],['manual','بانتظار المراجعة البشرية'],['auto','تم التعويض آليًا']].map(function(f){return '<button class="ap-review-filter '+(state.compensationFilter===f[0]?'on':'')+'" data-comp-filter="'+f[0]+'">'+f[1]+'</button>'}).join('');p.querySelector('.ap-quick-reply-card').append(filters);const empty=document.createElement('p');empty.className='ap-card ap-empty';empty.textContent='لا توجد تذاكر مطابقة.';table.parentElement.after(empty);
-    var apply=function(){table.querySelectorAll('tbody tr').forEach(function(row){var text=row.textContent||'',show=state.compensationFilter==='all'||(state.compensationFilter==='reset'&&row.hasAttribute('data-reset-ticket'))||(state.compensationFilter==='manual'&&row.querySelector('[data-otp-decision]'))||(state.compensationFilter==='manual'&&row.querySelector('[data-comp-decision]')&&text.includes('مراجعة بشرية إلزامية'))||(state.compensationFilter==='auto'&&text.includes('تعويض آلي'));row.hidden=!show});empty.hidden=Boolean(table.querySelector('tr:not([hidden]) td'));filters.querySelectorAll('[data-comp-filter]').forEach(function(b){b.classList.toggle('on',b.dataset.compFilter===state.compensationFilter)})};filters.querySelectorAll('[data-comp-filter]').forEach(function(b){b.onclick=function(){state.compensationFilter=b.dataset.compFilter;apply()}});apply()}
+  function decorateCompensationFilters(){
+    const panel=document.getElementById('apPanel');
+    const filters=panel.querySelector('[data-case-filters]');
+    if(!filters)return;
+    const cards=[...panel.querySelectorAll('[data-case-id]')];
+    const matches=(card,key)=>key==='all'||key==='manual'&&card.dataset.pending==='true'||
+      key==='reset'&&card.hasAttribute('data-reset-ticket')||key==='auto'&&card.dataset.auto==='true';
+    const options=[['all','الكل'],['manual','بانتظار القرار'],['reset','بلاغات الخروج'],['auto','تعويض آلي']];
+    const search=panel.querySelector('[data-case-search]');
+    search.value=state.caseSearch||'';
+    const apply=()=>{
+      const key=state.compensationFilter||'all',term=search.value.trim().replace(/^#/,'').toLowerCase();
+      let count=0;
+      for(const card of cards){
+        card.hidden=!matches(card,key)||!card.dataset.search.toLowerCase().includes(term);
+        if(!card.hidden)count++;
+      }
+      panel.querySelector('[data-case-empty]').hidden=!!count;
+      filters.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.compFilter===key)));
+    };
+    filters.innerHTML=options.map(([key,label])=>'<button type="button" data-comp-filter="'+key+'">'+label+' <b>'+cards.filter(c=>matches(c,key)).length+'</b></button>').join('');
+    filters.querySelectorAll('button').forEach(b=>b.onclick=()=>{state.compensationFilter=b.dataset.compFilter;apply()});
+    search.oninput=()=>{state.caseSearch=search.value;apply()};
+    apply();
+  }
   function decorateSecurityEvents(){
     document.querySelectorAll('#apPanel .ap-badge.orange').forEach(function(b){if(b.textContent.trim()==='compensation_wrong_device')b.textContent='محاولة تعويض من جهاز غير معتمد'});
     var blocks=document.createElement('section');blocks.id='apAdminBans';blocks.className='ap-card ap-admin-bans';
@@ -1887,34 +1910,87 @@ document.addEventListener('DOMContentLoaded',function(){
     if(filter==='closed')rows=rows.filter(ticket=>['approved','rejected'].includes(ticket.status));
     const resetCount=rows.filter(ticket=>ticket.legacy_logout||(ticket.ticket_category==='otp_device_reset'&&ticket.reset_status==='pending_admin')).length;
     rows.forEach(function(r){if(r.evidence_image_hash)hashCounts[r.evidence_image_hash]=(hashCounts[r.evidence_image_hash]||0)+1});
-    p.innerHTML='<div class="ap-section-head"><div><h2>طلبات التعويض</h2><p>راجع إثبات العميل والجهاز المعتمد قبل اتخاذ القرار.</p></div></div><div class="ap-card ap-quick-reply-card"><h3>قوالب الرد السريع</h3><div class="ap-quick-reply-chips"><button class="ap-btn small" data-quick-reply="تم تحديث كلمة مرور الحساب، يرجى الدخول من بوابة الخدمة والنسخ مجددًا ✓">تم تحديث كلمة المرور</button><button class="ap-btn small" data-quick-reply="يرجى إرفاق لقطة شاشة كاملة توضح البريد الإلكتروني الظاهر في الرسالة">طلب لقطة كاملة</button><button class="ap-btn small" data-quick-reply="تم اعتماد التعويض وتسليم حساب بديل جديد في بطاقتك أعلى الصفحة ✓">تم اعتماد التعويض</button></div><textarea id="apQuickReplyDraft" class="ap-textarea ap-quick-draft" placeholder="اختر ردًا جاهزًا لإدراجه هنا…"></textarea></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>المشكلة والإثبات</th><th>المسار</th><th>السجل التراكمي</th><th>الحالة والقرار</th><th>التاريخ</th></tr></thead><tbody>'+((rows.map(function(r){
-      var o=orders.find(function(x){return x.id===r.order_id})||{id:r.order_id,customer_reputation:r.customer_reputation},duplicate=r.evidence_image_hash&&hashCounts[r.evidence_image_hash]>1,actions=r.status==='submitted'?'<div class="ap-row-actions"><button class="ap-btn small primary" data-comp-decision="approve" data-comp-id="'+r.id+'">اعتماد وتعويض فوري</button><button class="ap-btn small danger" data-comp-decision="reject" data-comp-id="'+r.id+'">رفض مع تسجيل مخالفة</button></div>':'';
-      const imageFlag=r.decision_reason==='similar_evidence_phash'
-        ? '<span class="ap-badge orange">صورة مشابهة لإثبات سابق · راجعها</span>'
-        : r.decision_reason==='duplicate_evidence'?'<span class="ap-badge bad">صورة استُخدمت سابقًا</span>':'';
-      const noImage=r.evidence_image_hash&&['approved','rejected'].includes(r.status)
-        ? '<span class="ap-sub">الصورة غير متاحة · بصمة الإثبات محفوظة</span>'
-        : '<span class="ap-sub">لا توجد صورة</span>';
-      if(r.ticket_category==='otp_device_reset'||r.legacy_logout){
-        var proof='/api/admin/operations?_route=otp-reset-proof&id='+encodeURIComponent(r.id),pending=r.reset_status==='pending_admin'||(r.legacy_logout&&r.status==='submitted');
-        const phase=r.legacy_logout?'pending':r.seat_state||({pending_admin:'pending',approved_ready:'accepted'}[r.reset_status]||r.reset_status);
-        const label=({pending:'بانتظار المراجعة',accepted:'معتمد · بانتظار تصفير الكود',opened:'استقبال الكود مفعّل',consumed:'استُخدمت المحاولة',expired:'انتهت الصلاحية',rejected:'مرفوض',previous:'تغيّر الحجز'})[phase]||'مغلق';
-        return '<tr data-reset-ticket="'+esc(r.id)+'" data-review-state="'+esc(phase)+'"><td><button class="ap-review-order" data-comp-order="'+esc(r.order_id)+'">#'+esc(o.order_number||'—')+' · '+esc(customer(o))+'</button><span class="ap-sub">بلاغ تسجيل خروج</span></td>'+
-          '<td><b class="ap-review-caption">'+icon('file-check')+' إثبات الخروج</b>'+imageFlag+(r.legacy_logout&&r.evidence_image_url?'<img class="ap-evidence" loading="lazy" src="'+esc(r.evidence_image_url)+'" alt="إثبات الخروج" data-evidence>':r.proof_image_mime?'<img class="ap-evidence" loading="lazy" src="'+proof+'" alt="إثبات خروج الطلب '+esc(o.order_number)+'" data-evidence><div class="ap-row-actions"><a class="ap-btn small" href="'+proof+'&download=1">تنزيل الصورة</a><a class="ap-btn small" href="'+proof+'" target="_blank" rel="noopener">فتح الصورة</a></div>':noImage)+'</td>'+
-          '<td><b class="ap-review-caption">'+icon('user-round')+' جهاز العميل في البلاغ</b><span class="ap-review-value">'+esc(r.normalized_device_label||r.raw_device_name)+' · '+esc(r.normalized_os_version||r.raw_os_version)+'</span><span class="ap-sub">'+esc(r.customer_note||'')+'</span></td>'+
-          '<td><b class="ap-review-caption">'+icon('shield-check')+' الجهاز المعتمد</b><span class="ap-review-value">'+esc(viewingDevice(o))+'</span>'+(r.whatsapp_phone?'<span class="ap-sub">واتساب '+esc(r.whatsapp_phone)+'</span>':'')+'<span class="ap-sub">جوال الطلب '+esc(o.customer_phone||'—')+'</span></td>'+
-          '<td><span class="ap-badge '+(['accepted','opened'].includes(phase)?'good':phase==='rejected'?'bad':'orange')+'">'+esc(label)+'</span>'+
-          (pending&&r.can_review?
-            (r.can_approve?'<label class="ap-check"><input type="checkbox" data-otp-removed="'+esc(r.id)+'"> راجعت إثبات الخروج وأزلت جلسة الجهاز السابق من كرانشي رول</label><small class="ap-sub">بعد الاعتماد انتقل إلى المقعد وأكّد تصفير الكود.</small>':
-              '<small class="ap-sub">'+(o.status==='expired'||Date.parse(o.expires_at)<=Date.now()?'انتهى الاشتراك. لا يوجد مقعد سارٍ لتصفير الكود.':r.legacy_logout?'بلاغ سابق غير مرتبط بمقعد. أرسل رابط المقعد الحالي للعميل.':'تعذّر الاعتماد. تحقّق من صلاحية المقعد وإثبات الخروج وربط الجهاز.')+'</small>')+
-            '<div class="ap-reject-note" hidden><label>سبب رفض البلاغ<textarea class="ap-textarea" rows="2" minlength="3" maxlength="250" placeholder="اكتب سببًا واضحًا للرفض"></textarea></label><button type="button" class="ap-btn small" data-back-review>العودة للمراجعة</button></div>'+
-            '<div class="ap-row-actions"><button type="button" class="ap-btn small primary" data-otp-decision="approve" data-otp-id="'+esc(r.id)+'" data-order-id="'+esc(r.order_id)+'" disabled>'+icon('circle-check')+' اعتماد</button>'+
-            '<button type="button" class="ap-btn small danger" data-otp-decision="reject" data-otp-id="'+esc(r.id)+'">'+icon('ban')+' رفض</button></div>':'')+
-          (r.seat_state?'<button type="button" class="ap-btn small ap-go-seat" data-return-seat="'+esc(r.order_id)+'">'+icon('armchair')+(phase==='accepted'?'الانتقال لتصفير الكود':'عرض المقعد')+'</button>':'')+'</td><td>'+saudiStamp(r.created_at)+'</td></tr>';
+    const byOrder=new Map(orders.map(o=>[o.id,o]));
+    const cases=rows.map(r=>{
+      const o=byOrder.get(r.order_id)||{id:r.order_id,customer_reputation:r.customer_reputation};
+      const reset=r.ticket_category==='otp_device_reset'||r.legacy_logout===true;
+      const pending=r.status==='submitted'&&(!reset||r.legacy_logout||r.reset_status==='pending_admin');
+      const phase=r.legacy_logout?'pending':r.seat_state||({pending_admin:'pending',approved_ready:'accepted'}[r.reset_status]||r.reset_status);
+      const label=reset?({pending:'بانتظار القرار',accepted:'بانتظار تصفير الكود',opened:'استقبال الكود مفعّل',consumed:'استُخدمت المحاولة',expired:'انتهت الصلاحية',rejected:'مرفوض',previous:'تغيّر الحجز',submitted:'تم الإرسال'})[phase]||'مغلق':
+        r.status==='approved'?'تم التعويض':r.status==='rejected'?'مرفوض':pending?'بانتظار القرار':'مغلق';
+      const expired=o.status==='expired'||Date.parse(o.expires_at)<=Date.now();
+      const duplicate=r.evidence_image_hash&&hashCounts[r.evidence_image_hash]>1;
+      const imageFlag=r.decision_reason==='similar_evidence_phash'?'صورة مشابهة لإثبات سابق':r.decision_reason==='duplicate_evidence'||duplicate?'صورة مكرّرة':'';
+      const proof=reset&&!r.legacy_logout?r.proof_image_mime?'/api/admin/operations?_route=otp-reset-proof&id='+encodeURIComponent(r.id):'':r.evidence_image_url;
+      const embedded=/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/i.test(proof||'');
+      const proofLink=proof&&(embedded||/^(https?:\/\/|\/[^/])/i.test(proof))?esc(proof):'';
+      const heading=(symbol,text)=>'<h4>'+icon(symbol)+text+'</h4>';
+      const item=(label,value)=>'<div class="ap-case-line"><span>'+label+'</span><strong>'+esc(value||'غير متوفر')+'</strong></div>';
+      const device=[r.normalized_device_label||r.raw_device_name,r.normalized_os_version||r.raw_os_version].filter(value=>value&&String(value).trim()!=='.').join(' · ');
+      const orderNumber=String(o.order_number??'—');
+      const review=!!r.can_review&&!r.device_mismatch_blocked;
+      const eligible=review&&r.can_approve&&!!r.proof_image_mime&&!expired&&!r.legacy_logout;
+      const blocker=expired?'انتهى الاشتراك. لا يمكن فتح محاولة جديدة لهذا الطلب.':
+        r.legacy_logout?'بلاغ قديم غير مرتبط بمقعد. استخدم رابط التعويض من المقعد الحالي.':
+        r.device_mismatch_blocked?'البلاغ محجوب لاختلاف الجهاز.':!r.proof_image_mime?'إثبات الخروج غير متوفر.':
+        !r.can_approve&&review?'تحقق من حالة المقعد والجهاز قبل الاعتماد.':'';
+      let decision='';
+      if(reset&&pending){
+        decision='<div class="ap-case-role">'+icon(review?'shield-check':'lock-keyhole')+
+          (r.device_mismatch_blocked?'موقوف للمراجعة الأمنية':review?(eligible?'يمكنك اعتماد البلاغ أو رفضه':'يمكنك رفض البلاغ فقط'):'عرض فقط · القرار للمالك')+'</div>'+
+          (blocker?'<p class="ap-case-why">'+blocker+'</p>':'')+
+          (!r.can_review?'<p class="ap-case-why">يلزم تسجيل الدخول بحساب المالك الأساسي لاتخاذ القرار.</p>':'')+
+          (eligible?'<label class="ap-case-confirm"><input type="checkbox" data-otp-removed="'+esc(r.id)+'">راجعت الإثبات وأزلت جلسة الجهاز السابق من كرانشي رول.</label><p>بعد الاعتماد أكّد تصفير الكود من المقعد.</p>':'')+
+          (review?'<div class="ap-reject-note" hidden><label>سبب رفض البلاغ<textarea class="ap-textarea" rows="2" minlength="3" maxlength="250" placeholder="اكتب سبب الرفض"></textarea></label><button type="button" class="ap-btn small" data-back-review>العودة للمراجعة</button></div>':'')+
+          '<div class="ap-case-buttons"><button type="button" class="ap-btn primary" data-otp-decision="approve" data-otp-id="'+esc(r.id)+'" data-order-id="'+esc(r.order_id)+'" disabled>'+icon('circle-check')+'اعتماد</button>'+
+          '<button type="button" class="ap-btn danger" data-otp-decision="reject" data-otp-id="'+esc(r.id)+'" '+(review?'':'disabled')+'>'+icon('ban')+'رفض</button></div>';
+      }else if(!reset&&pending){
+        decision='<p>تحقّق من عطل الحساب الأم قبل الاعتماد. الرفض يسجّل مخالفة على الطلب.</p>'+
+          '<div class="ap-case-buttons ap-case-general"><button class="ap-btn primary" data-comp-decision="approve" data-comp-id="'+esc(r.id)+'">'+icon('circle-check')+'اعتماد وتعويض فوري</button>'+
+          '<button class="ap-btn danger" data-comp-decision="reject" data-comp-id="'+esc(r.id)+'">'+icon('ban')+'رفض مع تسجيل مخالفة</button></div>';
+      }else{
+        decision='<div class="ap-case-role">'+icon('file-check')+esc(label)+'</div>'+
+          (r.decision_reason&&!imageFlag?'<p>'+esc(r.decision_reason)+'</p>':'')+
+          (r.reviewed_at?'<small>'+saudiStamp(r.reviewed_at)+'</small>':'');
       }
-      return '<tr><td><button class="ap-review-order" data-comp-order="'+esc(r.order_id)+'">#'+esc(o.order_number||'—')+' · '+esc(customer(o))+'</button><span class="ap-sub">'+esc(o.product_name||o.service_type||'')+'</span>'+reputationBadge(o)+'</td><td><b>المشكلة</b> · '+esc(reasonLabels[r.reason]||r.reason)+'<span class="ap-sub">'+esc(r.customer_note||'بلا ملاحظة')+'</span>'+(imageFlag||(duplicate?'<span class="ap-badge bad">Duplicate Image Hash</span>':''))+(r.evidence_image_url?'<img class="ap-evidence" src="'+esc(r.evidence_image_url)+'" alt="صورة إثبات التعويض" data-evidence>':noImage)+'</td><td><span class="ap-badge '+(r.review_mode==='auto_approved'?'good':'bad')+'">'+(r.review_mode==='auto_approved'?'تعويض آلي':'مراجعة بشرية إلزامية')+'</span></td><td>'+Number(r.cumulative_orders||1)+' طلبات • '+Number(r.cumulative_strikes||0)+' مخالفات<span class="ap-sub">'+Number(r.cumulative_compensations||0)+' تعويضات سابقة</span><span class="ap-sub">الجهاز · '+esc(viewingDevice(o))+'</span></td><td><span class="ap-badge '+(r.status==='approved'?'good':r.status==='rejected'?'bad':'orange')+'">'+(r.status==='approved'?'مكتمل':r.status==='rejected'?'مرفوض':'بانتظار المراجعة')+'</span>'+(r.decision_reason?'<span class="ap-sub">السبب: '+esc(r.decision_reason)+'</span>':'')+'<div class="ap-row-actions"><button class="ap-btn" data-comp-order="'+esc(r.order_id)+'">عرض كامل تفاصيل الطلب</button></div>'+actions+'</td><td>'+saudiStamp(r.created_at)+'</td></tr>'
-    }).join(''))||'<tr><td colspan="6" class="ap-empty">لا توجد طلبات تعويض بعد.</td></tr>')+'</tbody></table></div>';
+      const goToSeat=reset&&r.seat_state?'<button type="button" class="ap-btn ap-go-seat" data-return-seat="'+esc(r.order_id)+'">'+icon('armchair')+(phase==='accepted'?'الانتقال لتصفير الكود':'عرض المقعد')+'</button>':'';
+      return '<article class="ap-case" data-case-id="'+esc(r.id)+'" data-pending="'+!!pending+'" data-auto="'+(r.review_mode==='auto_approved')+'" data-search="'+esc([orderNumber,customer(o),o.product_name].filter(Boolean).join(' '))+'" '+
+        (reset?'data-reset-ticket="'+esc(r.id)+'" data-review-state="'+esc(phase)+'"':'')+'>'+
+        '<header class="ap-case-head"><div class="ap-case-identity"><span class="ap-case-icon">'+icon(reset?'log-out':'ticket')+'</span><div><button class="ap-review-order" data-comp-order="'+esc(r.order_id)+'"><bdi dir="ltr">#'+esc(orderNumber)+'</bdi> · '+esc(customer(o))+'</button><p>'+esc(reset?'بلاغ تسجيل خروج':reasonLabels[r.reason]||r.reason||'طلب تعويض')+(o.product_name?' · '+esc(o.product_name):'')+'</p></div></div>'+
+        '<span class="ap-case-status '+(pending?'waiting':r.status==='rejected'?'denied':'done')+'">'+esc(label)+'</span><small>'+saudiStamp(r.created_at)+'</small></header>'+
+        '<div class="ap-case-body"><section class="ap-case-proof">'+heading('file-check','إثبات العميل')+
+        (imageFlag?'<span class="ap-case-why" title="Duplicate Image Hash">'+imageFlag+'</span>':'')+
+        (proofLink?'<button type="button" class="ap-case-image" data-evidence aria-label="تكبير صورة الإثبات"><img loading="lazy" src="'+proofLink+'" alt="إثبات الطلب '+esc(orderNumber)+'"><span>'+icon('search')+'تكبير</span></button>'+
+        '<div class="ap-case-buttons">'+(embedded?'<button type="button" class="ap-btn" data-zoom-case>'+icon('eye')+'عرض الإثبات</button>':'<a class="ap-btn" href="'+proofLink+'" target="_blank" rel="noopener noreferrer">'+icon('external-link')+'فتح الصورة</a>')+
+        (reset&&!r.legacy_logout?'<a class="ap-btn" href="'+proofLink+'&amp;download=1">تنزيل</a>':'')+'</div>':
+        '<p class="ap-no-proof">'+icon('file-text')+(r.evidence_image_hash?'الصورة غير متاحة · بصمة الإثبات محفوظة':'لا توجد صورة مرفقة')+'</p>')+'</section>'+
+        '<section class="ap-case-info">'+heading('clipboard-list','تفاصيل الطلب')+
+        item('الاشتراك',expired?'منتهٍ':o.status==='active'||o.status==='delivered'?'سارٍ':o.status==='suspended'?'موقوف':'غير متوفر')+
+        (reset?item('الجهاز في البلاغ',device||'لم يحدّده العميل'):item('مسار التعويض',r.review_mode==='auto_approved'?'تعويض آلي':'مراجعة بشرية'))+
+        item('الجهاز المعتمد',viewingDevice(o))+item('جوال الطلب',o.customer_phone)+(r.whatsapp_phone?item('واتساب',r.whatsapp_phone):'')+
+        (r.customer_note?'<p class="ap-case-note">'+esc(r.customer_note)+'</p>':'')+
+        (!reset?'<p>'+Number(r.cumulative_orders||0)+' طلبات · '+Number(r.cumulative_strikes||0)+' مخالفات · '+Number(r.cumulative_compensations||0)+' تعويضات</p>'+reputationBadge(o):'')+'</section>'+
+        '<section class="ap-case-decision">'+heading('shield-check','صلاحيات المراجعة')+decision+goToSeat+
+        '<button type="button" class="ap-btn ap-view-order" data-comp-order="'+esc(r.order_id)+'">'+icon('eye')+'تفاصيل الطلب</button></section></div></article>';
+    }).join('');
+    p.innerHTML='<div class="ap-case-tools"><div class="ap-case-toolhead"><h2>'+icon('ticket')+'مراجعة التعويضات</h2><label class="ap-case-search">'+icon('search')+'<input type="search" placeholder="بحث برقم الطلب أو اسم العميل" aria-label="بحث في التعويضات" data-case-search></label></div><div data-case-filters></div></div>'+
+      '<details class="ap-quick-reply-card ap-case-replies"><summary>'+icon('message-square')+'قوالب الرد السريع</summary><div class="ap-quick-reply-chips">'+
+      [['تم تحديث كلمة المرور','تم تحديث كلمة مرور الحساب، يرجى الدخول من بوابة الخدمة والنسخ مجددًا ✓'],['طلب لقطة كاملة','يرجى إرفاق لقطة شاشة كاملة توضح المشكلة دون إظهار كلمة المرور أو رمز الدخول.'],['تم اعتماد التعويض','تم اعتماد التعويض، يرجى مراجعة تفاصيل الطلب في البوابة.']].map(([label,text])=>'<button class="ap-btn small" data-quick-reply="'+esc(text)+'">'+label+'</button>').join('')+
+      '</div><textarea id="apQuickReplyDraft" class="ap-textarea ap-quick-draft" placeholder="اختر ردًا لإدراجه هنا"></textarea></details>'+
+      '<div class="ap-case-list">'+cases+'<p class="ap-card ap-empty" data-case-empty hidden>لا توجد طلبات مطابقة.</p></div>';
     p.dataset.pendingResets=String(resetCount);
+    p.querySelectorAll('[data-zoom-case]').forEach(b=>b.onclick=()=>b.closest('.ap-case-proof').querySelector('[data-evidence]').click());
+    p.querySelectorAll('.ap-case-image img').forEach(img=>{
+      const fallback=()=>{
+        const button=img.closest('.ap-case-image');
+        if(!button)return;
+        const info=document.createElement('p');info.className='ap-no-proof';info.textContent='تعذّر تحميل الصورة';
+        button.closest('.ap-case-proof').querySelector('[data-zoom-case]')?.remove();
+        button.replaceWith(info);
+      };
+      img.onerror=fallback;
+      if(img.complete&&!img.naturalWidth)fallback();
+    });
     p.querySelectorAll('[data-otp-removed]').forEach(function(c){c.onchange=function(){p.querySelector('[data-otp-decision="approve"][data-otp-id="'+c.dataset.otpRemoved+'"]').disabled=!c.checked}});
     p.querySelectorAll('[data-otp-decision]').forEach(button=>button.onclick=async()=>{
       const row=button.closest('[data-reset-ticket]'),approve=button.dataset.otpDecision==='approve';
@@ -1922,12 +1998,13 @@ document.addEventListener('DOMContentLoaded',function(){
       if(button.disabled||row.dataset.saving||(approve&&!check?.checked))return;
       const note=row.querySelector('.ap-reject-note'),field=note.querySelector('textarea');
       if(!approve&&note.hidden){
+        row.dataset.unsaved='true';
         const accept=row.querySelector('[data-otp-decision=approve]');
         note.hidden=false;accept.hidden=true;
         if(check)check.disabled=true;
         button.innerHTML=icon('ban')+' تأكيد الرفض';
         note.querySelector('[data-back-review]').onclick=()=>{
-          note.hidden=true;accept.hidden=false;
+          delete row.dataset.unsaved;note.hidden=true;accept.hidden=false;
           if(check)check.disabled=false;
           button.innerHTML=icon('ban')+' رفض';button.focus();
         };
@@ -1944,7 +2021,7 @@ document.addEventListener('DOMContentLoaded',function(){
           method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({decision:button.dataset.otpDecision,confirmed_removed:approve,reason:reason.trim()})
         });
-        saved=true;
+        saved=true;delete row.dataset.unsaved;
         if(approve&&(result.status!=='approved_ready'||result.orderId!==button.dataset.orderId))throw Error();
         state.accountFocusId='';
         await reloadData();
@@ -1962,7 +2039,7 @@ document.addEventListener('DOMContentLoaded',function(){
       state.accountFocusId='';
       focusSupportRecord('accounts','[data-support-order="'+button.dataset.returnSeat+'"]');
     });
-    p.querySelectorAll('[data-quick-reply]').forEach(function(b){b.onclick=function(){var draft=document.getElementById('apQuickReplyDraft');draft.value=b.dataset.quickReply;draft.focus();draft.setSelectionRange(draft.value.length,draft.value.length)}});p.querySelectorAll('[data-comp-order]').forEach(function(b){b.onclick=function(){showDetails(b.dataset.compOrder)}});p.querySelectorAll('[data-evidence]').forEach(function(img){img.onclick=function(){openModal('صورة إثبات التعويض','<img class="ap-evidence-large" src="'+esc(img.src)+'" alt="صورة الإثبات">')}});p.querySelectorAll('[data-comp-decision]').forEach(function(b){b.onclick=function(){resolveCompensation(b.dataset.compId,b.dataset.compDecision,b)}})
+    p.querySelectorAll('[data-quick-reply]').forEach(function(b){b.onclick=function(){var draft=document.getElementById('apQuickReplyDraft');draft.value=b.dataset.quickReply;draft.focus();draft.setSelectionRange(draft.value.length,draft.value.length)}});p.querySelectorAll('[data-comp-order]').forEach(function(b){b.onclick=function(){showDetails(b.dataset.compOrder)}});p.querySelectorAll('[data-evidence]').forEach(function(img){img.onclick=function(){openModal('صورة إثبات التعويض','<img class="ap-evidence-large" src="'+esc(img.querySelector('img').src)+'" alt="صورة الإثبات">')}});p.querySelectorAll('[data-comp-decision]').forEach(function(b){b.onclick=function(){resolveCompensation(b.dataset.compId,b.dataset.compDecision,b)}})
   }
   async function resolveCompensation(id,decision,b){
     const failure=decision==='approve'?prompt('أقرّ بأنني تحققت من عطل الحساب الأم. اكتب تفاصيل العطل المثبت (12 حرفًا على الأقل).'):'';
@@ -3390,6 +3467,7 @@ document.addEventListener('DOMContentLoaded',function(){
   }
   function focusSupportRecord(tab,selector){
     state.compensationFilter='all';
+    if(tab==='compensations'){state.filters.compensations='';state.caseSearch=''}
     navigateTab(tab);
     let tries=0;
     const show=()=>{

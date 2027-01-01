@@ -1397,3 +1397,83 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
 #dashboard [data-reset-ticket] .ap-reject-note{display:grid;width:100%;gap:.6em;padding:.7em;border:1px solid #76434b;border-radius:12px;background:#281e2a}
 #dashboard [data-reset-ticket] .ap-reject-note label{display:grid;gap:.4em;color:#ffc5c1;font-weight:700}
 #dashboard [data-reset-ticket] .ap-reject-note textarea{display:block;width:100%;box-sizing:border-box;min-height:76px;resize:vertical;font:inherit;font-size:.94em}
+
+/* Compensation workspace. Keep its cards independent from inventory table styles. */
+#dashboard[data-page=compensations] #apPanel:has(.ap-case-list){gap:1em;container:casepanel / inline-size}
+#dashboard :is(.ap-case-tools,.ap-case-replies,.ap-case){
+ background:var(--tile,linear-gradient(125deg,#171f2b,#121a26));border:1px solid #334357;
+ border-radius:16px;min-width:0;overflow-wrap:anywhere;color:#f3f7ff;box-sizing:border-box
+}
+#dashboard :is(.ap-case-tools,.ap-case-replies,.ap-case) *{box-sizing:border-box;min-width:0}
+#dashboard .ap-case-tools{padding:1.15em 1.35em;display:grid;gap:1em}
+#dashboard :is(.ap-case-toolhead,.ap-case-head,.ap-case-identity,.ap-case-line,.ap-case-buttons,[data-case-filters]){display:flex;align-items:center;gap:.7em}
+#dashboard :is(.ap-case-toolhead,.ap-case-line){justify-content:space-between}
+#dashboard .ap-case-tools h2,#dashboard .ap-case h4,#dashboard .ap-case-replies summary{
+ display:flex;align-items:center;gap:.6em;margin:0;color:#f4f7ff;font-size:1.05em;font-weight:800;line-height:1.65
+}
+#dashboard .ap-case-tools h2{font-size:1.22em}
+#dashboard :is(.ap-case-tools h2,.ap-case h4,.ap-case-replies summary) .ap-icon{color:#ff9e51}
+#dashboard .ap-case-search{display:flex;align-items:center;gap:.65em;padding:0 .9em;width:min(24em,50%);min-height:44px;background:#0d1623;border:1px solid #3b4b61;border-radius:11px;color:#9db0c7}
+#dashboard .ap-case-search input{background:none;color:#fff;font:inherit;width:100%;outline:none;border:0;padding:.5em 0}
+#dashboard .ap-case-search input::placeholder{color:#adbdd0}
+#dashboard [data-case-filters]{flex-wrap:wrap;border-top:1px solid #314052;padding-top:1em;gap:.55em}
+#dashboard [data-case-filters] button{display:flex;align-items:center;justify-content:center;gap:.65em;color:#dce7f5;background:#1b2737;cursor:pointer;border:1px solid #3a4b60;font:inherit;font-size:.93em;font-weight:700;border-radius:10px;min-height:40px;padding:.4em .95em}
+#dashboard [data-case-filters] b{padding:.06em .6em;border-radius:14px;background:#0d1726;color:#d7e2f2;font-size:.92em}
+#dashboard [data-case-filters] [aria-pressed=true]{background:#ff882e;color:#271302;border-color:#ff9d51}
+#dashboard [data-case-filters] [aria-pressed=true] b{background:#ffffff55;color:inherit}
+#dashboard .ap-case-replies.ap-quick-reply-card{display:block;padding:.9em 1.35em}
+#dashboard .ap-case-replies summary{cursor:pointer;list-style:none;font-size:1em}
+#dashboard .ap-case-replies summary:after{content:'+';margin-inline-start:auto;font:600 1.3em Arial;color:#ffac63}
+#dashboard .ap-case-replies[open] summary:after{content:'−'}
+#dashboard .ap-case-list{display:grid;gap:1em;grid-template-columns:minmax(0,1fr)}
+#dashboard .ap-case{overflow:hidden}
+#dashboard .ap-case-head{padding:1.05em 1.3em;background:#1b2839;gap:1.2em;border-bottom:1px solid #31435b;flex-wrap:wrap}
+#dashboard .ap-case-identity{flex:1 1 auto}
+#dashboard .ap-case-icon{display:grid;place-items:center;width:3em;height:3em;flex:none;border-radius:12px;color:#ffaf6f;background:#3a2a21;border:1px solid #754b30}
+#dashboard .ap-case .ap-review-order{border:none;background:none;margin:0;color:#fff;font:inherit;font-size:1.09em;font-weight:800;line-height:1.65;padding:0;text-align:start;cursor:pointer}
+#dashboard .ap-case .ap-review-order bdi{color:#ffac65}
+#dashboard .ap-case p,#dashboard .ap-case small{font-size:.91em;color:#b7c6da;margin:0;line-height:1.8}
+#dashboard .ap-case-head small{text-align:end;font-variant-numeric:tabular-nums}
+#dashboard .ap-case-status{padding:.3em .9em;border-radius:2em;color:#ffbe6c;background:#392c1e;font-size:.9em;font-weight:800}
+#dashboard .ap-case-status.done{color:#70e3bc;background:#163e39}
+#dashboard .ap-case-status.denied{color:#ffb2b2;background:#43262e}
+#dashboard .ap-case-body{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr) minmax(0,1.06fr);grid-template-areas:"proof info decision";align-items:stretch;gap:1.1em;padding:1.2em}
+#dashboard .ap-case-body>section{display:flex;flex-direction:column;align-items:stretch;gap:.75em;padding:1.05em;border-radius:13px;background:#101a29;border:1px solid #2e4056}
+#dashboard .ap-case .ap-case-info{grid-area:info}
+#dashboard .ap-case .ap-case-proof{grid-area:proof}
+#dashboard .ap-case .ap-case-decision{grid-area:decision;background:#182436}
+#dashboard .ap-case-line{border-bottom:1px solid #2a394d;padding-bottom:.6em;font-size:.92em;align-items:start}
+#dashboard .ap-case-line span{color:#afc2db;flex-shrink:0}
+#dashboard .ap-case-line strong{text-align:end;unicode-bidi:plaintext}
+#dashboard .ap-case .ap-case-image{position:relative;display:block;background:#070e19;border:1px solid #334860;border-radius:10px;overflow:hidden;cursor:zoom-in;padding:0;flex:1;min-height:145px}
+#dashboard .ap-case-image img{display:block;width:100%;height:clamp(156px,13vw,240px);object-fit:contain}
+#dashboard .ap-case-image span{display:flex;align-items:center;gap:.3em;position:absolute;bottom:.5em;left:.5em;background:#101c2deb;padding:.35em .6em;border-radius:8px;color:white;font:inherit}
+#dashboard .ap-case .ap-no-proof{flex:1;display:grid;place-content:center;justify-items:center;gap:.7em;padding:1.2em;border:1px dashed #495c73;border-radius:10px}
+#dashboard .ap-case .ap-case-role,#dashboard .ap-case .ap-case-why,#dashboard .ap-case .ap-case-note{display:flex;align-items:flex-start;gap:.55em;color:#dce7f6;line-height:1.75;font-size:.92em}
+#dashboard .ap-case .ap-case-role .ap-icon{margin-top:.2em;color:#a9c4e6}
+#dashboard .ap-case .ap-case-why{background:#33291f;border:1px solid #65472d;border-radius:10px;padding:.65em .85em;color:#ffd29e}
+#dashboard .ap-case-confirm{display:flex;align-items:flex-start;gap:.65em;cursor:pointer;font-size:.93em;line-height:1.8}
+#dashboard .ap-case-confirm input[type=checkbox]{appearance:auto;margin:.24em 0 0;width:18px;height:18px;flex:none;accent-color:#ff8a33}
+#dashboard .ap-case-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:.6em;margin-top:auto}
+#dashboard .ap-case .ap-case-general{grid-template-columns:minmax(0,1fr)}
+#dashboard .ap-case .ap-btn{display:flex;align-items:center;justify-content:center;width:100%;font:inherit;font-size:.94em;font-weight:750;margin:0;min-height:44px;line-height:1.6;padding:.55em .75em;border:1px solid #425670;color:#edf5ff;background:#21324a;border-radius:10px;gap:.5em;white-space:normal;box-shadow:none;text-decoration:none;cursor:pointer}
+#dashboard .ap-case .ap-btn.primary:enabled{color:#291303;background:#ff8a32;border-color:#ffa059}
+#dashboard .ap-case .ap-btn.danger:enabled{color:#ffb4b1;background:#41252e;border-color:#884653}
+#dashboard .ap-case .ap-btn.ap-go-seat{color:#ffd3ac;background:#3a291e;border-color:#936038}
+#dashboard .ap-case .ap-btn:disabled{box-shadow:none;opacity:1;color:#a6b7cc;background:#243144;border-color:#3a4a60;cursor:not-allowed}
+#dashboard :is(.ap-case,.ap-case-tools,.ap-case-replies) :is(button:enabled,a,summary):hover{filter:brightness(1.16)}
+#dashboard :is(.ap-case,.ap-case-tools,.ap-case-replies) :is(button,a,summary):focus-visible,#dashboard .ap-case-search:focus-within{outline:2px solid #ffb777;outline-offset:2px}
+@container casepanel (max-width:60em){
+ #dashboard .ap-case-body{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"proof info" "decision decision"}
+}
+@container casepanel (max-width:41em){
+ #dashboard .ap-case-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "proof" "decision";gap:.8em;padding:.8em}
+ #dashboard .ap-case-head{padding:1em;gap:.8em;justify-content:space-between}
+ #dashboard .ap-case-identity{flex-basis:100%}
+ #dashboard .ap-case-toolhead{flex-direction:column;align-items:stretch}
+ #dashboard .ap-case-search{width:100%}
+ #dashboard [data-case-filters]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dashboard [data-case-filters] button{padding:.4em;font-size:.86em}
+ #dashboard .ap-case-line{flex-wrap:wrap}
+ #dashboard .ap-case-head small{font-size:.82em}
+}
