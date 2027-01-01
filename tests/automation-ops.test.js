@@ -5,7 +5,7 @@ import { buildSallaCouponPayload } from '../lib/salla-referral-coupons.js';
 import { syncLateSallaOrders } from '../lib/salla-late-orders.js';
 import { createHmac } from 'node:crypto';
 import { dailyDigest, emailRadarHeartbeat } from '../lib/cron-handlers.js';
-import { acceptScheduledPoll, orderRevision, pollSallaOrders } from '../lib/salla-poll.js';
+import { acceptScheduledPoll, orderRevision, pollFailure, pollSallaOrders } from '../lib/salla-poll.js';
 import { sallaOrderError } from '../lib/lookup-diagnostics.js';
 import { subscriptionDays, termDates } from '../lib/salla-term.js';
 import { describeDevice, subscriptionLabel } from '../lib/customer-security-log.js';
@@ -65,6 +65,11 @@ test('scheduled reconciliation requires a POST and a confirmed one-time ticket',
   assert.equal(calls,2);
 });
 
+test('Salla intake distinguishes permanent failure from a short outage',()=>{
+  for(const status of [undefined,400,401,403,404,422])assert.equal(pollFailure('items',status),'items');
+  for(const status of [408,429,500,502,503,504])assert.equal(pollFailure('order',status),'transient_order');
+});
+
 test('poll checks newest and backfill pages, merges address and maps historical items without delivery',async t=>{
   for (const [key,value] of Object.entries({SUPABASE_URL:'https://db.example',SUPABASE_SERVICE_ROLE_KEY:'test',
     SALLA_MERCHANT_ID:'99',SALLA_WEBHOOK_SECRET:'test',SALLA_ACCESS_TOKEN:'access'})) {
@@ -73,7 +78,8 @@ test('poll checks newest and backfill pages, merges address and maps historical 
   }
   const pages=[],snapshots=[],unexpected=[];
   const start='2026-12-17T12:00:00Z';
-  let released=false,marked=false,term;
+  let released=false,marked=false,term,mixed=false;
+  const outcomes=[];
   t.mock.method(globalThis,'fetch',async (input,options={})=>{
     const url=new URL(input), path=url.pathname;
     const body=options.body && JSON.parse(options.body);
@@ -81,13 +87,15 @@ test('poll checks newest and backfill pages, merges address and maps historical 
     if(url.hostname==='api.salla.dev' && path.endsWith('/orders')) {
       const page=Number(url.searchParams.get('page'));
       pages.push(page);
-      return Response.json({pagination:{totalPages:3},data:page===1?[{id:2,date:'2026-12-09T00:00:00Z'}]:[{id:3,date:'2026-12-14T12:00:00Z'}]});
+      return Response.json({pagination:{totalPages:3},data:page===1?(mixed?[{id:42,date:'invalid'}]:[{id:2,date:'2026-12-09T00:00:00Z'}]):[{id:3,date:'2026-12-14T12:00:00Z'}]});
     }
     if(path.endsWith('/queue_salla_poll')) {
       assert.deepEqual(body.p_rows.map(row=>row.id),['3']);
       assert.equal(body.p_next,3);
-      return Response.json([{order_id:'3',...body.p_rows[0]}]);
+      return Response.json((mixed?['4','5','3']:['3']).map(order_id=>({order_id,...body.p_rows[0]})));
     }
+    if(path.endsWith('/orders/4'))return new Response(null,{status:404});
+    if(path.endsWith('/orders/5'))return new Response(null,{status:503});
     if(path.endsWith('/orders/3'))return Response.json({data:{id:3,reference_id:33,status:{slug:'completed'},payment_status:'paid',customer:{address:{city:'Riyadh'}}}});
     if(path.endsWith('/shipments'))return Response.json({data:[{order_id:3,ship_to:{street:'Fixture'}}]});
     if(path.endsWith('/orders/items'))return Response.json({data:[{name:'Direct'},{product:{id:7,name:'Subscription'},options:[{name:'المدة',value:{name:'3 أشهر'}}]}]});
@@ -100,6 +108,7 @@ test('poll checks newest and backfill pages, merges address and maps historical 
     if(path.endsWith('/processed_webhook_events'))return Response.json([]);
     if(path.endsWith('/record_salla_order_snapshot')) {snapshots.push(body);return Response.json('saved');}
     if(path.endsWith('/finish_salla_poll')) {
+      outcomes.push([body.p_order_id,body.p_failure]);
       marked=body.p_failure===null && body.p_lease==='test' && body.p_order_id==='3' && !!body.p_revision;
       return Response.json(true);
     }
@@ -116,6 +125,14 @@ test('poll checks newest and backfill pages, merges address and maps historical 
   assert.equal(term.duration_days,90);
   assert.equal(term.warranty_expires_at,term.expires_at);
   assert.ok(released && marked);
+  mixed=true;outcomes.length=0;released=false;
+  const errors=[];
+  assert.deepEqual(await pollSallaOrders((_,reason)=>errors.push(reason)),{checked:3,assigned:0,failed:3});
+  assert.deepEqual(outcomes,[['4','order'],['5','transient_order'],['3',null]]);
+  assert.ok(errors.includes('INVALID_ORDER_METADATA'));
+  assert.equal(snapshots.length,2);
+  assert.ok(released && marked);
+  assert.deepEqual(unexpected,[]);
 });
 
 test('backfill ignores rotating URLs and relative times but notices actual edits',()=>{
