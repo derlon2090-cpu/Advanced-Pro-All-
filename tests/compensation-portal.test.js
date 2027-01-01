@@ -57,3 +57,21 @@ test('expired subscriptions and warranties can never receive automatic compensat
   assert.equal(expiredWarranty.eligible, false);
   assert.equal(expiredWarranty.errorCode, 'WARRANTY_EXPIRED');
 });
+
+test('logout declaration is required only on logout and precedes submission in all three entry points', async () => {
+  const { withLogoutDeclaration } = await import('../ui/logout-declaration.mjs');
+  for(const file of ['seat-help','compensate-portal','order-track']){
+    const seat=file==='seat-help';
+    const source=await read('ui/'+file+'.html');
+    const html=withLogoutDeclaration('<head></head>'+source,seat);
+    assert.equal(html.split('id="logoutPledge"').length,2);
+    const pledge=html.slice(html.indexOf('id="logoutPledge"')).split('</form>')[0];
+    assert.match(pledge,/أؤكد أنني سجّلت الخروج من حساب كرانشي رول على الجهاز المذكور، وأن الصورة تخص هذا الطلب/);
+    assert.match(pledge,/فسيُلغى طلب التعويض وسيُحظر حسابك من المتجر نهائيًا/);
+    assert.match(pledge,/name="logout" value="logout-v1"[^>]*required[^>]*>.*type="submit"/s);
+    assert.doesNotMatch(pledge,/<input[^>]+checked/);
+    assert.equal(pledge.includes('required disabled'),!seat);
+    assert.match(source,/logoutDeclaration:/);
+    if(!seat) assert.match(source,/consent.checked=false/);
+  }
+});

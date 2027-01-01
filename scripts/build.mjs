@@ -1,3 +1,4 @@
+import { withLogoutDeclaration } from '../ui/logout-declaration.mjs';
 import { validateMigrations } from './migration-guard.mjs';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createHash } from 'node:crypto';
@@ -214,11 +215,11 @@ if (!adminHasUnsafe && adminScripts.length > 0) {
   cleanAdminAdditions += adminAdditions.slice(cursor);
 }
 await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", cleanAdminAdditions + "<style>" + await readFile(resolve(root, "ui/admin.css"), "utf8") + "</style>"), "utf8");
-await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle + trackLoadingStyle), trackSearchBoot), "utf8");
+await writeFile(resolve(publicDir, "track.html"), withOrderProgress(withLogoutDeclaration(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle + trackLoadingStyle)), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
-await writeFile(resolve(publicDir, "seat-help.html"), await readFile(resolve(root, "ui/seat-help.html"), "utf8"), "utf8");
-await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
+await writeFile(resolve(publicDir, "seat-help.html"), withLogoutDeclaration(await readFile(resolve(root, "ui/seat-help.html"), "utf8"), true), "utf8");
+await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(withLogoutDeclaration(compensatePortal), serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
 const infoStyle = lookupStyle + navigationStyle;
 for (const [name, info] of Object.entries(infoPages)) {
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="${portalThemeColor}"><title>${info.title} | أدفانسد برو</title>${localFont}${infoStyle}<script type="module" src="/lib/quick-view.js"></script></head><body><div class="single-home">${lookupNav.replace(' aria-current="page"', '')}<main class="info-main"><a class="info-back" href="/">→ العودة إلى بوابة الاستعلام</a><header class="info-intro"><span class="info-eyebrow">${info.eyebrow}</span><h1>${info.title}</h1><p>${info.description}</p></header><div class="info-content">${info.body}</div></main>${lookupFooter}</div></body></html>`;

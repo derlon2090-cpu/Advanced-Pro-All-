@@ -39,7 +39,7 @@ function fixture(){
   const res=()=>({status(n){this.n=n;return this},json(value){return {n:this.n,...value}}});
   const send=(data={})=>seatSupport({method:'POST',headers:{host:'anime.advpro.app','x-vercel-forwarded-for':'192.0.2.2'},
     body:{token,action:'status',...data}},res(),db);
-  const submit=(data={})=>send({action:'submit',device:'iPhone 14',os:'iOS 18',proof:image,loggedOut:true,...data});
+  const submit=(data={})=>send({action:'submit',device:'iPhone 14',os:'iOS 18',proof:image,loggedOut:true,logoutDeclaration:'logout-v1',...data});
   const grant=(data={})=>grantSeatLogin({method:'POST',body:{orderId:o.id,ticketId:state.t?.id,assignmentId:s.id,confirmed:true,...data}},res(),db,'owner@example.org');
   const accept=()=>Object.assign(state.t,{status:'approved',reset_status:'approved_ready',reviewed_at:time(-50),reset_approved_expires_at:time(86400000)});
   return {s,o,state,token,send,submit,grant,accept};
@@ -57,12 +57,12 @@ test('signed link is scoped to the original order, profile, account, assignment 
 });
 test('proof, logout, device and system required; duplicate requests never expose evidence or secrets',async()=>{
   const {submit,send,state,o,s}=fixture();
-  for(const bad of [{device:''},{os:'x'},{loggedOut:false},{proof:''},{proof:'data:image/jpeg;base64,AAAA'},{device:'<img onload=test>'}]){
+  for(const bad of [{device:''},{os:'x'},{loggedOut:false},{logoutDeclaration:undefined},{logoutDeclaration:true},{logoutDeclaration:'old'},{proof:''},{proof:'data:image/jpeg;base64,AAAA'},{device:'<img onload=test>'}]){
     assert.equal((await submit(bad)).n,400);
   }
   const [one,two]=await Promise.all([submit({orderId:randomUUID()}),submit()]);
   assert.equal(one.state,'pending');assert.deepEqual(one,two);assert.equal(state.saves,1);
-  assert.equal(state.t.order_id,o.id);assert.equal(state.t.old_email_account_id,s.email_account_id);
+  assert.match(state.t.customer_note,/الحظر النهائي/);assert.equal(state.t.order_id,o.id);assert.equal(state.t.old_email_account_id,s.email_account_id);
   assert.match(state.t.evidence_image_phash,/^[01]{64}$/);assert.equal(state.t.proof_image_data,image);assert.equal(state.t.ticket_category,'otp_device_reset');
   assert.equal((await send()).state,'pending');assert.doesNotMatch(JSON.stringify(await send()),/image|iPhone|customer|email|password|device|tracking|grant/);
   assert.equal(supportSummary(s,o,state.t).link,null);

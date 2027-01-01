@@ -1,3 +1,4 @@
+import { logoutDeclarationVersion, logoutDeclarationRequired, logoutDeclarationNote } from '../../lib/logout-declaration.js';
 import {seatSupport} from '../../lib/seat-support.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { protectJson } from '../../lib/proof-redaction.js';
@@ -117,11 +118,14 @@ export default async function handler(request, response) {
   if (!['password_changed', 'account_not_working', 'signed_out', 'verification_code', 'other'].includes(reason)) return response.status(400).json({ message: 'اختر سبب المشكلة.' });
   const device=clean(request.body?.device_model,81);
   const category=request.body?.device_category;
-  if((invitation!==undefined&&reason!=='signed_out')||(reason==='signed_out'&&order.service_type==='crunchyroll'&&
+  const requiresLogout=reason==='signed_out'&&order.service_type==='crunchyroll';
+  if((invitation!==undefined&&reason!=='signed_out')||(requiresLogout&&
     (!['apple','android','console','tv','windows','linux','chromeos','other'].includes(category)||device.length<3||device.length>80)))
     return response.status(400).json({message:'اختر فئة جهازك وأدخل الطراز والإصدار.'});
-  const declaration=reason==='signed_out'&&order.service_type==='crunchyroll'?'الجهاز المصرّح به (غير موثّق): '+category+' / '+device:'';
-  const note=[declaration,String(request.body?.note||'').trim()].filter(Boolean).join(' — ').slice(0,1000)||null;
+  if(requiresLogout&&request.body.logoutDeclaration!==logoutDeclarationVersion)
+    return response.status(400).json({message:logoutDeclarationRequired});
+  const declaration=requiresLogout?'الجهاز المصرّح به (غير موثّق): '+category+' / '+device:'';
+  const note=[requiresLogout?logoutDeclarationNote:'',declaration,String(request.body?.note||'').trim().slice(0,1000)].filter(Boolean).join(' — ')||null;
   const evidence = String(request.body?.evidenceImage || '');
   const match = evidence.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) return response.status(400).json({ message: 'أرفق لقطة شاشة بصيغة PNG أو JPG أو WEBP.' });

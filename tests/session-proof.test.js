@@ -87,12 +87,25 @@ test('logout invitation fixes the order, requires device and image, and submits 
   assert.equal((await call(form)).code,400);
   const bytes=await sharp({create:{width:360,height:360,channels:3,background:'red'}}).png().toBuffer();
   form.evidenceImage='data:image/png;base64,'+bytes.toString('base64');
+  for(const logoutDeclaration of [undefined,false,true,'old']){
+    const denied=await call({...form,logoutDeclaration});
+    assert.equal(denied.code,400);
+    assert.match(denied.body.message,/إقرار تسجيل الخروج/);
+  }
+  assert.equal(saved,undefined);
+  form.note='ن'.repeat(1000);
+  form.logoutDeclaration='logout-v1';
   const submitted=await call(form);
   assert.equal(submitted.code,202,submitted.body.message);
   assert.equal(saved.order_id,id);
   assert.equal(saved.review_mode,'manual_review');
+  assert.match(saved.customer_note,/الحظر النهائي/);
+  assert.ok(saved.customer_note.endsWith(form.note));
   assert.equal(saved.raw_device_name,'iPhone 16');
   assert.equal(saved.evidence_image_hash,createHash('sha256').update(bytes).digest('hex'));
+  const ordinary=await call({...form,logout_review:undefined,logoutDeclaration:undefined,reason:'other',note:'طلب عادي'});
+  assert.equal(ordinary.code,202);
+  assert.equal(saved.customer_note,'طلب عادي');
 });
 test('proof summaries only contain customer-visible facts',()=>{
   const summary=proofSummary('134',{country:'SA',city:'الرياض',observed_context:'iOS / Safari',verdict:'MATCH',decision_reason:'proof_verified',
