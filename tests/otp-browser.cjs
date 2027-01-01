@@ -155,7 +155,9 @@ for(const width of [1280,768,320,375,390]){
   assert.equal(await page.locator('#observedBrowser').textContent(),'Linux / Chrome');
   assert.ok(await page.locator('#geoBadge').evaluate(el=>el.clientHeight<40),'Wrapped country at '+width);
   assert.doesNotMatch(await page.innerText('.hero-status'),/تأكيد الجلسة/);
-  assert.equal(await page.locator('#helpLink').evaluate(el=>getComputedStyle(el).display==='none'),width<700);
+  assert.equal(await page.locator('#helpLink, .warranty-note a[href*="warranty.advpro.app"]').count(),0);
+  assert.equal(await page.locator('.warranty-note #showViolations').count(),1);
+  assert.equal(await page.locator('.warranty-note #securityLogLink[href="#securityLog"]').count(),1);
   assert.ok(await page.evaluate(()=>['.session-log-heading h2','.warranty-note summary','#crunchyroll-help summary','[data-request]'].every(s=>getComputedStyle(document.querySelector(s),'::before').maskImage.includes('svg'))));
   for(const selector of ['.warranty-note','#crunchyroll-help']){
     const card=page.locator(selector);

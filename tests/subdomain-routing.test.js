@@ -195,6 +195,6 @@ test('customer links use canonical referral and compensation hosts', async () =>
   ]);
   assert.match(trackApi, /https:\/\/advpro\.app/);
   assert.match(trackUi, /https:\/\/warranty\.advpro\.app\//);
-  assert.match(crunchyroll, /https:\/\/warranty\.advpro\.app\//);
+  assert.doesNotMatch(crunchyroll, /https:\/\/warranty\.advpro\.app\//);
   assert.match(chatgpt, /https:\/\/warranty\.advpro\.app\//);
 });

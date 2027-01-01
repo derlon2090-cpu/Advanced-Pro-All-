@@ -795,7 +795,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
 #seatRenewal strong{font-size:16px}#seatRenewal small{font-size:12px;color:#f0bd95}
 #seatRenewal p{padding:10px 12px;margin:0;background:#f2832712;border:1px solid #f39a5145;font-size:13px;line-height:1.8;align-items:flex-start}
 #seatRenewal p svg{margin-top:4px}
-@media(max-width:699px){#dashboard #helpLink{display:none!important}.anime-page.order-details-open .hero-status{justify-items:center}}
+@media(max-width:699px){.anime-page.order-details-open .hero-status{justify-items:center}}
 @media(min-width:700px) and (max-width:900px){
   .anime-page .hero-status :is(#geoBadge,#observedProof){font-size:11px;padding:4px 6px;gap:3px}
   #geoBadge .geo-match:before{margin-inline-end:3px}
@@ -1023,7 +1023,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
           <span><b>ملاحظة</b> جدّد بنفس رقم الجوال ليبقى مقعدك كما هو. إذا تعددت مقاعدك، تواصل مع الدعم قبل الدفع.</span></p>
         </section>
         </div>
-        <details class="glass-note warranty-note"><summary>سجل الضمان والتعويض النشط</summary><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button><a id="helpLink" href="#">التبديل الذاتي لمقاعد الضمان ↗</a></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></details>
+        <details class="glass-note warranty-note"><summary>سجل الضمان والتعويض النشط</summary><p id="warrantySummary" class="warranty-count">عدد المخالفات —</p><div class="warranty-actions"><button id="showViolations" type="button" aria-expanded="false" aria-controls="warrantyViolations">عرض المخالفات</button></div><div id="warrantyViolations" class="warranty-violations" hidden><p id="violationsNote"></p><ol id="violationsList" hidden></ol><div class="warranty-actions"><a href="#securityLog" id="securityLogLink" aria-expanded="false" aria-controls="securityLog">عرض سجل الأمان</a></div></div></details>
         <details id="crunchyroll-help" class="glass-note"><summary>هل تم تسجيل خروجك من الحساب؟</summary><p>انسخ بيانات حسابك من الخزنة، ثم سجّل الدخول عبر تطبيق Crunchyroll الرسمي على جهاز المشاهدة المعتمد. افتح نافذة استلام الكود لمدة دقيقتين عندما تكون جاهزاً لطلبه من التطبيق.</p></details>
         </div>
       </div>
@@ -1518,7 +1518,6 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
       $('daysRemaining').textContent=days+' يوم';
       $('dashboardStatus').textContent=active?'تم التنفيذ':'قيد التجهيز';
       $('dashboardStatus').classList.toggle('is-pending',!active);
-      $('helpLink').href='https://warranty.advpro.app/'+encodeURIComponent(token);
       renderViolations(order.security_activity?.violations);
       renderSeat(seat);
       $('seatModeOptions').hidden=false;

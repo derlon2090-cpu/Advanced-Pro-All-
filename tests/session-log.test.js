@@ -14,6 +14,15 @@ test('Crunchyroll session history follows the OTP card', async () => {
   assert.match(page.slice(row, end), /<section id="sessionActivity"[^>]*><\/section>/);
 });
 
+test('Crunchyroll warranty history retains violations and security log without generating a seat switch link',async()=>{
+  const page=await readFile(new URL('../ui/crunchyroll-portal.html',import.meta.url),'utf8');
+  const card=page.match(/<details class="glass-note warranty-note">[\s\S]*?<\/details>/)?.[0]||'';
+  assert.match(card,/سجل الضمان والتعويض النشط/);
+  assert.match(card,/id="showViolations"/);
+  assert.match(card,/href="#securityLog" id="securityLogLink"/);
+  assert.doesNotMatch(page,/helpLink|التبديل الذاتي لمقاعد الضمان|warranty\.advpro\.app/);
+});
+
 test('only an explicit post-approval provider notice confirms Crunchyroll login', () => {
   assert.equal(isConfirmedCrunchyrollLogin('New Login to Your Account', 'A new login was completed.'), true);
   assert.equal(isConfirmedCrunchyrollLogin('Verify your new login', 'Approve this request'), false);

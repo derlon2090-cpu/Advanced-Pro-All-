@@ -37,13 +37,15 @@ test('compensation API deduplicates evidence and requires manual approval withou
   assert.match(admin, /رفض مع تسجيل مخالفة/);
 });
 
-test('all customer portals link to compensation by tracking token', async () => {
+test('order tracking and ChatGPT retain compensation links while Crunchyroll omits self-switching', async () => {
   const pages = await Promise.all([
     read('ui/order-track.html'),
     read('ui/crunchyroll-portal.html'),
     read('ui/chatgpt-portal.html'),
   ]);
-  for (const page of pages) assert.match(page, /https:\/\/warranty\.advpro\.app\//);
+  const [tracking,crunchyroll,chatgpt]=pages;
+  assert.doesNotMatch(crunchyroll,/helpLink|https:\/\/warranty\.advpro\.app\//);
+  for (const page of [tracking,chatgpt]) assert.match(page, /https:\/\/warranty\.advpro\.app\//);
 });
 
 test('expired subscriptions and warranties can never receive automatic compensation', () => {
