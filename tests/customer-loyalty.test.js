@@ -33,11 +33,23 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   const pg = new PGlite({ extensions: { pgcrypto } });
   context.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
+  let postCutoffIngest;
   for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
     if (file === '20261219190000_archive_prelaunch_points.sql') continue;
     if (['20261219170000_five_points_per_item.sql','20261219175102_new_purchase_cutoff.sql'].includes(file)) continue; // Exercise pre-migration balances first.
     if (file==='20261203030000_admin_pgcrypto_search_path.sql') await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
-    try { await pg.exec(await readFile(new URL(file, directory), 'utf8')); }
+    try {
+      let ddl=await readFile(new URL(file,directory),'utf8');
+      // Defer only the ingestion function that requires the new loyalty columns.
+      // The OTP migrations depend on the inventory schema being installed in sequence.
+      if(file==='20261229160000_exclusive_inventory.sql'){
+        postCutoffIngest=ddl.slice(ddl.indexOf('create or replace function public.loyalty_ingest_salla_order('),
+          ddl.indexOf('create or replace function public.admin_activate_order_with_account('));
+        assert.ok(postCutoffIngest.includes('loyalty_ordered_at'));
+        ddl=ddl.replace(postCutoffIngest,'');
+      }
+      await pg.exec(ddl);
+    }
     catch (error) { throw new Error(file + ': ' + error.message, { cause: error }); }
   }
   const scalar = async (command, params = []) => (await pg.query('select ' + command + ' as result', params)).rows[0].result;
@@ -334,6 +346,7 @@ test('the hub verifies phone and order, awards points and issues a single coupon
   const prior = await ingest('prior','prior','9190',vipPhone);
   const saved = await scalar('loyalty_balance($1)', [vipPhone]);
   await pg.exec(await readFile(new URL('20261219175102_new_purchase_cutoff.sql', directory), 'utf8'));
+  await pg.exec(postCutoffIngest);
   await pg.query("update orders set status='delivered' where id=$1",[prior]);
   assert.equal(await scalar('loyalty_balance($1)', [vipPhone]),saved);
   const dated = (event, number, when, paid = true) => scalar(

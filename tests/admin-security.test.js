@@ -8,7 +8,7 @@ import { ImapFlow } from 'imapflow';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import login from '../api/admin/login.js';
 import session from '../api/admin/session.js';
-import operations from '../api/admin/operations.js';
+import operations, { inventoryParentTerm } from '../api/admin/operations.js';
 import { allowedAdmin, authenticatedAdmin, primaryAdminEmail, setSession } from '../lib/admin-auth.js';
 import { decryptPassword } from '../lib/account-credentials.js';
 import { trustedAdminBrowser } from './helpers/admin-browser.js';
@@ -522,7 +522,7 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
     }
     if(url.pathname.endsWith('/email_accounts')&&options.method==='POST'){
       imports.push(JSON.parse(options.body));
-      return mode==='error'?Response.json({message:'private-marker'},{status:500}):Response.json([{id}]);
+      return mode==='error'?Response.json({message:'private-marker'},{status:500}):Response.json(mode==='duplicate'?[]:[{id}]);
     }
     if(url.pathname.endsWith('/email_accounts')&&options.method==='GET'){
       reads.push(url.search);
@@ -611,6 +611,7 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
   mode='error';
   assert.equal((await send({})).statusCode,502);
 
+  const beforeImport=writes.length;
   const bulk={storeId:id,serviceType:'crunchyroll',entries:'fixture@gmail.com',accountMode:'shared'};
   const stock=async data=>{
     const response=responseStub();
@@ -629,7 +630,14 @@ test('IMAP diagnostic and disconnect require admin access and redact failures', 
   assert.equal(saved.statusCode,200);
   assert.equal(saved.body.report.inserted_count,1);
   assert.equal(imports.at(-1)[0].mailbox_alias,bulk.entries);
-  for(const row of [imports.at(-1)[0],writes.at(-1)[1]]){
+  mode='duplicate';
+  const duplicate=await stock(bulk);
+  assert.equal(duplicate.statusCode,200);
+  assert.equal(duplicate.body.report.duplicate_count,1);
+  assert.equal(writes.length,beforeImport,'import must not patch or re-enable an existing Gmail account');
+  const expiry=Date.parse(imports.at(-1)[0].subscription_expires_at);
+  assert.ok(expiry>Date.now()+364*86400000 && expiry<Date.now()+367*86400000);
+  for(const row of [imports.at(-1)[0]]){
     assert.ok(!Object.hasOwn(row,'imap_app_password_enc')&&!Object.hasOwn(row,'imap_last_checked_at'));
   }
 });
@@ -648,4 +656,19 @@ test('IMAP badge distinguishes missing, disconnected and configured states witho
   assert.match(badge({...linked,imap_status_read_failed:true}),/is-warning/);
   assert.match(badge({imap_configured:false}),/is-off/);
   assert.doesNotMatch(source,/imap_app_password_enc|imap_password|save_imap_settings/);
+});
+
+test('the parent anniversary survives monthly seat changes and respects later renewals',()=>{
+  const seat={customer_expires_at:'2027-01-28T18:00:00Z'};
+  const old={service_type:'crunchyroll',created_at:'2026-12-29T18:00:00Z',subscription_expires_at:seat.customer_expires_at,account_assignments:[seat]};
+  const effective=inventoryParentTerm(old,true);
+  assert.equal(effective.subscription_expires_at,'2027-12-29T18:00:00.000Z');
+  assert.equal(effective.account_assignments[0].customer_expires_at,'2027-01-28T18:00:00Z');
+  assert.equal(inventoryParentTerm({...old,account_assignments:[]},true).subscription_expires_at,effective.subscription_expires_at);
+  assert.equal(inventoryParentTerm({...old,account_assignments:[{customer_expires_at:'2027-02-27T18:00:00Z'}]},true).subscription_expires_at,effective.subscription_expires_at);
+  const renewed={...old,subscription_expires_at:'2028-12-29T18:00:00Z'};
+  assert.equal(inventoryParentTerm(renewed,true),renewed);
+  assert.equal(inventoryParentTerm(old,false),old);
+  assert.equal(inventoryParentTerm({...old,service_type:'chatgpt'},true).subscription_expires_at,seat.customer_expires_at);
+  assert.equal(inventoryParentTerm({...old,created_at:'2024-02-29T18:00:00Z',subscription_expires_at:null},true).subscription_expires_at,'2025-02-28T18:00:00.000Z');
 });

@@ -217,6 +217,7 @@ await writeFile(resolve(dist, "admin.html"), finishPage(adminShell, "", cleanAdm
 await writeFile(resolve(publicDir, "track.html"), withOrderProgress(finishPage(trackPage, currentTrackBoot, maintenanceMode + orderTrack, lookupStyle + trackLoadingStyle), trackSearchBoot), "utf8");
 await writeFile(resolve(publicDir, "crunchyroll.html"), withOrderProgress(crunchyrollPortal, serviceSearchBoot('anime.advpro.app', 'crunchyroll')), "utf8");
 await writeFile(resolve(publicDir, "chatgpt.html"), withOrderProgress(chatgptPortal, serviceSearchBoot('gpt.advpro.app', 'chatgpt')), "utf8");
+await writeFile(resolve(publicDir, "seat-help.html"), await readFile(resolve(root, "ui/seat-help.html"), "utf8"), "utf8");
 await writeFile(resolve(publicDir, "compensate.html"), withOrderProgress(compensatePortal, serviceSearchBoot('warranty.advpro.app', 'compensate')), "utf8");
 const infoStyle = lookupStyle + navigationStyle;
 for (const [name, info] of Object.entries(infoPages)) {

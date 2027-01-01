@@ -1,3 +1,4 @@
+import {seatSupport} from '../../lib/seat-support.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
 import { protectJson } from '../../lib/proof-redaction.js';
 import { clean, checkTicket, signTicket, sessionProof } from '../../lib/session-proof.js';
@@ -46,6 +47,7 @@ export default async function handler(request, response) {
   if (disallowedMutationOrigin(request)) return response.status(403).json({ code:'ORIGIN_FORBIDDEN' });
   if (await blockForMaintenance(request, response)) return;
   if (!['GET', 'POST'].includes(request.method)) return response.status(405).json({ message: 'الطريقة غير مسموحة.' });
+  if (request.query?._route==='seat-help') return seatSupport(request,response,db);
   const presented=String(request.query?.token||request.body?.token||'');
   const token=presented.startsWith('lt_')?resolveLookupTicket(request,presented):cleanToken(presented);
   if(!token&&presented.startsWith('lt_'))return response.status(403).json({code:'INVALID_TICKET'});

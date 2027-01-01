@@ -86,7 +86,7 @@ test('maintenance form reads the loyalty message and reports failed saves before
   const render = html.slice(html.indexOf('function renderMaintenanceSettings'), html.indexOf('function renderOperationSettings'));
   const result = {dataset:{}}, button = {}, settings = {};
   const controls = new Map([['[role="status"]',result], ['[type="submit"]',button]]);
-  for (const key of ['home','anime','gpt','warranty','loyalty']) {
+  for (const key of ['home','anime','gpt','warranty','loyalty','office','vault']) {
     controls.set('[data-maint="'+key+'"]',{checked:key==='loyalty'});
     controls.set('[data-maint-msg="'+key+'"]',{value:key+' message'});
   }

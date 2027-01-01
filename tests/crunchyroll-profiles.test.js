@@ -11,16 +11,25 @@ test('customer receives only the encrypted numbered profile assigned to the orde
   process.env.CREDENTIALS_ENCRYPTION_KEY = 'test-profile-key';
   try {
     const account = { crunchyroll_profiles:createCrunchyrollProfiles() };
+    assert.deepEqual(account.crunchyroll_profiles.map(profile=>profile.name), ['1 P','2 P','3 P','4 P']);
     const pins = account.crunchyroll_profiles.map(profile => decryptPassword(profile.pin));
     assert.equal(new Set(pins).size, 4);
     assert.ok(pins.every(pin => /^\d{4}$/.test(pin)));
-    assert.deepEqual(profileForAssignment({profile_number:3}, account), {name:'3',pin:pins[2]});
+    for (const [index,pin] of pins.entries()) {
+      const number = index + 1;
+      assert.deepEqual(profileForAssignment({profile_number:number},account),{name:number+' P',pin});
+    }
+    const wrong = structuredClone(account);
+    wrong.crunchyroll_profiles[0].name='5 P';
+    assert.equal(profileForAssignment({profile_number:1},wrong), null);
+    wrong.crunchyroll_profiles[0].name='2 P';
+    assert.equal(profileForAssignment({profile_number:1},wrong), null);
     assert.equal(profileForAssignment({profile_number:null}, account), null);
     assert.equal(profileForAssignment({profile_number:5}, account), null);
     assert.equal(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[...account.crunchyroll_profiles.slice(0,2),{name:'3',pin:'9827'}]}), null);
     assert.deepEqual(profileForAssignment({profile_number:3}, {crunchyroll_profiles:[
       {name:'1',pin:'1723'}, {name:'2',pin:'4321'}, {name:'3',pin:'9827'}, {name:'4',pin:'3957'},
-    ]}), {name:'3',pin:'9827'});
+    ]}), {name:'3 P',pin:'9827'});
   } finally {
     if (previous === undefined) delete process.env.CREDENTIALS_ENCRYPTION_KEY;
     else process.env.CREDENTIALS_ENCRYPTION_KEY = previous;
@@ -112,4 +121,14 @@ test('settings radar shows stored confirmation and inventory before mail refresh
   state.data.inboundVerificationMessages=[];
   assert.equal(accounts()[0].confirmed,true);
   assert.equal(accounts()[0].lastMessage,null);
+});
+
+test('the admin panel lists five names but offers only four assignable PIN fields', async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html', import.meta.url),'utf8');
+  const grid=html.slice(html.indexOf(`'<div class="ap-profile-grid"`),html.indexOf(`'<button type="button" id="apToggleProfilePins"`)).trim();
+  const markup=runInNewContext(grid+"''");
+  assert.deepEqual(Array.from(markup.matchAll(/class="ap-profile-label" dir="ltr">([^<]+)</g),m=>m[1]),['1 P','2 P','3 P','4 P','5 P']);
+  assert.equal((markup.match(/apNewProfilePin/g)||[]).length,4);
+  assert.match(markup,/ap-profile-reserved[^]*5 P[^]*خارج التوزيع/);
+  assert.doesNotMatch(markup.split('ap-profile-reserved')[1],/<input/);
 });

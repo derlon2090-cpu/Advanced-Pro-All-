@@ -87,5 +87,8 @@ test('encrypting legacy profile PINs restores account assignment updates', async
   const encryptedProfiles = profiles.map(profile => ({ ...profile, pin:encryptPassword(profile.pin) }));
   await pg.query('update email_accounts set crunchyroll_profiles=$1 where id=$2', [JSON.stringify(encryptedProfiles), legacyId]);
   const { rows:[account] } = await provision();
-  assert.deepEqual([1,2,3,4].map(number => profileForAssignment({profile_number:number},account)), profiles);
+  assert.deepEqual(account.crunchyroll_profiles.map(p=>p.name), ['1','2','3','4']);
+  const assigned = [1,2,3,4].map(number => profileForAssignment({profile_number:number},account));
+  assert.deepEqual(assigned.map(p=>p.pin), profiles.map(p=>p.pin));
+  assert.deepEqual(assigned.map(p=>p.name), ['1 P','2 P','3 P','4 P']);
 });

@@ -96,3 +96,72 @@ test('confirmed Gmail intake is single only and displays the selected inventory 
   state.data.accounts[0].archived_at=new Date().toISOString();show();assert.match(output.textContent,/لم يُدرج/);
   select.value='new@gmail.com';show();assert.match(output.textContent,/لم يُدرج/);
 });
+
+test('vault keeps only an open new-account draft on tab switch and masks every secret',async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const vault=html.slice(html.indexOf('function renderVault()'),html.indexOf('function renderArchives()'));
+  const code=vault.slice(vault.indexOf('function setEditorVisibility('),vault.indexOf('async function perform('));
+  const fields=Object.fromEntries(['email','site','password','imap','secret','apple_email','apple_password'].map(k=>[k,{type:'text',value:k}]));
+  let resets=0;
+  const context={document:{hidden:true},current:null,dialog:{open:true},editor:{hidden:false,elements:fields},
+    show:{setAttribute(k,v){this[k]=v}},setEditorKey(v){fields.secret.type=v?'text':'password'},clear(){resets++}};
+  runInNewContext(code,context);
+  context.onVaultVisibility();
+  assert.equal(resets,0);
+  for(const k of ['password','imap','secret','apple_password'])assert.equal(fields[k].type,'password');
+  for(const [k,field] of Object.entries(fields))assert.equal(field.value,k);
+  assert.equal(context.show['aria-pressed'],'false');
+  context.document.hidden=false;
+  context.onVaultVisibility();
+  assert.equal(resets,0);
+  context.document.hidden=true;
+  context.current={id:'saved'};
+  context.onVaultVisibility();
+  assert.equal(resets,1);
+  context.current=null;
+  context.dialog.open=false;
+  context.onVaultVisibility();
+  assert.equal(resets,2);
+  assert.ok(vault.includes("document.addEventListener('visibilitychange',onVaultVisibility)"));
+  assert.ok(vault.includes("window.addEventListener('pagehide',clear)"));
+});
+
+test('vault accepts saved account numbers without treating numeric Base32 keys as accounts',async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const code=html.slice(html.indexOf('function vaultDigits('),html.indexOf('const quickInput=quick.querySelector('));
+  const calls=[];
+  const ctx={generate:(box,get,row)=>get(),send:body=>calls.push({...body})};
+  runInNewContext(code,ctx);
+  for(const value of ['12','  #012 ','١٢','۱۲'])assert.equal(ctx.accountNumber(value),'12');
+  for(const value of ['','12abc','2345672323456723','JBSWY3DPEHPK3PXP'])assert.equal(ctx.accountNumber(value),null);
+  const box={};
+  ctx.savedCode(box,{account_no:1,has_totp:false});
+  assert.match(box.textContent,/2FA/);
+  ctx.savedCode(box,{id:'a',account_no:2,has_totp:true});
+  assert.deepEqual(calls,[{id:'a',action:'code'}]);
+});
+
+test('vault editor links directly to Google app passwords without submitting form data',async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const form=html.split('<form id="avEditor"')[1].split('</form>')[0];
+  const links=form.match(/<a [^>]*class="av-wide av-imap-link"[^>]*>/g)||[];
+  assert.equal(links.length,1);
+  assert.ok(form.indexOf('name="imap"')<form.indexOf(links[0]));
+  assert.ok(form.indexOf(links[0])<form.indexOf('av-dialog-actions'));
+  assert.match(links[0],/href="https:\/\/myaccount\.google\.com\/apppasswords"/);
+  assert.match(links[0],/target="_blank"/);
+  assert.match(links[0],/rel="noopener noreferrer"/);
+});
+
+test('inventory reset stays disabled for live and reserved seats until the last deadline',async()=>{
+  const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
+  const state=runInNewContext(html.slice(html.indexOf('const renewalWindow='),html.indexOf('function addSeatReset('))+';seatResetState');
+  const now=Date.now();
+  const seat=hours=>({orders:{expires_at:new Date(now-hours*3600000).toISOString(),payment_status:'paid'}});
+  const locked=(...items)=>state({account_assignments:items},now).locked;
+  assert.equal(locked(),true);
+  assert.equal(locked(seat(55),seat(-1)),true);
+  assert.equal(locked(seat(55),seat(47)),true);
+  assert.equal(locked(seat(55),seat(48)),false);
+  assert.equal(locked({...seat(55),reassigned_at:'done'}),true);
+});

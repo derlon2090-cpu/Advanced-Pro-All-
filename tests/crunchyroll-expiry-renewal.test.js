@@ -25,11 +25,13 @@ test('renewal card and admin rotation alert are wired to the expiry response', a
   assert.match(admin,/rotate_crunchyroll_master/);
 });
 
-async function fixture(t) {
+const lifecycle='20261229210000_crunchyroll_inventory_lifecycle.sql';
+async function fixture(t,beforeLifecycle=false) {
   const pg = new PGlite({extensions:{pgcrypto}});
   t.after(() => pg.close());
   await pg.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
   for (const name of (await readdir(migrations)).filter(name=>name.endsWith('.sql')).sort()) {
+    if (beforeLifecycle && name===lifecycle)break;
     if (name==='20261203030000_admin_pgcrypto_search_path.sql') await pg.exec('create schema extensions; alter extension pgcrypto set schema extensions;');
     await pg.exec(await readFile(new URL(name,migrations),'utf8'));
   }
@@ -72,6 +74,7 @@ test('paid renewal retains profile and extends an active seat', async t => {
   const pg=await fixture(t); await account(pg,2); await order(pg,21,30,'delivered',new Date(Date.now()+30*86400000).toISOString());
   await pg.query('insert into account_assignments(order_id,email_account_id,customer_expires_at) values($1,$2,now()+interval \'30 days\')',[id(21),id(2)]);
   await order(pg,22);
+  await pg.query("update orders set renewal_scope='both' where id=$1",[id(22)]);
   const {rows:[renewal]}=await pg.query('select public.allocate_best_slot($1) as value',[id(22)]);
   assert.equal(renewal.value.isRenewal,true);
   const {rows:[seat]}=await pg.query('select order_id,profile_number from account_assignments where email_account_id=$1 and released_at is null',[id(2)]);
@@ -80,23 +83,24 @@ test('paid renewal retains profile and extends an active seat', async t => {
   assert.equal(old.tracking_token,null);
 });
 
-test('renewal after 48 hours uses normal allocation and unavailable stock waits safely', async t => {
+test('a renewal product after 48 hours requires review instead of allocating a new account', async t => {
   const pg=await fixture(t); await account(pg,3,60);
   await order(pg,31,30,'expired',new Date(Date.now()-72*3600000).toISOString());
   await pg.query('insert into account_assignments(order_id,email_account_id,customer_expires_at,released_at,status) values($1,$2,now()-interval \'72 hours\',now()-interval \'60 hours\',\'expired\')',[id(31),id(3)]);
   await order(pg,32,90);
+  await pg.query("update orders set renewal_scope='shared' where id=$1",[id(32)]);
   const {rows:[result]}=await pg.query('select public.allocate_best_slot($1) as value',[id(32)]);
-  assert.equal(result.value.isRenewal,false); assert.equal(result.value.awaitingRestock,true);
+  assert.equal(result.value.renewalReview,true); assert.equal(result.value.awaitingRestock,false);
   const {rows:[waiting]}=await pg.query('select status from orders where id=$1',[id(32)]);
-  assert.equal(waiting.status,'awaiting_restock');
+  assert.equal(waiting.status,'received');
 });
 
 test('rotation changes the master password and only inactive expired PINs', async t => {
   const pg=await fixture(t); await account(pg,4);
   await order(pg,41,30,'delivered',new Date(Date.now()+30*86400000).toISOString());
-  await order(pg,42,30,'expired',new Date(Date.now()-1000).toISOString());
+  await order(pg,42,30,'expired',new Date(Date.now()-50*3600000).toISOString());
   await pg.query('insert into account_assignments(order_id,email_account_id,customer_expires_at) values($1,$2,now()+interval \'30 days\')',[id(41),id(4)]);
-  await pg.query('insert into account_assignments(order_id,email_account_id,customer_expires_at,status) values($1,$2,now()-interval \'1 second\',\'expired\')',[id(42),id(4)]);
+  await pg.query('insert into account_assignments(order_id,email_account_id,customer_expires_at,status) values($1,$2,now()-interval \'50 hours\',\'expired\')',[id(42),id(4)]);
   await pg.query('update email_accounts set needs_rotation=true where id=$1',[id(4)]);
   const {rows:[before]}=await pg.query('select crunchyroll_profiles from email_accounts where id=$1',[id(4)]);
   const freshPins=createCrunchyrollProfiles().map(profile=>profile.pin);
@@ -123,6 +127,7 @@ test('expired seat within 48 hours reactivates with the same profile', async t =
   const {rows:[previous]}=await pg.query('select profile_number from account_assignments where order_id=$1',[id(51)]);
   assert.ok([1,2].includes(previous.profile_number));
   await order(pg,52);
+  await pg.query("update orders set renewal_scope='both' where id=$1",[id(52)]);
   const {rows:[renewal]}=await pg.query('select public.allocate_best_slot($1) as value',[id(52)]);
   assert.equal(renewal.value.isRenewal,true);
   assert.equal(renewal.value.profile_number,previous.profile_number);
@@ -175,6 +180,7 @@ test('legacy paid Crunchyroll order receives an available parent account without
 test('a shorter active parent term can fulfill a longer customer term and flags renewal', async t => {
   const pg=await fixture(t);
   await account(pg,10,10);
+  await pg.query("update email_accounts set subscription_expires_at=now()+interval '10 days' where id=$1",[id(10)]);
   await order(pg,101,30);
   const {rows:[result]}=await pg.query('select public.allocate_best_slot($1) as value',[id(101)]);
   assert.equal(result.value.assigned,true);
@@ -187,26 +193,169 @@ test('a shorter active parent term can fulfill a longer customer term and flags 
   assert.equal(alerts[0].entity_id,id(10));
 });
 
-test('a renewable parent with a past recorded term still assigns a fresh customer term', async t => {
+test('an expired parent waits for renewal before the next allocation', async t => {
   const pg=await fixture(t);
   await account(pg,12,-10);
+  const annual="select subscription_expires_at=created_at+interval '1 year' as ok from email_accounts where id=$1";
+  assert.equal((await pg.query(annual,[id(12)])).rows[0].ok,true);
+  await pg.query("update email_accounts set subscription_expires_at=now()-interval '1 hour' where id=$1",[id(12)]);
   await order(pg,121,30);
-  const {rows:[result]}=await pg.query('select public.allocate_best_slot($1) as value',[id(121)]);
-  assert.equal(result.value.assigned,true);
-  assert.equal(result.value.email_account_id,id(12));
-  const {rows:[seat]}=await pg.query('select customer_expires_at from account_assignments where order_id=$1',[id(121)]);
-  assert.ok(new Date(seat.customer_expires_at).getTime()>Date.now()+29*86400000);
-  const {rows:alerts}=await pg.query("select entity_id from admin_notifications where source='crunchyroll_allocation'");
-  assert.equal(alerts.length,1);
-  assert.equal(alerts[0].entity_id,id(12));
+  const claim=async()=> (await pg.query('select claim_order_inventory_seat(o) as value from orders o where id=$1',[id(121)])).rows[0].value;
+  assert.equal(await claim(),null);
+  await pg.query("update email_accounts set subscription_expires_at=now()+interval '1 year' where id=$1",[id(12)]);
+  assert.equal(await claim(),id(12));
 });
 
 test('migration heals paid active orders whose only parent has a past recorded term', async t => {
-  const pg=await fixture(t);
+  const pg=await fixture(t,true);
   await account(pg,13,-10);
   await order(pg,131,30,'active',new Date(Date.now()+30*86400000).toISOString());
   const migration=await readFile(new URL('20261218200000_crunchyroll_renewable_parent_unbounded.sql',migrations),'utf8');
   await pg.exec(migration);
   const {rows:[seat]}=await pg.query('select email_account_id from account_assignments where order_id=$1',[id(131)]);
   assert.equal(seat.email_account_id,id(13));
+});
+
+test('a private purchase waits for exclusive inventory and cannot consume a shared profile', async t => {
+  const pg=await fixture(t);
+  await account(pg,71);
+  const purchase = async mode => (await pg.query(`select loyalty_ingest_salla_order(
+    'e-721','fixture','Fixture','s-721','721','c-721','Fixture','+966500000721','Crunchyroll','crunchyroll',
+    30,true,30,null,$1::jsonb) as id`,[JSON.stringify([{id:'p-721',quantity:1,requested_account_mode:mode}])])).rows[0].id;
+  const purchased=await purchase('private');
+  assert.ok(purchased);
+  await purchase('shared');
+  const allocate=async orderId=>(await pg.query('select allocate_best_slot($1) as result',[orderId])).rows[0].result;
+  assert.equal((await allocate(purchased)).awaitingRestock,true);
+  const activate=async (n,orderId,accountId)=>(await pg.query(
+    'select admin_activate_order_with_account($1,$2,$3) as result',[String(n),orderId,accountId])).rows[0].result;
+  assert.equal((await activate(721,purchased,id(71))).code,'ACCOUNT_MODE_MISMATCH');
+  await assert.rejects(pg.query('insert into account_assignments(order_id,email_account_id) values($1,$2)',[purchased,id(71)]),/ACCOUNT_MODE_MISMATCH/);
+  await account(pg,72);
+  await pg.query("update email_accounts set account_mode='private' where id=$1",[id(72)]);
+  await allocate(purchased);
+  const actual=await pg.query('select email_account_id from account_assignments where order_id=$1 and released_at is null',[purchased]);
+  assert.equal(actual.rows[0]?.email_account_id,id(72));
+  await assert.rejects(pg.query("update email_accounts set account_mode='shared' where id=$1",[id(72)]),/ACCOUNT_OCCUPIED/);
+  await order(pg,722);
+  assert.equal((await activate(722,id(722),id(72))).code,'ACCOUNT_MODE_MISMATCH');
+  assert.equal((await allocate(id(722))).email_account_id,id(71));
+  await order(pg,723);
+  await pg.query("update orders set tier_type='private_account',requested_account_mode='private' where id=$1",[id(723)]);
+  assert.equal((await allocate(id(723))).awaitingRestock,true);
+  await assert.rejects(pg.query('insert into account_assignments(order_id,email_account_id) values($1,$2)',[id(723),id(72)]),/ACCOUNT_OCCUPIED/);
+});
+
+test('48-hour hold survives reconciliation, retains the seat and prevents an early or repeated reset',async t=>{
+  const pg=await fixture(t);
+  await account(pg,81);
+  await order(pg,811,30,'expired',new Date(Date.now()-47*3600000).toISOString());
+  await pg.query("insert into account_assignments(order_id,email_account_id,customer_expires_at,status) values($1,$2,now()-interval '47 hours','expired')",[id(811),id(81)]);
+  const reset=async (confirmed=true)=>(await pg.query("select reset_crunchyroll_seats($1,'admin',$2) result",[id(81),confirmed])).rows[0].result.code;
+  await pg.exec('select reconcile_account_assignments()');
+  assert.equal(await reset(),'RENEWAL_HOLD');
+  const hold=(await pg.query('select crunchyroll_reserved_seat($1) result',[id(811)])).rows[0].result;
+  assert.ok(Date.parse(hold.reserved_until)>Date.now());
+  await order(pg,812);
+  await pg.query("update orders set renewal_scope='both' where id=$1",[id(812)]);
+  await pg.query("update orders set customer_phone='0500000001' where id=$1",[id(812)]);
+  const renewal=(await pg.query('select allocate_best_slot($1) result',[id(812)])).rows[0].result;
+  assert.equal(renewal.isRenewal,true);
+  assert.equal(renewal.profile_number,1);
+  assert.equal(await reset(),'ACTIVE_SEATS');
+  await pg.query("update orders set expires_at=now()-interval '49 hours',status='expired' where id=$1",[id(812)]);
+  await pg.exec('select reconcile_account_assignments()');
+  assert.equal(await reset(false),'CONFIRM_REQUIRED');
+  assert.equal(await reset(),'OK');
+  assert.equal(await reset(),'EMPTY');
+  await order(pg,813);
+  const fresh=(await pg.query('select allocate_best_slot($1) result',[id(813)])).rows[0].result;
+  assert.equal(fresh.email_account_id,id(81));
+  assert.equal(fresh.isRenewal,false);
+});
+
+test('only a paid renewal SKU can extend an existing private account and repeated notifications do not extend twice', async t=>{
+  const pg=await fixture(t);
+  await account(pg,91);await account(pg,92);
+  await pg.query("update email_accounts set account_mode='private' where id=$1",[id(91)]);
+  await order(pg,911,30,'delivered',new Date(Date.now()+10*86400000).toISOString());
+  await pg.query("update orders set requested_account_mode='private',tier_type='private_account' where id=$1",[id(911)]);
+  await pg.query("insert into account_assignments(order_id,email_account_id,customer_expires_at) values($1,$2,now()+interval '10 days')",[id(911),id(91)]);
+  await order(pg,912);
+  await pg.query("update orders set requested_account_mode='private',tier_type='private_account' where id=$1",[id(912)]);
+  const allocate=async key=>(await pg.query('select allocate_best_slot($1) result',[key])).rows[0].result;
+  assert.equal((await allocate(id(912))).awaitingRestock,true);
+  await pg.exec(`insert into salla_product_mappings(salla_product_id,product_title,service_type,portal_type,portal_url,renewal_scope,duration_days)
+    values('renew','تجديد','crunchyroll','crunchyroll','https://anime.advpro.app','both',30)`);
+  const renewal=(await pg.query(`select loyalty_ingest_salla_order('renew-event','fixture','Fixture','r-913','913','c','Test',
+    '+966500000001','تجديد','crunchyroll',30,true,30,null,$1::jsonb) id`,[JSON.stringify([{id:'renew',portal_product_id:'renew',quantity:1,requested_account_mode:'shared'}])])).rows[0].id;
+  const outcome=await allocate(renewal);
+  assert.equal(outcome.isRenewal,true,JSON.stringify(outcome));
+  await allocate(renewal);
+  const seat=(await pg.query(`select email_account_id,requested_account_mode,round(extract(epoch from (expires_at-now()))/86400)::int days
+    from account_assignments join orders on order_id=orders.id where order_id=$1`,[renewal])).rows[0];
+  assert.deepEqual(seat,{email_account_id:id(91),requested_account_mode:'private',days:40});
+  await order(pg,914);
+  await pg.query("update orders set renewal_scope='shared' where id=$1",[id(914)]);
+  assert.equal((await allocate(id(914))).renewalReview,true);
+  assert.equal((await pg.query('select count(*)::int n from account_assignments where order_id=$1',[id(914)])).rows[0].n,0);
+});
+
+test('single-seat reset isolates an expired profile while the renewed subscriber stays active',async t=>{
+  const pg=await fixture(t);await account(pg,95);await account(pg,96);
+  await pg.query("update email_accounts set account_mode='private' where id=$1",[id(96)]);
+  const reset=async (accountId,orderId=null)=>(await pg.query("select reset_crunchyroll_seats($1,'admin',true,$2) result",[id(accountId),orderId?id(orderId):null])).rows[0].result.code;
+  assert.equal(await reset(96),'INVALID_ACCOUNT');
+  for(const [n,hours] of [[951,-72],[952,50],[953,25]]){
+    await order(pg,n,30,hours>0?'expired':'delivered',new Date(Date.now()-hours*3600000).toISOString());
+    await pg.query("insert into account_assignments(order_id,email_account_id,customer_expires_at,status) select id,$2,expires_at,case when expires_at<=now() then 'expired' else 'active' end from orders where id=$1",[id(n),id(95)]);
+  }
+  await pg.query('update orders set is_profile_renewal=true where id=$1',[id(951)]);
+  assert.equal(await reset(95),'ACTIVE_SEATS');
+  assert.equal(await reset(95,951),'ACTIVE_SEATS');
+  assert.equal(await reset(95,953),'RENEWAL_HOLD');
+  const profiles=await pg.query('select profile_number from account_assignments where email_account_id=$1 order by order_id',[id(95)]);
+  assert.deepEqual(profiles.rows.map(r=>r.profile_number),[1,2,3]);
+  assert.equal(await reset(95,952),'OK');
+  assert.equal(await reset(95,952),'EMPTY');
+  const live=await pg.query('select order_id from account_assignments where email_account_id=$1 and released_at is null order by order_id',[id(95)]);
+  assert.deepEqual(live.rows.map(r=>r.order_id),[id(951),id(953)]);
+});
+
+test('inventory lifecycle backfills archives and releases cancellations without disturbing live profiles',async t=>{
+  const pg=await fixture(t,true);
+  const migration=await readFile(new URL(lifecycle,migrations),'utf8');
+  await account(pg,881,30);
+  const end=new Date(Date.now()+20*86400000).toISOString();
+  for(const n of [882,883,884,885]){
+    await order(pg,n,30,'delivered',end);
+    await pg.query("insert into account_assignments(order_id,email_account_id,customer_expires_at) values($1,$2,$3)",[id(n),id(881),end]);
+  }
+  const archive=async n=>pg.query("select admin_order_archive($1,'archive','test')",[id(n)]);
+  const held=async()=> (await pg.query("select order_id from account_assignments where email_account_id=$1 and released_at is null order by order_id",[id(881)])).rows.map(x=>x.order_id);
+  await archive(882);
+  await pg.query("update orders set payment_status='refunded' where id=$1",[id(883)]);
+  await pg.exec(migration);
+  assert.deepEqual(await held(),[id(884),id(885)]);
+  const parent=async()=> (await pg.query("select subscription_expires_at=created_at+interval '1 year' as annual from email_accounts where id=$1",[id(881)])).rows[0];
+  assert.ok((await parent()).annual);
+  await archive(884);
+  assert.deepEqual(await held(),[id(885)]);
+  const archived=(await pg.query("select payment_status,archived_at from orders where id=$1",[id(884)])).rows[0];
+  assert.ok(archived.archived_at);
+  assert.equal(archived.payment_status,'paid');
+  await assert.rejects(pg.query("update account_assignments set released_at=null where order_id=$1",[id(884)]),/INACTIVE_ORDER/);
+  await pg.query("update email_accounts set subscription_expires_at=now()+interval '5 days' where id=$1",[id(881)]);
+  await pg.exec(migration);
+  assert.equal((await parent()).annual,false);
+  assert.deepEqual(await held(),[id(885)]);
+  await pg.query("update orders set status='cancelled' where id=$1",[id(885)]);
+  assert.deepEqual(await held(),[]);
+  await order(pg,886);
+  assert.equal((await pg.query("select claim_order_inventory_seat(o) result from orders o where id=$1",[id(886)])).rows[0].result,id(881));
+  assert.deepEqual(await held(),[id(886)]);
+  const insert="insert into admin_numbered_accounts(owner_email,lookup_key,email_enc,password_enc,imap_enc,apple_email_enc,apple_password_enc) values('test@example.org','k','{}','{}','{}',$1,$2) returning has_apple";
+  await assert.rejects(pg.query(insert,[null,null]),/APPLE_ACTIVATION_REQUIRED/);
+  const payload=JSON.stringify(encryptPassword('test-fixture'));
+  assert.ok((await pg.query(insert,[payload,payload])).rows[0].has_apple);
 });

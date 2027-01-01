@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#090e18">
+<title>تعويض تسجيل الخروج | أدفانسد برو</title>
+<link rel="icon" href="/assets/bawaba-favicon.png">
+<style>
+@font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Arabic.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Cairo;src:url('/assets/fonts/Cairo-Latin.woff2') format('woff2');unicode-range:U+0000-00FF;font-display:swap}
+*{box-sizing:border-box}html{background:#080e19;color-scheme:dark}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 55% 0,#73391845,transparent 56%),#080e19;color:#f5f7fc;font:600 15px/1.7 Cairo,Tahoma,Arial,sans-serif}
+[hidden]{display:none!important}header{background:#090e18;border-bottom:1px solid #303745}header>div,main{width:min(620px,93vw);margin:auto}header>div,.label,.brand,.attachment,.status{display:flex;align-items:center;gap:12px}header>div,.label{justify-content:space-between}header>div{min-height:72px}.brand{font-size:17px;font-weight:800;line-height:1.22;gap:8px}.brand img{width:35px;height:39px;object-fit:contain}.brand small{display:block;font:500 9px/1.5 Arial;letter-spacing:1.1px;color:#c4cddd}header span{color:#ffad6c;font-size:13px}
+main{padding:clamp(18px,4vw,38px) 0 40px}.panel{border:1px solid #334156;background:#111b2b;border-radius:22px;overflow:hidden;box-shadow:0 24px 70px #0003}.heading{padding:20px 24px;background:linear-gradient(115deg,#a34919aa,#532812aa 50%,#151f30);border-bottom:1px solid #70452e}.label{color:#ffcca3;font-size:14px}.label bdi{background:#0e1523bb;padding:3px 12px;border:1px solid #ed944b6e;border-radius:30px;color:#ffe2c4}h1,h2,p{margin:0}h1{font-weight:850;font-size:clamp(21px,4vw,27px);margin-top:9px}form,section{padding:22px 24px;display:grid;gap:16px}.fields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}label{display:grid;gap:6px}input,button{font:inherit}input:not([type=file],[type=checkbox]){min-width:0;width:100%;background:#0a1323;border:1px solid #3a4b65;border-radius:11px;padding:10px 12px;font-weight:600;color:white;font-size:16px}input::placeholder{color:#8594aa;font-size:14px}button{border:0;cursor:pointer;border-radius:12px;padding:11px 18px;font-weight:850;line-height:1.6}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,.pick:focus-within{outline:3px solid #ffc491;outline-offset:3px}
+.primary{background:linear-gradient(110deg,#ff9b45,#fc7926);color:#271504;font-size:16px}.primary:not(:disabled):hover{filter:brightness(1.07)}small,p{color:#b7c6d9}small{font-size:13px}.pick{position:relative;text-align:center;border:1px dashed #bf7745;border-radius:14px;padding:18px;background:#f07a1909;color:#ffb87d;display:grid;justify-items:center;align-items:center;cursor:pointer;gap:3px}.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.pick svg{width:30px;height:30px}.attachment{justify-content:space-between;background:#0e1727;border:1px solid #34455d;padding:10px;border-radius:12px}.attachment img{max-width:110px;max-height:90px;object-fit:contain;border-radius:8px}.subtle{color:#ffbc89;border:1px solid #79472b;background:#211b1b}.check{display:flex;gap:9px;align-items:flex-start;font-size:14px;cursor:pointer}.check input{flex:none;accent-color:#ff902f;width:19px;height:19px;margin:3px 0}.hint{font-size:13px;color:#a9b9d1;line-height:1.65}.error{color:#ffaa99}.status{justify-content:center;flex-direction:column;text-align:center;padding-block:35px}.status strong{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;color:#63ecc1;background:#0d3932;border:1px solid #216356;font:700 25px/1 Arial}.status h2{font-size:21px}.status p{max-width:36ch}.status button{margin-top:8px}.foot{text-align:center;margin-top:16px;font-size:12px;color:#95a8c1}
+@media(max-width:520px){form,section,.heading{padding:17px}.fields{grid-template-columns:1fr}.brand{font-size:15px}header>div{min-height:60px}.heading{padding-block:13px}form{gap:13px}.pick{padding:14px}.panel{border-radius:17px}}
+</style></head>
+<body>
+<header><div><div class="brand"><img src="/assets/bawaba-favicon.png" alt=""><div>أدفانسد برو<small>ADVANCED PRO</small></div></div><span>بوابة كرانشي رول</span></div></header>
+<main><div class="panel">
+<div class="heading"><div class="label"><span id="order">دعم المشتركين</span><bdi id="seat" hidden></bdi></div><h1>تعويض تسجيل الخروج</h1></div>
+<section id="result" class="status" role="status" aria-live="polite"><strong id="mark">…</strong><h2 id="title">جارٍ التحقق من الرابط</h2><p id="note"></p><button id="refresh" class="subtle" type="button" hidden>تحديث الحالة</button></section>
+<form id="claim" hidden autocomplete="off">
+<p>أدخل بيانات جهاز المشاهدة الذي خرجت منه، وأرفق لقطة تُظهر شاشة تسجيل الدخول.</p>
+<div class="fields"><label>جهاز المشاهدة<input name="device" dir="auto" required minlength="2" maxlength="60" placeholder="مثال iPhone 15"></label>
+<label>النظام وإصداره<input name="os" dir="auto" minlength="2" maxlength="40" required placeholder="مثال iOS 18.2"></label></div>
+<div><label class="pick" id="pick"><input type="file" accept="image/png,image/jpeg,image/webp" id="photo" required aria-label="إرفاق صورة إثبات الخروج"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>إرفاق صورة تسجيل الخروج<small>PNG أو JPG أو WebP حتى 10 ميجابايت</small></label>
+<div class="attachment" id="attached" hidden><img id="preview" alt="معاينة الإثبات"><small>أُرفقت الصورة</small><button class="subtle" type="button" id="remove">إزالة</button></div></div>
+<p class="hint">أخفِ أي كلمات مرور أو رموز دخول أو بيانات شخصية من الصورة قبل إرفاقها.</p>
+<label class="check"><input type="checkbox" name="logout" required>أؤكد أنني سجّلت الخروج من حساب كرانشي رول على الجهاز المذكور، وأن الصورة تخص هذا الطلب.</label>
+<p role="alert" class="error" id="error" hidden></p><button type="submit" class="primary" id="submit">إرسال طلب التعويض ←</button>
+</form></div>
+<p class="foot">هذا الرابط خاص بطلبك. استلام الكود متاح من بوابة الطلب على جهازك المعتمد فقط.</p></main>
+<script>
+(()=>{
+  const $=id=>document.getElementById(id), form=$('claim'), file=$('photo'),button=$('submit');
+  const token=location.hash.slice(1);
+  const texts={
+    pending:'طلبك بانتظار مراجعة الإدارة. يمكنك متابعة حالته من هذا الرابط.',
+    accepted:'تم قبول طلبك. ارجع إلى بوابة الأنمي من جهازك المعتمد.',
+    rejected:'لم يُقبل طلب التعويض. تواصل مع الدعم إذا احتجت إلى توضيح.',
+    previous:'تغيّر الحجز المرتبط بهذا الطلب. تواصل مع الدعم.',
+    blocked:'الطلب قيد التحقق من الإدارة.'
+  };
+  let proof='',version=0,busy=false,preparing=false,timer;
+  const message=text=>{$('error').textContent=text;$('error').hidden=!text};
+  function resetImage(){
+    version++;file.value='';proof='';$('preview').removeAttribute('src');$('attached').hidden=true;$('pick').hidden=false;
+    preparing=false;button.disabled=busy;
+  }
+  $('remove').onclick=()=>{resetImage();message('')};
+  file.onchange=async()=>{
+    const image=file.files[0],rev=++version;
+    if(!image)return resetImage();
+    preparing=true;button.disabled=true;message('');
+    try{
+      if(!['image/jpeg','image/png','image/webp'].includes(image.type)||image.size>10485760)throw Error();
+      const bitmap=await createImageBitmap(image);
+      if(rev!==version){bitmap.close();return}
+      const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+      for(const quality of [.87,.72,.56,.4]){
+        proof=canvas.toDataURL('image/jpeg',quality);
+        if(proof.length<1350000)break;
+      }
+      if(proof.length>=1350000||!proof.startsWith('data:image/jpeg;base64,'))throw Error();
+      $('preview').src=proof;$('pick').hidden=true;$('attached').hidden=false;
+    }catch{if(rev===version){resetImage();message('تعذّر تجهيز الصورة. اختر لقطة أصغر بصيغة JPG أو PNG أو WebP.')}}finally{
+      if(rev===version){preparing=false;button.disabled=busy}
+    }
+  };
+  function status(title,note,mark,retry){
+    $('title').textContent=title;$('note').textContent=note;$('mark').textContent=mark;
+    $('result').hidden=false;form.hidden=true;$('refresh').hidden=!retry;
+  }
+  async function send(submit=false){
+    if(busy||preparing)return;
+    if(!token)return status('رابط غير مكتمل','اطلب رابط التعويض الخاص بطلبك من الدعم.','!',false);
+    if(submit&&(!proof||!form.reportValidity()))return message('أرفق صورة وأكمل البيانات.');
+    busy=true;clearTimeout(timer);message('');button.disabled=true;$('refresh').disabled=true;
+    if(submit)button.textContent='جارٍ إرسال الطلب…';
+    try{
+      const payload={action:submit?'submit':'status',token};
+      if(submit)Object.assign(payload,{device:form.elements.device.value,os:form.elements.os.value,loggedOut:form.elements.logout.checked,proof});
+      const r=await fetch('/api/public/compensate?_route=seat-help',{method:'POST',cache:'no-store',credentials:'omit',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});
+      const data=await r.json();
+      if(!r.ok||!data.state)throw Error(data.message||'تعذّر التحقق من طلبك.');
+      $('order').textContent='طلب #'+data.orderNumber;$('seat').textContent=data.profile+' P';$('seat').hidden=false;
+      if(data.state==='none'){$('result').hidden=true;form.hidden=false;return}
+      form.reset();resetImage();
+      status('تم إرسال طلب تعويض',texts[data.state]||texts.blocked,'✓',true);
+      if(data.state==='pending')timer=setTimeout(()=>{if(!document.hidden)send()},30000);
+    }catch(e){
+      const text=e.name==='Error'?e.message:'تعذّر تأكيد حالة الطلب. تحقق من الاتصال ثم أعد المحاولة.';
+      if(submit)message(text);else status('تعذّر التحقق',text,'!',true);
+    }finally{busy=false;button.disabled=preparing;$('refresh').disabled=false;button.textContent='إرسال طلب التعويض ←'}
+  }
+  form.onsubmit=e=>{e.preventDefault();send(true)};
+  $('refresh').onclick=()=>send();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&form.hidden)send()});
+  send();
+})();
+</script></body></html>
