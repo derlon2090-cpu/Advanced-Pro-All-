@@ -21,7 +21,7 @@ import { loyaltyRpc } from '../../lib/customer-loyalty.js';
 import { syncProductLoyaltyPointsToSalla } from '../../lib/salla-loyalty-badge.js';
 import { handleAdminLoyalty, handleSallaPointsSync } from '../../lib/admin-loyalty.js';
 import { gate } from '../../lib/otp-gate.js';
-import { primaryAdminEmail, authenticatedAdmin, clearSession, appendCookie, adminSessionAge } from '../../lib/admin-auth.js';
+import { supabaseConfig, primaryAdminEmail, authenticatedAdmin, clearSession, appendCookie, adminSessionAge } from '../../lib/admin-auth.js';
 import { readImapDiagnostic } from '../../lib/otp-diagnostics.js';
 import disputeReportHandler from '../../lib/dispute-report-api.js';
 import { handleAdminCompensation, handleAdminReview, handleSallaProductSync } from '../../lib/admin-extra-handlers.js';
@@ -105,6 +105,28 @@ async function db(path, options = {}) {
     ...options,
     headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, 'content-type': 'application/json', ...(options.headers || {}) },
   });
+}
+
+async function adminWatch(alerts) {
+  const response = await db('rpc/admin_watch_state', {
+    method:'POST', body:JSON.stringify({p_alerts:alerts}), signal:AbortSignal.timeout(4500)
+  });
+  if (!response.ok) throw new Error('admin_watch_unavailable');
+  return response.json();
+}
+
+// Never send service credentials to a browser, even with a misconfigured environment.
+export function adminBroadcast(topic) {
+  const {url,key}=supabaseConfig();
+  const project='tfnhetjuteptcopgwtoj';
+  if (!/^[a-f0-9]{64}$/.test(topic)||!key||url?.replace(/\/$/,'')!=='https://'+project+'.supabase.co') return;
+  if (!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(key)) {
+    try {
+      const claims=JSON.parse(Buffer.from(key.split('.')[1],'base64url'));
+      if (claims.role!=='anon'||claims.ref!==project) return;
+    } catch {return}
+  }
+  return {topic,key};
 }
 
 // During rollout use the same calendar anniversary as the SQL backfill.
@@ -299,6 +321,15 @@ export default async function handler(request, response) {
   if (!identity) return;
   const admin = authenticatedAdmin(request, identity);
   if (!admin) return response.status(401).json({ message: 'جلسة غير صالحة.' });
+  if(request.query?._route==='admin-pulse'){
+    response.setHeader('Cache-Control','private, no-store');
+    if(request.method!=='GET')return response.status(405).json({message:'الطريقة غير مسموحة.'});
+    const marker=String(request.query.alerts||'');
+    try{
+      const {topic,...state}=await adminWatch(/^\d{1,20}(-\d{1,20})?$/.test(marker)?marker:null);
+      return response.status(200).json({...state,broadcast:adminBroadcast(topic)});
+    }catch{return response.status(503).json({message:'تعذر فحص تحديثات اللوحة.'})}
+  }
   if(request.query?._route==='order-proof' && request.method==='GET' && uuid(request.query.orderId))
     return orderReport(db,request.query.orderId,response);
   if(request.query?._route==='proof-seats')return seatReport(db,request,response);
@@ -653,6 +684,9 @@ export default async function handler(request, response) {
     return result?.success ? response.status(200).json({ ok: true, freeResetsRemaining: result.free_resets_remaining }) : response.status(404).json({ message: 'الطلب غير موجود.' });
   }
   if (request.method === 'GET') {
+    // Take the baseline before the dashboard queries, so a write during load
+    // is caught even if the browser hasn't joined the channel yet.
+    const watch=request.headers?.['x-admin-live']==='1' ? await adminWatch('baseline').catch(()=>null) : undefined;
     const [capacity, rotations, mappings, settings, mailLogs, stores, orders, accounts, mailSecurityEvents, reviews, compensations, deviceEvents, reauthSessions, referralCoupons, adminNotifications, directImap, reviewActivity, parentPending] = await Promise.all([
       db('admin_capacity_radar?select=*'), db('admin_password_rotation_queue?select=*'),
       db('salla_product_mappings?select=*&order=created_at.desc'), db('system_settings?select=*&singleton=eq.true'),
@@ -776,7 +810,7 @@ export default async function handler(request, response) {
     const migrationStatus = migrationStatusResponse?.ok ? await migrationStatusResponse.json() : {ready:false};
     const couponRows=referralCoupons.ok?await referralCoupons.json():[],notificationRows=adminNotifications.ok?await adminNotifications.json():[],deliveredOrders=orderRows.filter(order=>['delivered','active'].includes(order.status)),activeOrders=deliveredOrders.filter(order=>!order.expires_at||new Date(order.expires_at)>new Date()),claimedOrders=new Set(compensationRows.map(item=>item.order_id)),now=Date.now();
     const kpis={instant_delivery_percent:deliveredOrders.length?Math.round(deliveredOrders.filter(order=>order.auto_provisioned_at).length/deliveredOrders.length*100):0,zero_claim_rate_percent:activeOrders.length?Math.round(activeOrders.filter(order=>!claimedOrders.has(order.id)).length/activeOrders.length*100):100,accounts_expiring_72h:accountRows.filter(account=>account.subscription_expires_at&&new Date(account.subscription_expires_at)>new Date()&&new Date(account.subscription_expires_at).getTime()-now<=72*3600000).length,referral_coupons_issued:couponRows.filter(item=>['active','used'].includes(item.status)).length};
-    return response.status(200).json({ capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, archivedOrders:archive.items, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:publicConfirmations(confirmations), sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, sallaReviewActivity:reviewActivity?.ok ? await reviewActivity.json() : [], compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
+    return response.status(200).json({ watch, capacity: await capacity.json(), rotations: await rotations.json(), mappings: await mappings.json(), settings: (await settings.json())[0] || {}, mailLogs: await mailLogs.json(), storeId: (await stores.json())[0]?.id || null, orders: enrichedOrders, archivedOrders:archive.items, accounts: accountRows, mailSecurityEvents: await mailSecurityEvents.json(), inboundVerificationMessages, inboundVerificationConfirmations:publicConfirmations(confirmations), sallaConnection, lastSallaWebhook, migrationStatus, reviews: reviewRows, sallaReviewActivity:reviewActivity?.ok ? await reviewActivity.json() : [], compensations: enrichedCompensations, referralCoupons:couponRows, notifications:notificationRows, unreadNotifications:notificationRows.filter(item=>!item.read_at).length, kpis });
   }
   if (request.method === 'POST') {
     if (['connect_imap','check_imap_encryption','verify_imap_credentials','disconnect_imap','test_imap_connection'].includes(request.body?.action)) {

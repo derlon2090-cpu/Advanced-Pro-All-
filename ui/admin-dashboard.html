@@ -38,7 +38,7 @@
 <script>
 document.addEventListener('DOMContentLoaded',function(){
   if(!location.pathname.startsWith('/admin')) return;
-  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',dossierSearch:'',dossierFilter:'all',securityTimer:null,securityRefresh:0,kpiRevision:0,tabMetrics:null,dossierRevision:0,filters:{},accountFocusId:"",renewalCopies:null,productScores:null,searchRevision:0,manualOrderSuccess:null};
+  var state={data:null,tab:'overview',query:'',orderStatus:'',reviewFilter:'all',compensationFilter:'all',dossierSearch:'',dossierFilter:'all',kpiRevision:0,tabMetrics:null,dossierRevision:0,filters:{},accountFocusId:"",renewalCopies:null,productScores:null,searchRevision:0,manualOrderSuccess:null};
   var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
   var fmt=function(v){if(!v)return '—';try{return new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium',timeZone:'Asia/Riyadh'}).format(new Date(v))}catch(e){return '—'}};
   var days=function(v){return v?Math.max(0,Math.ceil((new Date(v)-Date.now())/86400000)):0};
@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded',function(){
       d=await r.json().catch(function(){return {}});
       if(write&&r.ok)updates?.postMessage('changed');
     }finally{
-      if(write){live.writes--;queueDashboardSync()}
+      if(write){live.writes--;if(r?.ok)live.watch?.hint()}
     }
     if(r.status===401&&host()&&url==='/api/admin/operations'&&!options?.method){location.replace('/');throw new Error('انتهت الجلسة. سجّل الدخول مجددًا.')}
     if(!r.ok){
@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded',function(){
   };
   var host=function(){return document.querySelector('#admin[data-admin-view="dashboard"] #dashboard')};
   async function readDashboard(signal){
-    const data=await api('/api/admin/operations',{cache:'no-store',signal});
+    const data=await api('/api/admin/operations',{cache:'no-store',headers:{'x-admin-live':'1'},signal});
     if(!Array.isArray(data.orders)||!Array.isArray(data.accounts)||!data.settings){
       throw new Error('استجابة لوحة الإدارة غير مكتملة. أعد تحميل البيانات.');
     }
@@ -78,10 +78,10 @@ document.addEventListener('DOMContentLoaded',function(){
   async function load(){
     live.epoch++;
     var h=host();if(!h)return false;
-    clearTimeout(state.securityTimer);state.securityRefresh++;
+    clearTimeout(live.timer);live.dirty=false;
     document.body.classList.add('admin-pro-mode');h.className='dash show admin-pro-dashboard';
     h.innerHTML='<div class="ap-loading"><div><div class="ap-spinner"></div><strong>جارِ تحميل بيانات التشغيل…</strong><p class="ap-note">يتم الاتصال بقاعدة البيانات الآمنة</p></div></div>';
-    try{state.data=await readDashboard();renderShell(h);return true}catch(error){h.innerHTML='<div class="ap-error"><div><h2>تعذر تحميل لوحة الإدارة</h2><p class="ap-note">'+esc(error.message)+'</p><button id="apRetry" class="ap-btn primary">إعادة المحاولة</button></div></div>';document.getElementById('apRetry').onclick=load;return true}
+    try{replaceDashboard(await readDashboard());renderShell(h);return true}catch(error){h.innerHTML='<div class="ap-error"><div><h2>تعذر تحميل لوحة الإدارة</h2><p class="ap-note">'+esc(error.message)+'</p><button id="apRetry" class="ap-btn primary">إعادة المحاولة</button></div></div>';document.getElementById('apRetry').onclick=load;return true}
   }
 
   // Local Lucide line icons. See LUCIDE-LICENSE.txt.
@@ -130,7 +130,7 @@ document.addEventListener('DOMContentLoaded',function(){
     h.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>b.dataset.section==='banned'?navigateTab('security','banned'):navigateTab(b.dataset.section));
   }
   function renderShell(h){
-    live.pending=null;live.lastRead=Date.now();
+    live.pending=null;live.requested=null;
     const d=state.data,k=d.kpis||{};
     const {orders,accounts,renewals:expiring,reviews:pendingReviews,compensations:pendingCompensations,security:alerts}=navCounts(d);
     h.innerHTML='<section class="ap-shell"><nav class="ap-tabs" aria-label="أقسام لوحة الإدارة"><div class="ap-side-brand"><div class="ap-brand-mark">AP</div><div><strong>بوابة أدفانسد برو</strong><small>مركز الإدارة والتشغيل</small></div></div><div class="ap-nav-group"><span class="ap-nav-label">العمليات اليومية</span><button class="ap-tab on" data-tab="overview" data-title="نظرة عامة"><i>⌂</i>نظرة عامة</button><button class="ap-tab" data-tab="orders" data-title="الطلبات والعملاء"><i>▣</i>الطلبات والعملاء <span class="ap-count">'+orders+'</span></button><button class="ap-tab" data-tab="renewals" data-title="قرب الانتهاء والتجديدات"><i>↻</i>قرب الانتهاء والتجديدات <span class="ap-count hot">'+expiring+'</span></button><button class="ap-tab" data-tab="compensations" data-title="طلبات التعويض"><i>↺</i>طلبات التعويض <span class="ap-count danger">'+pendingCompensations+'</span></button></div><div class="ap-nav-group"><span class="ap-nav-label">المتجر والجمهور</span><button class="ap-tab" data-tab="reviews" data-title="التقييمات والاقتراحات"><i>★</i>التقييمات والاقتراحات <span class="ap-count hot">'+pendingReviews+'</span></button><button class="ap-tab" data-tab="accounts" data-title="الحسابات والمخزون"><i>◫</i>الحسابات والمخزون <span class="ap-count">'+accounts+'</span></button><button class="ap-tab" data-tab="products" data-title="المنتجات والضمان"><i>◆</i>المنتجات والضمان</button></div><div class="ap-nav-group"><span class="ap-nav-label">الحماية والنظام</span><button class="ap-tab" data-tab="dossiers" data-title="ملفات التوثيق والأدلة"><i>▤</i>ملفات التوثيق والأدلة</button><button class="ap-tab" data-tab="security" data-title="الأمان والنزاعات"><i>◉</i>الأمان والنزاعات <span class="ap-count danger">'+alerts+'</span></button><button class="ap-tab" data-tab="vault" data-title="مولّد 2FA والحسابات"><i></i>مولّد 2FA والحسابات</button><button class="ap-tab" data-tab="archives" data-title="الأرشفة والنسخ الاحتياطية"><i></i>الأرشفة والنسخ الاحتياطية</button><button class="ap-tab" data-tab="settings" data-title="الإعدادات والصيانة"><i>⚙</i>الإعدادات والصيانة</button></div><div class="ap-side-footer"><small>Advanced Pro Portal • v2.1</small><button class="ap-logout" id="apLogout">⇥ تسجيل الخروج</button></div></nav><div class="ap-workspace"><header class="ap-head"><button id="apMenuToggle" class="ap-menu-toggle" aria-label="فتح القائمة">☰</button><div><span class="ap-head-kicker">مساحة العمل</span><h1 id="apSectionTitle">نظرة عامة</h1></div><div class="ap-actions"><button id="apCommandSearch" type="button" class="ap-btn" aria-keyshortcuts="Control+k">بحث سريع <kbd dir="ltr">Ctrl+K</kbd></button><a class="ap-client-link" href="https://my.advpro.app" target="_blank" rel="noopener">فتح بوابة العملاء ↗</a><span class="ap-health" aria-live="polite" aria-busy="true"><i></i> جارٍ فحص النظام</span><button class="ap-btn" id="apRefresh">↻ تحديث البيانات</button></div></header><div class="ap-content"><div id="apTabKpis" class="ap-kpis" role="region" aria-label="مؤشرات القسم" aria-live="polite" hidden></div><main id="apPanel" class="ap-panel"></main></div></div></section><div id="apSideBackdrop" class="ap-side-backdrop"></div><div id="apModal" class="ap-modal-back"><div class="ap-modal"><div class="ap-modal-head"><h3 id="apModalTitle"></h3><button class="ap-x" id="apModalClose">×</button></div><div id="apModalBody"></div></div></div><div id="apToast" class="ap-toast"></div>';
@@ -144,7 +144,6 @@ document.addEventListener('DOMContentLoaded',function(){
       if(state.tab!=='reviews')state.selectedSallaAlert=null;
       h.dataset.page=state.tab;
       if(state.tab==='orders')state.orderPage=0;
-      if(state.tab!=='settings')clearInterval(state.settingsRadarTimer);
       h.querySelector('#apAlerts').querySelector('#apSmartStock')?.remove();
       const address=new URL(location.href);
       address.searchParams.set('tab',state.tab);
@@ -160,7 +159,7 @@ document.addEventListener('DOMContentLoaded',function(){
     }
     tabs.forEach(tab=>{tab.onclick=()=>selectTab(tab)});
     document.getElementById('apMenuToggle').onclick=function(){h.querySelector('.ap-tabs').classList.add('open');document.getElementById('apSideBackdrop').classList.add('open')};document.getElementById('apSideBackdrop').onclick=closeSide;
-    document.getElementById('apNotificationBell').onclick=showNotifications;document.getElementById('apCommandSearch').onclick=openCommandSearch;document.getElementById('apRefresh').onclick=load;document.getElementById('apLogout').onclick=async function(){await fetch('/api/admin/logout',{method:'POST'});location.href='/admin'};document.getElementById('apModalClose').onclick=closeModal;document.getElementById('apModal').onclick=function(e){if(e.target===e.currentTarget)closeModal()};
+    document.getElementById('apNotificationBell').onclick=showNotifications;document.getElementById('apCommandSearch').onclick=openCommandSearch;document.getElementById('apRefresh').onclick=load;document.getElementById('apLogout').onclick=async function(){live.watch?.stop();await fetch('/api/admin/logout',{method:'POST'});location.href='/admin'};document.getElementById('apModalClose').onclick=closeModal;document.getElementById('apModal').onclick=function(e){if(e.target===e.currentTarget)closeModal()};
     const requestedTab=new URLSearchParams(location.search).get('tab');
     selectTab([...tabs].find(tab=>tab.dataset.tab===(requestedTab||state.tab))||tabs[0]);
     var banner=document.createElement('section');
@@ -170,13 +169,12 @@ document.addEventListener('DOMContentLoaded',function(){
     banner.querySelector('[data-view-bans]').onclick=function(){navigateTab('security','banned');document.getElementById('apAdminBans')?.scrollIntoView({block:'start'})};
     banner.querySelector('[data-read-bans]').onclick=async function(event){
       var button=event.currentTarget;button.disabled=true;
-      try{await postSecurityAction('mark_admin_security_alerts_read');refreshSecurityAlerts()}
+      try{await postSecurityAction('mark_admin_security_alerts_read');live.watch?.hint()}
       catch(error){toast(error.message,true)}
       finally{button.disabled=false}
     };
     updateSecurityBanner((d.notifications||[]).filter(function(item){return item.source==='admin_security'&&!item.read_at}).length);
-    refreshSecurityAlerts();
-    refreshNotificationCenter();
+    startAdminWatch();
   }
   function postSecurityAction(action,banId){
     return api('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:action,banId:banId})});
@@ -190,22 +188,6 @@ document.addEventListener('DOMContentLoaded',function(){
     var badge=document.getElementById('apNotificationCount');
     if(badge)badge.textContent=state.data.unreadNotifications||'';
   }
-  async function refreshSecurityAlerts(){
-    clearTimeout(state.securityTimer);
-    if(!document.getElementById('apAdminSecurityBanner'))return;
-    var revision=++state.securityRefresh,stop=false;
-    try{
-      if(!document.hidden){
-        const tab=state.tab;
-        var result=await api('/api/admin/operations?_route=security-alerts&watch='+encodeURIComponent(tab),{cache:'no-store'});
-        if(revision!==state.securityRefresh)return;
-        updateSecurityBanner(result.unread);
-        noticeChanges(tab,result);
-      }
-    }catch(error){stop=error.status===401||error.status===403}
-    finally{if(!stop&&revision===state.securityRefresh)state.securityTimer=setTimeout(refreshSecurityAlerts,document.hidden?10000:3000)}
-  }
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){queueDashboardSync();refreshSecurityAlerts();refreshNotificationCenter()}});
   function notifyReviewUpdates(rows,previous){
     const prior=new Map(previous.map(item=>[String(item.id),item]));
     const updates=rows.filter(item=>{
@@ -217,15 +199,10 @@ document.addEventListener('DOMContentLoaded',function(){
     if(updates.length===1)toast(updates[0].title+' — '+updates[0].message,updates[0].severity==='warning');
     else toast('وصلت '+updates.length+' تنبيهات لتقييمات سلة. راجع جرس التنبيهات.',updates.some(item=>item.severity==='warning'));
   }
-  async function refreshNotificationCenter(){
-    clearTimeout(state.notificationTimer);
-    var bell=document.getElementById('apNotificationBell');
-    if(!bell)return;
-    var revision=state.notificationRefresh=(state.notificationRefresh||0)+1;
-    try{
-      if(document.hidden)return;
-      var previous=Number(state.data.unreadNotifications||0),data=await api('/api/admin/notifications',{cache:'no-store'});
-      if(revision!==state.notificationRefresh)return;
+  async function refreshNotificationCenter(data){
+      var bell=document.getElementById('apNotificationBell');
+      if(!bell)return;
+      var previous=Number(state.data.unreadNotifications||0);
       var rows=data.notifications||[],newest=Number(rows[0]?.id||0),oldestSeen=lastNotificationId;
       if(oldestSeen!==null&&rows.some(function(item){return Number(item.id)>oldestSeen&&!item.read_at&&['critical','warning'].includes(item.severity)}))playAlert();
       lastNotificationId=Math.max(oldestSeen||0,newest);
@@ -238,10 +215,7 @@ document.addEventListener('DOMContentLoaded',function(){
       if(badge){badge.textContent=data.unread_count||'';badge.classList.toggle('critical',Boolean(data.critical_unread))}
       if(data.unread_count>previous){bell.classList.remove('shake');void bell.offsetWidth;bell.classList.add('shake')}
       var drawer=document.querySelector('#apModal.open [data-active-notification-filter]');
-      if(changed&&oldestSeen!==null)queueDashboardSync();
       if(changed&&drawer)renderNotificationDrawer(drawer.dataset.activeNotificationFilter);
-    }catch(error){if(error.status===401||error.status===403){state.notificationRefresh++;return}}
-    finally{if(revision===state.notificationRefresh)state.notificationTimer=setTimeout(refreshNotificationCenter,5000)}
   }
 
   async function renderBannedDevices(section,offset){
@@ -2497,7 +2471,6 @@ document.addEventListener('DOMContentLoaded',function(){
     ).join('')+'</nav><section id="apSettingsWorkspace" class="ap-settings-workspace"></section>';
     const buttons=[...panel.querySelectorAll('[data-settings-tab]')];
     function selectSettings([key,title,,render]){
-      clearInterval(state.settingsRadarTimer);
       state.settingsSubtab=key;
       for(const b of buttons){
         const current=b.dataset.settingsTab===key;
@@ -2556,7 +2529,7 @@ document.addEventListener('DOMContentLoaded',function(){
       reset=setTimeout(()=>{button.classList.remove('copied');label.textContent='نسخ العنوان'},2200);
     };
   }
-  function renderMailSettings(w){clearInterval(state.settingsRadarTimer);state.radarInteraction=false;var conn=state.data.sallaConnection||{},accounts=radarAccounts(),confirmed=accounts.filter(function(a){return a.confirmed}).length,pending=accounts.filter(function(a){return !a.confirmed&&a.messages.some(function(m){return m.message_type==='forwarding_confirmation'})}).length,active=accounts.filter(function(a){return a.activeToday}).length;w.innerHTML='<div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('mail')+' مركز إدارة Gmail والرسائل</h3><p><span class="ap-badge">حسابات Gmail المؤكدة · '+confirmed+'</span> <span id="apRadarSyncTime" class="ap-sub">'+(state.radarSyncTime?'آخر مزامنة · '+esc(new Date(state.radarSyncTime).toLocaleTimeString('ar-SA-u-nu-latn')):'جارِ مزامنة الحسابات…')+'</span></p></div><button id="apRefreshRadar" class="ap-btn primary">تحديث ومزامنة الرسائل ↻</button></div>'+forwardingDestination()+'<div class="ap-cards"><div class="ap-mini"><span>إجمالي الحسابات</span><strong>'+accounts.length+'</strong></div><div class="ap-mini"><span>مؤكدة ومفعّلة </span><strong>'+confirmed+'</strong></div><div class="ap-mini"><span>بانتظار التأكيد </span><strong>'+pending+'</strong></div><div class="ap-mini"><span>نشطة اليوم </span><strong>'+active+'</strong></div></div><div class="ap-row-actions" style="margin-top:12px"><input id="apRadarSearch" class="ap-input" placeholder="ابحث باسم الإيميل…" value="'+esc(state.radarSearch||'')+'"><button class="ap-btn '+((state.radarFilter||'all')==='all'?'primary':'')+'" data-radar-filter="all">الكل</button><button class="ap-btn '+(state.radarFilter==='confirmed'?'primary':'')+'" data-radar-filter="confirmed">المؤكدة</button><button class="ap-btn '+(state.radarFilter==='pending'?'primary':'')+'" data-radar-filter="pending">بانتظار التأكيد</button><button id="apWorkerSettings" class="ap-btn">إعدادات ربط Worker ⚙</button></div><div id="apRadarRows" class="ap-scroll" style="margin-top:12px"></div></div><div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('inbox')+' ربط سلة والتشغيل</h3><p>OAuth: '+(conn.connected?'متصل ':'غير متصل ')+'</p></div><div class="ap-row-actions"><p class="ap-note">مزامنة المنتجات والطلبات وشارات النقاط مع متجر سلة</p><button id="apSallaHealth" class="ap-btn">فحص اتصال سلة الآن</button><button id="apSallaPointSync" class="ap-btn">مزامنة شارات النقاط مع منتجات سلة ↻</button></div></div><p id="apMailResult" class="ap-result"></p>';w.children[1].append(w.querySelector('#apWorkerSettings'));renderRadarRows(accounts);bindRadar();state.settingsRadarTimer=setInterval(function(){refreshRadar(true)},5000);if(!state.data.inboundVerificationAccounts)void refreshRadar(true)}
+  function renderMailSettings(w){state.radarInteraction=false;var conn=state.data.sallaConnection||{},accounts=radarAccounts(),confirmed=accounts.filter(function(a){return a.confirmed}).length,pending=accounts.filter(function(a){return !a.confirmed&&a.messages.some(function(m){return m.message_type==='forwarding_confirmation'})}).length,active=accounts.filter(function(a){return a.activeToday}).length;w.innerHTML='<div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('mail')+' مركز إدارة Gmail والرسائل</h3><p><span class="ap-badge">حسابات Gmail المؤكدة · '+confirmed+'</span> <span id="apRadarSyncTime" class="ap-sub">'+(state.radarSyncTime?'آخر مزامنة · '+esc(new Date(state.radarSyncTime).toLocaleTimeString('ar-SA-u-nu-latn')):'جارِ مزامنة الحسابات…')+'</span></p></div><button id="apRefreshRadar" class="ap-btn primary">تحديث ومزامنة الرسائل ↻</button></div>'+forwardingDestination()+'<div class="ap-cards"><div class="ap-mini"><span>إجمالي الحسابات</span><strong>'+accounts.length+'</strong></div><div class="ap-mini"><span>مؤكدة ومفعّلة </span><strong>'+confirmed+'</strong></div><div class="ap-mini"><span>بانتظار التأكيد </span><strong>'+pending+'</strong></div><div class="ap-mini"><span>نشطة اليوم </span><strong>'+active+'</strong></div></div><div class="ap-row-actions" style="margin-top:12px"><input id="apRadarSearch" class="ap-input" placeholder="ابحث باسم الإيميل…" value="'+esc(state.radarSearch||'')+'"><button class="ap-btn '+((state.radarFilter||'all')==='all'?'primary':'')+'" data-radar-filter="all">الكل</button><button class="ap-btn '+(state.radarFilter==='confirmed'?'primary':'')+'" data-radar-filter="confirmed">المؤكدة</button><button class="ap-btn '+(state.radarFilter==='pending'?'primary':'')+'" data-radar-filter="pending">بانتظار التأكيد</button><button id="apWorkerSettings" class="ap-btn">إعدادات ربط Worker ⚙</button></div><div id="apRadarRows" class="ap-scroll" style="margin-top:12px"></div></div><div class="ap-card"><div class="ap-section-head"><div><h3>'+icon('inbox')+' ربط سلة والتشغيل</h3><p>OAuth: '+(conn.connected?'متصل ':'غير متصل ')+'</p></div><div class="ap-row-actions"><p class="ap-note">مزامنة المنتجات والطلبات وشارات النقاط مع متجر سلة</p><button id="apSallaHealth" class="ap-btn">فحص اتصال سلة الآن</button><button id="apSallaPointSync" class="ap-btn">مزامنة شارات النقاط مع منتجات سلة ↻</button></div></div><p id="apMailResult" class="ap-result"></p>';w.children[1].append(w.querySelector('#apWorkerSettings'));renderRadarRows(accounts);bindRadar();if(!state.data.inboundVerificationAccounts)void refreshRadar(true)}
 
   async function refreshRadar(silent) {
     var workspace=document.getElementById('apSettingsWorkspace'),button=document.getElementById('apRefreshRadar');
@@ -4206,9 +4179,16 @@ document.addEventListener('DOMContentLoaded',function(){
   function showNotifications(){openModal('🔔 مركز التنبيهات <span class="ap-notification-title-count">'+Number(state.data.unreadNotifications||0)+'</span>','');renderNotificationDrawer('all')}
   function openModal(title,html){document.getElementById('apModalTitle').innerHTML=title;document.getElementById('apModalBody').innerHTML=html;document.getElementById('apModal').classList.add('open')}
   function closeModal(){document.getElementById('apModal')&&document.getElementById('apModal').classList.remove('open')}
+  function replaceDashboard(data){
+    const previous=state.data;
+    state.data=data;
+    if(previous&&['capacity','accounts'].some(key=>JSON.stringify(previous[key])!==JSON.stringify(data[key]))){
+      document.dispatchEvent(new Event('admin-stock-changed'));
+    }
+  }
   async function reloadData(options={}){
     if(document.getElementById('apCopyDelivery'))return;
-    live.epoch++;clearTimeout(live.timer);
+    live.epoch++;clearTimeout(live.timer);live.dirty=false;live.requested=null;
     const data=await readDashboard();
     const dashboard=host();
     if(!dashboard)return;
@@ -4216,7 +4196,7 @@ document.addEventListener('DOMContentLoaded',function(){
       const focused=await api('/api/admin/operations?focusAccount='+encodeURIComponent(state.accountFocusId));
       data.accounts=[...(data.accounts||[]),...(focused.accounts||[])];
     }
-    state.data=data;
+    replaceDashboard(data);
     if(options.preserveModal){
       var count=dashboard.querySelector('[data-tab="orders"] .ap-count');
       if(count){count.textContent=(data.orders||[]).length;count.hidden=!data.orders?.length}
@@ -4226,23 +4206,41 @@ document.addEventListener('DOMContentLoaded',function(){
     renderShell(dashboard);
   }
   // The change channel carries no store data. Every tab reads through its own session.
-  const live={epoch:0,writes:0,dirty:false,lastRead:0,retry:0};
+  const live={epoch:0,writes:0,dirty:false,retry:0};
   const updates=typeof BroadcastChannel==='function'?new BroadcastChannel('ap-admin-changes'):null;
-  if(updates)updates.onmessage=()=>queueDashboardSync();
+  if(updates)updates.onmessage=()=>live.watch?.hint();
   function queueDashboardSync(){
-    live.epoch++;
     live.dirty=true;
     clearTimeout(live.timer);
     live.timer=setTimeout(syncDashboard,250);
   }
-  function noticeChanges(tab,result){
-    if(state.tab!==tab)return;
-    const marker=[tab,result.revision,result.unread].join('|');
-    if(live.marker!==marker){
-      if(tab==='security'||tab==='dossiers')live.forcePanel=true;
-      live.marker=marker;
-      queueDashboardSync();
-    }else syncDashboard();
+  /*inline-admin-live*/
+  function startAdminWatch(){
+    if(live.watch){live.alerts=null;live.watch.hint();return}
+    live.watch=watchAdminChanges({
+      active:()=>Boolean(host()&&state.data&&document.getElementById('apPanel')),
+      expired:()=>location.replace('/'),
+      read:signal=>api('/api/admin/operations?_route=admin-pulse&alerts='+encodeURIComponent(live.alerts||''),{
+        cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])
+      }),
+      apply(result){
+        if(Array.isArray(result.notifications)){
+          refreshNotificationCenter(result);
+          updateSecurityBanner(result.security_unread);
+          live.alerts=result.alerts;
+        }
+        if(result.mail!==state.data.watch?.mail){
+          if(state.data.watch)state.data.watch.mail=result.mail;
+          delete state.data.inboundVerificationAccounts;
+        }
+        if(document.getElementById('apRefreshRadar')&&!state.data.inboundVerificationAccounts)void refreshRadar(true);
+        if(result.revision!==state.data.watch?.revision&&result.revision!==live.requested){
+          live.requested=result.revision;
+          if(state.tab==='security'||state.tab==='dossiers')live.forcePanel=true;
+          queueDashboardSync();
+        }else if(live.dirty)void syncDashboard();
+      }
+    });
   }
   function navCounts(d){
     const today=new Date().toISOString().slice(0,10);
@@ -4293,9 +4291,10 @@ document.addEventListener('DOMContentLoaded',function(){
     security:['orders','mailSecurityEvents'],dossiers:['orders','compensations','mailSecurityEvents'],settings:['settings','sallaConnection']
   };
   async function syncDashboard(){
-    if(!host()||!state.data||document.hidden||!navigator.onLine||live.reading||live.writes||!document.getElementById('apPanel'))return;
+    if(!host()||!state.data||document.hidden||!navigator.onLine||live.reading||!document.getElementById('apPanel'))return;
+    if(live.writes){clearTimeout(live.timer);live.timer=setTimeout(syncDashboard,500);return}
     updateLivePanel();
-    if(Date.now()<live.retry||(!live.dirty&&Date.now()-live.lastRead<25000))return;
+    if(!live.dirty||Date.now()<live.retry)return;
     const epoch=live.epoch,previous=state.data;
     live.reading=true;
     live.dirty=false;
@@ -4309,7 +4308,11 @@ document.addEventListener('DOMContentLoaded',function(){
       // Notifications and inbox rows have their own, more specific requests.
       delete data.notifications;
       delete data.unreadNotifications;
-      if(previous.inboundVerificationAccounts)delete data.inboundVerificationMessages;
+      if(previous.inboundVerificationAccounts&&previous.watch?.mail===data.watch?.mail)delete data.inboundVerificationMessages;
+      else {
+        delete previous.inboundVerificationAccounts;
+        if(document.getElementById('apRefreshRadar'))void refreshRadar(true);
+      }
 
       const changed=key=>JSON.stringify(previous[key])!==JSON.stringify(data[key]);
       const redraw=live.forcePanel||(panelFields[state.tab]||[]).some(changed);
@@ -4318,7 +4321,7 @@ document.addEventListener('DOMContentLoaded',function(){
       Object.assign(previous.settings,data.settings);
       delete data.settings;
       Object.assign(previous,data);
-      live.lastRead=Date.now();
+      live.requested=null;
       live.retry=0;
       live.forcePanel=false;
       updateNavCounts(previous);
@@ -4334,13 +4337,13 @@ document.addEventListener('DOMContentLoaded',function(){
       live.retry=Date.now()+8000;
     }finally{
       live.reading=false;
+      if(live.dirty&&host()&&!document.hidden&&navigator.onLine){
+        clearTimeout(live.timer);live.timer=setTimeout(syncDashboard,Math.max(250,live.retry-Date.now()));
+      }
     }
   }
-  window.addEventListener('online',queueDashboardSync);
-  window.addEventListener('pageshow',e=>{if(e.persisted)queueDashboardSync()});
-  document.addEventListener('focusout',()=>{if(live.pending)setTimeout(updateLivePanel,200)});
-  // Also reconcile time-driven state and changes that don't produce notifications.
-  setInterval(syncDashboard,5000);
+  // Retry a deferred redraw locally. No network requests while editing.
+  setInterval(()=>{if(live.pending&&!document.hidden)updateLivePanel()},1000);
   setInterval(refreshInventoryTime,30000);
   document.addEventListener('visibilitychange',refreshInventoryTime);
   if(host())load();

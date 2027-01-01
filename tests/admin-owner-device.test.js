@@ -57,6 +57,10 @@ test('owner Windows device receives one-year trust and signs in again without an
       }
       return Response.json([{crunchyroll_profiles:[],is_active:true,archived_at:null,archive_reason:null}]);
     }
+    if(url.pathname.endsWith('/admin_watch_state')){
+      assert.deepEqual(body,{p_alerts:'21-4'});
+      return Response.json({revision:'35-8',alerts:'21-4',mail:'0',topic:'a'.repeat(64)});
+    }
     if (url.pathname.endsWith('/orders')) {
       assert.equal(url.searchParams.get('limit'),'1');
       assert.equal(url.searchParams.get('select'),'id,updated_at');
@@ -112,6 +116,14 @@ test('owner Windows device receives one-year trust and signs in again without an
   assert.equal(dashboard.headers.get('cache-control'), 'private, no-store');
 
   const trustedOnly = cookieParts(first).find(value => value.startsWith('admin_trusted_device='));
+  const pulse=responseStub();
+  await operations({method:'GET',headers:requestHeaders(windows,cookies),query:{_route:'admin-pulse',alerts:'21-4'}},pulse);
+  assert.equal(pulse.statusCode,200);
+  assert.equal(pulse.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(JSON.parse(JSON.stringify(pulse.body)),{revision:'35-8',alerts:'21-4',mail:'0'});
+  const pulseDenied=responseStub();
+  await operations({method:'GET',headers:requestHeaders(windows,trustedOnly),query:{_route:'admin-pulse'}},pulseDenied);
+  assert.equal(pulseDenied.statusCode,401);
   async function pollDashboard(){
     const result=responseStub();
     await operations({method:'GET',headers:requestHeaders(windows,cookies),query:{_route:'security-alerts',watch:'orders'}},result);

@@ -48,7 +48,7 @@ export default async function handler(request, response) {
     const view = configured() && authenticatedAdmin(request, identity) ? 'dashboard' : 'login';
     const scriptTag = view === 'dashboard' ? `<script src="/api/admin/session?_route=dashboard-js&v=${await getDashboardVersion()}"></script>` : '';
     const html = template.replace('data-admin-view=""', `data-admin-view="${view}"`).replace('<!--admin-dashboard-script-->', () => scriptTag);
-    return setHtmlSecurityHeaders(response).status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+    return setHtmlSecurityHeaders(response,view==='dashboard').status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   }
   if (request.query?._route === 'not-found') return response.status(404).json({ message: 'Not Found' });
   if (request.method !== "GET") return response.status(405).json({ message: "الطريقة غير مسموحة." });
