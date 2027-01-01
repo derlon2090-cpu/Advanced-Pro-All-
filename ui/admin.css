@@ -1340,3 +1340,60 @@ body:not(.admin-pro-mode):has(#admin) .logo b{color:#ff832c}
  #dashboard[data-page=compensations] .ap-quick-reply-card~.ap-scroll tr[data-reset-ticket] td:nth-child(6){justify-self:start}
  #dashboard[data-page=compensations] [data-reset-ticket] .ap-btn{min-height:44px}
 }
+
+/* Seat controls and logout review */
+#dashboard .ap-seat-entry .ap-cancel-seat{
+ display:flex;align-items:center;justify-content:center;gap:.5em;width:100%;min-height:42px;
+ padding:.55em .7em;border-radius:10px;border:1px solid #774149;background:#321f29;
+ color:#ffb7b1;font:inherit;font-size:.89em;font-weight:750;cursor:pointer;line-height:1.6
+}
+#dashboard .ap-seat-entry .ap-cancel-seat:hover{background:#502735;border-color:#db777b;color:#ffe1dc}
+#dashboard .ap-seat-entry .ap-cancel-seat:focus-visible{outline:2px solid #ffad9b;outline-offset:3px}
+#dashboard .ap-cancel-seat .ap-icon,#dashboard [data-reset-ticket] .ap-icon{width:1.18em;height:1.18em;flex:none}
+.ap-cancel-summary{background:#351f29;border:1px solid #884750;border-radius:12px;padding:1em;color:#ffbebc;line-height:1.85}
+.ap-cancel-summary p{margin:.45em 0 0;color:#eee2ea}
+#dashboard .ap-seat-entry .ap-seat-time{gap:.35em;flex-wrap:wrap}
+#dashboard .ap-seat-entry .ap-code-ok{font-weight:750}
+#dashboard[data-page=compensations] .ap-quick-reply-card~.ap-scroll tr[data-reset-ticket]{
+ --review-tone:#fea660;border-inline-start:3px solid var(--review-tone)
+}
+#dashboard [data-reset-ticket]:is([data-review-state=accepted],[data-review-state=opened]){--review-tone:#52d4ae!important}
+#dashboard [data-reset-ticket][data-review-state=rejected]{--review-tone:#f68686!important}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-review-caption{
+ display:flex;align-items:center;gap:.5em;font-size:.88em;color:#acbfd8;font-weight:650
+}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-review-value{display:block;color:#eff6ff;margin-top:.3em;font-weight:750}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-review-order{color:#fff;font-size:1.04em;font-weight:800;text-align:start}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-evidence{object-fit:contain;border:1px solid #34455d;border-radius:9px;background:#080e18;min-height:145px}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-check{display:flex;align-items:flex-start;gap:.6em;font-size:.92em;line-height:1.8;color:#e2ecf9}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-check input{flex:none;width:19px;height:19px;margin-top:.24em;accent-color:#fa842d}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-row-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));margin:0}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-btn{gap:.5em;min-height:44px;border-radius:10px;line-height:1.55;padding:.56em .7em}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-btn[data-otp-decision=approve]:enabled{color:#23160a;background:#ff932e;border-color:#ffad5a}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-btn[data-otp-decision=reject]{background:#3d222e;border-color:#884650;color:#ffb4b2}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-btn:disabled{opacity:1;background:#253449;color:#a9bcd2;border-color:#41536a;cursor:not-allowed}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-btn:not(:disabled):hover{filter:brightness(1.14)}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-go-seat{background:#32251c;width:100%;margin-top:.2em}
+#dashboard[data-page=compensations] [data-reset-ticket] .ap-btn:focus-visible{outline:2px solid #ffb878;outline-offset:2px}
+
+#dashboard[data-page=compensations] .ap-scroll [data-reset-ticket] .ap-sub{display:block;color:#bfcee1;line-height:1.7;margin-block:.3em 0}
+#dashboard[data-page=compensations] .ap-scroll [data-reset-ticket] .ap-badge{align-self:flex-start;padding:.3em .9em;border-radius:20px;line-height:1.6}
+#dashboard[data-page=compensations] .ap-scroll [data-reset-ticket] .ap-check{flex-direction:row;justify-content:start}
+#dashboard[data-page=compensations] .ap-scroll [data-reset-ticket] .ap-check input[type=checkbox]{appearance:auto;min-width:19px;min-height:19px;order:0;margin-inline:0;cursor:pointer}
+#dashboard[data-page=compensations] .ap-scroll [data-reset-ticket] .ap-review-order{display:block;margin:0;padding:.1em 0;line-height:1.6}
+#dashboard[data-page=compensations] .ap-scroll [data-reset-ticket] .ap-review-order:hover{color:#ffb673}
+
+/* The panel can also render outside the inventory table after a filtered lookup. */
+@media(max-width:680px){
+ #dashboard .ap-seat-list:has(.ap-seat-support){grid-template-columns:minmax(0,1fr)}
+}
+#dashboard .ap-seat-entry:has(.ap-seat-support) .ap-seat-time time{max-width:100%;white-space:normal;direction:ltr}
+#dashboard .ap-seat-entry .ap-cancel-seat{margin-block:.08em .28em}
+#dashboard .ap-seat-entry .ap-cancel-seat .ap-icon{flex-shrink:0}
+#dashboard .ap-seat-entry .ap-seat-support .ap-grant-code{width:100%;min-height:44px}
+#dashboard .ap-seat-entry .ap-seat-support .ap-help-link :is(button,a){min-height:46px;line-height:1.5}
+
+#dashboard[data-page=compensations] [data-reset-ticket] [hidden]{display:none!important}
+#dashboard [data-reset-ticket] .ap-reject-note{display:grid;width:100%;gap:.6em;padding:.7em;border:1px solid #76434b;border-radius:12px;background:#281e2a}
+#dashboard [data-reset-ticket] .ap-reject-note label{display:grid;gap:.4em;color:#ffc5c1;font-weight:700}
+#dashboard [data-reset-ticket] .ap-reject-note textarea{display:block;width:100%;box-sizing:border-box;min-height:76px;resize:vertical;font:inherit;font-size:.94em}

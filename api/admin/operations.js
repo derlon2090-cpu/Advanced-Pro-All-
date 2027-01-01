@@ -743,6 +743,7 @@ export default async function handler(request, response) {
         delete order.login_grant_until;
         delete order.login_grant_used_at;
         delete order.otp_last_delivery_at;
+        delete order.seat_receipt;
         delete order.portal_access;
         delete order.otp_confirmed_at;
       }

@@ -994,8 +994,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
-    import { mountLoginRecord } from '/lib/proof-client.js?v=20270101-receipt2';
-    import { mountOtp } from '/lib/otp-client.js?v=20270101-seat-view';
+    import { mountLoginRecord } from '/lib/proof-client.js?v=20270101-confirmed';
+    import { mountOtp } from '/lib/otp-client.js?v=20270101-confirmed';
     import { watchSeatUpdates } from '/lib/seat-updates-client.js';
     import { mountDeviceContext, currentViewingPlatform } from '/lib/crunchyroll-context.js?v=20261231-platform';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
@@ -1346,7 +1346,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
     function updatePortalSteps() {
       const otp=document.querySelector('[data-otp-panel]');
       const finished=['receipt','login_confirmed'].includes(otp.dataset.state);
-      $('stepOtp').querySelector('.step-label').textContent=finished?'تم التأكيد • وصول الكود':'استلام كود الدخول';
+      $('stepOtp').querySelector('.step-label').textContent=finished?'تم تأكيد الاستلام':otp.dataset.state==='revealed'?'تم تأكيد الكود':'استلام كود الدخول';
       const current=finished?4:!vaultConfirmedAt?1:!deviceChoiceConfirmed?2:3;
       document.querySelectorAll('.details-columns > .card,.details-columns > .otp-column').forEach((card,i)=>{
         card.classList.toggle('is-current',i+1===current);
@@ -1492,6 +1492,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
         stopOtp();
         const panel=document.querySelector('[data-otp-panel]');
         panel.hidden=true;
+        if(seat.step3.status==='revealed'&&seat.step3.otp_delivered_at)panel.dataset.state='revealed';
         const clear=mountLoginRecord(panel.parentElement,token,seat.step3,status=>{
           panel.dataset.state=status;
           updatePortalSteps();

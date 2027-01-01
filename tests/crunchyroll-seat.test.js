@@ -253,7 +253,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await pg.exec(migration.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     const budget=await readFile(new URL('20261231120000_otp_poll_budget.sql',migrations),'utf8');
     for(let i=0;i<2;i++)await pg.exec(budget.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
-    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql','20270101180000_on_demand_imap.sql']){
+    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql','20270101180000_on_demand_imap.sql','20270101193000_verified_receipt_window.sql']){
       const sql=await readFile(new URL(file,migrations),'utf8');
       for(let i=0;i<2;i++)await pg.exec(sql.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     }
@@ -326,11 +326,11 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       assert.equal((await api('restore-otp')).body.status,'waiting');
       assert.equal(imapFixture.claims,0);
     });
-    await t.test('25s grace requires independent proof, a unique receipt, a matching device and country, and no competing seat',async()=>{
+    await t.test('20s grace requires independent proof, a unique receipt, a matching device and country, and no competing seat',async()=>{
       for(const mode of ['verified','contested','already_linked','wrong_proof','wrong_country','wrong_device','missing','late']){
         await pg.exec('savepoint early');
         const event=mail('iOS');
-        const seconds=mode==='late'?26:25;
+        const seconds=mode==='late'?21:20;
         event.received_at=(await pg.query("select (started_at-make_interval(secs=>$1))::text stamp from otp_sessions where order_id=$2",[seconds,orderId])).rows[0].stamp;
         await pg.exec("update device_access_events set observed_family='apple',country_code='SA' where decision='session_intent'");
         await pg.query("update device_access_events set vault_opened_at=$1::timestamptz-interval '1 second' where decision='vault_opened'",[event.received_at]);

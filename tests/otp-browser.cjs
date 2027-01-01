@@ -194,6 +194,7 @@ await page.waitForSelector('[data-value]:visible');
 assert.equal(await page.textContent('[data-value]'),'012 345');
 assert.equal(await page.locator('#accountPassword').count(),0);
 await capture('revealed');
+assert.equal(await page.textContent('[data-otp-panel] [data-badge]'),'تم تأكيد الكود');
 await reopen('updated');
 await page.waitForFunction(()=>document.querySelector('[data-value]').textContent==='987 654');
 assert.ok(await page.isVisible('[data-updated]'));
@@ -250,6 +251,8 @@ await page.waitForSelector('[data-state="receipt"] [data-download-proof]:visible
 page.off('request',observe);
 assert.deepEqual(afterDelivery,[]);
 assert.match(await page.innerText('[data-otp-panel]'),/تم استلام الكود/);
+assert.equal(await page.textContent('[data-otp-panel] [data-badge]'),'تم تأكيد الاستلام');
+assert.equal(await page.textContent('#stepOtp .step-label'),'تم تأكيد الاستلام');
 assert.doesNotMatch(await page.innerText('[data-otp-panel]'),/تحديث حالة الدخول|إشعار كرانشي|تأكيد وصول الكود والدخول/);
 assert.equal(await page.textContent('[data-value]'),'');
 assert.equal(await page.isVisible('[data-request]'),false);

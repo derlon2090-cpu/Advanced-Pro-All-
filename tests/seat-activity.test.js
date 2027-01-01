@@ -117,3 +117,16 @@ test('opening another seat prevents a delayed report from replacing the new orde
   assert.match(body.innerHTML,/#002/);
   assert.doesNotMatch(body.innerHTML,/#001/);
 });
+
+test('a confirmed receipt is scoped to the current assignment and preserves delivery and expiry times',()=>{
+  const receipt={account_id:'parent',otp_delivered_at:at,otp_expires_at:'2025-12-31T21:07:09Z'};
+  const target={...seat,email_account_id:'parent'};
+  const snapshot={...order,seat_receipt:[receipt]};
+  const activity=seatActivity(target,snapshot,{});
+  assert.equal(Date.parse(activity.delivered_at),Date.parse(at));
+  assert.equal(Date.parse(activity.code_expires_at),Date.parse(receipt.otp_expires_at));
+  assert.equal(activity.confirmed_at,null);
+  assert.ok(seatReportRows(activity,true).some(([label])=>label==='تم تأكيد الاستلام'));
+  assert.equal(seatActivity({...target,email_account_id:'other'},snapshot,{}).delivered_at,null);
+  assert.equal(seatActivity({...target,assigned_at:'2026-01-01T00:00:00Z'},snapshot,{}).delivered_at,null);
+});
