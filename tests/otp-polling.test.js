@@ -70,6 +70,12 @@ test('T=0 uses a valid code from Supabase without a second poll, and copies only
   assert.deepEqual(p.copied,[]);
   p.find('[data-copy-code]').onclick({currentTarget:p.find('[data-copy-code]')});
   assert.deepEqual(p.copied,['123456']);
+  const pressCopy=()=>p.find('[data-copy-code]').onclick({currentTarget:p.find('[data-copy-code]')});
+  await p.advance(89999);pressCopy();
+  assert.deepEqual(p.copied,['123456','123456']);
+  await p.advance(1);pressCopy();
+  assert.deepEqual(p.copied,['123456','123456']);
+  assert.deepEqual(p.requests,[0]);assert.deepEqual(p.calls,[]);
 });
 test('DB snapshot gates first-hit, burst, calm, delivered and expired polls',()=>{
   const start=Date.now(), at=ms=>new Date(start+ms).toISOString();

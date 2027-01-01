@@ -1318,13 +1318,18 @@ document.addEventListener('DOMContentLoaded',function(){
       openModal('إدارة دخول كرانشي · #'+esc(summary.order_number),
         '<div class="ap-form"><p class="wide">رابط خاص بهذا الطلب، صالح لخمس دقائق ويُفتح من الجهاز الموثّق. إرسال الصورة لا يفتح محاولة دخول.</p>'+
         '<button type="button" id="copyLogoutLink" class="ap-btn primary wide">نسخ رابط بلاغ الخروج والتعويض</button><div id="logoutResult" class="wide" role="status"></div>'+
-        (owner&&(summary.primary_login_used||summary.otp_last_delivery_at)?
+        (owner?'<button type="button" id="goToSeatReset" class="ap-btn wide">عرض تصفير الكود في الحسابات الأم</button>':'')+
+        (owner&&summary.primary_login_used?
         '<label class="ap-field wide">ملاحظات الفحص<input class="ap-input" id="loginReason" maxlength="250" placeholder="سبب الإجراء بعد فحص الحساب والجلسات"></label>'+
         '<label class="ap-field wide">وقت الخروج إن عُرف (بتوقيت جهازك)<input class="ap-input" id="logoutTime" type="datetime-local" step="1"></label>'+
         '<label class="ap-check wide"><input id="sessionsChecked" type="checkbox"> تحققت يدويًا من الحساب والمقعد والجلسات</label>'+
-        (summary.primary_login_used?'<button type="button" id="markLogout" class="ap-btn">تسجيل الخروج يدويًا</button>':'<small class="wide">استلم العميل الرمز. يمكن فتح محاولة أخرى بعد انتهاء صلاحية الرمز وفحص الجلسات.</small>')+
-        '<button type="button" id="grantLogin" class="ap-btn primary">فتح محاولة واحدة لمدة 24 ساعة</button>'+
-        '<small class="wide">يُستهلك الإذن عند فتح نافذة الرمز. لا يلزم تسجيل وقت خروج إذا كان مجهولًا.</small>':'')+'</div>');
+        '<button type="button" id="markLogout" class="ap-btn">تسجيل الخروج يدويًا</button>'+
+        '<small class="wide">تسجيل الخروج لا يفتح محاولة. اعتمد البلاغ ثم أكّد التصفير من مقعد العميل.</small>':'')+'</div>');
+      const jump=document.getElementById('goToSeatReset');
+      if(jump)jump.onclick=()=>{
+        closeModal();state.accountFocusId='';
+        focusSupportRecord('accounts','[data-support-order="'+id+'"] [data-help-grant]');
+      };
       const result=document.getElementById('logoutResult');
       document.getElementById('copyLogoutLink').onclick=async function(){
         this.disabled=true;
@@ -1333,16 +1338,15 @@ document.addEventListener('DOMContentLoaded',function(){
           catch{const field=document.createElement('input');field.readOnly=true;field.value=data.url;field.className='ap-input';result.replaceChildren(field);field.select()}
         }catch(e){result.textContent=e.message}finally{this.disabled=false}
       };
-      for(const [key,action] of [['markLogout','manual_logout'],['grantLogin','grant_login']]){
-        const control=document.getElementById(key);if(!control)continue;
+      const control=document.getElementById('markLogout');
+      if(control){
         control.onclick=async()=>{
           const reason=document.getElementById('loginReason').value.trim(),checked=document.getElementById('sessionsChecked').checked;
           const time=document.getElementById('logoutTime').value;
           if(!checked||reason.length<6){result.textContent='أكّد الفحص واكتب سببًا من ستة أحرف على الأقل.';return}
-          if(action==='grant_login'&&!confirm('فتح محاولة دخول واحدة للطلب #'+summary.order_number+'؟'))return;
           control.disabled=true;
-          try{await submit({action,checked,reason,logout_at:action==='manual_logout'&&time?new Date(time).toISOString():null});
-            result.textContent=action==='manual_logout'?'تم توثيق فحص الخروج.':'فُتحت محاولة واحدة في الخطوة الثالثة.';
+          try{await submit({action:'manual_logout',checked,reason,logout_at:time?new Date(time).toISOString():null});
+            result.textContent='تم توثيق فحص الخروج.';
           }catch(e){result.textContent=e.message;control.disabled=false}
         };
       }
@@ -1881,7 +1885,7 @@ document.addEventListener('DOMContentLoaded',function(){
     if(filter==='stable'){renderStableSubscriptions(p,orders,rows);return}
     if(filter==='open')rows=rows.filter(ticket=>ticket.status==='submitted');
     if(filter==='closed')rows=rows.filter(ticket=>['approved','rejected'].includes(ticket.status));
-    const resetCount=rows.filter(ticket=>ticket.ticket_category==='otp_device_reset'&&ticket.reset_status==='pending_admin').length;
+    const resetCount=rows.filter(ticket=>ticket.legacy_logout||(ticket.ticket_category==='otp_device_reset'&&ticket.reset_status==='pending_admin')).length;
     rows.forEach(function(r){if(r.evidence_image_hash)hashCounts[r.evidence_image_hash]=(hashCounts[r.evidence_image_hash]||0)+1});
     p.innerHTML='<div class="ap-section-head"><div><h2>طلبات التعويض</h2><p>التعويضات الآلية والطلبات المحولة إلزاميًا للمراجعة البشرية مع صورة الإثبات.</p></div></div><div class="ap-card ap-quick-reply-card"><h3>قوالب الرد السريع</h3><div class="ap-quick-reply-chips"><button class="ap-btn small" data-quick-reply="تم تحديث كلمة مرور الحساب، يرجى الدخول من بوابة الخدمة والنسخ مجددًا ✓">تم تحديث كلمة المرور</button><button class="ap-btn small" data-quick-reply="يرجى إرفاق لقطة شاشة كاملة توضح البريد الإلكتروني الظاهر في الرسالة">طلب لقطة كاملة</button><button class="ap-btn small" data-quick-reply="تم اعتماد التعويض وتسليم حساب بديل جديد في بطاقتك أعلى الصفحة ✓">تم اعتماد التعويض</button></div><textarea id="apQuickReplyDraft" class="ap-textarea ap-quick-draft" placeholder="اختر ردًا جاهزًا لإدراجه هنا…"></textarea></div><div class="ap-scroll"><table class="ap-table"><thead><tr><th>الطلب والعميل</th><th>المشكلة والإثبات</th><th>المسار</th><th>السجل التراكمي</th><th>الحالة والقرار</th><th>التاريخ</th></tr></thead><tbody>'+((rows.map(function(r){
       var o=orders.find(function(x){return x.id===r.order_id})||{id:r.order_id,customer_reputation:r.customer_reputation},duplicate=r.evidence_image_hash&&hashCounts[r.evidence_image_hash]>1,actions=r.status==='submitted'?'<div class="ap-row-actions"><button class="ap-btn small primary" data-comp-decision="approve" data-comp-id="'+r.id+'">اعتماد وتعويض فوري</button><button class="ap-btn small danger" data-comp-decision="reject" data-comp-id="'+r.id+'">رفض مع تسجيل مخالفة</button></div>':'';
@@ -1891,23 +1895,55 @@ document.addEventListener('DOMContentLoaded',function(){
       const noImage=r.evidence_image_hash&&['approved','rejected'].includes(r.status)
         ? '<span class="ap-sub">الصورة غير متاحة · بصمة الإثبات محفوظة</span>'
         : '<span class="ap-sub">لا توجد صورة</span>';
-      if(r.ticket_category==='otp_device_reset'){
-        var proof='/api/admin/operations?_route=otp-reset-proof&id='+encodeURIComponent(r.id),pending=r.reset_status==='pending_admin';
-        const phase=r.seat_state||({pending_admin:'pending',approved_ready:'accepted'}[r.reset_status]||r.reset_status);
+      if(r.ticket_category==='otp_device_reset'||r.legacy_logout){
+        var proof='/api/admin/operations?_route=otp-reset-proof&id='+encodeURIComponent(r.id),pending=r.reset_status==='pending_admin'||(r.legacy_logout&&r.status==='submitted');
+        const phase=r.legacy_logout?'pending':r.seat_state||({pending_admin:'pending',approved_ready:'accepted'}[r.reset_status]||r.reset_status);
         const label=({pending:'بانتظار المراجعة',accepted:'مقبول · بانتظار التفعيل',opened:'استقبال الكود مفعّل',consumed:'استُخدمت المحاولة',expired:'انتهت الصلاحية',rejected:'مرفوض',previous:'تغيّر الحجز'})[phase]||'مغلق';
         return '<tr data-reset-ticket="'+esc(r.id)+'"><td><button class="ap-review-order" data-comp-order="'+esc(r.order_id)+'">#'+esc(o.order_number||'—')+' · '+esc(customer(o))+'</button><span class="ap-sub">تعويض تسجيل الخروج</span></td>'+
-          '<td><b>إثبات الخروج</b>'+imageFlag+(r.proof_image_mime?'<img class="ap-evidence" loading="lazy" src="'+proof+'" alt="إثبات خروج الطلب '+esc(o.order_number)+'" data-evidence><div class="ap-row-actions"><a class="ap-btn small" href="'+proof+'&download=1">تنزيل الصورة</a><a class="ap-btn small" href="'+proof+'" target="_blank" rel="noopener">فتح الصورة</a></div>':noImage)+'</td>'+
+          '<td><b>إثبات الخروج</b>'+imageFlag+(r.legacy_logout&&r.evidence_image_url?'<img class="ap-evidence" loading="lazy" src="'+esc(r.evidence_image_url)+'" alt="إثبات الخروج" data-evidence>':r.proof_image_mime?'<img class="ap-evidence" loading="lazy" src="'+proof+'" alt="إثبات خروج الطلب '+esc(o.order_number)+'" data-evidence><div class="ap-row-actions"><a class="ap-btn small" href="'+proof+'&download=1">تنزيل الصورة</a><a class="ap-btn small" href="'+proof+'" target="_blank" rel="noopener">فتح الصورة</a></div>':noImage)+'</td>'+
           '<td><span class="ap-badge orange">تصفير الكود</span><span class="ap-sub">'+esc(r.normalized_device_label||r.raw_device_name)+' · '+esc(r.normalized_os_version||r.raw_os_version)+'</span><span class="ap-sub">'+esc(r.customer_note||'')+'</span></td>'+
           '<td>الجهاز المعتمد '+esc(viewingDevice(o))+(r.whatsapp_phone?'<span class="ap-sub">واتساب '+esc(r.whatsapp_phone)+'</span>':'')+'<span class="ap-sub">جوال الطلب '+esc(o.customer_phone||'—')+'</span></td>'+
           '<td><span class="ap-badge '+(['accepted','opened'].includes(phase)?'good':phase==='rejected'?'bad':'orange')+'">'+esc(label)+'</span>'+
-          (pending&&r.can_review?'<label class="ap-check"><input type="checkbox" data-otp-removed="'+r.id+'"> راجعت إثبات الخروج وأزلت جلسة الجهاز السابق من كرانشي رول</label><div class="ap-row-actions"><button class="ap-btn small primary" data-otp-decision="approve" data-otp-id="'+r.id+'" disabled>قبول التعويض</button><button class="ap-btn small danger" data-otp-decision="reject" data-otp-id="'+r.id+'">رفض الطلب</button></div>':'')+
+          (pending&&r.can_review?
+            (r.can_approve?'<label class="ap-check"><input type="checkbox" data-otp-removed="'+esc(r.id)+'"> راجعت إثبات الخروج وأزلت جلسة الجهاز السابق من كرانشي رول</label><small class="ap-sub">الاعتماد يفعّل زر التصفير في مقعد العميل. يلزم تأكيد منفصل.</small>':
+              '<small class="ap-sub">'+(o.status==='expired'||Date.parse(o.expires_at)<=Date.now()?'انتهى الاشتراك. لا يوجد مقعد سارٍ لتصفير الكود.':r.legacy_logout?'بلاغ سابق غير مرتبط بمقعد. أرسل رابط المقعد الحالي للعميل.':'تعذّر الاعتماد. تحقّق من صلاحية المقعد وإثبات الخروج وربط الجهاز.')+'</small>')+
+            '<div class="ap-row-actions"><button type="button" class="ap-btn small primary" data-otp-decision="approve" data-otp-id="'+esc(r.id)+'" data-order-id="'+esc(r.order_id)+'" disabled>اعتماد</button>'+
+            '<button type="button" class="ap-btn small danger" data-otp-decision="reject" data-otp-id="'+esc(r.id)+'">رفض</button></div>':'')+
           (r.seat_state?'<button type="button" class="ap-btn small ap-go-seat" data-return-seat="'+esc(r.order_id)+'">'+(phase==='accepted'?'الانتقال لتصفير الكود':'عرض المقعد')+'</button>':'')+'</td><td>'+saudiStamp(r.created_at)+'</td></tr>';
       }
       return '<tr><td><button class="ap-review-order" data-comp-order="'+esc(r.order_id)+'">#'+esc(o.order_number||'—')+' · '+esc(customer(o))+'</button><span class="ap-sub">'+esc(o.product_name||o.service_type||'')+'</span>'+reputationBadge(o)+'</td><td><b>المشكلة</b> · '+esc(reasonLabels[r.reason]||r.reason)+'<span class="ap-sub">'+esc(r.customer_note||'بلا ملاحظة')+'</span>'+(imageFlag||(duplicate?'<span class="ap-badge bad">Duplicate Image Hash</span>':''))+(r.evidence_image_url?'<img class="ap-evidence" src="'+esc(r.evidence_image_url)+'" alt="صورة إثبات التعويض" data-evidence>':noImage)+'</td><td><span class="ap-badge '+(r.review_mode==='auto_approved'?'good':'bad')+'">'+(r.review_mode==='auto_approved'?'تعويض آلي':'مراجعة بشرية إلزامية')+'</span></td><td>'+Number(r.cumulative_orders||1)+' طلبات • '+Number(r.cumulative_strikes||0)+' مخالفات<span class="ap-sub">'+Number(r.cumulative_compensations||0)+' تعويضات سابقة</span><span class="ap-sub">الجهاز · '+esc(viewingDevice(o))+'</span></td><td><span class="ap-badge '+(r.status==='approved'?'good':r.status==='rejected'?'bad':'orange')+'">'+(r.status==='approved'?'مكتمل':r.status==='rejected'?'مرفوض':'بانتظار المراجعة')+'</span>'+(r.decision_reason?'<span class="ap-sub">السبب: '+esc(r.decision_reason)+'</span>':'')+'<div class="ap-row-actions"><button class="ap-btn" data-comp-order="'+esc(r.order_id)+'">عرض كامل تفاصيل الطلب</button></div>'+actions+'</td><td>'+saudiStamp(r.created_at)+'</td></tr>'
     }).join(''))||'<tr><td colspan="6" class="ap-empty">لا توجد طلبات تعويض بعد.</td></tr>')+'</tbody></table></div>';
     p.dataset.pendingResets=String(resetCount);
     p.querySelectorAll('[data-otp-removed]').forEach(function(c){c.onchange=function(){p.querySelector('[data-otp-decision="approve"][data-otp-id="'+c.dataset.otpRemoved+'"]').disabled=!c.checked}});
-    p.querySelectorAll('[data-otp-decision]').forEach(function(b){b.onclick=async function(){var approve=b.dataset.otpDecision==='approve',reason=approve?'':prompt('سبب الرفض الذي سيظهر للعميل:');if(!approve&&(!reason||reason.trim().length<3))return;b.disabled=true;try{await api('/api/admin/operations?_route=otp-reset-decision&id='+encodeURIComponent(b.dataset.otpId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision:b.dataset.otpDecision,confirmed_removed:approve,reason:reason||''})});toast(approve?'تم قبول التعويض. انتقل إلى المقعد لتفعيل استقبال الكود.':'تم رفض طلب التعويض.');await reloadData()}catch(e){toast(e.message,true);b.disabled=false}}});
+    p.querySelectorAll('[data-otp-decision]').forEach(button=>button.onclick=async()=>{
+      const row=button.closest('[data-reset-ticket]'),approve=button.dataset.otpDecision==='approve';
+      const check=row.querySelector('[data-otp-removed]');
+      if(button.disabled||row.dataset.saving||(approve&&!check?.checked))return;
+      const reason=approve?'':prompt('سبب رفض بلاغ الخروج');
+      if(reason==null)return;
+      if(!approve&&reason.trim().length<3){toast('اكتب سبب الرفض في ثلاث خانات على الأقل.',true);return}
+      row.dataset.saving='true';
+      row.querySelectorAll('input,button').forEach(el=>el.disabled=true);
+      let saved=false;
+      try{
+        const result=await api('/api/admin/operations?_route=otp-reset-decision&id='+encodeURIComponent(button.dataset.otpId),{
+          method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({decision:button.dataset.otpDecision,confirmed_removed:approve,reason:reason.trim()})
+        });
+        saved=true;
+        if(approve&&(result.status!=='approved_ready'||result.orderId!==button.dataset.orderId))throw Error();
+        state.accountFocusId='';
+        await reloadData();
+        if(approve){
+          toast('تم الاعتماد. اضغط «تصفير الكود» في المقعد المحدد ثم أكّد الإجراء.');
+          focusSupportRecord('accounts','[data-support-order="'+result.orderId+'"][data-support-ticket="'+button.dataset.otpId+'"] [data-help-grant]');
+        }else toast('رُفض بلاغ الخروج دون تغيير المقعد أو صلاحية الكود.');
+      }catch(error){
+        if(saved){toast('تم حفظ القرار. حدّث اللوحة لعرض الحالة الجديدة.',true);return}
+        toast(error.message,true);delete row.dataset.saving;
+        row.querySelectorAll('input,button').forEach(el=>el.disabled=el.dataset.otpDecision==='approve'&&!check?.checked);
+      }
+    });
     p.querySelectorAll('[data-return-seat]').forEach(button=>button.onclick=()=>{
       state.accountFocusId='';
       focusSupportRecord('accounts','[data-support-order="'+button.dataset.returnSeat+'"]');
@@ -3317,26 +3353,26 @@ document.addEventListener('DOMContentLoaded',function(){
     const at=Date.parse(value);
     return Number.isFinite(at)?'<time dir="ltr" datetime="'+esc(value)+'">'+seatClock.format(at)+'</time>':'لا يوجد سجل';
   }
-  function supportPanel(assignment,index){
+  function supportPanel(assignment,index,exclusive=false){
     const info=assignment.support;
     if(!info)return '';
     const order=assignment.orders;
     const phase=info.state,submitted=!!info.ticketId;
-    const names={pending:'بانتظار المراجعة',accepted:'مقبول · بانتظار التفعيل',opened:'استقبال الكود مفعّل',consumed:'استُخدمت الصلاحية',expired:'انتهت الصلاحية',rejected:'طلب مرفوض',previous:'تغيّر الحجز',blocked:'قيد التحقق'};
+    const names={read_error:'تعذّر تحميل التعويضات. حدّث اللوحة.',unavailable:'المقعد غير متاح للتصفير',pending:'بانتظار المراجعة',accepted:'معتمد · بانتظار تأكيد التصفير',opened:'استقبال الكود مفعّل',consumed:'استُخدمت الصلاحية',expired:'انتهت الصلاحية',rejected:'طلب مرفوض',previous:'تغيّر الحجز',blocked:'قيد التحقق'};
     const canGrant=info.canGrant&&info.owner&&Date.parse(info.until)>Date.now();
-    const direct=info.owner&&info.canManage&&phase==='none';
-    const hint=direct?'بعد التحقق من الجهاز والجلسات':phase==='none'?'يتاح بعد قبول طلب التعويض':
+    const hint=phase==='none'?'يتفعّل بعد اعتماد بلاغ الخروج':
       phase==='accepted'&&!info.owner?'التفعيل متاح للمالك فقط':
-      phase==='accepted'&&!info.eligible?'يلزم تأكيد الدخول الأول':
-      phase==='accepted'&&canGrant?'استقبال كود واحد على الجهاز المعتمد':
-      phase==='opened'?'متاح للعميل حتى '+new Date(info.until).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',dateStyle:'short',timeStyle:'short'}):
+      phase==='accepted'&&!info.eligible?'تحقّق من حالة الطلب والجهاز':
+      phase==='accepted'&&canGrant?'معتمد · اضغط للتأكيد على هذا المقعد':
+      phase==='opened'&&!info.until?'بانتظار استلام الكود الأول':phase==='opened'?'متاح للعميل حتى '+new Date(info.until).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',dateStyle:'short',timeStyle:'short'}):
       names[phase]||'غير متاح';
-    return '<div class="ap-seat-support" data-support-index="'+index+'" data-support-phase="'+esc(phase)+'" data-support-order="'+esc(order.id)+'">'+
+    return '<div class="ap-seat-support" data-support-index="'+index+'" data-support-phase="'+esc(phase)+'" data-support-order="'+esc(order.id)+'" data-support-ticket="'+esc(info.ticketId||'')+'">'+
       (submitted?'<button type="button" class="ap-help-review" data-help-review>'+icon('ticket')+'<span>تم إرسال طلب تعويض<small>'+esc(names[phase]||'مراجعة الطلب')+'</small></span>'+icon('external-link')+'</button>':
         info.link?'<div class="ap-help-link"><button type="button" data-help-copy>'+icon('copy')+' نسخ رابط التعويض</button><a href="'+esc(info.link)+'" target="_blank" rel="noopener noreferrer" aria-label="فتح رابط التعويض للطلب '+esc(order.order_number)+'">'+icon('external-link')+'</a></div>':
         '<span class="ap-sub">رابط التعويض غير متاح حاليًا</span>')+
-      (!info.owner?'':'<button type="button" class="ap-grant-code" data-help-grant '+(canGrant||direct?'':'disabled')+'>'+icon(canGrant?'refresh-cw':phase==='opened'?'circle-check':'lock-keyhole')+
-       (phase==='opened'?'تم فتح استقبال الكود':phase==='consumed'?'استُخدمت صلاحية الكود':'تصفير الكود')+'</button><small>'+esc(hint)+'</small>')+'</div>';
+      (exclusive?'':'<div class="ap-seat-reset" data-seat-reset="'+index+'"></div>')+
+      (!info.owner?'':'<button type="button" class="ap-grant-code" data-help-grant '+(canGrant?'':'disabled')+'>'+icon(canGrant?'refresh-cw':phase==='opened'?'circle-check':'lock-keyhole')+
+       'تصفير الكود'+'</button><small>'+esc(hint)+'</small>')+'</div>';
   }
   function focusSupportRecord(tab,selector){
     state.compensationFilter='all';
@@ -3346,6 +3382,7 @@ document.addEventListener('DOMContentLoaded',function(){
       if(state.tab!==tab)return;
       const el=document.querySelector(selector);
       if(!el){if(++tries<16)setTimeout(show,100);else toast('تعذر تحديد السجل. حدّث اللوحة.',true);return}
+      if(el.matches('[data-help-grant]')&&!el.disabled)el.focus({preventScroll:true});
       el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('ap-support-focus');
       setTimeout(()=>el.classList.remove('ap-support-focus'),3200);
     };
@@ -3366,12 +3403,12 @@ document.addEventListener('DOMContentLoaded',function(){
     if(!grant)return;
     grant.onclick=()=>{
       if(grant.disabled)return;
-      if(info.owner&&info.canManage&&info.state==='none')return loginTools(o.id,grant);
       if(!info.canGrant)return;
+      if(Date.parse(info.until)<=Date.now()){grant.disabled=true;toast('انتهت صلاحية الاعتماد. حدّث اللوحة.',true);return}
       openModal('تصفير كود الطلب #'+esc(o.order_number),
-        '<form class="ap-form ap-grant-form" id="apSeatGrant"><p class="ap-note wide">المقعد <bdi dir="ltr">'+Number(seat.profile_number)+' P</bdi> · يُسمح باستقبال كود واحد على الجهاز المعتمد ضمن صلاحية الموافقة. تبدأ مهلة الدقيقتين عندما يفتح العميل النافذة. يبقى المقعد والاشتراك كما هما.</p>'+
+        '<form class="ap-form ap-grant-form" id="apSeatGrant"><p class="ap-note wide">'+(o.requested_account_mode!=='private'&&seat.profile_number?'المقعد <bdi dir="ltr">'+Number(seat.profile_number)+' P</bdi>':'الحساب الخاص')+' · '+(info.initial?'لم يُسجّل تسليم سابق. سيُصفّر عدّاد الانتظار فقط مع بقاء حق العميل في أول كود.':'يُسمح باستقبال كود واحد على الجهاز المعتمد ضمن صلاحية الموافقة.')+' تبدأ مهلة الدقيقتين عندما يفتح العميل النافذة. يبقى المقعد والاشتراك كما هما.</p>'+
         '<label class="ap-check wide"><input type="checkbox" required name="confirmed"> راجعت إثبات الخروج ورقم الطلب وأريد تفعيل الصلاحية.</label>'+
-        '<button class="ap-btn primary" type="submit" disabled>تأكيد فتح استقبال الكود</button><button class="ap-btn" type="button">إلغاء</button><small class="wide" role="alert"></small></form>');
+        '<button class="ap-btn primary" type="submit" disabled>تأكيد تصفير الكود</button><button class="ap-btn" type="button">إلغاء</button><small class="wide" role="alert"></small></form>');
       const form=document.getElementById('apSeatGrant'),confirm=form.querySelector('[type=submit]');
       form.querySelector('[type=button]').onclick=closeModal;
       form.elements.confirmed.onchange=()=>{confirm.disabled=!form.elements.confirmed.checked};
@@ -3383,7 +3420,9 @@ document.addEventListener('DOMContentLoaded',function(){
             body:JSON.stringify({orderId:o.id,assignmentId:seat.id,ticketId:info.ticketId,confirmed:true})});
           if(!result.ok)throw Error('تعذّر حفظ الصلاحية.');
           if(form.isConnected)closeModal();
-          toast('تم فتح استقبال كود واحد للطلب #'+o.order_number);grant.disabled=true;await reloadData();
+          grant.disabled=true;
+          toast((result.initial?'صُفّر الانتظار لاستلام أول كود للطلب #':'تم فتح استقبال كود واحد للطلب #')+o.order_number);
+          try{await reloadData()}catch{toast('تم التصفير. حدّث اللوحة لعرض الحالة.',true)}
         }catch(error){form.querySelector('[role=alert]').textContent=error.message;form.elements.confirmed.disabled=false;form.elements.confirmed.checked=false}
       };
     };
@@ -3402,8 +3441,8 @@ document.addEventListener('DOMContentLoaded',function(){
       '<div class="ap-seat-device">'+esc(viewingDevice(o))+'</div>'+
       '<div class="ap-seat-time">آخر دخول للبوابة '+seatStamp(s.portal_at)+'</div>'+
       (streaming?'<div class="ap-seat-time">'+(confirmed?'<span class="ap-code-ok">تم التأكيد</span> '+source+' '+seatStamp(confirmed):'تأكيد دخول كرانشي رول <span>لم يصل تأكيد</span>')+'</div>':'')+
-      (resetIndex!=null&&mode==='active'?supportPanel(assignment,resetIndex):'')+
-      (resetIndex!=null?'<div class="ap-seat-reset" data-seat-reset="'+resetIndex+'"></div>':'')+'</div>';
+      (resetIndex!=null&&mode==='active'&&assignment.support?supportPanel(assignment,resetIndex,exclusive):
+      resetIndex!=null&&!exclusive?'<div class="ap-seat-reset" data-seat-reset="'+resetIndex+'"></div>':'')+'</div>';
   }
   function renderSeatList(cell,account,assignments){
     const streaming=account.service_type==='crunchyroll',exclusive=account.account_mode==='private',now=Date.now();
@@ -3415,7 +3454,7 @@ document.addEventListener('DOMContentLoaded',function(){
     const held=occupancy({...account,account_assignments:assignments},now);
     const capacity=exclusive?(held?'محجوز بالكامل':'غير مشغول'):'المحجوز <bdi dir="ltr">'+held+' / '+Number(account.max_slots||1)+'</bdi>';
     const card=(seat,index)=>seat.orders?inventorySeat(seat,streaming,exclusive,streaming?seatState(seat,now):'active',
-      profiles&&!account.archived_at&&seat.orders.id&&seat.profile_number?index:null):
+      streaming&&!account.archived_at&&seat.orders.id&&(exclusive||profiles&&seat.profile_number)?index:null):
       '<div class="ap-seat-entry">تعذّر تحميل بيانات الحجز</div>';
     let cards='';
     if(profiles){
@@ -3435,7 +3474,7 @@ document.addEventListener('DOMContentLoaded',function(){
       (waiting.length?'<p class="ap-note ap-warning">حجوزات ملغاة أو مؤرشفة بانتظار تشغيل ترحيل المخزون ('+waiting.length+').</p>':'')+
       (cards?'<div class="ap-seat-list">'+cards+'</div>':'');
     cell.querySelectorAll('[data-seat-report]').forEach(b=>b.onclick=()=>openDossier(b.dataset.seatReport));
-    if(profiles)cell.querySelectorAll('[data-support-index]').forEach(node=>bindSeatSupport(node,seats[Number(node.dataset.supportIndex)]));
+    if(streaming)cell.querySelectorAll('[data-support-index]').forEach(node=>bindSeatSupport(node,seats[Number(node.dataset.supportIndex)]));
     if(profiles)cell.querySelectorAll('[data-seat-reset]').forEach(node=>{
       const seat=seats[Number(node.dataset.seatReset)];
       appendResetButton(node,account,seatResetState({account_assignments:[seat]},now),seat);

@@ -359,3 +359,71 @@ test('inventory lifecycle backfills archives and releases cancellations without 
   const payload=JSON.stringify(encryptPassword('test-fixture'));
   assert.ok((await pg.query(insert,[payload,payload])).rows[0].has_apple);
 });
+
+test('logout approval targets one seat, requires a separate confirmation and never duplicates or replaces the first code',async t=>{
+  const pg=await fixture(t);
+  await account(pg,300);
+  const run=async(sql,args=[])=>(await pg.query(sql,args)).rows[0];
+  const review=async(n,action,seat=null)=> (await run("select review_seat_logout($1,$2,'owner','test reason',$3,$4) as result",[id(n+100),action,id(n),seat])).result;
+  await account(pg,310);
+  await pg.query("update email_accounts set account_mode='private' where id=$1",[id(310)]);
+  for(const n of [301,302,303,304,311]){
+    await order(pg,n,30,'delivered',new Date(Date.now()+86400000*24).toISOString());
+    if(n===311)await pg.query("update orders set requested_account_mode='private',tier_type='private_account' where id=$1",[id(n)]);
+    await pg.query("update orders set device_bind_token_hash=repeat('b',64),empty_window_retries=2 where id=$1",[id(n)]);
+    await pg.query("insert into account_assignments(order_id,email_account_id,customer_expires_at) values($1,$2,now()+interval '24 days')",[id(n),id(n===311?310:300)]);
+    if(n!==301)await pg.query("update orders set primary_login_used=true,otp_confirmed_at=now(),bound_stream_device_type='android',verified_device_fingerprint=device_bind_token_hash,verified_device_os_family='android' where id=$1",[id(n)]);
+    const ticket=await run(`insert into compensation_requests(id,order_id,reason,evidence_image_url,evidence_image_hash,evidence_nonce)
+      values($1,$2,'signed_out','data:image/png;base64,AAAA',$3,$4)
+      returning ticket_category,reset_status,proof_image_mime,old_email_account_id,evidence_nonce`,[id(n+100),id(n),String(n).padStart(64,'0'),'nonce'+n]);
+    assert.equal(ticket.ticket_category,'otp_device_reset');
+    assert.equal(ticket.proof_image_mime,'image/png');
+    assert.equal(ticket.evidence_nonce,'nonce'+n);
+    assert.equal(ticket.old_email_account_id,id(n===311?310:300));
+  }
+  const seat=async n=>(await run('select id from account_assignments where order_id=$1',[id(n)])).id;
+  const entry=n=>run('select login_grant_until,empty_window_retries from orders where id=$1',[id(n)]);
+  assert.equal((await review(303,'reject')).status,'rejected');
+  assert.notEqual((await review(303,'approve')).status,'approved_ready');
+  for(const n of [301,302,304,311]){
+    const active=await seat(n);
+    assert.notEqual((await review(n,'confirm',active)).status,'ok');
+    const approved=await review(n,'approve');
+    assert.equal(approved.status,'approved_ready');
+    assert.equal(approved.assignmentId,active);
+    assert.deepEqual(await entry(n),{login_grant_until:null,empty_window_retries:2});
+    assert.notEqual((await review(n,'confirm',await seat(303))).status,'ok');
+    await pg.query("update orders set device_bind_token_hash=repeat('d',64) where id=$1",[id(n)]);
+    assert.notEqual((await review(n,'confirm',active)).status,'ok');
+    await pg.query("update orders set device_bind_token_hash=repeat('b',64) where id=$1",[id(n)]);
+    assert.deepEqual(await review(n,'confirm',active),{status:'ok',initial:n===301});
+    assert.notEqual((await review(n,'confirm',active)).status,'ok');
+    assert.equal(!!(await entry(n)).login_grant_until,n!==301);
+    assert.equal((await entry(n)).empty_window_retries,0);
+    if(n===311||n===304){
+      const parent=id(n===311?310:300);
+      const request=async(order,binding)=> (await run("select otp_gate('request',$1,$2,$3::jsonb) result",
+        [parent,id(order),JSON.stringify({binding,session_proof_hash:'f'.repeat(64)})])).result;
+      assert.notEqual((await request(n,'different-device')).status,'waiting');
+      assert.notEqual((await request(303,'b'.repeat(64))).status,'waiting');
+      assert.ok((await entry(n)).login_grant_until);
+      const {allow_browser_login}=await run("select allow_browser_login from otp_policy where account_mode=$1",[n===311?'private':'shared']);
+      const binding='b'.repeat(64);
+      const consent={binding,device_binding_hash:binding,allow_browser_login,consent_type:'vault',consent_version:5,
+        consent_text_hash:'c'.repeat(64),session_proof_hash:'f'.repeat(64),observed_family:'android',country:'SA'};
+      const gate=async(action,data={})=>(await run('select otp_gate($1,$2,$3,$4::jsonb) result',[action,parent,id(n),JSON.stringify({...consent,...data})])).result;
+      assert.equal((await gate('consent')).status,'ok');
+      assert.equal((await gate('poll')).status,'ready_primary');
+      const opened=await gate('request');
+      assert.equal(opened.status,'waiting');
+      assert.equal((await entry(n)).login_grant_until,null);
+      assert.equal((await gate('request')).window_started_at,opened.window_started_at);
+      await pg.query("update otp_sessions set expires_at=clock_timestamp()-interval '1 second' where order_id=$1",[id(n)]);
+      assert.notEqual((await gate('request',{reset_confirmed:true})).status,'waiting');
+      assert.notEqual((await review(n,'confirm',active)).status,'ok');
+    }
+    assert.equal((await entry(n)).empty_window_retries,n===304||n===311?1:0);
+    assert.equal(await seat(n),active);
+  }
+  assert.deepEqual(await entry(303),{login_grant_until:null,empty_window_retries:2});
+});

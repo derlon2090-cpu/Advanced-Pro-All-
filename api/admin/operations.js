@@ -328,23 +328,14 @@ export default async function handler(request, response) {
     const id=String(request.query?.id||''),approve=request.body?.decision==='approve',reason=String(request.body?.reason||'').trim();
     if(request.method!=='POST'||admin.email!==primaryAdminEmail()||!uuid(id)||!['approve','reject'].includes(request.body?.decision)||approve&&request.body?.confirmed_removed!==true||!approve&&reason.length<3)
       return response.status(400).json({message:'تحقق من القرار وإزالة الجهاز وسبب الرفض.'});
-    const check=await db('compensation_requests?select=id,order_id,status,reset_status,proof_image_mime,old_email_account_id,created_at,orders(id,service_type,payment_status,expires_at,status,archived_at,salla_status,primary_login_used,reset_login_used,vault_frozen,otp_confirmed_at,proof_verdict,account_assignments(id,assigned_at,status,profile_number,email_account_id,customer_expires_at,released_at,reassigned_at))&ticket_category=eq.otp_device_reset&id=eq.'+id+'&limit=1');
-    if(!check.ok)return response.status(503).json({message:'تعذر التحقق من حجز الطلب.'});
-    const [ticket]=await check.json();
-    if(!ticket||ticket.reset_status!=='pending_admin'||ticket.status!=='submitted')return response.status(409).json({message:'تمت معالجة الطلب مسبقًا.'});
-    const o=ticket.orders,seat=(o?.account_assignments||[]).find(s=>!s.released_at);
-    const support=seat&&supportSummary(seat,o,ticket);
-    if(approve&&(!support?.eligible||support.state!=='pending'||!ticket.proof_image_mime))
-      return response.status(409).json({message:'لا يمكن قبول الطلب قبل ثبوت الدخول الأول على هذا المقعد والتأكد من صلاحيته وصورة الخروج.'});
-    if(!approve&&!support?.eligible){
-      const update=await db('compensation_requests?id=eq.'+id+'&ticket_category=eq.otp_device_reset&status=eq.submitted&reset_status=eq.pending_admin&select=id',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'rejected',reset_status:'rejected',decision_reason:reason.slice(0,500),reviewed_at:new Date().toISOString()})});
-      if(!update.ok||!(await update.json()).length)return response.status(409).json({message:'تعذّر حفظ القرار. حدّث الطلب.'});
-      return response.status(200).json({status:'rejected'});
-    }
-    const resolved=await db('rpc/resolve_otp_reset_request',{method:'POST',body:JSON.stringify({p_id:id,p_approve:approve,p_reason:reason})});
-    if(!resolved.ok)return response.status(503).json({message:'تعذّر حفظ القرار.'});
+    const resolved=await db('rpc/review_seat_logout',{method:'POST',body:JSON.stringify({
+      p_id:id,p_actor:admin.email,p_action:approve?'approve':'reject',p_reason:reason.slice(0,500)
+    })});
+    if(!resolved.ok)return response.status(503).json({message:'تعذّر حفظ القرار. حدّث حالة الطلب قبل إعادة المحاولة.'});
     const result=await resolved.json();
-    if(result.status!==(approve?'approved_ready':'rejected'))return response.status(409).json({message:'لم يُحفظ القرار. راجع حالة طلب التعويض.'});
+    if(result.status!==(approve?'approved_ready':'rejected'))return response.status(409).json({
+      message:result.status==='not_pending'?'تمت معالجة الطلب سابقًا.':'تعذّر اعتماد الطلب. تحقّق من صلاحية المقعد والجهاز وإثبات الخروج.'
+    });
     return response.status(200).json(result);
   }
   if (request.query?._route==='otp-admin') {
@@ -399,7 +390,7 @@ export default async function handler(request, response) {
       const saved=await db('otp_policy?account_mode=eq.'+account_mode,{method:'PATCH',body:JSON.stringify({allow_browser_login})});
       return response.status(saved.ok?200:503).json({ok:saved.ok});
     }
-    if(id&&['manual_logout','grant_login'].includes(action)){
+    if(id&&action==='manual_logout'){
       const reason=clean(request.body.reason,250),logout_at=request.body.logout_at||null;
       if(reason.length<6||request.body.checked!==true||(logout_at&&!Number.isFinite(Date.parse(logout_at))))
         return response.status(400).json({message:'أكّد فحص الحساب وسجّل السبب.'});
@@ -663,10 +654,10 @@ export default async function handler(request, response) {
       db('mail_delivery_logs?select=recipient_address,category,received_at,email_accounts(mailbox_alias)&order=received_at.desc&limit=5'),
       db('stores?select=id&order=created_at.asc&limit=1'),
       dashboardList('orders?archived_at=is.null&select=id,order_number,product_name,service_type,customer_phone,customer_email,reminder_email,reminder_subscribed_at,payment_status,status,created_at,starts_at,expires_at,auto_provisioned_at,provisioning_source,store_id,requested_account_mode,has_warranty,warranty_days,warranty_expires_at,acknowledgment_text,acknowledged_at,tracking_token,renewal_url,renewal_discount_code,renewal_reminder_3d_sent_at,renewal_reminder_1d_sent_at,renewal_reminder_manual_sent_at,security_strikes,cooldown_until,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,crunchyroll_device_permanently_locked,crunchyroll_locked_device_type,crunchyroll_locked_device_label,crunchyroll_locked_device_meta,crunchyroll_tv_reset_count,registered_city_name,registered_country_code,free_resets_remaining,customer_device_resets_used,customers(name),account_assignments(released_at,email_accounts(id,mailbox_alias,account_mode,integrity_status,integrity_alerted_at))&order=created_at.desc,id.desc'),
-      dashboardList('email_accounts?select=id,store_id,created_at,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,archive_reason,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,totp_secret,account_assignments(id,email_account_id,assigned_at,released_at,reassigned_at,status,customer_expires_at,profile_number,orders(id,archived_at,salla_status,payment_status,primary_login_used,reset_login_used,vault_frozen,proof_verdict,'+(admin.email===primaryAdminEmail()?'otp_last_delivery_at,login_grant_until,login_grant_used_at,':'')+seatFields+',order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + accessFilters('account_assignments.orders.') + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
+      dashboardList('email_accounts?select=id,store_id,created_at,mailbox_alias,service_type,account_mode,credential_scope,max_slots,is_active,archived_at,archive_reason,password_updated_at,last_rotated_at,needs_rotation,last_provisioned_at,customer_updated_password_at,integrity_status,integrity_alerted_at,operational_status,subscription_expires_at,health_checked_at,health_failure_reason,imap_fail_count,totp_secret,account_assignments(id,email_account_id,assigned_at,released_at,reassigned_at,status,customer_expires_at,profile_number,orders(id,requested_account_mode,archived_at,salla_status,payment_status,primary_login_used,reset_login_used,vault_frozen,proof_verdict,'+(admin.email===primaryAdminEmail()?'otp_last_delivery_at,login_grant_until,login_grant_used_at,':'')+seatFields+',order_number,product_name,service_type,expires_at,status,locked_device_name,locked_browser_family,locked_os_name,bound_stream_device_type,bound_stream_device_name,bound_stream_last_seen_at))&order=created_at.desc,id.asc' + accessFilters('account_assignments.orders.') + (uuid(request.query?.focusAccount) ? '&id=eq.' + encodeURIComponent(request.query.focusAccount) : '')),
       db('mail_security_events?select=id,event_type,received_at,suspected_order_id,attribution_basis,email_accounts(mailbox_alias)&order=received_at.desc&limit=100'),
       loadOrderReviews(),
-      dashboardList('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_approved_expires_at&order=created_at.desc,id.desc'),
+      dashboardList('compensation_requests?select=id,order_id,reason,customer_note,status,review_mode,strikes_at_request,cumulative_strikes,cumulative_orders,cumulative_compensations,reputation_badge,old_email_account_id,replacement_email_account_id,evidence_image_url,evidence_image_hash,device_mismatch_blocked,customer_email,decision_reason,reviewed_at,created_at,ticket_category,proof_image_mime,raw_device_name,raw_os_version,normalized_device_label,normalized_os_version,whatsapp_phone,reset_status,reset_activated_at,reset_approved_expires_at&order=created_at.desc,id.desc'),
       db('device_access_events?select=order_id,physical_core_hash&order=occurred_at.desc&limit=5000'),
       db(`service_reauth_sessions?select=email_account_id,started_at,expires_at,closed_at&started_at=gte.${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&limit=5000`),
       db('referral_coupons?select=id,referrer_order_id,milestone,code,salla_coupon_id,status,expiry_date,issued_at,used_at,failure_reason,created_at,orders(order_number,customer_email)&order=created_at.desc&limit=500'),
@@ -683,6 +674,12 @@ export default async function handler(request, response) {
     const hidden=new Set(archive.items.map(row=>row.id));
     const orderRows=orders.items,deviceRows=await deviceEvents.json();
     const compensationRows=compensations.ok?compensations.items.filter(row=>!hidden.has(row.order_id)):[];
+    const streamingIds=new Set(orderRows.filter(row=>row.service_type==='crunchyroll').map(row=>row.id));
+    for(const item of compensationRows){
+      // Legacy warranty reports without an assignment must never replace the customer's account.
+      if(item.ticket_category==='compensation'&&item.reason==='signed_out'&&streamingIds.has(item.order_id)&&item.status==='submitted')
+        item.legacy_logout=true;
+    }
     const seatTickets=new Map(compensationRows.filter(row=>row.ticket_category==='otp_device_reset').map(row=>[row.order_id,row]));
     const reviewRows=reviews.ok?(await reviews.json()).filter(row=>!hidden.has(row.order_id)):[];
     const reauthRows = reauthSessions.ok ? await reauthSessions.json() : [];
@@ -719,18 +716,24 @@ export default async function handler(request, response) {
       for (const assignment of account.account_assignments || []) {
         const order = assignment.orders;
         if (!order) continue;
-        if(account.service_type==='crunchyroll'&&account.account_mode==='shared'&&compensations.ok){
+        if(account.service_type==='crunchyroll'&&['shared','private'].includes(account.account_mode)){
+          const owner=admin.email===primaryAdminEmail();
           const ticket=seatTickets.get(order.id);
-          assignment.support=supportSummary(assignment,order,ticket);
+          assignment.support=compensations.ok?supportSummary(assignment,order,ticket):null;
+          if(!assignment.support&&owner&&!assignment.released_at&&!assignment.reassigned_at){
+            assignment.support={owner:true,state:compensations.ok?'unavailable':'read_error'};
+          }
           if(assignment.support){
             assignment.support.owner=admin.email===primaryAdminEmail();
             if(assignment.support.owner){
-              if(!ticket&&Date.parse(order.login_grant_until)>Date.now()){
+              if(assignment.support.state==='none'&&Date.parse(order.login_grant_until)>Date.now()){
                 assignment.support.state='opened';
                 assignment.support.until=order.login_grant_until;
               }
-              assignment.support.canManage=!!(order.otp_last_delivery_at||order.primary_login_used);
-              if(ticket)ticket.seat_state=assignment.support.state;
+              if(ticket){
+                ticket.seat_state=assignment.support.state;
+                ticket.can_approve=assignment.support.state==='pending'&&assignment.support.eligible&&!!ticket.proof_image_mime;
+              }
             }else{
               assignment.support={link:assignment.support.link,ticketId:ticket?.id||null,owner:false,state:ticket?'submitted':'none'};
             }
@@ -753,7 +756,7 @@ export default async function handler(request, response) {
     }));
     const enrichedCompensations = compensationRows.map(item => ({
       ...item, customer_reputation: reputations[item.order_id],
-      ...(item.ticket_category==='otp_device_reset'&&{can_review:admin.email===primaryAdminEmail()}),
+      ...((item.ticket_category==='otp_device_reset'||item.legacy_logout)&&{can_review:admin.email===primaryAdminEmail()}),
     }));
     const [inboundResult, confirmations] = await Promise.all([
       db('inbound_verification_messages?select=id,target_account_email,source_gmail,sender_domain,service_type,message_type,encrypted_payload,auto_confirm_status,auto_confirm_http_status,received_at,confirmed_at&order=received_at.desc&limit=200'),

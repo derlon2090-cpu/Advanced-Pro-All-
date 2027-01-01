@@ -89,7 +89,7 @@ main{padding:clamp(18px,4vw,38px) 0 40px}.panel{border:1px solid #334156;backgro
         headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});
       const data=await r.json();
       if(!r.ok||!data.state)throw Error(data.message||'تعذّر التحقق من طلبك.');
-      $('order').textContent='طلب #'+data.orderNumber;$('seat').textContent=data.profile+' P';$('seat').hidden=false;
+      $('order').textContent='طلب #'+data.orderNumber;$('seat').textContent=data.profile?data.profile+' P':'حساب خاص';$('seat').hidden=false;
       if(data.state==='none'){$('result').hidden=true;form.hidden=false;return}
       form.reset();resetImage();
       status('تم إرسال طلب تعويض',texts[data.state]||texts.blocked,'✓',true);

@@ -88,7 +88,7 @@ export default async function handler(request, response) {
     warrantyExpiresAt: order.warranty_expires_at || null,
     renewalUrl: order.renewal_url || null,
   });
-  const previousResult = await db(`compensation_requests?select=id,status,review_mode,customer_note,decision_reason,created_at,reviewed_at&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=eq.compensation&device_mismatch_blocked=eq.false&order=created_at.desc&limit=1`);
+  const previousResult = await db(`compensation_requests?select=id,status,review_mode,customer_note,decision_reason,created_at,reviewed_at&order_id=eq.${encodeURIComponent(order.id)}&ticket_category=${order.service_type==='crunchyroll'&&invitation!==undefined?'eq.otp_device_reset':'eq.compensation'}&device_mismatch_blocked=eq.false&order=created_at.desc&limit=1`);
   if(!previousResult.ok)return response.status(503).json({message:'تعذّر التحقق من الطلبات السابقة.'});
   const [previousRequest] = await previousResult.json();
   if (request.method === 'GET') {

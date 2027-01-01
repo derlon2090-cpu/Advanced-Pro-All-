@@ -27,9 +27,9 @@ function fixture(){
       return Response.json([state.t]);
     }
     if(path.startsWith('compensation_requests?'))return Response.json(state.t?[state.t]:[]);
-    if(path==='rpc/manage_login_attempt'){
+    if(path==='rpc/review_seat_logout'){
       const data=JSON.parse(options.body);
-      assert.equal(data.oid,o.id);assert.equal(data.operation,'grant_login');
+      assert.equal(data.p_order,o.id);assert.equal(data.p_action,'confirm');assert.equal(data.p_id,state.t.id);assert.equal(data.p_assignment,s.id);
       if(o.login_grant_until)return Response.json({status:'unavailable'});
       o.login_grant_until=time(86400000);state.grants++;
       return Response.json({status:'ok'});
@@ -116,13 +116,15 @@ test('owner attempts and audit data never reach either customer response',async(
   assert.doesNotMatch(html,/login_grant|opened:|consumed:|محاولة المالك/);
 });
 
-test('only the owner sees a manual code reset on the matching inventory seat',async()=>{
+test('each owner seat displays reset below seat release and only an approved ticket enables it',async()=>{
   const html=await readFile(new URL('../ui/admin-dashboard.html',import.meta.url),'utf8');
   const render=runInNewContext(html.slice(html.indexOf('function supportPanel('),html.indexOf('function focusSupportRecord('))+';supportPanel',{esc:String,icon:()=>''});
   const seat={orders:{id:'customer',order_number:'33'},support:{owner:true,canManage:true,state:'none',link:'https://example.org/seat-help#example'}};
   assert.match(render(seat,0),/data-help-copy/);
+  assert.match(render(seat,0),/data-seat-reset[\s\S]+data-help-grant disabled/);
+  Object.assign(seat.support,{state:'accepted',canGrant:true,ticketId:'ticket',until:time(60000)});
   assert.match(render(seat,0),/data-help-grant\s*>/);
-  seat.support.canManage=false;
+  seat.support.until=time(-1);
   assert.match(render(seat,0),/data-help-grant disabled/);
   seat.support.owner=false;
   assert.doesNotMatch(render(seat,0),/data-help-grant/);
