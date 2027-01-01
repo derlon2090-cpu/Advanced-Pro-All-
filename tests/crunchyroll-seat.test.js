@@ -195,7 +195,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     if(imapFixture && table==='claim_imap_sync_slot'){
       imapFixture.claims++;
       const {p_account_id,p_cooldown_seconds}=JSON.parse(opts.body);
-      assert.equal(p_cooldown_seconds,12);
+      assert.ok([9,15].includes(p_cooldown_seconds));
       const result=await pg.query('select claim_imap_sync_slot($1,$2) claim',[p_account_id,p_cooldown_seconds]);
       return Response.json(result.rows[0].claim);
     }
@@ -210,7 +210,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       account_assignments:[{email_account_id:accountId,status:'active',email_accounts:account}]}]);
     if(table==='verify_crunchyroll_vault_last4')return Response.json({status:'verified'});
     if(table==='compensation_requests')assert.fail('No reset tickets should be read');
-    if(table==='otp_policy')return Response.json([{allow_browser_login:false}]);
+    if(table==='otp_policy')return Response.json([{account_mode:'shared',allow_browser_login:false},{account_mode:'private',allow_browser_login:false}]);
     if(table==='otp_sessions'){
       const query=new URL(url).searchParams;
       assert.equal(query.get('select'),'device,binding,consent_hash');
@@ -253,6 +253,10 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await pg.exec(migration.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     const budget=await readFile(new URL('20261231120000_otp_poll_budget.sql',migrations),'utf8');
     for(let i=0;i<2;i++)await pg.exec(budget.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
+    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql']){
+      const sql=await readFile(new URL(file,migrations),'utf8');
+      for(let i=0;i<2;i++)await pg.exec(sql.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
+    }
     assert.equal((await pg.query("select has_function_privilege('authenticated','claim_imap_sync_slot(uuid,int)','execute') allowed")).rows[0].allowed,false);
     const diagnostic=async()=> (await pg.query('select otp_imap_diagnostic($1) d',[orderId])).rows[0].d;
     assert.equal((await diagnostic()).link_error,'no_imap_link');
@@ -276,18 +280,47 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.equal(window.status,'waiting');
     assert.equal(window.seconds,120);
     const allowScan=()=>pg.exec("update email_accounts set imap_last_checked_at=clock_timestamp()-interval '16 seconds',imap_sync_locked_until=clock_timestamp()-interval '1 second'");
-    await t.test('lock duration clamps to 12–15 seconds and an expired waiting row cannot claim',async()=>{
-      for(const [seconds,expected] of [[1,12],[99,15]]){
+    await t.test('DB guard is 5s on first hit, 9s during burst and 15s after 30s, regardless of client inputs',async()=>{
+      await pg.exec("savepoint periods; update email_accounts set imap_last_checked_at=clock_timestamp()-interval '3 seconds'");
+      assert.equal(await claim(1),false);
+      await pg.exec("update email_accounts set imap_last_checked_at=clock_timestamp()-interval '6 seconds', imap_sync_locked_until=clock_timestamp()+interval '6 seconds'");
+      for(const [seconds,expected] of [[1,9],[99,15]]){
+        if(expected===15)await pg.exec("update otp_sessions set started_at=clock_timestamp()-interval '31 seconds'");
         assert.equal(await claim(seconds),true);
         assert.equal((await pg.query('select extract(epoch from imap_sync_locked_until-imap_last_checked_at)::int duration from email_accounts where id=$1',[accountId])).rows[0].duration,expected);
         assert.equal(await claim(seconds),false);
         await allowScan();
       }
+      await pg.exec('rollback to savepoint periods');
       await pg.exec("savepoint expired; update otp_sessions set expires_at=clock_timestamp()-interval '1 second'");
       assert.equal(await claim(12),false);
       await pg.exec('rollback to savepoint expired');
       assert.equal((await api('restore-otp')).body.status,'waiting');
       assert.equal(imapFixture.claims,0);
+    });
+    await t.test('25s grace requires independent proof, a unique receipt, a matching device and country, and no competing seat',async()=>{
+      for(const mode of ['verified','contested','already_linked','wrong_proof','wrong_country','wrong_device','missing','late']){
+        await pg.exec('savepoint early');
+        const event=mail('iOS');
+        const seconds=mode==='late'?26:25;
+        event.received_at=(await pg.query("select (started_at-make_interval(secs=>$1))::text stamp from otp_sessions where order_id=$2",[seconds,orderId])).rows[0].stamp;
+        await pg.exec("update device_access_events set observed_family='apple',country_code='SA' where decision='session_intent'");
+        await pg.query("update device_access_events set vault_opened_at=$1::timestamptz-interval '1 second' where decision='vault_opened'",[event.received_at]);
+        if(mode!=='missing')await pg.query("insert into mail_security_events(provider_message_id,email_account_id,event_type,received_at,mail_received_at,suspected_order_id,attribution_basis,linked_event_id,verdict) select $1,account_id,'login_otp',$2,$2,order_id,'verified_session_proof',vault_event_id,'MATCH' from device_access_events where decision='session_intent' and order_id=$3",[event.message_id,event.received_at,orderId]);
+        if(mode==='contested')await pg.query("insert into device_access_events(account_id,order_id,decision,session_intent_at) values($1,$2,'busy_intent',$3)",[accountId,randomUUID(),event.received_at]);
+        if(mode==='already_linked')await pg.query('insert into otp_receipts(message_id) values($1)',[event.message_id]);
+        if(mode==='wrong_proof')await pg.exec("update device_access_events set session_proof_hash=repeat('c',64) where decision='vault_opened'");
+        if(mode==='wrong_country')event.country='FR';
+        if(mode==='wrong_device')event.family='android';
+        const result=await delivery(event);
+        assert.equal(result.status,mode==='verified'?'approved':mode==='already_linked'?'duplicate':'unsolicited_otp_attempt',mode);
+        if(mode==='verified'){
+          assert.equal((await delivery(event)).status,'duplicate');
+          assert.equal((await api('poll-otp')).body.otp_code,'004321');
+          assert.equal(imapFixture.claims,0);
+        }
+        await pg.exec('rollback to savepoint early');
+      }
     });
     let uid=1,arrival=new Date(Date.parse(window.window_started_at)-20000);
     const subject='Your Crunchyroll Sign-in Code: 775031',sender='hello@mail.crunchyroll.com';
@@ -311,12 +344,17 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     assert.equal(early.code,'MAIL_FRESH_REQUIRED');
     assert.doesNotMatch(JSON.stringify(early),/775031|outside_window|imap|sealed/i);
     assert.equal((await diagnostic()).rejection_reason,'outside_window');
-    await t.test('repeated poll-otp calls share the 12-second DB lock even with stale account snapshots',async()=>{
+    await t.test('intermediate polls use the DB snapshot and stale snapshots still share the adaptive DB lock',async()=>{
+      const claims=imapFixture.claims;
+      account.imap_last_checked_at=new Date().toISOString();
+      assert.equal((await api('poll-otp')).body.sync_throttled,true);
+      assert.equal(imapFixture.claims,claims);
+      delete account.imap_last_checked_at;
       const polls=await Promise.all([api('poll-otp'),api('poll-otp'),api('poll-otp')]);
       assert.ok(polls.every(r=>r.body.status==='waiting'&&r.body.sync_throttled===true));
       assert.equal(imapFixture.lookups,1);
       assert.equal(ImapFlow.prototype.connect.mock.callCount(),1);
-      await pg.exec("update email_accounts set imap_last_checked_at=clock_timestamp()-interval '13 seconds',imap_sync_locked_until=clock_timestamp()+interval '2 seconds'");
+      await pg.exec("update email_accounts set imap_sync_locked_until=clock_timestamp()+interval '2 seconds'");
       assert.equal((await api('poll-otp')).body.sync_throttled,true);
       assert.equal(imapFixture.lookups,1);
       assert.equal(ImapFlow.prototype.connect.mock.callCount(),1);

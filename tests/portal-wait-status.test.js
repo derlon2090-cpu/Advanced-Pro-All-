@@ -19,8 +19,8 @@ test('the current response supersedes earlier errors; persistent waiting offers 
     assert.match(waitStatus(reason,180,0).text,/انتهى وقت/);
   }
   assert.equal(waitStatus(undefined,29,151).help,false);
-  assert.equal(waitStatus(undefined,30,150).help,true);
-  assert.match(waitStatus(undefined,30,150).text,/برقم الطلب/);
+  assert.equal(waitStatus(undefined,34,86).help,false);
+  assert.match(waitStatus(undefined,35,85).text,/برقم الطلب/);
 });
 test('use remaining server duration on a skewed phone and never restart the same waiting interval',()=>{
   const clock=windowClock(windowInfo,now);

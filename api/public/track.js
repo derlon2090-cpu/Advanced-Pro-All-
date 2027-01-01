@@ -22,7 +22,7 @@ import { isCrunchyrollOrder } from '../../lib/service-product.js';
 import { profileForAssignment, seatStatus } from '../../lib/crunchyroll-seat.js';
 import { transferLink } from '../../lib/transfer-link.js';
 import { bindingError, createDeviceBinding, detailsBinding, deviceResetStatus, setBindingCookie } from '../../lib/device-binding.js';
-import { gate, otpConsent, sendOtp, vaultPassword, publicOtp, withDeviceComparison } from '../../lib/otp-gate.js';
+import { gate, otpConsent, sendOtp, vaultPassword, publicOtp, withDeviceComparison, imapPollPlan } from '../../lib/otp-gate.js';
 import {waitHint} from '../../lib/otp-diagnostics.js';
 import { requestHost } from '../../lib/host-routing.js';
 import { resolveLookupTicket } from '../../lib/lookup-ticket.js';
@@ -187,10 +187,17 @@ export default async function handler(request, response) {
   // Opening the vault or explicitly refreshing a receipt only restores DB state.
   const restore=request.query?._route==='restore-otp';
   const polling=restore||['poll-otp','status-otp'].includes(request.query?._route);
-  const fields=polling ? select.replace('crunchyroll_profiles,mailbox_alias,','')
+  const fields=polling ? select.replace('crunchyroll_profiles,mailbox_alias,','imap_last_checked_at,')
     .replace(',credential_scope,encrypted_connection','') : select;
   const params = new URLSearchParams({ select:fields + choiceFields, tracking_token:'eq.' + token, limit:'1' });
-  let foundResponse = await database('orders?' + params);
+  // The two modes contain only browser policy flags. Read them alongside the
+  // order on polls, and let otp_gate validate consent against the live policy.
+  const [orderResponse,pollTiers]=await Promise.all([
+    database('orders?'+params),
+    polling ? database('otp_policy?select=account_mode,allow_browser_login')
+      .then(r=>r.ok?r.json():[]).catch(()=>[]) : null
+  ]);
+  let foundResponse=orderResponse;
   if (!foundResponse.ok && (await foundResponse.json().catch(() => ({}))).code === '42703') {
     params.set('select', select);
     foundResponse = await database('orders?' + params);
@@ -267,8 +274,11 @@ export default async function handler(request, response) {
   const action=restore?'poll-otp':request.query?._route;
   let consent;
   if (streaming && request.query?.view!=='banner-location') {
-    const policy=await database('otp_policy?select=allow_browser_login&account_mode=eq.'+accountMode);
-    const [tier]=policy.ok?await policy.json():[];
+    let tier=pollTiers?.find(row=>row.account_mode===accountMode);
+    if(!polling){
+      const policy=await database('otp_policy?select=allow_browser_login&account_mode=eq.'+accountMode);
+      [tier]=policy.ok?await policy.json():[];
+    }
     if (!tier) return sendOtp(response,{status:'unavailable'});
     consent=otpConsent(tier.allow_browser_login);
     order.otp_consent=consent;
@@ -348,14 +358,15 @@ export default async function handler(request, response) {
       const poll=()=>gate(database,statusOnly?'status':'poll',assignment.email_account_id,order.id,
         {...session,device_category:request.body?.device_category});
       const current=await poll();
-      if(restore || statusOnly || current.status!=='waiting' || current.otp_code ||
-        current.otp_delivered_at || current.code_received_at || current.sealed)return current;
-      const now=Date.parse(current.server_now), age=now-Date.parse(current.window_started_at);
-      if(!(age>=0 && age<120000 && now<Date.parse(current.expires_at)))return current;
+      if(restore || statusOnly)return current;
+      const plan=imapPollPlan(current,assignedAccount?.imap_last_checked_at);
+      if(!plan)return current;
+      if(plan.throttled)return {...current,sync_throttled:true};
       // This snapshot is only a fast path. Supabase atomically rechecks both conditions.
       const {syncAccountImapIfDue}=await import('../../lib/gmail-imap.js');
       const sync=await syncAccountImapIfDue(database,assignment.email_account_id,{
-        orderId:order.id,start:current.window_started_at,now:current.server_now,observed:context.observed_family
+        orderId:order.id,start:current.window_started_at,now:current.server_now,observed:context.observed_family,
+        cooldown:plan.interval
       });
       if(sync.reason==='throttled')return {...current,sync_throttled:true};
       if(sync.reason==='concurrent_skip')return poll();

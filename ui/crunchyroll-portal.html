@@ -956,7 +956,7 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
             <p data-fix-feedback role="status"></p>
           </section>
           <button type="button" data-request disabled>مقفل لحين اعتماد الجهاز</button>
-          <button type="button" data-refresh hidden>تحديث الحالة</button>
+          <button type="button" data-refresh hidden>تحقق الآن</button>
           <button type="button" data-cancel-window hidden>إلغاء نافذة الاستلام</button>
           <button type="button" data-support hidden>التواصل مع الدعم</button><small data-quota></small></section>
         </div>
@@ -994,8 +994,8 @@ html.opening-order:is([data-order-progress="search"],[data-order-progress="verif
   <div id="blockedMismatchToast" class="blocked-toast" role="alert" hidden><strong id="blockedMismatchTitle">⚠ رسالة محجوبة</strong><p id="blockedMismatchReason"></p><small>تختفي خلال 4 ثوانٍ</small><span class="blocked-toast-progress" aria-hidden="true"></span></div>
   <script type="module">
     import { isAdministrativeOrderBlock, expiryError, renewalUrl, watchSubscriptionExpiry } from '/lib/subscription-renewal-client.js';
-    import { mountLoginRecord } from '/lib/proof-client.js?v=20261231-poll';
-    import { mountOtp } from '/lib/otp-client.js?v=20261231-poll';
+    import { mountLoginRecord } from '/lib/proof-client.js?v=20270101-immediate';
+    import { mountOtp } from '/lib/otp-client.js?v=20270101-immediate';
     import { mountDeviceContext, currentViewingPlatform } from '/lib/crunchyroll-context.js?v=20261231-platform';
     import { networkCountryName, networkCountryBadge } from '/lib/network-country.js';
     import { openOfficialApp } from '/lib/official-app-launch.js';
