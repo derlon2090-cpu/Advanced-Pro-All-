@@ -186,7 +186,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       if(opts.method==='PATCH')return new Response(null,{status:204});
       imapFixture.lookups++;
       const query=new URL(url).searchParams;
-      assert.equal(query.get('otp_sessions.order_id'),'eq.'+orderId);
+      assert.equal(query.get('otp_sessions.order_id'),'eq.'+servedOrder);
       assert.equal(query.get('otp_sessions.status'),'eq.waiting');
       const result=await pg.query('select a.id,a.mailbox_alias,a.imap_app_password_enc,a.imap_last_checked_at from email_accounts a join otp_sessions s on s.account_id=a.id where a.id=$1 and s.started_at=$2',
         [accountId,query.get('otp_sessions.started_at').slice(3)]);
@@ -237,7 +237,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
   for(const route of ['messages','open-approval','start-reauth'])assert.equal((await api(route,{},crunchyroll)).code,400);
   for(const route of ['request-otp','poll-otp','verify-otp-device','vault-reveal'])assert.equal((await api(route)).code,403);
   const accept={accepted:true,phoneLast4:'4567',...policy};
-  await context.test('Gmail Sign-in Code → poll-otp → SQL gate rejects pre-intent, approves matching mail and deduplicates',async t=>{
+  await context.test('Gmail Sign-in Code → poll-otp → SQL gate checks early proof, approves matching mail and deduplicates',async t=>{
     const oldKey=process.env.IMAP_ENCRYPTION_KEY;
     process.env.IMAP_ENCRYPTION_KEY='b'.repeat(64);
     t.after(async()=>{
@@ -253,11 +253,15 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await pg.exec(migration.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     const budget=await readFile(new URL('20261231120000_otp_poll_budget.sql',migrations),'utf8');
     for(let i=0;i<2;i++)await pg.exec(budget.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
-    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql','20270101180000_on_demand_imap.sql','20270101193000_verified_receipt_window.sql']){
+    for(const file of ['20270101150000_adaptive_imap.sql','20270101150100_salla_backup_schedule.sql','20270101150200_verified_otp_grace.sql','20270101180000_on_demand_imap.sql','20270101193000_verified_receipt_window.sql','20270101233000_imap_early_window.sql']){
       const sql=await readFile(new URL(file,migrations),'utf8');
       for(let i=0;i<2;i++)await pg.exec(sql.replace(/^begin;/i,'').replace(/commit;\s*$/i,''));
     }
     assert.equal((await pg.query("select has_function_privilege('authenticated','claim_imap_sync_slot(uuid,int)','execute') allowed")).rows[0].allowed,false);
+    for(const role of ['anon','authenticated','service_role']){
+      const signature='verified_otp_grace(uuid,uuid,timestamptz,timestamptz,jsonb)';
+      assert.equal((await pg.query("select has_function_privilege($1::name,$2::text,'execute') allowed",[role,signature])).rows[0].allowed,false);
+    }
     const diagnostic=async()=> (await pg.query('select otp_imap_diagnostic($1) d',[orderId])).rows[0].d;
     assert.equal((await diagnostic()).link_error,'no_imap_link');
     assert.equal((await pg.query("select has_function_privilege('authenticated','otp_imap_diagnostic(uuid)','execute') allowed")).rows[0].allowed,false);
@@ -267,6 +271,56 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
     await pg.query("update email_accounts set mailbox_alias=$1,imap_app_password_enc=$2",
       [imapFixture.mailbox_alias,imapFixture.imap_app_password_enc]);
     await pg.exec("update orders set locked_device_fingerprint_hash=repeat('b',64); update account_assignments set profile_number=2");
+    let uid=1,arrival=null;
+    const subject='Your Crunchyroll Sign-in Code: 775031',sender='hello@mail.crunchyroll.com';
+    assert.equal(trustedSender(sender,sender),true);
+    let text='Near Riyadh, SA\r\niOS';
+    assert.equal(classifyOtpMail({subject,text}).otp_code,'775031');
+    assert.equal(classifyOtpMail({subject}).drop_reason,'device_or_location_missing');
+    assert.equal(classifyOtpMail({subject,text:text+'\nVerification code: 123456'}).drop_reason,'otp_code_conflict');
+    for(const name of ['connect','logout','close'])t.mock.method(ImapFlow.prototype,name,async()=>{});
+    t.mock.method(ImapFlow.prototype,'getMailboxLock',async()=>({release(){}}));
+    t.mock.method(ImapFlow.prototype,'search',async()=>[uid]);
+    t.mock.method(ImapFlow.prototype,'fetch',async function*(){
+      yield {uid,internalDate:arrival,source:Buffer.from([
+        'From: Crunchyroll <'+sender+'>','Subject: '+subject,'Message-ID: <fixture-'+uid+'@example.test>','',text
+      ].join('\r\n'))};
+    });
+    await t.test('first Gmail poll recovers an 8.11s early Android OTP on its bound Linux browser and never reopens IMAP',async()=>{
+      await pg.exec('savepoint android_early');
+      const oldArrival=arrival,oldText=text;
+      try{
+        servedOrder=randomUUID();
+        headers.cookie=bindingCookieName(servedOrder)+'='+portalToken;
+        headers['user-agent']='Mozilla/5.0 (X11; Linux x86_64) Chrome/130';
+        await pg.query("insert into orders(id,order_number,product_name,service_type,payment_status,status,tracking_token,expires_at,device_bind_token_hash,customer_phone,locked_device_fingerprint_hash,registered_country_code,locked_os_name) values($1,'23','Crunchyroll','crunchyroll','paid','delivered',$2,now()+interval '1 day',$3,'0501234567',repeat('c',64),'SA','Linux')",[servedOrder,token,bindingHash]);
+        await pg.query("insert into account_assignments(order_id,email_account_id,assigned_at,profile_number,status) values($1,$2,now()-interval '1 day',3,'active')",[servedOrder,accountId]);
+        assert.equal((await api('vault-reveal',accept)).code,200);
+        assert.equal((await api('verify-otp-device',{device_category:'android',device_label:'Android',normalized:'Android',final_confirmed:true})).body.status,'ok');
+        await pg.query("update device_access_events set vault_opened_at=clock_timestamp()-interval '50 seconds' where decision='vault_opened' and order_id=$1",[servedOrder]);
+        await pg.query("update orders set device_locked_at=clock_timestamp()-interval '30 seconds' where id=$1",[servedOrder]);
+        await pg.query("update device_access_events set declaration_locked_at=(select device_locked_at from orders where id=$1) where order_id=$1 and decision='declaration_locked'",[servedOrder]);
+        const opened=(await api('request-otp')).body;
+        assert.equal(opened.status,'waiting');
+        arrival=new Date(Date.parse(opened.window_started_at)-8110);
+        text='Near Riyadh, SA\r\nAndroid';
+        const first=(await api('poll-otp')).body;
+        assert.equal(first.status,'revealed');
+        assert.equal(first.otp_code,'775031');
+        assert.equal((await api('poll-otp')).body.otp_code,'775031');
+        assert.equal(ImapFlow.prototype.connect.mock.callCount(),1);
+        const {rows:[stored]}=await pg.query('select code_received_at<started_at as early from otp_sessions where order_id=$1',[servedOrder]);
+        assert.equal(stored.early,true);
+      }finally{
+        await pg.exec('rollback to savepoint android_early');
+        servedOrder=orderId;
+        headers.cookie=bindingCookieName(orderId)+'='+portalToken;
+        delete headers['user-agent'];
+        arrival=oldArrival;text=oldText;uid++;
+        imapFixture.claims=imapFixture.lookups=0;
+        ImapFlow.prototype.connect.mock.resetCalls();
+      }
+    });
     assert.equal((await api('vault-reveal',accept)).code,200);
     assert.equal((await api('verify-otp-device',{device_category:'apple',device_label:'iPhone',normalized:'iPhone',final_confirmed:true})).body.status,'ok');
     const claim=async seconds=>(await pg.query('select claim_imap_sync_slot($1,$2) claim',[accountId,seconds])).rows[0].claim;
@@ -326,23 +380,43 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
       assert.equal((await api('restore-otp')).body.status,'waiting');
       assert.equal(imapFixture.claims,0);
     });
-    await t.test('20s grace requires independent proof, a unique receipt, a matching device and country, and no competing seat',async()=>{
-      for(const mode of ['verified','contested','already_linked','wrong_proof','wrong_country','wrong_device','missing','late']){
+    async function setEarlyProof(seconds){
+      const stamp=(await pg.query("select (started_at-make_interval(secs=>$1))::text stamp from otp_sessions where order_id=$2",[seconds,orderId])).rows[0].stamp;
+      await pg.query("update account_assignments set assigned_at=$1::timestamptz-interval '10 minutes' where order_id=$2",[stamp,orderId]);
+      await pg.query("update orders set device_locked_at=$1::timestamptz-interval '1 second' where id=$2",[stamp,orderId]);
+      await pg.query("update device_access_events set vault_opened_at=$1::timestamptz-interval '3 seconds' where decision='vault_opened' and order_id=$2",[stamp,orderId]);
+      await pg.query("update device_access_events set declaration_locked_at=$1::timestamptz-interval '1 second' where decision in ('declaration_locked','session_intent') and order_id=$2",[stamp,orderId]);
+      await pg.query("update device_access_events set observed_family=$1 where decision='session_intent' and order_id=$2",['apple',orderId]);
+      return stamp;
+    }
+    await t.test('10s early: only unused mail for the same bound session, device, and country without contention',async()=>{
+      for(const mode of ['verified','imap','late','contested','other_vault','already_linked','wrong_proof','wrong_country','wrong_device','missing','wrong_binding','wrong_browser','late_device','previous_link','browser_login','late_vault','wrong_platform','expired_vault','late_confirm','other_account']){
         await pg.exec('savepoint early');
         const event=mail('iOS');
-        const seconds=mode==='late'?21:20;
-        event.received_at=(await pg.query("select (started_at-make_interval(secs=>$1))::text stamp from otp_sessions where order_id=$2",[seconds,orderId])).rows[0].stamp;
-        await pg.exec("update device_access_events set observed_family='apple',country_code='SA' where decision='session_intent'");
-        await pg.query("update device_access_events set vault_opened_at=$1::timestamptz-interval '1 second' where decision='vault_opened'",[event.received_at]);
-        if(mode!=='missing')await pg.query("insert into mail_security_events(provider_message_id,email_account_id,event_type,received_at,mail_received_at,suspected_order_id,attribution_basis,linked_event_id,verdict) select $1,account_id,'login_otp',$2,$2,order_id,'verified_session_proof',vault_event_id,'MATCH' from device_access_events where decision='session_intent' and order_id=$3",[event.message_id,event.received_at,orderId]);
+        event.received_at=await setEarlyProof(mode==='late'?10.001:10);
+        if(!['missing','verified'].includes(mode))event.imap_uid=77;
+        if(['verified','previous_link'].includes(mode))await pg.query("insert into mail_security_events(provider_message_id,email_account_id,event_type,received_at,mail_received_at,suspected_order_id,attribution_basis,linked_event_id,verdict) select $1,account_id,'login_otp',$2,$2,order_id,'verified_session_proof',vault_event_id,'MATCH' from device_access_events where decision='session_intent' and order_id=$3",[event.message_id,event.received_at,orderId]);
+        if(mode==='previous_link')await pg.query("update mail_security_events set suspected_order_id=$1 where provider_message_id=$2",[randomUUID(),event.message_id]);
         if(mode==='contested')await pg.query("insert into device_access_events(account_id,order_id,decision,session_intent_at) values($1,$2,'busy_intent',$3)",[accountId,randomUUID(),event.received_at]);
+        if(mode==='other_vault')await pg.query("insert into device_access_events(account_id,order_id,decision,vault_opened_at) values($1,$2,'vault_opened',$3)",[accountId,randomUUID(),event.received_at]);
         if(mode==='already_linked')await pg.query('insert into otp_receipts(message_id) values($1)',[event.message_id]);
         if(mode==='wrong_proof')await pg.exec("update device_access_events set session_proof_hash=repeat('c',64) where decision='vault_opened'");
         if(mode==='wrong_country')event.country='FR';
         if(mode==='wrong_device')event.family='android';
+        if(mode==='wrong_binding')await pg.exec("update otp_sessions set binding=repeat('c',64)");
+        if(mode==='wrong_browser')await pg.exec("update device_access_events set physical_core_hash='wrong' where decision='session_intent'");
+        if(mode==='late_device')await pg.exec("update device_access_events set declaration_locked_at=clock_timestamp() where decision='declaration_locked'");
+        if(mode==='browser_login')event.browser=true;
+        if(mode==='late_vault')await pg.exec("update device_access_events set vault_opened_at=clock_timestamp() where decision='vault_opened'");
+        if(mode==='wrong_platform')await pg.exec("update device_access_events set observed_family='windows' where decision='session_intent'");
+        if(mode==='expired_vault')await pg.exec("update device_access_events set vault_opened_at=clock_timestamp()-interval '11 minutes' where decision='vault_opened'");
+        if(mode==='late_confirm'){event.kind='login_confirmed';event.browser=false}
+        if(mode==='other_account')await pg.query("update device_access_events set account_id=$1 where decision='declaration_locked'",[randomUUID()]);
         const result=await delivery(event);
-        assert.equal(result.status,mode==='verified'?'approved':mode==='already_linked'?'duplicate':'unsolicited_otp_attempt',mode);
-        if(mode==='verified'){
+        const approved=['verified','imap'].includes(mode);
+        if(mode==='late_confirm')assert.notEqual(result.status,'approved');
+        else assert.equal(result.status,approved?'approved':mode==='already_linked'?'duplicate':'unsolicited_otp_attempt',mode);
+        if(approved){
           assert.equal((await delivery(event)).status,'duplicate');
           assert.equal((await api('poll-otp')).body.otp_code,'004321');
           assert.equal(imapFixture.claims,0);
@@ -350,21 +424,7 @@ test('OTP replaces legacy links, enforces consent, locks, strikes and atomic rev
         await pg.exec('rollback to savepoint early');
       }
     });
-    let uid=1,arrival=new Date(Date.parse(window.window_started_at)-20000);
-    const subject='Your Crunchyroll Sign-in Code: 775031',sender='hello@mail.crunchyroll.com';
-    assert.equal(trustedSender(sender,sender),true);
-    let text='Near Riyadh, SA\r\niOS';
-    assert.equal(classifyOtpMail({subject,text}).otp_code,'775031');
-    assert.equal(classifyOtpMail({subject}).drop_reason,'device_or_location_missing');
-    assert.equal(classifyOtpMail({subject,text:text+'\nVerification code: 123456'}).drop_reason,'otp_code_conflict');
-    for(const name of ['connect','logout','close'])t.mock.method(ImapFlow.prototype,name,async()=>{});
-    t.mock.method(ImapFlow.prototype,'getMailboxLock',async()=>({release(){}}));
-    t.mock.method(ImapFlow.prototype,'search',async()=>[uid]);
-    t.mock.method(ImapFlow.prototype,'fetch',async function*(){
-      yield {uid,internalDate:arrival,source:Buffer.from([
-        'From: Crunchyroll <'+sender+'>','Subject: '+subject,'Message-ID: <fixture-'+uid+'@example.test>','',text
-      ].join('\r\n'))};
-    });
+    arrival=new Date(Date.parse(window.window_started_at)-20000);
     const burst=await Promise.all([api('poll-otp'),api('poll-otp'),api('poll-otp')]);
     const early=burst.find(r=>!r.body.sync_throttled).body;
     assert.equal(burst.filter(r=>r.body.status==='waiting'&&r.body.sync_throttled===true).length,2);
