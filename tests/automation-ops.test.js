@@ -84,6 +84,7 @@ test('poll checks newest and backfill pages, merges address and maps historical 
     const url=new URL(input), path=url.pathname;
     const body=options.body && JSON.parse(options.body);
     if(path.endsWith('/feedbacks')) return Response.json({data:[]});
+    if(path.endsWith('/admin_notifications') && url.searchParams.get('severity')==='eq.info')return Response.json([]);
     if(path.endsWith('/admin_notifications') && body?.source==='salla_review_status') {
       reviewChecks.push(body.severity);
       return new Response(null,{status:204});

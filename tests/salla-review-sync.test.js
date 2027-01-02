@@ -153,3 +153,18 @@ test('rechecks four stars logged before the policy changed, once', async t=>{
   await run();
   assert.deepEqual(m.writes,[41]);
 });
+
+test('a previously logged four-star review missing from the list is verified directly',async t=>{
+  const m=setup(t);
+  const dedupe_key='salla-review:801:41';
+  m.log.set(dedupe_key,{dedupe_key,severity:'info'});
+  m.details.set(41,item(41,4));
+  const orig=globalThis.fetch;
+  t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    if(new URL(url).searchParams.get('title'))return Response.json([{dedupe_key}]);
+    return orig(url,opts);
+  });
+  assert.equal((await run()).status,200);
+  assert.deepEqual(m.writes,[41]);
+  assert.equal(m.log.get(dedupe_key).severity,'success');
+});
