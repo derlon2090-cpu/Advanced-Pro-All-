@@ -76,13 +76,18 @@ test('poll checks newest and backfill pages, merges address and maps historical 
     const before=process.env[key]; process.env[key]=value;
     t.after(()=>before===undefined?delete process.env[key]:process.env[key]=before);
   }
-  const pages=[],snapshots=[],unexpected=[];
+  const pages=[],snapshots=[],unexpected=[],reviewChecks=[];
   const start='2026-12-17T12:00:00Z';
   let released=false,marked=false,term,mixed=false;
   const outcomes=[];
   t.mock.method(globalThis,'fetch',async (input,options={})=>{
     const url=new URL(input), path=url.pathname;
     const body=options.body && JSON.parse(options.body);
+    if(path.endsWith('/feedbacks')) return Response.json({data:[]});
+    if(path.endsWith('/admin_notifications') && body?.source==='salla_review_status') {
+      reviewChecks.push(body.severity);
+      return new Response(null,{status:204});
+    }
     if(path.endsWith('/claim_salla_poll')) return Response.json([{started_at:start,next_page:2,lease:'test'}]);
     if(url.hostname==='api.salla.dev' && path.endsWith('/orders')) {
       const page=Number(url.searchParams.get('page'));
@@ -117,6 +122,7 @@ test('poll checks newest and backfill pages, merges address and maps historical 
     throw new Error('Unexpected request');
   });
   assert.deepEqual(await pollSallaOrders(),{checked:1,assigned:0,failed:0});
+  assert.deepEqual(reviewChecks,['success']);
   assert.deepEqual(pages,[1,2]);
   assert.deepEqual(unexpected,[]);
   assert.equal(snapshots[0].p_portal,'crunchyroll');

@@ -73,3 +73,18 @@ test('review alerts open the exact item before and after dashboard sync without 
   state.selectedSallaAlert=null;
   assert.doesNotMatch(render(),/apSelectedReview/);
 });
+
+test('Salla scan shows overdue, fresh and failed checks with the four-star policy',()=>{
+  const source=extract('function sallaReviewActivity()', 'function renderReviews(');
+  const status={source:'salla_review_status',severity:'success',updated_at:'2026-12-30T06:00:00Z'};
+  const state={data:{sallaReviewActivity:[status]}};
+  const render=runInNewContext(source+';sallaReviewActivity',{state,esc:String});
+  assert.match(render(),/الفحص متأخر/);
+  assert.match(render(),/٤ نجوم تلقائيًا/);
+  status.updated_at=new Date().toISOString();
+  assert.match(render(),/ap-badge good/);
+  status.severity='warning';
+  status.message='retry';
+  assert.match(render(),/آخر محاولة/);
+  assert.match(render(),/role="alert">retry/);
+});

@@ -365,6 +365,10 @@
       "destination": "/api/admin/operations?_route=health"
     },
     {
+      "source": "/api/webhooks/salla-reviews",
+      "destination": "/api/webhooks/salla?_route=review-event"
+    },
+    {
       "source": "/api/salla/callback",
       "destination": "/api/webhooks/salla?_route=oauth-callback"
     },

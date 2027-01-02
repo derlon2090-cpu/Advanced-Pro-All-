@@ -1,3 +1,4 @@
+import { syncSallaReviews, reviewTokenValid } from '../../lib/salla-review-sync.js';
 import { recordRewardUse } from '../../lib/invite-reward.js';
 import { sallaCustomerPhone } from '../../lib/salla-order-phone.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -150,7 +151,8 @@ export async function handler(request, response, sync = {}) {
   if (!process.env.SALLA_WEBHOOK_SECRET) return unavailable('salla_token_load','WEBHOOK_SECRET_MISSING','Webhook secret is not configured');
   let raw;
   try { raw = await rawPayload(request); } catch { return json(response, 400, { error: 'Invalid webhook body' }); }
-  if (!signatureValid(request, raw) && !tokenValid(request)) {
+  const reviewOnly = reviewTokenValid(request);
+  if (!reviewOnly && !signatureValid(request, raw) && !tokenValid(request)) {
     const headers = request.headers;
     const reason = headers['x-salla-signature'] || headers['x-webhook-signature'] ? 'WEBHOOK_SIGNATURE_MISMATCH'
       : headers['x-salla-token'] ? 'WEBHOOK_TOKEN_MISMATCH'
@@ -165,6 +167,15 @@ export async function handler(request, response, sync = {}) {
   const event = payload.event || payload.type || request.headers['x-salla-event'];
   if (testWebhook(payload, event)) return json(response, 200, { accepted: true, test: true });
   if (!supabaseUrl() || !process.env.SUPABASE_SERVICE_ROLE_KEY) return unavailable('supabase_upsert','ENV_MISSING','Server is not configured');
+  if (reviewOnly && event !== 'review.added') return json(response,403,{accepted:false});
+  if (event === 'review.added') {
+    if (payload.test === true || payload.is_test === true || payload.data?.test === true || payload.data?.is_test === true) {
+      return json(response, 200, {accepted:true, test:true});
+    }
+    const merchant = payload.merchant?.id ?? payload.merchant;
+    const {status} = await syncSallaReviews({merchant, event:payload.data || {}});
+    return json(response, status, {accepted:status === 200});
+  }
   if (event === 'app.store.authorize') {
     const merchant = String(payload.merchant?.id || payload.merchant || '');
     const token = payload.data;

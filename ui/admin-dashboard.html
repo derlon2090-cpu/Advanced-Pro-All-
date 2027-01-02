@@ -2431,6 +2431,7 @@ document.addEventListener('DOMContentLoaded',function(){
     const feed=state.data.sallaReviewActivity||[];
     const latest=feed.find(item=>item.source==='salla_review_status');
     const hook=feed.find(item=>item.source==='salla_review_hook');
+    const stale=latest && !(Date.now()-Date.parse(latest.updated_at)<3600000);
     const warning=latest?.severity==='warning';
     const rows=feed.filter(item=>item.source==='salla_review');
     const target=state.selectedSallaAlert;
@@ -2443,11 +2444,11 @@ document.addEventListener('DOMContentLoaded',function(){
       if(index!==-1)rows.splice(index,1);
       rows.unshift(selected);
     }
-    const when=value=>new Date(value).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const when=value=>new Date(value).toLocaleString('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     return '<section class="ap-card ap-salla-activity"><div class="ap-review-top"><strong>تقييمات سلة الواردة</strong>'+
-      '<span class="ap-badge '+(warning?'bad':latest?'good':'orange')+'">'+
-      (warning?'تحتاج متابعة':latest?'آخر فحص '+esc(when(latest.updated_at)):'بانتظار أول فحص')+'</span></div>'+
-      '<p class="ap-note">يُلغى نشر التقييمات الجديدة من نجمة إلى ٣ نجوم. تبقى تقييمات ٤ و٥ نجوم على حالها. تظهر نتيجة إلغاء النشر في جرس التنبيهات.</p>'+
+      '<span class="ap-badge '+(warning?'bad':latest&&!stale?'good':'orange')+'">'+
+      (latest?(warning?'تحتاج متابعة · آخر محاولة ':stale?'الفحص متأخر · آخر فحص ':'آخر فحص ')+esc(when(latest.updated_at)):'بانتظار أول فحص')+'</span></div>'+
+      '<p class="ap-note">يُلغى نشر تقييمات سلة الجديدة من نجمة واحدة إلى ٤ نجوم تلقائيًا. تبقى حالة نشر تقييمات ٥ نجوم كما هي. تظهر نتيجة إلغاء النشر في جرس التنبيهات.</p>'+
       (hook?'<p class="ap-sub">'+esc(hook.message)+'</p>':'')+
       (warning?'<p role="alert">'+esc(latest.message)+'</p>':'')+
       (rows.length?'<details'+(target?' open':'')+'><summary>سجل التقييمات الأخيرة ('+rows.length+')</summary>'+
